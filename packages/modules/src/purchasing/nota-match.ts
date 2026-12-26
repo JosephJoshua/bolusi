@@ -107,8 +107,18 @@ const PACK_WORDS =
 /** A pack and its number, as "2 lusin" or "isi 10". */
 const PACK_COUNT = new RegExp(String.raw`(?:\d+\s*)?${PACK_WORDS.source}(?:\s*\d+)?`, 'giu');
 
-/** Whether a line counts in packs, beyond what its part's own name says ("Box HP"). */
-export function countsInPacks(text: string, partName: string | null): boolean {
+/** Units that count single pieces; any other ("lsn", "roll") may hold several. */
+const PIECES = /^(?:pcs?|pieces?|buah|bh|biji|bj|unit|ea|each)\.?$/i;
+
+/**
+ * Whether a line counts in packs: by the unit beside its count, or by words beyond what its part's
+ * own name says ("Box HP").
+ */
+export function countsInPacks(
+  { text, unit }: { readonly text: string; readonly unit?: string | null | undefined },
+  partName: string | null,
+): boolean {
+  if (unit != null && !PIECES.test(unit.trim())) return true;
   const own = (partName ?? '').toLowerCase();
   return (text.match(PACK_WORDS) ?? []).some((word) => !own.includes(word.toLowerCase()));
 }
@@ -175,6 +185,8 @@ export interface NotaFill {
   /** The nota's line, as written. */
   readonly text: string;
   readonly qty: number | null;
+  /** The unit written with the count, when one is. */
+  readonly unit: string | null;
   /** A piece's price: the line's own, or its amount over its count when only that was read. */
   readonly unitRp: number | null;
   /** The line's amount as printed, or its count times its price. */
@@ -265,7 +277,8 @@ function pageLines(pages: readonly NotaPageRead[]): NotaFill[] {
       sumsOff: read.lineChecks[index] === false,
       top: line.top == null ? null : line.top / 1000,
       loose: false,
-      packs: countsInPacks(line.text, null),
+      unit: line.unit ?? null,
+      packs: countsInPacks(line, null),
     })),
   );
 }
@@ -313,12 +326,15 @@ export function matchNota(
     const part = picked[at];
     if (part == null) extra.push(line);
     else {
-      const packs = countsInPacks(line.text, names.get(part.id) ?? null);
+      const packs = countsInPacks(line, names.get(part.id) ?? null);
       (fills[part.id] ??= []).push({ ...line, loose: !part.sure, packs });
     }
   });
   return { fills, extra, names, ...totalsOf(pages, read) };
 }
+
+/** A line's words without its pack and count ("lcd a15 1 lusin" is "lcd a15"). */
+export const withoutPacks = (text: string): string => text.replace(PACK_COUNT, ' ').trim();
 
 /** The goods a line may be; a pack's own words ("1 lusin") are no part of what it is. */
 export function rankedParts(
@@ -327,7 +343,7 @@ export function rankedParts(
 ): readonly GoodsCandidate[] {
   const ranked = rank(text);
   if (ranked.length > 0) return ranked;
-  const bare = text.replace(PACK_COUNT, ' ').trim();
+  const bare = withoutPacks(text);
   return bare === text || bare === '' ? ranked : rank(bare);
 }
 
@@ -384,7 +400,7 @@ export function reassign(
   // Whether words such as "box" count packs depends on the name of the part the line is.
   const on = (one: NotaFill, part: string | null): NotaFill => ({
     ...one,
-    packs: countsInPacks(one.text, part === null ? null : (match.names.get(part) ?? null)),
+    packs: countsInPacks(one, part === null ? null : (match.names.get(part) ?? null)),
   });
   const line = { ...on(found, itemId), loose: false };
   const fills: Record<string, readonly NotaFill[]> = {};

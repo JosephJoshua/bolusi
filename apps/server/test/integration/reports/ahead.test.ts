@@ -870,3 +870,31 @@ test("a loan's instalments land on their days, and paying one is no usual cost",
   ]);
   expect(body.days[0]).toMatchObject({ out: 1_200_000 });
 });
+
+test('one record written down late does not make a new store old enough to look ahead', async () => {
+  const shop = await setup();
+  const late = async (table: 'moneyEntries' | 'moneyOwnerEntries') => {
+    const at = NOW - 70 * DAY;
+    const entryId = await shop.moved(shop.storeA, at, -50_000, 'expense');
+    await h.idb.db
+      .insertInto(table)
+      .values({
+        id: entryId,
+        tenantId: shop.tenantId,
+        storeId: shop.storeA,
+        kind: 'cash_out',
+        account: 'cash',
+        amount: '50000',
+        createdAt: String(at),
+        createdBy: shop.p.ownerUserId,
+        recordedAt: String(NOW),
+      } as never)
+      .execute();
+  };
+  await shop.moved(shop.storeA, NOW - 2 * DAY, 100_000, 'service_revenue');
+  const before = (await shop.ahead()).body;
+  await late('moneyEntries');
+  await late('moneyOwnerEntries');
+  expect(before.ready).toBe(false);
+  expect((await shop.ahead()).body).toMatchObject({ ready: false, weeks: before.weeks });
+});

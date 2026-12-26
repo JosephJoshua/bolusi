@@ -8,7 +8,7 @@ import { SyncTransportError } from '@bolusi/core';
 import type { PullRequest, PushRequest } from '@bolusi/schemas';
 import { describe, expect, test, vi } from 'vitest';
 
-import { createFetchSyncTransport, SYNC_REQUEST_TIMEOUT_MS } from './transport.js';
+import { createFetchSyncTransport, fetchWhole, SYNC_REQUEST_TIMEOUT_MS } from './transport.js';
 
 const PUSH: PushRequest = { deviceId: 'device-1', ops: [] };
 // api/01 §4's real shape: no deviceId (the token identifies the device), and
@@ -32,6 +32,31 @@ function transport(fetchImpl: typeof fetch, token: string | null = 'bdt_secret')
 }
 
 describe('a server that never answers', () => {
+  test('an answer whose body stops on the way fails after the timeout too', async () => {
+    vi.useFakeTimers();
+    try {
+      const stalled = () =>
+        Promise.resolve(new Response(new ReadableStream({ start: () => undefined })));
+      const outcome = fetchWhole(stalled as typeof fetch, 'https://x.test', {}, 1_000).then(
+        () => 'answered',
+        () => 'failed',
+      );
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await outcome).toBe('failed');
+      const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+      const photo = () =>
+        Promise.resolve(new Response(bytes, { headers: { 'Content-Type': 'image/jpeg' } }));
+      const whole = await fetchWhole(photo as typeof fetch, 'https://x.test', {}, 1_000);
+      expect(new Uint8Array(await whole.arrayBuffer())).toEqual(bytes);
+      const empty = () => Promise.resolve(new Response(null, { status: 204 }));
+      expect((await fetchWhole(empty as typeof fetch, 'https://x.test', {}, 1_000)).status).toBe(
+        204,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('a hung request fails as a network error after the timeout, and is aborted', async () => {
     vi.useFakeTimers();
     try {

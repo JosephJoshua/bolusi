@@ -98,7 +98,7 @@ import {
   shareMemory,
   switchLearning,
 } from '../ai/memories.js';
-import { runMeasure } from '../ai/catalog.js';
+import { mayCount, runMeasure } from '../ai/catalog.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
 import { closeMonth, reopenMonth, runReport } from '../reports/reports.js';
@@ -983,7 +983,10 @@ export function createAiRouter(deps: ServerDeps) {
               if (!spec.success) continue;
               let result: MeasureRes | null = null;
               try {
-                result = await runMeasure(db, chartQuery(spec.data, today), scope.readable);
+                const query = chartQuery(spec.data, today);
+                if (await mayCount(query, scope.readable)) {
+                  result = await runMeasure(db, query, scope.readable);
+                }
               } catch (error) {
                 if (!(error instanceof ApiError)) throw error;
               }

@@ -958,6 +958,9 @@ export async function requireReversible(
   }
 }
 
+/** Comes before every id, and is one: the server's id columns take nothing but uuids. */
+const NO_ENTITY = '00000000-0000-0000-0000-000000000000';
+
 /**
  * Whether a receipt's parts could all leave this store's stock now (`requireReversible`): what a
  * screen offers to void.
@@ -970,7 +973,7 @@ export async function isReversible(
   try {
     await requireReversible(
       db,
-      { ...scope, timestamp: Number.MAX_SAFE_INTEGER, entityId: '' },
+      { ...scope, timestamp: Number.MAX_SAFE_INTEGER, entityId: NO_ENTITY },
       lines,
     );
     return true;

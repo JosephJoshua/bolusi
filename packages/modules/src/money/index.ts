@@ -118,3 +118,4 @@ export {
 } from './forecast.js';
 export type { SpendCheck } from './spend-check.js';
 export { cashAdvice, type Advice, type AdviceFacts } from './advice.js';
+export { LATE_DAYS_BACK } from './late.js';

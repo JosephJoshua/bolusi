@@ -649,41 +649,117 @@ function correctedBy(draft: StoreDraft, open: readonly WorkHere[]): WorkHere | u
   return open.find((one) => likeness(one.draft, draft) === most);
 }
 
+/** What each draft tool fills in, as a person would say it. */
+const WORK_OF_TOOL: Readonly<Record<string, string>> = {
+  draft_cost: 'biaya',
+  draft_order: 'pesanan',
+  draft_transfer: 'kiriman',
+  draft_message: 'pesan',
+  draft_task: 'tugas',
+  draft_intake: 'servisan',
+  draft_repair_prices: 'harga servis',
+  draft_goods_prices: 'harga barang',
+  draft_reminder: 'pengingat',
+};
+const TOOL_OF_WORK: Readonly<Record<AiDraft['kind'], string>> = {
+  'money.cost': 'draft_cost',
+  'purchasing.order': 'draft_order',
+  'inventory.transfer': 'draft_transfer',
+  'repair.message': 'draft_message',
+  'chat.task': 'draft_task',
+  'repair.intake': 'draft_intake',
+  'repair.prices': 'draft_repair_prices',
+  'sales.prices': 'draft_goods_prices',
+  'assistant.reminder': 'draft_reminder',
+};
+
+/** One piece of work by what tells it from the others of its kind; null when nothing does. */
+function workNamed(draft: AiDraft): string | null {
+  switch (draft.kind) {
+    case 'money.cost':
+      return draft.reason === '' ? null : `biaya "${draft.reason}"`;
+    case 'purchasing.order': {
+      const of = draft.supplierName ?? draft.lines[0]?.name;
+      return of === undefined ? null : `pesanan ${of}`;
+    }
+    case 'inventory.transfer':
+      return `kiriman ke ${draft.toStoreName}`;
+    case 'chat.task':
+      return `tugas untuk ${draft.assigneeName}`;
+    case 'repair.intake':
+      return draft.customerName === '' ? null : `servisan ${draft.customerName}`;
+    case 'assistant.reminder':
+      return `pengingat "${draft.title}"`;
+    case 'repair.message':
+      return `pesan untuk ${draft.customerName}`;
+    case 'repair.prices':
+    case 'sales.prices':
+      return null;
+  }
+}
+
 /**
- * Goods for more stores, or tasks for more people, than the one filled in: said, so the rest is
- * asked for and not forgotten.
+ * Whether two fillings are one piece of work, filled in twice in much the same words. Stricter than
+ * `likeness`: two jobs of a kind often share a word, and the one taken for the other is lost unseen.
+ */
+function sameWork(a: AiDraft, b: AiDraft): boolean {
+  const alike = (one: string, other: string): boolean =>
+    one.trim().toLowerCase() === other.trim().toLowerCase() || wordsShared(one, other) > 0;
+  if (a.kind === 'money.cost' && b.kind === 'money.cost') {
+    const amounts = a.amountRp === null || b.amountRp === null || a.amountRp === b.amountRp;
+    return amounts && alike(a.reason, b.reason);
+  }
+  if (a.kind === 'assistant.reminder' && b.kind === 'assistant.reminder') {
+    return toldBy(a) === toldBy(b) && alike(a.title, b.title);
+  }
+  if (a.kind === 'repair.intake' && b.kind === 'repair.intake') {
+    return alike(a.customerName, b.customerName);
+  }
+  if (a.kind === 'repair.message' && b.kind === 'repair.message') return a.ticketId === b.ticketId;
+  if (a.kind === 'chat.task' && b.kind === 'chat.task') {
+    return a.assigneeId === b.assigneeId && alike(a.text, b.text);
+  }
+  if (a.kind === 'inventory.transfer' && b.kind === 'inventory.transfer') {
+    return a.toStoreId === b.toStoreId;
+  }
+  if (a.kind === 'purchasing.order' && b.kind === 'purchasing.order') {
+    return a.supplierId === b.supplierId && likeness(a, b) > 0;
+  }
+  if (a.kind === 'repair.message' || b.kind === 'repair.message') return false;
+  return likeness(a, b) > 0;
+}
+
+/**
+ * One card is shown at a time. Whatever else was asked in the same breath is said, so it is asked
+ * for next and nobody takes it for done. `refused` are the calls that filled nothing in.
  */
 function leftForLater(
   draft: AiDraft,
   drafted: readonly ToolOutcome[],
   refused: readonly string[],
 ): string {
-  if (draft.kind === 'chat.task') {
-    // Filled in twice for one person in much the same words, it is the same task.
-    const others = drafted.flatMap(({ draft: one }) =>
-      one?.kind === 'chat.task' &&
-      (one.assigneeId !== draft.assigneeId || wordsShared(one.text, draft.text) === 0)
-        ? [one]
-        : [],
-    );
-    if (others.length === 0 && !refused.includes('draft_task')) return '';
-    // One that was refused, or is for the same person, has no name of its own to go by.
-    const named =
-      !refused.includes('draft_task') && others.every((one) => one.assigneeId !== draft.assigneeId);
-    const which = named
-      ? `Tugas untuk ${[...new Set(others.map((one) => one.assigneeName))].join(' dan ')}`
-      : 'Tugas lainnya';
-    return ` ${which} belum saya siapkan. Minta setelah yang ini.`;
-  }
-  if (draft.kind !== 'inventory.transfer') return '';
   const others = drafted.flatMap(({ draft: one }) =>
-    one?.kind === 'inventory.transfer' && one.toStoreId !== draft.toStoreId
-      ? [one.toStoreName]
-      : [],
+    one !== undefined && !sameWork(one, draft) ? [one] : [],
   );
-  return others.length === 0
-    ? ''
-    : ` Kiriman ke ${[...new Set(others)].join(' dan ')} belum saya siapkan. Minta setelah yang ini.`;
+  const mine = workNamed(draft);
+  // By tool, in the order asked: the names of what it left, null among them for one without its own.
+  const left = new Map<string, (string | null)[]>();
+  const leave = (tool: string, name: string | null): void =>
+    void left.set(tool, [...(left.get(tool) ?? []), name]);
+  for (const one of others) {
+    const name = workNamed(one);
+    leave(TOOL_OF_WORK[one.kind], name === mine ? null : name);
+  }
+  for (const tool of refused) if (WORK_OF_TOOL[tool] !== undefined) leave(tool, null);
+  if (left.size === 0) return '';
+  const said = [...left].flatMap(([tool, names]) => {
+    const named = names.filter((name) => name !== null);
+    if (named.length === names.length) return [...new Set(named)];
+    const work = WORK_OF_TOOL[tool]!;
+    return [tool === TOOL_OF_WORK[draft.kind] ? `${work} lainnya` : work];
+  });
+  const all = said.length === 1 ? said[0]! : `${said.slice(0, -1).join(', ')} dan ${said.at(-1)!}`;
+  return ` ${all.charAt(0).toUpperCase()}${all.slice(1)} belum saya siapkan. Minta setelah yang ini.`;
 }
 
 /** A change and nothing else: "jadi 90 ribu", "eh, 5 aja". Anything more may name something new. */

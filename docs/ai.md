@@ -237,7 +237,7 @@ with no intake photo is not looked at.
 
 `POST /v1/ai/read/nota` reads a supplier's nota from a photo the store already
 uploaded. It needs the role switch "Baca kertas dengan AI" (`platform.ai_scan`),
-on for owners and Manajer. The model only copies lines and numbers as written and
+on for owners and Manajer. A kept nota photo shows buy prices, so only whoever buys opens it (`mediaRead`). The model only copies lines and numbers as written and
 marks lines it could not read clearly; the server then checks each line's
 quantity times price and the lines against the total. Matching lines to the
 store's items happens on the device. A photo is read once: the reading is kept in
@@ -286,8 +286,8 @@ In Terima barang, "Isi dari foto nota" keeps the photo on the order first
 asks the server to read it every few seconds for two minutes; "Tambah halaman"
 adds the next page. A form opened later picks up the pages taken since the last
 delivery. `purchasing/nota-match.ts` matches every line to a part of the order by that rule. Lines that are plainly one part add up on
-it, its price their average (marked when they differ); a line counted by the lusin or dus is
-marked and its price left empty, since how many pieces that is, is the person's to say; once they
+it, its price their average (marked when they differ); a line counted by the lusin or dus,
+in its words or in the unit beside its count, is marked and its price left empty, since how many pieces that is, is the person's to say; once they
 type the pieces, the line's amount over them is the price when it divides exactly. A page most of
 whose lines another page says too is said once at the top to be the same page, with the way to
 remove it, and saving asks first while it stands. Until a page is read the ordinary

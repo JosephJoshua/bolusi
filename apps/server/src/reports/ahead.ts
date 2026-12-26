@@ -175,11 +175,33 @@ async function pastDays(db: TenantDb, { storeIds, now }: Scope): Promise<PastDay
   return [...days].map(([day, sums]) => ({ day, ...sums }));
 }
 
+/**
+ * The first day the stores kept their records. One written down late stands on an earlier day
+ * (money/late.ts), which says nothing of the days between.
+ */
 async function recordsFrom(db: TenantDb, storeIds: readonly string[]): Promise<string | null> {
   const row = await db
     .selectFrom(ledgerLines(db))
     .select(sql<string | null>`MIN(at)`.as('at'))
     .where('storeId', 'in', [...storeIds])
+    .where(({ not, exists, or, selectFrom }) =>
+      not(
+        or([
+          exists(
+            selectFrom('moneyEntries as e')
+              .select('e.id')
+              .whereRef('e.id', '=', 'l.entryId')
+              .where('e.recordedAt', 'is not', null),
+          ),
+          exists(
+            selectFrom('moneyOwnerEntries as o')
+              .select('o.id')
+              .whereRef('o.id', '=', 'l.entryId')
+              .where('o.recordedAt', 'is not', null),
+          ),
+        ]),
+      ),
+    )
     .executeTakeFirst();
   return row?.at == null ? null : storeDayOf(Number(row.at));
 }
