@@ -78,8 +78,17 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     const panel = page.getByTestId('repair.desk.opening');
     await panel.scrollIntoViewIfNeeded();
-    await expect(page.getByTestId('repair.desk.opening.none')).toBeVisible();
+    await expect(page.getByTestId('repair.desk.opening.ask')).toBeVisible();
     await check(`empty-${size}`);
+
+    // ── a store that owed nothing says so, and can take it back ───────────────────────────────
+    await page.getByTestId('repair.desk.opening.answerNone').click();
+    const answered = page.getByTestId('repair.desk.opening.answered');
+    await expect(answered).toContainText('Tidak ada utang atau bon lama.');
+    await answered.scrollIntoViewIfNeeded();
+    await check(`answered-none-${size}`);
+    await page.getByTestId('repair.desk.opening.answerChange').click();
+    await expect(answered).toHaveCount(0);
 
     // ── the sheet: what is entered, what needs fixing ─────────────────────────────────────────
     await page.getByTestId('repair.desk.opening.import').click();

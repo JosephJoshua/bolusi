@@ -74,6 +74,8 @@ import {
   bandOf,
   rankedAttention,
   rankedKinds,
+  kindTitle,
+  RANKED_SEARCH,
   rankedRowId,
   type RankedRow,
 } from '../attention-rank.js';
@@ -310,22 +312,11 @@ export function AttentionPage({
         sectionItems,
         { ...view, page: 1, pageSize: Number.MAX_SAFE_INTEGER },
         {
-          id: rankedRowId,
-          document: (item) => ({
-            text: [
-              kindTitle(item),
-              item.line.what,
-              item.line.on ?? '',
-              item.line.note ?? '',
-              item.line.meta,
-            ],
-            codes: [itemTicketNumber(item)],
-          }),
+          ...RANKED_SEARCH,
           matches: (item, facets) =>
             item.section !== 'requests' ||
             facets.kinds.length === 0 ||
             facets.kinds.includes(item.request.request.kind),
-          value: () => null,
         },
         synonyms,
       ),
@@ -1370,19 +1361,6 @@ function BandTitle({ lead }: { readonly lead: BandLead }): React.JSX.Element {
       )}
     </span>
   );
-}
-
-/** What kind of record a row is; a list says so itself. */
-function kindTitle(item: RankedRow): string {
-  return item.section === 'list' ? '' : tn(ATTENTION_SECTION_COPY[item.section].title);
-}
-
-/** The servisan number a row is on, for search by code; none for a flagged record. */
-function itemTicketNumber(item: RankedRow): string {
-  if (item.section === 'requests') return item.request.ticket?.ticketNumber ?? '';
-  if (item.section === 'wrongGrades') return item.ticket.ticket.ticketNumber;
-  if (item.section === 'outsidePay') return item.job.ticketNumber;
-  return '';
 }
 
 /** A deadline as its chip: a clock while it is close, the warning sign once it has passed. */

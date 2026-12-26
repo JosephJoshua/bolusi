@@ -214,6 +214,10 @@ const source = {
         saveFailed: 'Tanda tangan gagal disimpan. Coba lagi.',
         notSaved: 'Tanda tangan gagal disimpan.',
       },
+      refresh: {
+        offline: 'Tidak ada internet. Data belum diperbarui.',
+        failed: 'Data belum disinkronkan. Coba lagi.',
+      },
       handoff: {
         usePhone: 'Gunakan HP',
         useWebcam: 'Gunakan webcam',
@@ -1652,6 +1656,7 @@ const source = {
         same: 'Sama dengan {than}',
         whole: '{than}, sehari penuh: {amount}',
         returned: '{count} sudah diambil',
+        refunded: '{amount} dikembalikan ke pelanggan',
         late: '{count} terlambat',
         low: '{count} perlu dipesan',
         open: {
@@ -3304,6 +3309,10 @@ export const resources = {
           saveFailed: 'Couldn’t save the signature. Try again.',
           notSaved: 'The signature could not be saved.',
         },
+        refresh: {
+          offline: 'No internet. Nothing new was brought in.',
+          failed: 'Not synced yet. Try again.',
+        },
         handoff: {
           usePhone: 'Use a phone',
           useWebcam: 'Use the webcam',
@@ -4761,6 +4770,7 @@ export const resources = {
           same: 'Same as {than}',
           whole: '{than} was {amount} for the whole day',
           returned: '{count} picked up',
+          refunded: '{amount} given back to customers',
           late: '{count} late',
           low: '{count} to order',
           open: {

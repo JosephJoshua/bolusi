@@ -384,6 +384,7 @@ describe('a supplier order in packs', () => {
       supplierId: 's',
       orderNumber: 'PO-K7Q-0001',
       lines: [{ itemId: 'tg', name: 'TG', qty: 30, received: 30, returned: 0, inPack: PAK }],
+      unordered: [],
     } as unknown as OrderDetailRow;
     const dus = { name: 'Dus', size: 12 };
     expect(billDraftFromOrder(order, [], new Map([['tg', dus]])).lines[0]).toMatchObject({

@@ -31,6 +31,8 @@ import {
   TextInput,
   type,
   numeric,
+  pullControl,
+  usePullRefresh,
 } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -123,6 +125,7 @@ export function SalesHistorySurface({
   open = null,
   testID = 'sales.history',
 }: SalesHistorySurfaceProps): React.JSX.Element {
+  const pull = usePullRefresh();
   const [day, setDay] = useState<number | null>(null);
   // The sale open, with what is open over it ("Batalkan penjualan", "Retur barang"): one value, so
   // a step opened on one sale never stands over another.
@@ -251,6 +254,7 @@ export function SalesHistorySurface({
             <ScrollView
               style={styles.list}
               contentContainerStyle={styles.listContent}
+              refreshControl={pullControl(pull)}
               testID={`${testID}.list`}
             >
               <Rows>

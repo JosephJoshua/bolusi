@@ -430,6 +430,79 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
 });
 
+test('goods nobody ordered are added from their nota line or by hand, and marked on the order', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openBuying(page);
+  await page
+    .locator('[data-testid^="purchasing.orders.row."]')
+    .filter({ hasText: 'Mitra Ponsel' })
+    .filter({ hasText: 'Dipesan' })
+    .first()
+    .click();
+  await tap(page, 'purchasing.order.receive');
+
+  // By hand, under the ordered lines; taken out again.
+  await page.getByTestId('purchasing.receive.addOther').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-add-other');
+  await tap(page, 'purchasing.receive.addOther');
+  await page.getByTestId('purchasing.receive.add.search').first().locator('input').fill('softcase');
+  const choice = page.locator('[data-testid^="purchasing.receive.add.choice."]').first();
+  await expect(choice).toBeVisible();
+  await page.waitForTimeout(500);
+  await shoot(page, 'extra-pick');
+  await choice.click();
+  const byHand = page
+    .locator('[data-testid^="purchasing.receive.line."][data-testid$=".remove"]')
+    .first();
+  await byHand.scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-by-hand');
+  await byHand.click();
+  await expect(byHand).toHaveCount(0);
+
+  // The nota's last line is a part of Barang nobody ordered: one tap counts it in.
+  await page.getByTestId('purchasing.receive.nota.take').first().scrollIntoViewIfNeeded();
+  await tap(page, 'purchasing.receive.nota.take');
+  await tap(page, 'purchasing.receive.nota.add');
+  await page
+    .getByTestId('purchasing.receive.nota.filter')
+    .first()
+    .getByText(/^Perlu dicek/)
+    .click();
+  const add = page.getByTestId('purchasing.receive.nota.row.23.add').first();
+  await expect(add).toContainText('Tambah: Softcase Apple iPhone 13 Hitam');
+  await add.scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-offered');
+  await add.click();
+  await page
+    .getByTestId('purchasing.receive.nota.filter')
+    .first()
+    .getByText(/^Semua/)
+    .click();
+  const row = page.getByTestId('purchasing.receive.nota.row.23').first();
+  await expect(row).toContainText('Tidak dipesan');
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-added');
+
+  await page.getByTestId('purchasing.receive.primary').last().click();
+  await expect(page.getByTestId('purchasing.receive.asks').last()).toBeVisible();
+  await page.getByTestId('purchasing.receive.primary').last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Barang masuk ke stok.',
+  );
+  await shoot(page, 'extra-order-top');
+  const extra = page
+    .locator('[data-testid^="purchasing.order.line."]')
+    .filter({ hasText: 'Softcase Apple iPhone 13 Hitam' })
+    .first();
+  await expect(extra).toContainText('Tidak dipesan');
+  await extra.scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-order-line');
+  await page.getByTestId('purchasing.order.receipts').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-order-history');
+});
+
 test('an owner archives a supplier after a confirm that names it', async ({ page }) => {
   await openBuying(page);
   await tap(page, 'purchasing.orders.filter.suppliers');
