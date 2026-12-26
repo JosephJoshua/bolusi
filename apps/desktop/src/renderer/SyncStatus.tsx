@@ -20,7 +20,6 @@ import {
   clockNotice,
   refusedOpIds,
   refusedOps,
-  SYNC_TITLE_KEY,
   syncTitleKey,
   syncLead,
   syncProblems,
@@ -109,7 +108,7 @@ export function SyncStatusButton({
   useUpdateWhenNeeded(syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded'));
   const state = syncTitleState(input);
   const Icon = ICON[state];
-  const title = t(SYNC_TITLE_KEY[state]);
+  const title = t(syncTitleKey(input));
   return (
     <>
       {/* A narrow window keeps the icon, named by its tooltip; a wide one says it in words too. */}

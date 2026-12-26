@@ -501,8 +501,8 @@ export function SyncStatusScreen({
             <ListRow
               key={refusals.userId}
               leading={
-                <View style={styles.rowIcon}>
-                  <Icon name="rejected" size={size.iconInline} color={color.danger} />
+                <View style={[styles.rowIcon, styles.rowIconColleague]}>
+                  <Icon name="warning" size={size.iconInline} color={color.warning} />
                 </View>
               }
               primaryText={keepNumbersWhole(colleagueRefusalLine(refusals))}
@@ -642,6 +642,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rowIconHeld: { backgroundColor: color.surfaceAlt },
+  rowIconColleague: { backgroundColor: color.warningBg },
   disabledReason: {
     ...type.bodySm,
     color: color.textMuted,

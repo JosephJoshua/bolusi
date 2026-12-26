@@ -212,40 +212,50 @@ export async function readSyncStatusRows(
   };
 }
 
-/** Refused changes their maker has not marked checked yet (`markRejectionsHandled`). */
+/** Refused changes their maker has not marked checked yet (`markRejectionsHandled`), newest first. */
 function openRejections(db: Kysely<ClientDatabase>) {
   return (
     db
       .selectFrom('operations')
+      .select([
+        'id',
+        'type',
+        'entityType',
+        'entityId',
+        'userId',
+        'timestampMs',
+        'rejectionCode',
+        'rejectionReason',
+        'seq',
+      ])
       .where('syncStatus', '=', 'rejected')
       // Who signed in and out is no work of theirs: there is nothing to redo.
       .where('type', 'not in', SIGN_IN_OP_TYPES)
       .where('rejectionHandledAt', 'is', null)
+      .orderBy('timestampMs', 'desc')
   );
 }
 
-/** One person's refused changes, newest first, each listed with what fell with it. */
+type OpenRejection = Awaited<ReturnType<ReturnType<typeof openRejections>['execute']>>[number];
+
+/** One person's refused changes. */
 async function readRejected(
   db: Kysely<ClientDatabase>,
   subjects: RejectedSubjectReaders,
   userId: string,
 ): Promise<readonly RejectedOpRow[]> {
-  const rejectedRows = await openRejections(db)
-    .select([
-      'id',
-      'type',
-      'entityType',
-      'entityId',
-      'timestampMs',
-      'rejectionCode',
-      'rejectionReason',
-      'seq',
-    ])
+  const rows = await openRejections(db)
     .where('userId', '=', userId)
-    .orderBy('timestampMs', 'desc')
     .limit(REJECTED_LIST_LIMIT)
     .execute();
-  const subjectOf = await readRejectedSubjects(db, subjects, rejectedRows);
+  return listRejected(rows, await readRejectedSubjects(db, subjects, rows));
+}
+
+/** One person's refused changes as they are listed: each with what fell with it. */
+function listRejected(
+  rejectedRows: readonly OpenRejection[],
+  subjectOf: ReadonlyMap<string, string | RejectedSubject>,
+): readonly RejectedOpRow[] {
   const byOp = new Map(rejectedRows.map((row) => [row.id, row]));
   /** The refused op this one is listed under: itself, unless its record's first op is here too. */
   const leadOf = (row: (typeof rejectedRows)[number]): string | null => {
@@ -294,19 +304,27 @@ async function readColleagueRefusals(
   subjects: RejectedSubjectReaders,
   userId: string,
 ): Promise<readonly ColleagueRefusals[]> {
-  const makers = await openRejections(db)
-    .leftJoin('usersDirectory', 'usersDirectory.id', 'operations.userId')
-    .select(['operations.userId', 'usersDirectory.name'])
-    .distinct()
-    .where('operations.userId', '!=', userId)
-    .execute();
-  const counted = await Promise.all(
-    makers.map(async (maker) => ({
-      userId: maker.userId,
-      name: maker.name,
-      count: refusedOps({ rejected: await readRejected(db, subjects, maker.userId) }).length,
-    })),
-  );
+  const byMaker = new Map<string, OpenRejection[]>();
+  for (const row of await openRejections(db).where('userId', '!=', userId).execute()) {
+    const rows = byMaker.get(row.userId);
+    if (rows === undefined) byMaker.set(row.userId, [row]);
+    else if (rows.length < REJECTED_LIST_LIMIT) rows.push(row);
+  }
+  if (byMaker.size === 0) return [];
+  const [subjectOf, people] = await Promise.all([
+    readRejectedSubjects(db, subjects, [...byMaker.values()].flat()),
+    db
+      .selectFrom('usersDirectory')
+      .select(['id', 'name'])
+      .where('id', 'in', [...byMaker.keys()])
+      .execute(),
+  ]);
+  const nameOf = new Map(people.map(({ id, name }) => [id, name]));
+  const counted = [...byMaker].map(([maker, rows]) => ({
+    userId: maker,
+    name: nameOf.get(maker) ?? null,
+    count: refusedOps({ rejected: listRejected(rows, subjectOf) }).length,
+  }));
   return counted
     .filter(({ count }) => count > 0)
     .sort((a, b) => b.count - a.count || (a.name ?? '').localeCompare(b.name ?? ''));

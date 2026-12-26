@@ -387,6 +387,9 @@ test('a refused intake is one row that says whose it was, with the reason of its
     [opened.id, 'Servisan XC9-0007 · Kembar Satu'],
   ]);
   expect(reads.rejected[1]!.rejectionReason).toBe('TIMESTAMP_AHEAD');
+  // A colleague is told the number its maker sees listed, not the number of refused records.
+  const seen = await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, 'someone-else');
+  expect(seen.colleagueRefusals.map(({ count }) => count)).toEqual([2]);
 
   await markRejectionsHandled(db, maker, refusedOpIds(refusedOps(reads)), 10);
   expect((await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, maker)).rejected).toEqual([]);

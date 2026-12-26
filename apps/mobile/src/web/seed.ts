@@ -296,7 +296,10 @@ export const SYNC_STATUS_STATES = {
   // Colleagues whose refused work waits for them: the reader's own work is all sent.
   colleagueRefused: () => demoSyncInput({ colleagueRefusals: DEMO_COLLEAGUE_REFUSALS }),
   colleagueAndOwnRefused: () =>
-    demoSyncInput({ rejected: DEMO_REJECTED, colleagueRefusals: DEMO_COLLEAGUE_REFUSALS }),
+    demoSyncInput({
+      rejected: DEMO_REJECTED.slice(0, 1),
+      colleagueRefusals: DEMO_COLLEAGUE_REFUSALS,
+    }),
   // The server no longer recognises this phone: work goes on, nothing sends until it is re-enrolled.
   unrecognised: () =>
     demoSyncInput({

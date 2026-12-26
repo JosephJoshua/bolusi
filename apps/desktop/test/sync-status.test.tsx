@@ -304,5 +304,9 @@ test("a colleague's refused work is one line, and nothing here can mark it check
   expect(screen.getByTestId('desktop.sync.dialog').textContent).toContain(
     'Perubahan Anda sudah disinkronkan',
   );
+  // The title bar claims no more than the panel does.
+  expect(screen.getByTestId('desktop.sync').getAttribute('aria-label')).toBe(
+    'Perubahan Anda sudah disinkronkan',
+  );
   expect(screen.queryByTestId('desktop.sync.rejected.handled')).toBeNull();
 });
