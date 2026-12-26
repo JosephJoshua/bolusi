@@ -206,7 +206,9 @@ for (const [width, height] of [
     await check(`item-waited-${size}`);
     // Archiving it says so too.
     await page.getByTestId('inventory.desk.part.archive').click();
-    await expect(page.getByRole('dialog')).toContainText('masih ditunggu 1 pelanggan');
+    await expect(page.getByRole('dialog')).toContainText(
+      'Ada 1 servisan atau janji yang menunggu barang ini.',
+    );
     await check(`item-waited-archive-${size}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Kembali' }).click();
     await waited.getByRole('button').first().click();
@@ -225,7 +227,8 @@ for (const [width, height] of [
     await page.getByTestId('desktop.beranda.store').getByText('Toko Sorong Kota').click();
     const money = page.getByTestId('desktop.beranda.card.payments.open');
     await page.getByTestId('desktop.beranda.period').getByText('Bulan ini').click();
-    await expect(money).toHaveText('Buka riwayat Kas');
+    await expect(money).toHaveText('Lihat kas per hari');
+    await money.scrollIntoViewIfNeeded();
     await check(`beranda-month-money-${size}`);
     await money.click();
     await expect(page.getByRole('tab', { name: 'Riwayat' })).toHaveAttribute(

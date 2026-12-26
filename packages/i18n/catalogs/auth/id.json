@@ -1332,7 +1332,7 @@
     "low": "{count} perlu dipesan",
     "open": {
       "kas": "Buka Kas",
-      "history": "Buka riwayat Kas",
+      "history": "Lihat kas per hari",
       "kasAt": "Buka Kas {store}",
       "board": "Buka Servisan",
       "late": "Lihat yang terlambat",

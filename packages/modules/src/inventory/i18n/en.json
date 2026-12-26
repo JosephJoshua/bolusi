@@ -290,10 +290,10 @@
     "increase": "More"
   },
   "archive": {
-    "title": "Archive this item?",
+    "title": "Archive {name}?",
     "message": "It can no longer be taken for repairs. Its history stays.",
     "stock": "This item still has stock: {stores}.",
-    "waited": "Customers still waiting for this item: {count}.",
+    "waited": "Repairs or bookings waiting for this item: {count}.",
     "here": "{count} in this store",
     "there": "{count} in {store}",
     "unread": "Stock in other stores cannot be read yet.",

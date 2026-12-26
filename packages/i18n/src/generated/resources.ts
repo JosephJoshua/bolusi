@@ -1661,7 +1661,7 @@ const source = {
         low: '{count} perlu dipesan',
         open: {
           kas: 'Buka Kas',
-          history: 'Buka riwayat Kas',
+          history: 'Lihat kas per hari',
           kasAt: 'Buka Kas {store}',
           board: 'Buka Servisan',
           late: 'Lihat yang terlambat',
@@ -4815,7 +4815,7 @@ export const resources = {
           low: '{count} to order',
           open: {
             kas: 'Open Cash',
-            history: 'Open Kas history',
+            history: 'See cash day by day',
             kasAt: 'Open Cash at {store}',
             board: 'Open Repairs',
             late: 'See the late ones',

@@ -1332,7 +1332,7 @@
     "low": "{count} to order",
     "open": {
       "kas": "Open Cash",
-      "history": "Open Kas history",
+      "history": "See cash day by day",
       "kasAt": "Open Cash at {store}",
       "board": "Open Repairs",
       "late": "See the late ones",

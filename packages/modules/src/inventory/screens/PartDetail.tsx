@@ -234,7 +234,7 @@ export function PartDetail({
       overlay={
         confirmArchive && part !== undefined ? (
           <ConfirmSheet
-            title={ti('inventory.archive.title')}
+            title={ti('inventory.archive.title', { name: part.name })}
             message={archiveMessage}
             confirmLabel={ti('inventory.action.archive')}
             onConfirm={() => setArchived(part, true)}

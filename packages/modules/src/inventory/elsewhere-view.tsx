@@ -96,15 +96,15 @@ export function useStockElsewhere(part: {
 }
 
 /**
- * What archiving an item asks: how many pieces are still in stock, here and in the other stores this
- * device can read, and how many customers here wait for it, so nobody takes an item off the list
+ * What archiving an item asks, a line each: how many pieces are still in stock, here and in the other stores this
+ * device can read, and how many servisan and bookings here wait for it, so nobody takes an item off the list
  * without knowing it is on a shelf or spoken for.
  */
 export function useArchiveMessage(
   part: ArchivePart | undefined,
   /** The question is on screen: only then are the other stores read. */
   asking: boolean,
-): string {
+): readonly string[] {
   const elsewhere = useStockElsewhere(asking && part !== undefined ? part : NOTHING_ASKED);
   const here = part === undefined ? 0 : part.onHand + part.rusak;
   const waiting = useWaitedItem(part?.id ?? '')?.lines.length ?? 0;
@@ -117,14 +117,14 @@ export function useArchiveMessage(
       : []),
   ];
   return [
-    ...(stores.length === 0 ? [] : [ti('inventory.archive.stock', { stores: stores.join(', ') })]),
     ...(waiting === 0 ? [] : [ti('inventory.archive.waited', { count: waiting })]),
+    ...(stores.length === 0 ? [] : [ti('inventory.archive.stock', { stores: stores.join(', ') })]),
     ...(elsewhere.shown &&
     (elsewhere.state.kind === 'offline' || elsewhere.state.kind === 'unavailable')
       ? [ti('inventory.archive.unread')]
       : []),
     ti('inventory.archive.message'),
-  ].join(' ');
+  ];
 }
 
 interface ArchivePart {
