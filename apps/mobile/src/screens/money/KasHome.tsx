@@ -231,7 +231,14 @@ export function KasHome({
           />
         );
       case 'checks':
-        return <PaymentChecksStep chrome={stepChrome} now={now} onBack={toBoard} />;
+        return (
+          <PaymentChecksStep
+            chrome={stepChrome}
+            now={now}
+            onBack={toBoard}
+            openDocument={openDocument}
+          />
+        );
       case 'positions':
         return <KasPositions chrome={stepChrome} now={now} onBack={toBoard} />;
       case 'count':

@@ -157,6 +157,9 @@ export interface ReceiptOutput {
         /** Whether cash paid by or given back to a customer opens the drawer wired to this printer; off until turned on. */
         opensDrawer(): Promise<boolean>;
         setOpensDrawer(on: boolean): Promise<void>;
+        /** Whether a sale's receipt prints by itself once it is saved; off until turned on. */
+        printsAlone(): Promise<boolean>;
+        setPrintsAlone(on: boolean): Promise<void>;
         /** Sends the drawer's pulse to the picked printer. */
         pulseDrawer(bytes: Uint8Array, jobName: string): Promise<void>;
       }

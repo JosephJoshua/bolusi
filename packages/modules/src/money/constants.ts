@@ -473,6 +473,8 @@ export const MAX_DRAWER_ROLES = 50;
  * payment, until the payment is voided or checked again as `matched`.
  */
 export const PAYMENT_CHECK_OUTCOMES = ['matched', 'missing'] as const;
+/** The most payments one "Cocok" answers for: a push request holds 1024 ops. */
+export const MAX_CHECKED_AT_ONCE = 1_000;
 export type PaymentCheckOutcome = (typeof PAYMENT_CHECK_OUTCOMES)[number];
 
 /** Who confirmed a payment on their side; such a payment needs no check against a statement. */
@@ -572,6 +574,9 @@ export const OTHER_CATEGORY = 'other';
 export const MAX_REFERENCE = 100;
 export const MAX_DOCUMENT_LABEL = 80;
 export const MAX_ACCOUNT_NAME = 60;
+/** A bank account's number: digits alone. */
+export const BANK_NUMBER = /^\d{6,20}$/;
+export const MAX_BANK_HOLDER = 100;
 
 /**
  * The reason a refund made at handover records: a code, so the history reads it in each reader's

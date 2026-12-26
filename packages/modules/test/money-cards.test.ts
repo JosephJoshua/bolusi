@@ -202,6 +202,7 @@ describe('Cocokkan mutasi', () => {
       rows: [],
       matched: [],
       cards,
+      days: [],
       more: false,
       customers: new Map<string, string>(),
       accounts: [],

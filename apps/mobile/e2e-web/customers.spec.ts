@@ -103,9 +103,12 @@ test('an owner sees what a customer still owes and takes it from their page', as
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
   await shoot(page, 'pay');
   await tap(page, 'sales.customers.pay.primary');
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Pembayaran diterima.',
-  );
+  // What was recorded, to print or send, before going back to them.
+  await expect(page.getByTestId('sales.customers.pay.proof.outcome')).toContainText('350.000');
+  await expect(page.getByTestId('sales.customers.pay.proof.left')).toContainText(/Rp\s0/);
+  await expect(page.getByTestId('sales.customers.pay.proof.send')).toBeEnabled();
+  await shoot(page, 'proof');
+  await tap(page, 'sales.customers.pay.proof.primary');
   await expect(page.getByTestId('sales.customers.page.owed')).toHaveCount(0);
   await shoot(page, 'paid');
 });
@@ -235,9 +238,8 @@ test('a sale still owing on bon says when it falls due and takes its payment', a
   await expect(page.getByTestId('sales.history.sale.pay.owed').first()).toContainText('350.000');
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
   await tap(page, 'sales.history.sale.pay.primary');
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Pembayaran bon diterima.',
-  );
+  await expect(page.getByTestId('sales.history.sale.pay.proof.left')).toContainText(/Rp\s0/);
+  await tap(page, 'sales.history.sale.pay.proof.primary');
   await expect(page.getByTestId('sales.history.sale.primary')).toHaveCount(0);
   await shoot(page, 'sale-bon-paid');
 });
@@ -339,6 +341,32 @@ test('an order from their link is on the customer page, and back returns there',
   await listed.click();
   await tap(page, 'sales.quotes.quote.primary');
   await expect(page.getByTestId('sales.sell.checkout.quote').first()).toBeVisible();
+});
+
+test('a new customer is added in Pelanggan, from what was searched for, and their page opens', async ({
+  page,
+}) => {
+  await openList(page, 'counter');
+  await page.getByTestId('sales.customers.search.field').first().fill('Yakobus Sroyer');
+  await tap(page, 'sales.customers.add');
+  await expect(page.getByTestId('sales.customers.new.name.field').first()).toHaveValue(
+    'Yakobus Sroyer',
+  );
+  // Someone here has the number already: their page is one tap away, and nobody is added twice.
+  await page.getByTestId('sales.customers.new.phone.field').first().fill('081299887766');
+  await expect(page.getByTestId('sales.customers.new.sameNumber').first()).toContainText(
+    'Yulianus Wenda',
+  );
+  await shoot(page, 'new-same-number');
+  await page.getByTestId('sales.customers.new.phone.field').first().fill('081234567890');
+  await shoot(page, 'new');
+  await tap(page, 'sales.customers.new.primary');
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await expect(page.getByText('Yakobus Sroyer').first()).toBeVisible();
+  await expect(
+    page.getByText('Pelanggan ditambahkan.').filter({ visible: true }).first(),
+  ).toBeVisible();
+  await shoot(page, 'new-page');
 });
 
 test('what a customer still comes for is on their page, and back from it returns there', async ({

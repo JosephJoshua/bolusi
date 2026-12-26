@@ -9,6 +9,7 @@ import { RETURN_DAYS } from './constants.js';
 import { tsales } from './i18n.js';
 import { paketsSaving, type SalePaket } from './paket.js';
 import { paketLabel } from './paket-copy.js';
+import { warrantyEnds } from './returns.js';
 import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 /** A payment as the receipt names it. */
@@ -31,6 +32,10 @@ export interface ReceiptSale {
     readonly unitPrice: number;
     /** "Jasa": work, not a piece to take home. */
     readonly service: boolean;
+    /** Its warranty in days from the sale; 0 for none. */
+    readonly warrantyDays: number;
+    /** Pieces of it brought back since. */
+    readonly returned: number;
   }[];
   /** What the customer paid: the lines less the discount, with its rounding. */
   readonly total: number;
@@ -51,6 +56,31 @@ export interface ReceiptSale {
   readonly payments: readonly ReceiptPayment[];
   /** What the buyer had left in their deposit ("Titipan") after the sale; null unless it paid. */
   readonly depositLeft: number | null;
+  /** What happened to it after the counter; null while nothing did. */
+  readonly since: SaleSince | null;
+}
+
+/** A payment or refund recorded on a sale after it was rung up. */
+export interface SinceMoney {
+  readonly at: number;
+  readonly method: string;
+  readonly amount: number;
+}
+
+/** Returns, bon payments, refunds and a cancel since the sale: its receipt proves them too. */
+export interface SaleSince {
+  readonly cancelledAt: number | null;
+  /** What its returns took off its total. */
+  readonly returnedAmount: number;
+  /** Taken off the bill besides its returns. */
+  readonly reducedAmount: number;
+  readonly bonPaid: readonly SinceMoney[];
+  readonly refunds: readonly (SinceMoney & {
+    /** Not money out: the worth of goods brought back, paying what replaced them. */
+    readonly moved: boolean;
+  })[];
+  /** Still owed on it now. */
+  readonly left: number;
 }
 
 /** A payment record on a sale, as Kas keeps it. */
@@ -129,7 +159,8 @@ export function saleOwing(
 /** "Kembalian", "Bon", "Belum dibayar" with when they fall due, and "Dikembalikan" after the payments, each only when there is some. */
 function backRows(sale: ReceiptSale): { label: string; amount: string }[] {
   const change = receiptChange(sale);
-  const refund = receiptRefund(sale);
+  // Once Kas has the money given back, its own row says it with the day.
+  const refund = sale.since?.refunds.some((one) => !one.moved) ? 0 : receiptRefund(sale);
   return [
     ...(change > 0 ? [{ label: tsales('sales.receipt.change'), amount: formatMoney(change) }] : []),
     ...(sale.bon > 0
@@ -151,6 +182,52 @@ function backRows(sale: ReceiptSale): { label: string; amount: string }[] {
           },
         ]),
   ];
+}
+
+/** What happened since the sale, each only when it did, then what is still owed on a bon. */
+function sinceRows(sale: ReceiptSale): { label: string; amount: string }[] {
+  const { since } = sale;
+  if (since === null) return [];
+  const off = (label: string, amount: number): { label: string; amount: string }[] =>
+    amount === 0 ? [] : [{ label, amount: `-${formatMoney(amount)}` }];
+  return [
+    ...off(tsales('sales.receipt.returned'), since.returnedAmount),
+    ...off(tsales('sales.receipt.reduced'), since.reducedAmount),
+    ...since.bonPaid.map((paid) => ({
+      label: tsales('sales.receipt.bonPaid', { date: paperDate(paid.at), method: paid.method }),
+      amount: formatMoney(paid.amount),
+    })),
+    ...since.refunds.map((refund) => ({
+      label: refund.moved
+        ? tsales('sales.exchange.moved')
+        : tsales('sales.receipt.refunded', { date: paperDate(refund.at), method: refund.method }),
+      amount: formatMoney(refund.amount),
+    })),
+    ...(sale.bon + sale.unpaid === 0 || since.cancelledAt !== null
+      ? []
+      : [{ label: tsales('sales.receipt.leftNow'), amount: formatMoney(since.left) }]),
+  ];
+}
+
+/** Under a line: the pieces brought back, then the warranty of those still out. */
+function lineNote(line: ReceiptSale['lines'][number], soldAt: number): string | null {
+  const notes = [
+    line.returned === 0 ? null : tsales('sales.receipt.returnedPieces', { count: line.returned }),
+    line.returned >= line.qty ? null : warrantyLine(line, soldAt),
+  ].filter((note) => note !== null);
+  return notes.length === 0 ? null : notes.join('. ');
+}
+
+/** "Garansi sampai 26/01/2027": the last day a line's warranty holds; null for none. */
+export function warrantyLine(
+  line: { readonly warrantyDays: number },
+  soldAt: number,
+): string | null {
+  return line.warrantyDays === 0
+    ? null
+    : tsales('sales.receipt.warranty', {
+        date: paperDate(warrantyEnds(soldAt, line.warrantyDays)),
+      });
 }
 
 function lineDetail(line: ReceiptSale['lines'][number]): string {
@@ -190,16 +267,20 @@ function pieceRows(sale: Pick<ReceiptSale, 'lines'>): { label: string; amount: s
 }
 
 /**
- * How long goods may come back, always said, then the store's own closing text or a thanks.
+ * How long goods may come back, said while the sale stands, then the store's own closing text or a thanks.
  * `written` is what the medium can carry of a line: one it leaves empty is left out.
  */
-function closingLines(receiptNote: string | null, written = (line: string) => line): string[] {
+function closingLines(
+  receiptNote: string | null,
+  stands: boolean,
+  written = (line: string) => line,
+): string[] {
   const own = (receiptNote ?? '')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => written(line).trim() !== '');
   return [
-    tsales('sales.receipt.returnPolicy', { days: RETURN_DAYS }),
+    ...(stands ? [tsales('sales.receipt.returnPolicy', { days: RETURN_DAYS })] : []),
     ...(own.length > 0 ? ['', ...own] : [tsales('sales.receipt.thanks')]),
   ];
 }
@@ -209,6 +290,7 @@ export function receiptDocument(
   header: PrintHeader,
   receiptNote: string | null,
 ): ReceiptDocument {
+  const cancelledAt = sale.since?.cancelledAt ?? null;
   return {
     jobName: tsales('sales.receipt.jobName', { number: sale.saleNumber }),
     header,
@@ -221,11 +303,15 @@ export function receiptDocument(
       ...(sale.customerName === null
         ? []
         : [{ label: tsales('sales.receipt.customer'), value: sale.customerName }]),
+      ...(cancelledAt === null
+        ? []
+        : [{ label: tsales('sales.receipt.cancelled'), value: paperDateTime(cancelledAt) }]),
     ],
     items: sale.lines.map((line) => ({
       name: line.name,
       detail: lineDetail(line),
       amount: formatMoney(line.qty * line.unitPrice),
+      note: lineNote(line, sale.soldAt) ?? undefined,
     })),
     totals: [
       ...pieceRows(sale),
@@ -236,8 +322,10 @@ export function receiptDocument(
         amount: formatMoney(payment.tendered ?? payment.amount),
       })),
       ...backRows(sale),
+      ...sinceRows(sale),
     ],
-    footer: closingLines(receiptNote, toPrinterAscii),
+    footer: closingLines(receiptNote, cancelledAt === null, toPrinterAscii),
+    barcode: sale.saleNumber,
   };
 }
 
@@ -247,29 +335,37 @@ export function receiptMessage(
   storeName: string,
   receiptNote: string | null,
 ): string {
+  const cancelledAt = sale.since?.cancelledAt ?? null;
   return [
     ...(sale.customerName === null
       ? []
       : [tsales('sales.receipt.greeting', { name: sale.customerName })]),
     tsales('sales.receipt.messageTitle', { number: sale.saleNumber, store: storeName }),
     paperDateTime(sale.soldAt),
+    ...(cancelledAt === null
+      ? []
+      : [`${tsales('sales.receipt.cancelled')}: ${paperDateTime(cancelledAt)}`]),
     '',
-    ...sale.lines.map((line) =>
-      tsales('sales.receipt.messageLine', {
-        name: line.name,
-        detail: lineDetail(line),
-        amount: formatMoney(line.qty * line.unitPrice),
-      }),
-    ),
+    ...sale.lines.flatMap((line) => {
+      const note = lineNote(line, sale.soldAt);
+      return [
+        tsales('sales.receipt.messageLine', {
+          name: line.name,
+          detail: lineDetail(line),
+          amount: formatMoney(line.qty * line.unitPrice),
+        }),
+        ...(note === null ? [] : [note]),
+      ];
+    }),
     '',
     ...[...pieceRows(sale), ...discountRows(sale)].map((row) => `${row.label}: ${row.amount}`),
     `${tsales('sales.receipt.total')}: ${formatMoney(sale.total)}`,
     ...sale.payments.map(
       (payment) => `${payment.method}: ${formatMoney(payment.tendered ?? payment.amount)}`,
     ),
-    ...backRows(sale).map((row) => `${row.label}: ${row.amount}`),
+    ...[...backRows(sale), ...sinceRows(sale)].map((row) => `${row.label}: ${row.amount}`),
     '',
-    ...closingLines(receiptNote),
+    ...closingLines(receiptNote, cancelledAt === null),
   ].join('\n');
 }
 

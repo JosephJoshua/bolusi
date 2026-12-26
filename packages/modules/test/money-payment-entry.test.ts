@@ -1,10 +1,15 @@
 // Taking a payment at the counter: a line whose method the store switched off while the form was
 // open is not quietly booked to the drawer; it asks for a method again. Change that looks like a
 // mistyped zero is asked about before it is saved.
-import { describe, expect, test } from 'vitest';
+import { initI18n } from '@bolusi/i18n';
+import { beforeAll, describe, expect, test } from 'vitest';
 
+import enCatalog from '../src/money/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/money/i18n/id.json' with { type: 'json' };
+import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { CASH_ACCOUNT } from '../src/money/constants.js';
 import {
+  cashShortcuts,
   changeLooksWrong,
   changeToCheck,
   chosenMethod,
@@ -23,6 +28,11 @@ import {
 import { methodsByHand } from '../src/money/qris-hooks.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
 
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerMoneyCatalog({ id: idCatalog, en: enCatalog });
+});
+
 const QRIS: PaymentAccountRow = {
   id: '01920000-0000-7000-8000-0000000000a1',
   kind: 'qris',
@@ -38,6 +48,19 @@ test('a line added to kept lines never shares a key with one of them', () => {
   // Three lines were added and the middle two removed before the handover was kept.
   expect(lastLineNumber([newPaymentLine('line0', 0), newPaymentLine('line3', 0)])).toBe(3);
   expect(lastLineNumber([])).toBe(0);
+});
+
+test('one press fills in the exact cash, or a note the customer most likely hands over', () => {
+  const sums = (amount: number) => cashShortcuts(amount).map((one) => Number(one.tendered));
+  expect(sums(37_000)).toEqual([37_000, 50_000, 100_000]);
+  expect(sums(5_000)).toEqual([5_000, 10_000, 20_000, 50_000]);
+  expect(sums(50_000)).toEqual([50_000, 100_000]);
+  // Above the largest note, the next whole 50.000 and 100.000, said once when they are the same.
+  expect(sums(125_000)).toEqual([125_000, 150_000, 200_000]);
+  expect(sums(160_000)).toEqual([160_000, 200_000]);
+  expect(sums(300_000)).toEqual([300_000]);
+  expect(sums(0)).toEqual([]);
+  expect(cashShortcuts(37_000)[0]?.label).toBe('Uang pas');
 });
 
 describe('followDue', () => {

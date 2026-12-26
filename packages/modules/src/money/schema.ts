@@ -21,6 +21,8 @@ export interface MoneyAccountsTable {
   roleIdsJson: string | null;
   /** Drawers only: the most one cash-out takes without a store owner; null for the default. */
   cashOutLimit: number | null;
+  /** Transfer methods only: the `BankAccount` behind it as JSON; null while not filled in. */
+  bankJson: string | null;
   createdAt: number;
   updatedBy: string;
   updatedAt: number;

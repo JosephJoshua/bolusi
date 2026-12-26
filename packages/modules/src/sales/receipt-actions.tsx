@@ -1,21 +1,17 @@
 // A saved sale's receipt, the same on the phone and the PC: read the sale as it was recorded and
 // its payments, then print it on this device's receipt printer or send it to the customer. Only
 // opening WhatsApp (or copying the text) is the screen's own.
-import { useEffect, useState } from 'react';
-
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useMoneyQuery } from '../money/runtime.js';
 import { accountLabel } from '../money/kas.js';
-import {
-  useDoneNote,
-  type DocumentPrinter,
-  type ReceiptPrinter,
-  type ReceiptStore,
-} from '../screen-kit/index.js';
+import type { DocumentPrinter, ReceiptPrinter } from '../screen-kit/index.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
 import { tsales } from './i18n.js';
+import { payableTo } from '../money/bank-account.js';
+import { deliveryNoteDocument } from './delivery-note.js';
 import { invoiceDocument, type InvoiceSale } from './invoice.js';
+import { usePaperOutput, type PageAction, type PaperActions } from './paper-output.js';
 import type { SaleRow } from './queries.js';
 import {
   receiptDocument,
@@ -23,29 +19,17 @@ import {
   saleOwing,
   splitSalePayments,
   type ReceiptSale,
+  type SaleSince,
 } from './receipt.js';
 import { useSalesQuery } from './runtime.js';
 
-/** A bon payment taken after the sale, from the customer's page or Kas. */
-export interface BonPayment {
-  readonly at: number;
-  readonly method: string;
-  readonly amount: number;
-}
-
-/** Which of this device's printers a print needs: the receipt roll, or the one for full pages. */
-export type PrinterKind = 'receipt' | 'document';
-
-export interface SaleReceipt {
+export interface SaleReceipt extends PaperActions {
   /** Null until the sale and its payments are read. Its payments are the ones made at the sale. */
   readonly sale: ReceiptSale | null;
   /** What was paid off its bon since, oldest first. */
-  readonly bonPaid: readonly BonPayment[];
+  readonly bonPaid: SaleSince['bonPaid'];
   /** Cash or money given back on it since (a return, a cancel), oldest first. */
-  readonly refunds: readonly (BonPayment & {
-    /** Not money out: the worth of goods brought back, paying what replaced them. */
-    readonly moved: boolean;
-  })[];
+  readonly refunds: SaleSince['refunds'];
   /**
    * What is still owed on it now, whether it was left on bon or a payment of it was cancelled
    * since.
@@ -57,32 +41,6 @@ export interface SaleReceipt {
   readonly bonDueAt: number | null;
   /** Who bought, for their page; null for an anonymous sale or until it is read. */
   readonly customerId: string | null;
-  /** This device prints receipts. */
-  readonly canPrint: boolean;
-  readonly printing: boolean;
-  /** Printed at least once from here: the action reads "Cetak ulang". */
-  readonly printed: boolean;
-  /** Why the last print did not go out, said for the reader. */
-  readonly problem: string | null;
-  /** The printer that print needed. */
-  readonly problemPrinter: PrinterKind;
-  readonly print: () => void;
-  /** What was done ("Struk dicetak."), where no toast can say it; the screen draws it then. */
-  readonly note: string | null;
-  /** Says a step is done: a toast, or `note`. */
-  readonly say: (message: string | null) => void;
-  /** The message for the customer, and their WhatsApp number when the sale names one. */
-  readonly message: { readonly text: string; readonly number: string | null } | null;
-  /**
-   * "Cetak faktur" on the store's document printer, for a sale to a named buyer that still
-   * stands; null where there is no such printer or no such sale.
-   */
-  readonly invoice: {
-    /** Null until the sale, its payments and the buyer's bon days are read. */
-    readonly sale: InvoiceSale | null;
-    readonly printing: boolean;
-    readonly print: () => void;
-  } | null;
 }
 
 export function useSaleReceipt(
@@ -121,22 +79,7 @@ export function useSaleReceipt(
         : ((await rt.query('customerTerms', { customerIds: [customerId] })).rows[0] ?? null),
     `saleTerms:${customerId ?? ''}`,
   );
-  const [store, setStore] = useState<ReceiptStore>({ name: '', receiptNote: null });
-  useEffect(() => {
-    let live = true;
-    void printer?.store().then((read) => {
-      if (live) setStore(read);
-    });
-    return () => {
-      live = false;
-    };
-  }, [printer]);
-  const [printing, setPrinting] = useState(false);
-  const [printed, setPrinted] = useState(false);
-  const [invoicing, setInvoicing] = useState(false);
-  const { note, say } = useDoneNote();
-  const [problem, setProblem] = useState<string | null>(null);
-  const [problemPrinter, setProblemPrinter] = useState<PrinterKind>('receipt');
+  const paper = usePaperOutput(printer, documents);
 
   const read = row.status === 'ready' ? row.data : null;
   const paid = money.status === 'ready' ? money.data : null;
@@ -158,6 +101,37 @@ export function useSaleReceipt(
           paid?.balance ?? 0,
           terms.status === 'ready' ? (terms.data?.bonDays ?? null) : null,
         );
+  const refunds = (paid?.entries ?? [])
+    .filter((entry) => entry.kind === 'refund_paid' && entry.voidedAt === null)
+    .map((entry) => ({
+      at: entry.createdAt,
+      method: methodOf(entry.account),
+      amount: entry.amount,
+      moved: entry.account === SYSTEM_ACCOUNT.exchangedSale,
+    }))
+    .sort((a, b) => a.at - b.at);
+  const bonPaid = later.map((entry) => ({
+    at: entry.createdAt,
+    method: methodOf(entry.account),
+    amount: entry.amount,
+  }));
+  const reducedAmount =
+    read === null ? 0 : Math.max(0, read.total - read.returnedAmount - read.left);
+  const cancelledAt = read?.cancelled?.at ?? null;
+  const since: SaleSince | null =
+    read === null ||
+    (cancelledAt === null &&
+      read.returnedAmount + reducedAmount + refunds.length + bonPaid.length === 0)
+      ? null
+      : {
+          cancelledAt,
+          returnedAmount: read.returnedAmount,
+          // A cancel takes the whole bill off, which "Dibatalkan" says.
+          reducedAmount: cancelledAt === null ? reducedAmount : 0,
+          bonPaid,
+          refunds,
+          left: owing?.left ?? 0,
+        };
   const sale: ReceiptSale | null =
     read === null ||
     paid === null ||
@@ -180,42 +154,8 @@ export function useSaleReceipt(
           dueAt: owing.dueAt,
           payments,
           depositLeft: fromDeposit ? read.depositAfter : null,
+          since,
         };
-  const refunds = (paid?.entries ?? [])
-    .filter((entry) => entry.kind === 'refund_paid' && entry.voidedAt === null)
-    .map((entry) => ({
-      at: entry.createdAt,
-      method: methodOf(entry.account),
-      amount: entry.amount,
-      moved: entry.account === SYSTEM_ACCOUNT.exchangedSale,
-    }))
-    .sort((a, b) => a.at - b.at);
-  const bonPaid = later.map((entry) => ({
-    at: entry.createdAt,
-    method: methodOf(entry.account),
-    amount: entry.amount,
-  }));
-
-  const print = (): void => {
-    if (sale === null || printer === null || printing) return;
-    setPrinting(true);
-    setProblem(null);
-    setProblemPrinter('receipt');
-    printer
-      .print((header, receiptNote) => receiptDocument(sale, header, receiptNote))
-      .then(
-        (result) => {
-          if (result.kind === 'problem') setProblem(result.message);
-          else if (result.kind === 'done') {
-            setPrinted(true);
-            say(tsales('sales.receipt.printed'));
-          }
-        },
-        () => setProblem(tsales('sales.receipt.failed')),
-      )
-      .finally(() => setPrinting(false));
-  };
-
   const invoiceSale: InvoiceSale | null =
     read === null ||
     read.customerName === null ||
@@ -236,26 +176,72 @@ export function useSaleReceipt(
           rounding: read.rounding,
           pakets: read.pakets,
           returnedAmount: read.returnedAmount,
-          reducedAmount: Math.max(0, read.total - read.returnedAmount - read.left),
+          reducedAmount,
           owed: owing.left,
           dueAt: owing.leftDueAt,
+          payTo: payableTo(paid?.accounts ?? []),
         };
-  const printInvoice = (): void => {
-    if (invoiceSale === null || documents === null || invoicing) return;
-    setInvoicing(true);
-    setProblem(null);
-    setProblemPrinter('document');
-    documents
-      .print((header) => invoiceDocument(invoiceSale, header))
-      .then(
-        (result) => {
-          if (result.kind === 'problem') setProblem(result.message);
-          else if (result.kind === 'done') say(tsales('sales.invoice.printed'));
-        },
-        () => setProblem(tsales('sales.invoice.failed')),
-      )
-      .finally(() => setInvoicing(false));
-  };
+  // Full pages go to a named buyer, for a sale that still stands.
+  const carried = (invoiceSale?.lines ?? [])
+    .filter((line) => !line.service)
+    .map((line) => ({ name: line.name, qty: line.qty - line.returned }))
+    .filter((line) => line.qty > 0);
+  const pages: readonly PageAction[] =
+    documents === null || read === null || read.customerId === null || read.cancelled !== null
+      ? []
+      : [
+          {
+            key: 'invoice',
+            label: tsales('sales.invoice.print'),
+            kind: 'print',
+            ready: invoiceSale !== null,
+            printing: paper.page === 'invoice',
+            print: () => {
+              if (invoiceSale === null) return;
+              paper.printPage('invoice', (header) => invoiceDocument(invoiceSale, header), {
+                done: tsales('sales.invoice.printed'),
+                failed: tsales('sales.invoice.failed'),
+              });
+            },
+          },
+          ...(paper.pdf === null
+            ? []
+            : [
+                {
+                  key: 'invoicePdf',
+                  label: tsales(`sales.pdf.invoice.${paper.pdf.goes}`),
+                  kind: 'pdf' as const,
+                  ready: invoiceSale !== null,
+                  printing: paper.page === 'invoicePdf',
+                  print: () => {
+                    if (invoiceSale === null) return;
+                    paper.pdf?.make('invoicePdf', (header) => invoiceDocument(invoiceSale, header));
+                  },
+                },
+              ]),
+          ...(invoiceSale !== null && carried.length === 0
+            ? []
+            : [
+                {
+                  key: 'delivery',
+                  label: tsales('sales.delivery.print'),
+                  kind: 'print' as const,
+                  ready: invoiceSale !== null,
+                  printing: paper.page === 'delivery',
+                  print: () => {
+                    if (invoiceSale === null) return;
+                    paper.printPage(
+                      'delivery',
+                      (header) => deliveryNoteDocument({ ...invoiceSale, lines: carried }, header),
+                      {
+                        done: tsales('sales.delivery.printed'),
+                        failed: tsales('sales.delivery.failed'),
+                      },
+                    );
+                  },
+                },
+              ]),
+        ];
 
   const bonLeft = owing?.left ?? 0;
   return {
@@ -269,24 +255,25 @@ export function useSaleReceipt(
         ? null
         : tsales(sale.bon === 0 ? 'sales.receipt.unpaid' : 'sales.history.detail.bonLeft'),
     customerId: read?.customerId ?? null,
-    canPrint: printer !== null,
-    printing,
-    printed,
-    problem,
-    problemPrinter,
-    print,
-    note,
-    say: (message) => say(message),
+    canPrint: paper.canPrint,
+    ready: sale !== null,
+    printing: paper.printing,
+    printed: paper.printed,
+    problem: paper.problem,
+    problemPrinter: paper.problemPrinter,
+    note: paper.note,
+    say: paper.say,
+    print: () => {
+      if (sale === null) return;
+      paper.printReceipt((header, receiptNote) => receiptDocument(sale, header, receiptNote));
+    },
     message:
       sale === null
         ? null
         : {
-            text: receiptMessage(sale, store.name, store.receiptNote),
+            text: receiptMessage(sale, paper.store.name, paper.store.receiptNote),
             number: whatsAppNumber(read?.customerPhone ?? null),
           },
-    invoice:
-      documents === null || read === null || read.customerId === null || read.cancelled !== null
-        ? null
-        : { sale: invoiceSale, printing: invoicing, print: printInvoice },
+    pages,
   };
 }

@@ -1470,9 +1470,14 @@ export function useSaleCustomers(
     : { ...read, current: false };
 }
 
-/** "Tambah pelanggan" at the till: a name, and a number when there is one. */
+/** What was searched for and not found, as the new customer's number or name. */
+function customerFrom(searched: string): { readonly name: string; readonly phone: string } {
+  const text = searched.trim();
+  return /\d/.test(text) ? { name: '', phone: text } : { name: text, phone: '' };
+}
+
+/** "Tambah pelanggan" at the till or in Pelanggan: a name, and a number when there is one. */
 export interface NewCustomerForm {
-  /** Whoever takes in servisan may add customers; the list is the same one. */
   readonly canAdd: boolean;
   readonly name: string;
   readonly setName: (name: string) => void;
@@ -1481,11 +1486,11 @@ export interface NewCustomerForm {
   readonly phoneWrong: boolean;
   /** Another customer who has the number typed; it may still be saved. */
   readonly holder: { readonly id: string; readonly name: string } | null;
-  /** Picks `holder` for the sale instead of making a new customer. */
+  /** Takes `holder` instead of making a new customer. */
   readonly pickHolder: () => void;
   readonly ready: boolean;
   readonly runner: ActionRunner;
-  /** Saves the customer (or finds the same one) and picks them for the sale. */
+  /** Saves the customer (or finds the same one) and hands them on. */
   readonly save: () => void;
   readonly reset: () => void;
   /** Starts from what was searched for and not found: most likely the new customer. */
@@ -1494,24 +1499,34 @@ export interface NewCustomerForm {
   readonly dirty: boolean;
 }
 
+/** Whoever takes in servisan may add customers; the list is the same one. */
+export function useCanAddCustomer(): boolean {
+  return useSalesRuntime().hasPermission(REPAIR_PERMISSION.intake);
+}
+
+/**
+ * `onCustomer` gets the customer saved, or the one who already has the number once they are taken
+ * instead; `onSaved` only hears of a save. `searched` is what the form starts from.
+ */
 export function useNewCustomer(
-  sale: Pick<Sale, 'setCustomer'>,
-  onSaved: () => void,
+  onCustomer: (customer: SaleCustomerRow) => void,
+  onSaved?: () => void,
+  searched = '',
 ): NewCustomerForm {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const canAdd = useCanAddCustomer();
+  const [start, setStart] = useState(() => customerFrom(searched));
+  const [name, setName] = useState(start.name);
+  const [phone, setPhone] = useState(start.phone);
   const phoneWrong = phone.trim() !== '' && phoneInvalid(phone);
   const holder = useNumberHolder(phone, null);
   // The same name and number is that customer again, whom saving picks.
   const another =
     holder !== null && !recordedAs(holder, { name, phone: normalizePhone(phone) }) ? holder : null;
   const ready = name.trim() !== '' && !phoneWrong;
-  const [start, setStart] = useState({ name: '', phone: '' });
-  const startFrom = (searched: string): void => {
-    const text = searched.trim();
-    const from = /\d/.test(text) ? { name: '', phone: text } : { name: text, phone: '' };
+  const startFrom = (text: string): void => {
+    const from = customerFrom(text);
     setStart(from);
     setName(from.name);
     setPhone(from.phone);
@@ -1521,7 +1536,7 @@ export function useNewCustomer(
     runner.clearError();
   };
   return {
-    canAdd: runtime.hasPermission(REPAIR_PERMISSION.intake),
+    canAdd,
     name,
     setName,
     phone,
@@ -1530,9 +1545,8 @@ export function useNewCustomer(
     holder: another,
     pickHolder: () => {
       if (another === null) return;
-      sale.setCustomer(another);
       reset();
-      onSaved();
+      onCustomer(another);
     },
     ready,
     runner,
@@ -1563,9 +1577,9 @@ export function useNewCustomer(
         })
         .then((customer) => {
           if (customer === undefined) return;
-          sale.setCustomer(customer);
           reset();
-          onSaved();
+          onSaved?.();
+          onCustomer(customer);
         });
     },
   };

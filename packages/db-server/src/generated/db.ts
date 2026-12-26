@@ -953,6 +953,7 @@ export interface MediaReads {
 
 export interface MoneyAccounts {
   active: number;
+  bankJson: string | null;
   cashOutLimit: Int8 | null;
   createdAt: Int8;
   id: string;

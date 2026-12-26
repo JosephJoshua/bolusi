@@ -31,7 +31,15 @@ import type {
 import { aiDayName, aiMonthName } from '../ai-limits/model.js';
 
 /** The quick periods; a month of the last year is picked apart. */
-const REPORT_PRESETS = ['thisMonth', 'lastMonth', 'last7', 'thisYear', 'lastYear'] as const;
+const REPORT_PRESETS = [
+  'today',
+  'yesterday',
+  'last7',
+  'thisMonth',
+  'lastMonth',
+  'thisYear',
+  'lastYear',
+] as const;
 export type ReportPreset = (typeof REPORT_PRESETS)[number];
 
 /** Whether a report counts a year, its months apart: Pajak, and Untung per bulan. */
@@ -40,13 +48,14 @@ export function reportByYear(report: ReportId): boolean {
 }
 
 /**
- * The quick periods a report offers. Neraca saldo closes books by month or year, never by a week,
- * and Pajak and Untung per bulan by year alone; they offer the whole of last year, which is filed early in this one.
+ * The quick periods a report offers. Neraca saldo closes books by month or year, never by a day or
+ * week, and Pajak and Untung per bulan by year alone; they offer the whole of last year, which is
+ * filed early in this one.
  */
 export function reportPeriods(report: ReportId): readonly ReportPreset[] {
   if (reportByYear(report)) return ['thisYear', 'lastYear'];
   if (report === 'accountant') return ['thisMonth', 'lastMonth', 'thisYear', 'lastYear'];
-  return ['thisMonth', 'lastMonth', 'last7', 'thisYear'];
+  return ['today', 'yesterday', 'last7', 'thisMonth', 'lastMonth', 'thisYear'];
 }
 
 /**
@@ -141,6 +150,12 @@ export function reportRange(
   }
   if (period.kind === 'days') return { from: period.from, to: period.to };
   switch (period.preset) {
+    case 'today':
+      return { from: today, to: today };
+    case 'yesterday': {
+      const day = shiftDay(today, -1);
+      return { from: day, to: day };
+    }
     case 'thisMonth':
       return { from: `${today.slice(0, 7)}-01`, to: today };
     case 'lastMonth': {
