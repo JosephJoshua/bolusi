@@ -24,6 +24,7 @@ import {
   Ban,
   Clock,
   Ellipsis,
+  FileDown,
   FileText,
   Link,
   Printer,
@@ -602,6 +603,21 @@ export function QuoteButtons({
           data-testid={`${id}.send`}
         />
       </div>
+      {view.pdf === null ? null : (
+        <div className="flex">
+          <Button
+            edge="start"
+            label={view.pdf.label}
+            icon={FileDown}
+            variant="text"
+            size="sm"
+            onClick={view.pdf.make}
+            busy={view.pdf.busy}
+            disabled={view.quote === null}
+            data-testid={`${id}.pdf`}
+          />
+        </div>
+      )}
       {problem !== null ? (
         <div data-testid={`${id}.problem`}>
           <Banner

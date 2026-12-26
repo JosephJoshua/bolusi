@@ -53,12 +53,8 @@ function paperSizeOf(value: unknown): { widthMm: number; heightMm: number } | nu
   return ok(widthMm) && ok(heightMm) ? { widthMm, heightMm } : null;
 }
 
-/** Draws the page in a window nobody sees, with scripts off, and prints it on `printer`. */
-async function printPage(
-  html: string,
-  printer: string,
-  size: { widthMm: number; heightMm: number },
-): Promise<PrintResult> {
+/** Draws the page in a window nobody sees, with scripts off, and hands it to `use`. */
+async function withPage<T>(html: string, use: (page: WebContents) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'bolusi-page-'));
   const window = new BrowserWindow({
     show: false,
@@ -76,28 +72,53 @@ async function printPage(
     const file = join(dir, 'page.html');
     await writeFile(file, html, 'utf8');
     await window.loadFile(file);
-    return await new Promise<PrintResult>((resolve) => {
-      // A driver that never answers leaves the job for lost rather than the counter waiting.
-      const timer = setTimeout(() => resolve({ ok: false, problem: 'failed' }), PAGE_TIMEOUT_MS);
-      window.webContents.print(
-        {
-          silent: true,
-          deviceName: printer,
-          printBackground: true,
-          // Microns. The page's own @page rule sets the margins.
-          pageSize: { width: size.widthMm * 1000, height: size.heightMm * 1000 },
-        },
-        (success, reason) => {
-          clearTimeout(timer);
-          if (!success) console.warn('page print:', reason);
-          resolve(success ? { ok: true } : { ok: false, problem: 'failed' });
-        },
-      );
-    });
+    return await use(window.webContents);
   } finally {
     window.destroy();
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
+}
+
+/** Prints the page on `printer`. */
+function printPage(
+  html: string,
+  printer: string,
+  size: { widthMm: number; heightMm: number },
+): Promise<PrintResult> {
+  return withPage(
+    html,
+    (page) =>
+      new Promise<PrintResult>((resolve) => {
+        // A driver that never answers leaves the job for lost rather than the counter waiting.
+        const timer = setTimeout(() => resolve({ ok: false, problem: 'failed' }), PAGE_TIMEOUT_MS);
+        page.print(
+          {
+            silent: true,
+            deviceName: printer,
+            printBackground: true,
+            // Microns. The page's own @page rule sets the margins.
+            pageSize: { width: size.widthMm * 1000, height: size.heightMm * 1000 },
+          },
+          (success, reason) => {
+            clearTimeout(timer);
+            if (!success) console.warn('page print:', reason);
+            resolve(success ? { ok: true } : { ok: false, problem: 'failed' });
+          },
+        );
+      }),
+  );
+}
+
+/** The page as a PDF's bytes; the counter page saves them itself. */
+function pagePdf(html: string, size: { widthMm: number; heightMm: number }): Promise<Uint8Array> {
+  return withPage(html, (page) =>
+    page.printToPDF({
+      printBackground: true,
+      preferCSSPageSize: true,
+      // Inches.
+      pageSize: { width: size.widthMm / 25.4, height: size.heightMm / 25.4 },
+    }),
+  );
 }
 
 export interface Printing {
@@ -218,6 +239,13 @@ export function registerPrinting(
       if ('problem' in to) return { ok: false, problem: to.problem };
       return printPage(html, to.name, size);
     });
+  });
+  handle('printers:pdf', async (_event, html, paper): Promise<Uint8Array> => {
+    const size = paperSizeOf(paper);
+    if (typeof html !== 'string' || html.length > MAX_HTML_CHARS || size === null) {
+      throw new Error('printers:pdf: bad page');
+    }
+    return pagePdf(html, size);
   });
   return { busy: () => printing > 0 };
 }

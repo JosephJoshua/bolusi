@@ -1397,6 +1397,8 @@ checked by the server, and the whole sale works offline.
   customer's debts end on a step that says what was recorded, to print or send by WhatsApp
   ("Cetak struk", "Kirim struk"). A sale's own struk says what happened since: pieces returned,
   bon payments, money given back, what is still owed, or that it was cancelled.
+- **Faktur and penawaran as a PDF** (Joseph, 2026-12-26): a phone opens its share sheet, a PC
+  saves an A4 PDF in Unduhan to attach in WhatsApp; no printer is needed.
 - **The store's bank account** (Joseph, 2026-12-26): a transfer method can hold its bank, number
   and holder. "Kirim tagihan", Faktur and penawaran then say where to transfer, while something
   is owed. Whoever may change payment methods sets it.

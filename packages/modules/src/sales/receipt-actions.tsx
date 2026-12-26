@@ -193,6 +193,7 @@ export function useSaleReceipt(
           {
             key: 'invoice',
             label: tsales('sales.invoice.print'),
+            kind: 'print',
             ready: invoiceSale !== null,
             printing: paper.page === 'invoice',
             print: () => {
@@ -203,12 +204,28 @@ export function useSaleReceipt(
               });
             },
           },
+          ...(paper.pdf === null
+            ? []
+            : [
+                {
+                  key: 'invoicePdf',
+                  label: tsales(`sales.pdf.invoice.${paper.pdf.goes}`),
+                  kind: 'pdf' as const,
+                  ready: invoiceSale !== null,
+                  printing: paper.page === 'invoicePdf',
+                  print: () => {
+                    if (invoiceSale === null) return;
+                    paper.pdf?.make('invoicePdf', (header) => invoiceDocument(invoiceSale, header));
+                  },
+                },
+              ]),
           ...(invoiceSale !== null && carried.length === 0
             ? []
             : [
                 {
                   key: 'delivery',
                   label: tsales('sales.delivery.print'),
+                  kind: 'print' as const,
                   ready: invoiceSale !== null,
                   printing: paper.page === 'delivery',
                   print: () => {

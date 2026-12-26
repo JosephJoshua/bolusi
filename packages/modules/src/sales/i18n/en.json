@@ -1098,5 +1098,17 @@
     "discard": "This KTP is not saved yet.",
     "photoUnavailable": "The photo cannot be opened yet",
     "photoMismatch": "The photo does not match its record"
+  },
+  "pdf": {
+    "quote": {
+      "shared": "Send PDF",
+      "saved": "Save PDF"
+    },
+    "invoice": {
+      "shared": "Send invoice PDF",
+      "saved": "Save invoice PDF"
+    },
+    "done": "PDF saved in Downloads. Attach it in WhatsApp.",
+    "failed": "The PDF could not be made. Try again."
   }
 }

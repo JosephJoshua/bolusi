@@ -1098,5 +1098,17 @@
     "discard": "KTP ini belum disimpan.",
     "photoUnavailable": "Foto belum bisa dibuka",
     "photoMismatch": "Foto tidak cocok dengan data"
+  },
+  "pdf": {
+    "quote": {
+      "shared": "Kirim PDF",
+      "saved": "Simpan PDF"
+    },
+    "invoice": {
+      "shared": "Kirim faktur PDF",
+      "saved": "Simpan faktur PDF"
+    },
+    "done": "PDF disimpan di Unduhan. Lampirkan di WhatsApp.",
+    "failed": "PDF gagal dibuat. Coba lagi."
   }
 }

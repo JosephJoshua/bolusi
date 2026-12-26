@@ -430,6 +430,7 @@ test('the page gets only the narrow print, update, startup, camera, window and c
       'chooseLabel',
       'chooseReceipt',
       'list',
+      'pagePdf',
       'printLabels',
       'printPage',
       'printRaw',

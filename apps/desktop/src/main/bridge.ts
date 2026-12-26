@@ -51,6 +51,11 @@ export interface PrintersBridge {
     html: string,
     paper: { readonly widthMm: number; readonly heightMm: number },
   ): Promise<PrintResult>;
+  /** The same page as a PDF, for the window to save; no printer is needed. */
+  pagePdf(
+    html: string,
+    paper: { readonly widthMm: number; readonly heightMm: number },
+  ): Promise<Uint8Array>;
   chooseLabel(printer: string | null): Promise<void>;
   /** TSPL bytes as one RAW job on the label printer. */
   printLabels(bytes: Uint8Array, jobName: string): Promise<PrintResult>;

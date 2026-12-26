@@ -13,6 +13,14 @@ export type PrintResult =
 
 export interface DocumentPrinter {
   print(build: (header: PrintHeader) => PrintDocument): Promise<PrintResult>;
+  /**
+   * The page as an A4 PDF for the customer: a phone opens its share sheet, where WhatsApp is; a PC
+   * keeps the file in Unduhan, to attach by hand (a browser through its print dialog).
+   */
+  readonly pdf: {
+    readonly goes: 'shared' | 'saved';
+    make(build: (header: PrintHeader) => PrintDocument): Promise<PrintResult>;
+  };
 }
 
 /**

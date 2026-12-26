@@ -4,11 +4,10 @@
 import { DomainError } from '@bolusi/core';
 import { formatDayInText, keepCodeWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import {
   useActionRunner,
-  useDoneNote,
   useLiveQuery,
   type LiveSource,
   useShopSynonyms,
@@ -26,6 +25,7 @@ import { tsales, type SalesKey } from './i18n.js';
 import { quoteDocument, quoteMessage, type QuotePaper } from './quote-document.js';
 import { quoteAllows, quoteLive } from './machine.js';
 import type { QuoteDetail, QuoteRow, QuoteStatus } from './quotes.js';
+import { usePaperOutput } from './paper-output.js';
 import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
 
 /** The list's filter: what still waits for the buyer, what was sold, or everything. */
@@ -231,6 +231,12 @@ export interface QuoteView {
   readonly print: () => void;
   /** The message for the buyer and their WhatsApp number. Null until read. */
   readonly message: { readonly text: string; readonly number: string | null } | null;
+  /** The quote as a PDF for the buyer; null where this device makes none. */
+  readonly pdf: {
+    readonly label: string;
+    readonly busy: boolean;
+    readonly make: () => void;
+  } | null;
   /** Why the last print did not go out. */
   readonly problem: string | null;
   /** What was done, where no toast can say it. */
@@ -262,20 +268,9 @@ export function useQuoteView(
     `quote:${quoteId ?? ''}:${String(nonce)}`,
   );
   const quote = query.status === 'ready' ? query.data : null;
-  const [storeName, setStoreName] = useState('');
-  useEffect(() => {
-    let live = true;
-    void printer?.store().then((store) => {
-      if (live) setStoreName(store.name);
-    });
-    return () => {
-      live = false;
-    };
-  }, [printer]);
-  const [printing, setPrinting] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const output = usePaperOutput(printer, documents);
   const [cancelReason, setCancelReason] = useState('');
-  const { note, say } = useDoneNote();
+  const { say } = output;
   const payTo = useBankAccounts();
   const paper: QuotePaper | null = quote === null ? null : { ...quote, payTo };
   const live = quote !== null && quoteLive(quote.status);
@@ -289,28 +284,34 @@ export function useQuoteView(
       quoteAllows('cancel', quote) &&
       runtime.hasPermission(SALES_PERMISSION.sell),
     canPrint: documents !== null,
-    printing,
+    printing: output.page === 'quote',
     print: () => {
-      if (paper === null || documents === null || printing) return;
-      setPrinting(true);
-      setProblem(null);
-      documents
-        .print((header) => quoteDocument(paper, header))
-        .then(
-          (result) => {
-            if (result.kind === 'problem') setProblem(result.message);
-            else if (result.kind === 'done') say(tsales('sales.quote.printed'));
-          },
-          () => setProblem(tsales('sales.quote.printFailed')),
-        )
-        .finally(() => setPrinting(false));
+      if (paper === null) return;
+      output.printPage('quote', (header) => quoteDocument(paper, header), {
+        done: tsales('sales.quote.printed'),
+        failed: tsales('sales.quote.printFailed'),
+      });
     },
+    pdf:
+      output.pdf === null
+        ? null
+        : {
+            label: tsales(`sales.pdf.quote.${output.pdf.goes}`),
+            busy: output.page === 'quotePdf',
+            make: () => {
+              if (paper === null) return;
+              output.pdf?.make('quotePdf', (header) => quoteDocument(paper, header));
+            },
+          },
     message:
       paper === null
         ? null
-        : { text: quoteMessage(paper, storeName), number: whatsAppNumber(paper.customerPhone) },
-    problem,
-    note,
+        : {
+            text: quoteMessage(paper, output.store.name),
+            number: whatsAppNumber(paper.customerPhone),
+          },
+    problem: output.problem,
+    note: output.note,
     say,
     cancelReason,
     setCancelReason: (reason) => setCancelReason(reason.slice(0, MAX_DISCOUNT_REASON)),

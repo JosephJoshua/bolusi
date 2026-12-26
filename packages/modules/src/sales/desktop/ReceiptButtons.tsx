@@ -4,7 +4,7 @@
 // this PC's printer settings when that is the fix.
 import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { Banner, Button } from '@bolusi/ui-web';
-import { FileText, Printer, Send, Truck } from 'lucide-react';
+import { FileDown, FileText, Printer, Send, Truck } from 'lucide-react';
 import { useState } from 'react';
 
 import { whatsAppUrl } from '../../shared/whatsapp.js';
@@ -67,7 +67,7 @@ export function ReceiptButtons({
               key={page.key}
               edge="start"
               label={page.label}
-              icon={page.key === 'delivery' ? Truck : FileText}
+              icon={page.kind === 'pdf' ? FileDown : page.key === 'delivery' ? Truck : FileText}
               variant="text"
               size="sm"
               onClick={page.print}

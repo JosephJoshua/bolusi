@@ -22,6 +22,8 @@ export type PrinterKind = 'receipt' | 'document';
 export interface PageAction {
   readonly key: string;
   readonly label: string;
+  /** What it makes: paper from the printer, or a PDF for the customer. */
+  readonly kind: 'print' | 'pdf';
   /** False until what it says is read. */
   readonly ready: boolean;
   readonly printing: boolean;
@@ -67,6 +69,11 @@ export interface PaperOutput extends Pick<
     build: (header: PrintHeader) => PrintDocument,
     said: { readonly done: string; readonly failed: string },
   ) => void;
+  /** A full page as a PDF, sent from a phone or saved on a PC; null where this device makes none. */
+  readonly pdf: {
+    readonly goes: DocumentPrinter['pdf']['goes'];
+    readonly make: (key: string, build: (header: PrintHeader) => PrintDocument) => void;
+  } | null;
 }
 
 export function usePaperOutput(
@@ -106,6 +113,21 @@ export function usePaperOutput(
       () => setProblem(failed),
     );
   };
+  const pageOut = (
+    key: string,
+    out: DocumentPrinter['print'] | undefined,
+    build: (header: PrintHeader) => PrintDocument,
+    said: { readonly done: string; readonly failed: string },
+  ): void => {
+    if (out === undefined || page !== null) return;
+    setPage(key);
+    void send(
+      'document',
+      () => out(build),
+      () => say(said.done),
+      said.failed,
+    ).finally(() => setPage(null));
+  };
   return {
     canPrint: printer !== null,
     store,
@@ -129,16 +151,18 @@ export function usePaperOutput(
         tsales('sales.receipt.failed'),
       ).finally(() => setPrinting(false));
     },
-    printPage: (key, build, said) => {
-      if (documents === null || page !== null) return;
-      setPage(key);
-      void send(
-        'document',
-        () => documents.print(build),
-        () => say(said.done),
-        said.failed,
-      ).finally(() => setPage(null));
-    },
+    printPage: (key, build, said) => pageOut(key, documents?.print, build, said),
+    pdf:
+      documents === null
+        ? null
+        : {
+            goes: documents.pdf.goes,
+            make: (key, build) =>
+              pageOut(key, documents.pdf.make, build, {
+                done: tsales('sales.pdf.done'),
+                failed: tsales('sales.pdf.failed'),
+              }),
+          },
   };
 }
 
