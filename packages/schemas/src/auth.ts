@@ -102,6 +102,7 @@ export interface LoginRes {
 }
 
 // ============ POST /v1/auth/password (§5.4) ============
+/** `key`: this request's own, so one asked again after its answer was lost reads as done. */
 export const PasswordChangeReq = z
   .object({
     currentPassword: z.string().min(1).max(128),

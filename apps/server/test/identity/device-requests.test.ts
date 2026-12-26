@@ -4,6 +4,7 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
+import { sha256Hex } from '../../src/crypto/index.js';
 import { FakePushPort } from '../../src/push/port.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import {
@@ -145,6 +146,67 @@ test('a new password ends the person’s other sign-ins, keeping the one that ch
   expect((await setWebLogin(owner, rina)).status).toBe(200);
   expect(await works(here)).toBe(false);
   expect(await works(owner)).toBe(true);
+});
+
+test('a password change asked again after its answer was lost reads as done', async () => {
+  const { owner, rina } = await setup();
+  await setWebLogin(owner, rina);
+  const here = (await signedInRina()).control;
+  const NEXT = 'Rina-Password-2027';
+  const change = async (currentPassword: string, newPassword: string, key?: string) =>
+    (
+      await call('POST', '/v1/auth/password', {
+        bearer: here,
+        body: { currentPassword, newPassword, ...(key === undefined ? {} : { key }) },
+      })
+    ).status;
+  const key = uuidv7(h.clock.now());
+  // Four mistakes first: the change itself is the fifth try of the day.
+  for (let i = 0; i < 4; i += 1) expect(await change('salah-sekali', NEXT, key)).toBe(401);
+  expect(await change(MANAGER_PASSWORD, NEXT, key)).toBe(200);
+  expect(await change(MANAGER_PASSWORD, NEXT, key)).toBe(200);
+  expect((await login(h, MANAGER_LOGIN, NEXT)).status).toBe(200);
+  const audit = await h.idb.db
+    .selectFrom('identityAudit')
+    .select('entityId')
+    .where('action', '=', 'password.changed')
+    .execute();
+  expect(audit).toHaveLength(1);
+  // Nothing kept for it holds a password, plain or hashed.
+  const kept = await h.idb.db
+    .selectFrom('idempotencyKeys')
+    .select(['key', 'requestHash', 'responseBody'])
+    .execute();
+  expect(kept).toStrictEqual([
+    {
+      key: `password:${rina}:${key}`,
+      requestHash: sha256Hex(`password:${rina}:${key}`),
+      responseBody: { userId: rina },
+    },
+  ]);
+
+  // Without that request's key it is a try like any other, and the day's are used up.
+  expect(await change(MANAGER_PASSWORD, NEXT, uuidv7(h.clock.now()))).toBe(429);
+});
+
+test('the key of a password change opens no guessing at the password', async () => {
+  const { owner, rina } = await setup();
+  await setWebLogin(owner, rina);
+  const here = (await signedInRina()).control;
+  const key = uuidv7(h.clock.now());
+  const change = async (newPassword: string, asked = key) =>
+    (
+      await call('POST', '/v1/auth/password', {
+        bearer: here,
+        body: { currentPassword: MANAGER_PASSWORD, newPassword, key: asked },
+      })
+    ).status;
+  expect(await change('Rina-Password-2027')).toBe(200);
+  // The old password under another request is wrong, whatever the new one is.
+  expect(await change('Rina-Password-2027', uuidv7(h.clock.now()))).toBe(401);
+  const answers: number[] = [];
+  for (let i = 0; i < 6; i += 1) answers.push(await change(`tebakan-nomor-${String(i)}`));
+  expect(answers).toEqual([401, 401, 401, 429, 429, 429]);
 });
 
 test('a new password refuses the browser asked for with the old one', async () => {

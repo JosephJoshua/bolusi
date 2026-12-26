@@ -497,7 +497,11 @@ describe('an owner’s decision from a shared device', () => {
     expect(sent(doFetch)).toMatchObject({
       url: 'https://api.example.com/v1/auth/password',
       method: 'POST',
-      body: { currentPassword: 'sandi-lama-2025', newPassword: 'kata sandi baru saya' },
+      body: {
+        currentPassword: 'sandi-lama-2025',
+        newPassword: 'kata sandi baru saya',
+        key: 'id-1',
+      },
     });
     expect(sent(doFetch).headers['X-Acting-User']).toBe('u-owner');
 
@@ -511,5 +515,22 @@ describe('an owner’s decision from a shared device', () => {
         .catch((e: unknown) => passwordChangeFailure(e));
     expect(await refuse(401, 'AUTH_INVALID_CREDENTIALS')).toBe('wrongPassword');
     expect(await refuse(429, 'RATE_LIMITED')).toBe('rateLimited');
+  });
+
+  test('a password change asked again after a lost answer is the same request, until answered', async () => {
+    const keys: unknown[] = [];
+    const answers = [null, 200, 401, 200];
+    const port = admin((async (_url: string, init: RequestInit) => {
+      keys.push((JSON.parse(init.body as string) as { key: unknown }).key);
+      const status = answers.shift();
+      if (status === null) throw new TypeError('dropped');
+      return jsonResponse(status!, { error: { code: 'AUTH_INVALID_CREDENTIALS', message: 'x' } });
+    }) as unknown as typeof fetch);
+    const change = () =>
+      port
+        .changePassword({ actingUserId: 'u-owner', currentPassword: 'a', newPassword: 'b' })
+        .catch(() => undefined);
+    for (let i = 0; i < 4; i += 1) await change();
+    expect(keys).toEqual(['id-1', 'id-1', 'id-2', 'id-3']);
   });
 });

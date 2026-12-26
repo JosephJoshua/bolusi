@@ -18,6 +18,7 @@ import {
 } from '@bolusi/schemas';
 import {
   ApprovalPinError,
+  passwordChangeFailure,
   PasswordChangeError,
   StaffAdminError,
   SyncTransportError,
@@ -57,6 +58,8 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
   let addingStore: { readonly store: string; readonly key: string } | null = null;
   /** And the role. */
   let addingRole: { readonly role: string; readonly key: string } | null = null;
+  /** And the password change, until the server answers it either way. */
+  let changing: { readonly change: string; readonly key: string } | null = null;
 
   const call = async (
     actingUserId: string,
@@ -330,13 +333,21 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     },
 
     async changePassword({ actingUserId, currentPassword, newPassword }) {
-      await call(
-        actingUserId,
-        'POST',
-        '/v1/auth/password',
-        { currentPassword, newPassword },
-        passwordRefusal,
-      );
+      const change = JSON.stringify([actingUserId, currentPassword, newPassword]);
+      if (changing?.change !== change) changing = { change, key: config.newId() };
+      try {
+        await call(
+          actingUserId,
+          'POST',
+          '/v1/auth/password',
+          { currentPassword, newPassword, key: changing.key },
+          passwordRefusal,
+        );
+        changing = null;
+      } catch (error) {
+        if (passwordChangeFailure(error) !== 'offline') changing = null;
+        throw error;
+      }
     },
 
     async clearApprovalPin({ actingUserId, targetUserId, pin }) {
