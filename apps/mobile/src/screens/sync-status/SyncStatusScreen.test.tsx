@@ -67,6 +67,7 @@ function input(overrides: Partial<SyncStatusInput> = {}): SyncStatusInput {
     pendingOperationCount: 0,
     pendingMediaCount: 0,
     rejected: [],
+    colleagueRefusals: [],
     quarantined: [],
     media: [],
     isOffline: false,
@@ -696,4 +697,21 @@ describe('what leads on Status data', () => {
     expect(textsIn(screen.get('sync-rejected-code-op-1')).join('')).toBe('RULE_VIOLATED');
     expect(textsIn(screen.get('sync-rejected-reason-op-1')).join('')).toBe('x.y');
   });
+});
+
+test("a colleague's refused work is one line each, with nothing to open or mark checked", () => {
+  const screen = renderSync({
+    colleagueRefusals: [
+      { userId: 'user-rina', name: 'Rina', count: 4 },
+      { userId: 'user-gone', name: null, count: 1 },
+    ],
+  });
+  const line = (id: string) =>
+    textsIn(screen.get(`sync-colleague-refusals-${id}`))
+      .join('')
+      .replaceAll('\u00a0', ' ');
+  expect(line('user-rina')).toBe('Rina: 4 catatan ditolak');
+  expect(line('user-gone')).toBe('Karyawan lain: 1 catatan ditolak');
+  expect(textsIn(screen.get(TITLE_NODE)).join('')).toBe('Perubahan Anda sudah disinkronkan');
+  expect(screen.query('sync-rejected-handled')).toBeNull();
 });

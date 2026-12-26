@@ -8,6 +8,7 @@ import {
   translateRejection,
 } from '@bolusi/i18n';
 import {
+  colleagueRefusalLine,
   firstSyncLines,
   firstSyncPercent,
   heldForOwner,
@@ -19,7 +20,6 @@ import {
   clockNotice,
   refusedOpIds,
   refusedOps,
-  SYNC_TITLE_KEY,
   syncTitleKey,
   syncLead,
   syncProblems,
@@ -108,7 +108,7 @@ export function SyncStatusButton({
   useUpdateWhenNeeded(syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded'));
   const state = syncTitleState(input);
   const Icon = ICON[state];
-  const title = t(SYNC_TITLE_KEY[state]);
+  const title = t(syncTitleKey(input));
   return (
     <>
       {/* A narrow window keeps the icon, named by its tooltip; a wide one says it in words too. */}
@@ -332,6 +332,18 @@ function SyncStatusDialog({
             <p className="text-small text-text-muted">{t('sync.held.explain')}</p>
             <OpList rows={held} now={input.now} held />
           </section>
+        )}
+        {input.colleagueRefusals.length === 0 ? null : (
+          // Who and how much, never what: only their maker reads and redoes them.
+          <div className="flex flex-col gap-2" data-testid="desktop.sync.colleagueRefusals">
+            {input.colleagueRefusals.map((refusals) => (
+              <Banner
+                key={refusals.userId}
+                tone="warning"
+                message={colleagueRefusalLine(refusals)}
+              />
+            ))}
+          </div>
         )}
       </div>
     </Dialog>

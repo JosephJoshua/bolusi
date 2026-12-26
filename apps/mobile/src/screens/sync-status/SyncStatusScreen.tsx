@@ -63,6 +63,7 @@ import type { UpdateCheckResult } from '../../bootstrap/app-updates.js';
 import { syncChipAccessibilityLabels } from './chip-a11y.js';
 import {
   bannerCauses,
+  colleagueRefusalLine,
   firstSyncLines,
   firstSyncPercent,
   heldForOwner,
@@ -492,6 +493,24 @@ export function SyncStatusScreen({
           <OpRows rows={held} now={input.now} held onOpen={onOpenRejected} testID="sync-held" />
         </View>
       )}
+
+      {input.colleagueRefusals.length === 0 ? null : (
+        // A colleague's refused work: who and how much, never what. Nothing here to open or redo.
+        <Rows style={[styles.rows, styles.section]} testID="sync-colleague-refusals">
+          {input.colleagueRefusals.map((refusals) => (
+            <ListRow
+              key={refusals.userId}
+              leading={
+                <View style={[styles.rowIcon, styles.rowIconColleague]}>
+                  <Icon name="warning" size={size.iconInline} color={color.warning} />
+                </View>
+              }
+              primaryText={keepNumbersWhole(colleagueRefusalLine(refusals))}
+              testID={`sync-colleague-refusals-${refusals.userId}`}
+            />
+          ))}
+        </Rows>
+      )}
     </AppShell>
   );
 }
@@ -623,6 +642,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rowIconHeld: { backgroundColor: color.surfaceAlt },
+  rowIconColleague: { backgroundColor: color.warningBg },
   disabledReason: {
     ...type.bodySm,
     color: color.textMuted,

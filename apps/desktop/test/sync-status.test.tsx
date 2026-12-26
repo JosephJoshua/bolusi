@@ -49,6 +49,7 @@ function input(): SyncStatusInput {
     pendingOperationCount: 1,
     pendingMediaCount: 0,
     rejected: [],
+    colleagueRefusals: [],
     quarantined: [],
     media: [],
     isOffline: false,
@@ -276,4 +277,36 @@ test('an update needed is said once, with its own button as the only one', () =>
   expect(screen.queryByTestId('desktop.sync.manualError')).toBeNull();
   expect(screen.queryByTestId('desktop.sync.now')).toBeNull();
   expect(screen.getByTestId('desktop.sync.update')).toBeTruthy();
+});
+
+test("a colleague's refused work is one line, and nothing here can mark it checked", () => {
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{
+          ...input(),
+          loopState: 'idle',
+          manualSyncBusy: false,
+          pendingOperationCount: 0,
+          colleagueRefusals: [{ userId: 'user-rina', name: 'Rina', count: 4 }],
+        }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={() => undefined}
+      />
+    </TooltipProvider>,
+  );
+  expect(
+    screen.getByTestId('desktop.sync.colleagueRefusals').textContent?.replaceAll('\u00a0', ' '),
+  ).toBe('Rina: 4 catatan ditolak');
+  expect(screen.getByTestId('desktop.sync.dialog').textContent).toContain(
+    'Perubahan Anda sudah disinkronkan',
+  );
+  // The title bar claims no more than the panel does.
+  expect(screen.getByTestId('desktop.sync').getAttribute('aria-label')).toBe(
+    'Perubahan Anda sudah disinkronkan',
+  );
+  expect(screen.queryByTestId('desktop.sync.rejected.handled')).toBeNull();
 });

@@ -13,6 +13,7 @@
     "offline": "Disimpan di HP ini. Akan disinkronkan saat ada internet.",
     "lastSynced": "Terakhir terhubung {relative}",
     "titleSynced": "Semua sudah disinkronkan",
+    "titleYoursSynced": "Perubahan Anda sudah disinkronkan",
     "titlePending": "Ada yang belum disinkronkan",
     "titleSyncing": "Menyinkronkan",
     "titleOffline": "Tidak ada internet",
@@ -45,6 +46,10 @@
   "held": {
     "title": "Menunggu pemilik ({count})",
     "explain": "Jabatan atau hak Anda berubah sebelum perubahan ini disinkronkan. Pemilik memutuskannya di Perlu dicek."
+  },
+  "colleague": {
+    "refused": "{name}: {count} catatan ditolak",
+    "unknown": "Karyawan lain"
   },
   "quarantine": {
     "title": "Perubahan ditahan",
