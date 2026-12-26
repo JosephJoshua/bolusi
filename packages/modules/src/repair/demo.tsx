@@ -4056,7 +4056,9 @@ export function demoRepairRuntime(
     const result = await ledger.run(name, input);
     const document = input['document'] as { readonly id: string } | undefined;
     if (document !== undefined) syncTicketMoney(document.id);
-    else if (name === 'voidPayment') tickets.forEach((t) => syncTicketMoney(t.id));
+    // Voiding names the payment, and paying several debts names each inside its receipts.
+    else if (name === 'voidPayment' || name === 'receiveDebts')
+      tickets.forEach((t) => syncTicketMoney(t.id));
     notify();
     return result;
   }
