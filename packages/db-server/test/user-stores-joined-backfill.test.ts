@@ -1,4 +1,4 @@
-// Migration 0210 reads from the audit log when people joined their stores, and says nothing where the
+// Migration 0211 reads from the audit log when people joined their stores, and says nothing where the
 // log does not.
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
