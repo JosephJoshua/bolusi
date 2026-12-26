@@ -162,23 +162,26 @@ export function withDraft(
   staged: ChatStaged = state.staged.get(conversationId) ?? CHAT_NOTHING_STAGED,
   now = 0,
 ): ChatState {
+  const was = state.staged.get(conversationId);
+  // Their day began when the first was added, however often the field is kept again since.
+  const filedAt = holdsFiles(staged) ? (staged.filedAt ?? was?.filedAt ?? now) : null;
   const words = text.trim() === '' ? undefined : text.slice(0, CHAT_BODY_MAX);
   // It closed while they were writing: the notice about it keeps the words, for them to copy.
   if (state.closed.some((one) => one.conversationId === conversationId)) {
     const draft = unsentWords(words, staged);
-    return draft === null
+    const files = unsentFiles({ ...staged, filedAt });
+    return draft === null && files === null
       ? state
       : {
           ...state,
           closed: state.closed.map((one) =>
-            one.conversationId === conversationId ? { ...one, draft } : one,
+            one.conversationId === conversationId
+              ? { ...one, draft: draft ?? one.draft, files: files ?? one.files }
+              : one,
           ),
         };
   }
-  const kept = isNothing(staged)
-    ? undefined
-    : { ...staged, filedAt: holdsFiles(staged) ? (staged.filedAt ?? now) : null };
-  const was = state.staged.get(conversationId);
+  const kept = isNothing(staged) ? undefined : { ...staged, filedAt };
   const sameStaged =
     kept === was || (kept !== undefined && JSON.stringify(kept) === JSON.stringify(was));
   if (state.drafts.get(conversationId) === words && sameStaged) return state;
@@ -208,6 +211,13 @@ export function unsentWords(
     : (words ?? null);
 }
 
+/** The files a person has in a conversation's field; null for none. */
+function unsentFiles(staged: ChatStaged | undefined): ChatClosed['files'] {
+  if (staged === undefined || !holdsFiles(staged)) return null;
+  const { photos, video, file, filedAt } = staged;
+  return { photos, video, file, filedAt };
+}
+
 /** What waits in a conversation's field beside its words; files the device has deleted are gone. */
 export function stagedIn(
   state: ChatState,
@@ -220,6 +230,24 @@ export function stagedIn(
     staged: filesGone ? { ...staged, photos: [], video: null, file: null, filedAt: null } : staged,
     filesGone,
   };
+}
+
+/** Adds to what is with a conversation's words from outside its open screen, `now` as it is kept. */
+export function withStaged(
+  state: ChatState,
+  conversationId: string,
+  change: (was: ChatStaged) => Partial<ChatStaged>,
+  now: number,
+): ChatState {
+  const words = state.drafts.get(conversationId) ?? '';
+  const files = state.closed.find((one) => one.conversationId === conversationId)?.files;
+  const { staged } =
+    files == null
+      ? stagedIn(state, conversationId, now)
+      : { staged: { ...CHAT_NOTHING_STAGED, ...files } };
+  // Without the files the device has deleted first, whose day the new ones would else go on with.
+  const cleared = withDraft(state, conversationId, words, staged, now);
+  return withDraft(cleared, conversationId, words, { ...staged, ...change(staged) }, now);
 }
 
 /**
@@ -301,6 +329,27 @@ export function withChange(state: ChatState, change: ChatChange): ChatState {
     ...state,
     outbox: [...outbox, { change, refused: null, title: titleOf(state, change) }],
   };
+}
+
+/** The person has seen a conversation up to `throughSeq`, and the unread mark this device knew of. */
+export function withRead(
+  state: ChatState,
+  conversationId: string,
+  throughSeq: number,
+  changeId: string,
+): ChatState {
+  const conversation = state.conversations.get(conversationId);
+  const marking = state.outbox.some(
+    ({ change }) => change.type === 'unread' && change.conversationId === conversationId,
+  );
+  // A mark the server has not named yet cannot be told from any other: whichever is there goes.
+  const mark =
+    marking || conversation === undefined
+      ? undefined
+      : conversation.marked
+        ? (conversation.markedAt ?? undefined)
+        : null;
+  return withChange(state, { changeId, type: 'read', conversationId, throughSeq, mark });
 }
 
 /**
@@ -439,13 +488,15 @@ export function withSyncResponse(
   }
 
   // A conversation the person is no longer in closes: said to them unless they left it themselves,
-  // with the words they had not sent there. Its draft has nowhere to go.
+  // with the words and files they had not sent there. Its draft has nowhere to go.
   const drafts = new Map(state.drafts);
   const staged = new Map(state.staged);
   const closed = state.closed.filter((one) => !visible.has(one.conversationId));
-  // Back in one before they read that it closed: their words are there again.
-  for (const { conversationId, draft } of state.closed) {
-    if (visible.has(conversationId) && draft !== null) drafts.set(conversationId, draft);
+  // Back in one before they read that it closed: their words and files are there again.
+  for (const { conversationId, draft, files } of state.closed) {
+    if (!visible.has(conversationId)) continue;
+    if (draft !== null) drafts.set(conversationId, draft);
+    if (files !== null) staged.set(conversationId, { ...CHAT_NOTHING_STAGED, ...files });
   }
   // A shared device forgets its conversations at the end of a run: there a kept draft says the
   // person was in one. One they started here is not at the server yet.
@@ -472,6 +523,7 @@ export function withSyncResponse(
         conversationId: id,
         title: conversation === undefined ? null : conversationName(state, conversation),
         draft: unsentWords(drafts.get(id), staged.get(id)),
+        files: unsentFiles(staged.get(id)),
       });
     }
     drafts.delete(id);

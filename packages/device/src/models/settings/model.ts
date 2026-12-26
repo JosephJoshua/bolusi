@@ -10,8 +10,8 @@
  *     not read their way back to this screen to undo it. That is the entire reason this file reads
  *     one constant and not the other.
  *
- *  2. NOTIFICATION MUTING. Per api/04-push §5, muting is per-CATEGORY and expressed as Android
- *     channel importance — not as a server-side preference. The `sync` category is data-only (§3:
+ *  2. NOTIFICATION MUTING. Per api/04-push §5, muting is per-CATEGORY and the phone's own:
+ *     each category is an Android channel, not a server-side preference. The `sync` category is data-only (§3:
  *     "No" visible notification), so it has no channel and cannot be muted: offering a toggle for it
  *     would be a switch that does nothing, which is worse than no switch.
  *
@@ -55,45 +55,6 @@ export const MUTABLE_PUSH_CATEGORIES = [
 
 export type MutablePushCategory = (typeof MUTABLE_PUSH_CATEGORIES)[number];
 
-/** Muted state per category. Persisted locally and applied as channel importance (api/04-push §5). */
-export type PushMuteState = Readonly<Record<MutablePushCategory, boolean>>;
-
-export function defaultMuteState(): PushMuteState {
-  // Nothing is muted by default: a conflict needing the owner's decision, a device anomaly, the
-  // owner's evening summary, a request waiting for their decision and the part a technician waits
-  // for, a customer's answer to a price change, parts that will run out before an order arrives,
-  // money expected to run short,
-  // a reseller's order from their link, a customer's ask for a booking, and what they asked
-  // Tanya AI to be told, are worth the
-  // interruption; each can be muted in the phone's own settings.
-  return {
-    conflict: false,
-    device: false,
-    summary: false,
-    approval: false,
-    part: false,
-    price: false,
-    order: false,
-    booking: false,
-    reorder: false,
-    ahead: false,
-    messages: false,
-    chat: false,
-    reminder: false,
-  };
-}
-
-/**
- * api/04-push §5: muting is expressed as channel IMPORTANCE, not by dropping the notification.
- * `min` still delivers the payload — it simply does not interrupt — which keeps the deep link and
- * the badge working for a user who muted the noise but not the information.
- */
-export type ChannelImportance = 'default' | 'min';
-
-export function channelImportance(muted: boolean): ChannelImportance {
-  return muted ? 'min' : 'default';
-}
-
 /** The label key for a category's channel name — reuses the push template titles (07-i18n §8). */
 export function categoryNameKey(category: MutablePushCategory): string {
   return `push.${category}.title`;
@@ -110,13 +71,3 @@ export interface DeviceInfo {
   readonly platform: DevicePlatform;
   readonly appVersion: string;
 }
-
-// `SetLocalePreference` / `SettingsDeps` / `changeLocale` / `setMuted` were all DELETED (task 138):
-// `SettingsDeps`'s only consumers were `changeLocale`/`setMuted` (dead — device-locale writes happen
-// inline in `Root`/`SettingsScreen`, and the app-controlled mute toggle was superseded by task 59's
-// OS-settings deep-link, D18). The `SetLocalePreference` seam this file used to hold as a null "task 25
-// wires it" placeholder is now LIVE via a different path: `Root` emits the per-user `platform.setLocale`
-// op through `bootstrap/user-locale.ts` (task 138 item 4). The still-LIVE `channelImportance`/
-// `categoryNameKey` (boot channel setup, `notifications.ts`) stay.
-// superseded by task 59's OS-settings deep-link (D18). The still-LIVE `channelImportance`/
-// `categoryNameKey` (used by `bootstrap/notifications.ts` at boot) stay; only the dead setters go.

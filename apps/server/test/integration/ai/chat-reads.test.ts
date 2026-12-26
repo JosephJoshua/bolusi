@@ -1,5 +1,6 @@
 // Tanya AI reading Chat (docs/ai.md, "What it can look up"): it finds what Chat itself lets the
 // person read and nothing else, and what it read is shown again only while that still holds.
+import { CHAT_LEVEL } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -87,6 +88,7 @@ const change = (userId: string, one: object) =>
       { tenantId: shop.tenantId, userId, deviceId: null },
       { cursor: 0, want: [], changes: [{ ...one, changeId: uuidv7(NOV30) } as never] },
       NOV30,
+      CHAT_LEVEL,
     ),
   );
 

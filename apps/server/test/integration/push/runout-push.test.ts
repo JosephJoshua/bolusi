@@ -17,6 +17,7 @@ import {
   sendReorderNeeded,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
+import { ChatPacer } from '../../../src/push/chat-pace.js';
 import { validateComposedPush } from '../../../src/push/payload.js';
 import { FakePushPort } from '../../../src/push/port.js';
 import { runoutDueDay, sendDueRunouts } from '../../../src/push/runout-push.js';
@@ -40,6 +41,7 @@ function deps(): PushDeliveryDeps {
     pushPort: port,
     liveConnections: NO_LIVE_CONNECTIONS,
     coalescer: new InMemorySyncCoalescer(),
+    chatPacer: new ChatPacer(),
     receiptScheduler: { schedule: () => undefined },
     now: () => clock,
   };

@@ -31,8 +31,8 @@ import {
   chatActive,
   chatPresence,
   chatTyping,
-  createTypingBoard,
   maySeePresence,
+  type ChatTypingBoard,
 } from '../chat/presence.js';
 import { createReadWakes } from '../chat/read-wakes.js';
 import {
@@ -55,7 +55,7 @@ import { ApiError } from '../errors.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { bearerAuth } from '../middleware/auth.js';
 import { zJson } from '../middleware/validator-hook.js';
-import { sendChatMessage } from '../push/fanout.js';
+import { sendChatCleared, sendChatMessage } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
 import { createWithTenant } from '../tenant.js';
 
@@ -64,7 +64,7 @@ const TYPING_PER_MINUTE = 40;
 /** How often a minute one person's coming and going is: once a minute, and each time they switch. */
 const ACTIVE_PER_MINUTE = 12;
 
-export function createChatRouter(deps: ServerDeps) {
+export function createChatRouter(deps: ServerDeps, board: ChatTypingBoard) {
   const withTenant = createWithTenant(deps.forTenant);
 
   const readWakes = createReadWakes({
@@ -80,8 +80,6 @@ export function createChatRouter(deps: ServerDeps) {
       });
     },
   });
-
-  const board = createTypingBoard(deps.realtimeScheduler);
 
   /** What the calling app can read of chat (schemas `CHAT_LEVEL_HEADER`). */
   const levelOf = (c: Context<AppEnv>): number => Number(c.req.header(CHAT_LEVEL_HEADER) ?? '0');
@@ -121,7 +119,7 @@ export function createChatRouter(deps: ServerDeps) {
           deviceId = actor.deviceId;
           // Fresh on every run of this transaction, so only what was committed is told.
           sent = [];
-          return syncChat(db, actor, request, deps.now(), (one) => sent.push(one));
+          return syncChat(db, actor, request, deps.now(), levelOf(c), (one) => sent.push(one));
         });
         // After the commit: the other people's devices come and fetch what was written. A read
         // mark wakes only the devices of the people in that conversation, a few seconds later.
@@ -153,7 +151,22 @@ export function createChatRouter(deps: ServerDeps) {
         for (const one of sent) {
           if (one.taskFor === undefined) board.say(one.conversationId, personId, false);
         }
-        // The people a new message is for are told on their phones, without a word of it.
+        // What a phone still shows of a chat read elsewhere, or of a deleted message, goes.
+        for (const change of request.changes) {
+          if (!taken.has(change.changeId)) continue;
+          const gone =
+            change.type === 'read'
+              ? { readBy: personId, conversationId: change.conversationId, deviceId }
+              : change.type === 'message.delete'
+                ? { deletedMessageId: change.messageId }
+                : null;
+          if (gone !== null) {
+            deps.deliveryDispatcher.dispatch(() =>
+              sendChatCleared(deps.pushDelivery, { tenantId, ...gone }),
+            );
+          }
+        }
+        // The people a new message is for are told on their phones (push/fanout.ts).
         for (const one of sent) {
           deps.deliveryDispatcher.dispatch(() =>
             sendChatMessage(deps.pushDelivery, { tenantId, ...one }),
@@ -231,16 +244,21 @@ export function createChatRouter(deps: ServerDeps) {
             );
             return now === null ? null : { now, key, conversationIds: [conversationId] };
           });
-        const since = board.stirs();
+        const until = deps.now() + CHAT_PRESENCE_HOLD_MS;
+        let since = board.stirs();
         let answer = await ask();
-        if (answer !== null && answer.now.mark === known) {
-          await board.wait(
+        // A stir that changes nothing of what is shown (someone opened the app, and the question is
+        // about who types) goes on waiting: the answer then comes the moment there is news.
+        let stirred = true;
+        while (stirred && answer !== null && answer.now.mark === known) {
+          stirred = await board.wait(
             answer.conversationIds,
             answer.key,
             since,
-            CHAT_PRESENCE_HOLD_MS,
+            Math.max(0, until - deps.now()),
             c.req.raw.signal,
           );
+          since = board.stirs();
           // The device or the session may have been taken away while this was held.
           await bearerAuth({ verifyToken: deps.verifyToken })(c, () => Promise.resolve());
           answer = await ask();
@@ -265,7 +283,7 @@ export function createChatRouter(deps: ServerDeps) {
         const query = zChatHistoryQuery.safeParse(c.req.query());
         if (!id.success || !query.success) throw new ApiError('VALIDATION_FAILED');
         const page = await withTenant(c, async (db) =>
-          chatHistory(db, await actorOf(c, db), id.data, query.data.before, query.data.limit),
+          chatHistory(db, await actorOf(c, db), id.data, query.data, levelOf(c)),
         );
         if (page === null) throw new ApiError('NOT_FOUND');
         const body: ChatHistoryResponse = {
@@ -289,7 +307,7 @@ export function createChatRouter(deps: ServerDeps) {
         const query = zChatHistoryQuery.safeParse(c.req.query());
         if (!id.success || !query.success) throw new ApiError('VALIDATION_FAILED');
         const page = await withTenant(c, async (db) =>
-          overseeHistory(db, await actorOf(c, db), id.data, query.data.before, query.data.limit),
+          overseeHistory(db, await actorOf(c, db), id.data, query.data, levelOf(c)),
         );
         if (page === null) throw new ApiError('NOT_FOUND');
         const body: ChatOverseenHistoryResponse = {

@@ -43,6 +43,7 @@ import {
   space,
   type,
 } from '@bolusi/ui';
+import type { ChatTone } from '@bolusi/schemas';
 import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { offeredOnVisit } from '@bolusi/modules';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
@@ -268,9 +269,11 @@ function PinInteractive(): React.JSX.Element {
 function SettingsInteractive(): React.JSX.Element {
   const [, force] = useReducer((n: number) => n + 1, 0);
   const locale: Locale = getLocale();
+  const [tone, setTone] = useState<ChatTone>('ting');
   return (
     <SettingsScreen
       locale={locale}
+      chatTone={{ tone, choose: setTone, done: noop }}
       onSelectLocale={(next) => {
         setLocale(next);
         force();

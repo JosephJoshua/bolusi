@@ -350,6 +350,24 @@ test('Settings lists requests from staff among the notifications', async ({ page
   await check(page, 'push', 'settings-notifications');
 });
 
+test('"Nada pesan" lists the tones, and stays open to hear one after the other', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await open(page, 'settings', 'ready');
+  const row = page.getByTestId('settings-chat-tone');
+  await expect(row).toContainText('Ting');
+  await row.click();
+  await page.getByTestId('settings-chat-tone-ketuk').click();
+  await expect(page.getByTestId('settings-chat-tone-ketuk.check')).toBeVisible();
+  await check(page, 'push', 'settings-chat-tones');
+  await page.getByTestId('settings-chat-tones.close').click();
+  await expect(row).toContainText('Ketukan');
+  // Right under the notification it is the tone of.
+  await row.evaluate((one) => one.scrollIntoView({ block: 'center' }));
+  await check(page, 'push', 'settings-chat-tone-row');
+});
+
 // ── INTERACTION 3: the discard ConfirmSheet opens on a back press over typed input ────────────────
 
 test('Enrollment back over typed input opens the real discard ConfirmSheet', async ({ page }) => {

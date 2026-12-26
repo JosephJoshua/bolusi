@@ -14,6 +14,7 @@ import { resolveDeps } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { appendSystemOp } from '../../../src/oplog/system-op.js';
 import { sendConflictSurfaced } from '../../../src/push/fanout.js';
+import { ChatPacer } from '../../../src/push/chat-pace.js';
 import { runPull } from '../../../src/sync/pull.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
 import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.js';
@@ -293,6 +294,7 @@ describe('a conflict goes only where the changes it names may be read', () => {
           pushPort: h.pushPort,
           liveConnections: { isConnected: () => false } as never,
           coalescer: { claim: () => true } as never,
+          chatPacer: new ChatPacer(),
           receiptScheduler: { schedule: () => undefined },
           now: () => h.clock.now(),
         },

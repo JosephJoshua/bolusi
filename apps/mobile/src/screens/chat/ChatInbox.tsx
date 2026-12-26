@@ -612,6 +612,7 @@ const InboxRow = memo(function InboxRow({
       accessibilityRole="button"
       accessibilityLabel={[
         entry.title,
+        entry.about,
         unread ? t('auth.chat.unread', { count: entry.unread }) : null,
         entry.marked ? t('auth.chat.mark.dot') : null,
         entry.muted ? t('auth.chat.mute.mark') : null,
@@ -649,6 +650,11 @@ const InboxRow = memo(function InboxRow({
             </Text>
           )}
         </View>
+        {entry.about === null ? null : (
+          <ValueText lines={1} style={styles.about} testID="chat-row-about">
+            {entry.about}
+          </ValueText>
+        )}
         {said === '' && !unread && !entry.marked ? null : (
           <View style={styles.line}>
             <View style={styles.preview}>
@@ -758,6 +764,7 @@ const styles = StyleSheet.create({
   words: { flex: 1, gap: space.xs / 2 },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   title: { flex: 1, ...type.body, color: color.text },
+  about: { ...type.caption, color: color.textMuted },
   titleUnread: { ...type.bodyBold },
   time: { ...type.caption, color: color.textMuted },
   timeUnread: { color: color.primary, fontWeight: '600' },

@@ -11,6 +11,8 @@
 // anonymous POST that would earn a 401 anyway).
 import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
 
+import type { PhoneFacts } from './registration.js';
+
 export interface PushTokenTransportConfig {
   /** Base URL of the server, no trailing slash (08 §6.1's `EXPO_PUBLIC_API_URL`). */
   readonly baseUrl: string;
@@ -34,10 +36,10 @@ export interface PushTokenTransportConfig {
  */
 export function createFetchPushTransport(
   config: PushTokenTransportConfig,
-): (expoPushToken: string, actingUserId: string | null) => Promise<void> {
+): (expoPushToken: string, actingUserId: string | null, phone: PhoneFacts) => Promise<void> {
   const doFetch = config.fetchImpl ?? fetch;
 
-  return async (expoPushToken: string, actingUserId: string | null): Promise<void> => {
+  return async (expoPushToken, actingUserId, phone): Promise<void> => {
     const token = await config.deviceToken();
     if (token === null) {
       // Fail closed: api/04-push §2 requires the device bearer, and an anonymous POST earns a 401.
@@ -58,8 +60,12 @@ export function createFetchPushTransport(
     const response = await doFetch(`${config.baseUrl}/v1/push/tokens`, {
       method: 'POST',
       headers,
-      // The exact §2 body: strict on the server (an unknown key rejects), so send ONLY these two.
-      body: JSON.stringify({ expoPushToken, deviceId: config.deviceId }),
+      // The exact §2 body: strict on the server (an unknown key rejects).
+      body: JSON.stringify({
+        expoPushToken,
+        deviceId: config.deviceId,
+        phone: { platform: phone.platform, chatTone: phone.chatTone },
+      }),
     });
     if (!response.ok) {
       throw new Error(`push token registration failed: HTTP ${String(response.status)}`);

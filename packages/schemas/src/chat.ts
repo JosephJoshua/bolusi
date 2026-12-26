@@ -316,6 +316,8 @@ export const zChatChange = z.discriminatedUnion('type', [
     changeId: zUuid,
     messageId: zUuid,
     pinned: z.boolean(),
+    /** With `pinned`: one just taken off goes back to its own place, and the chat says nothing. */
+    undo: z.boolean().optional(),
   }),
   /** Makes a message a task for one person, or changes whose it is and when it is due. */
   z.strictObject({
@@ -365,6 +367,11 @@ export const zChatChange = z.discriminatedUnion('type', [
     conversationId: zUuid,
     /** The newest message the person has seen, by its place in the conversation. */
     throughSeq: z.number().int().min(0),
+    /**
+     * The unread mark the person saw as they opened it (`markedAt`), null for none: one made since
+     * stays. An app that does not say takes any mark away.
+     */
+    mark: zMsEpoch.nullable().optional(),
   }),
 ]);
 export type ChatChange = z.infer<typeof zChatChange>;
@@ -491,6 +498,8 @@ export const zChatConversation = z.object({
   mentioned: z.number().int().default(0),
   /** The asking person marked it unread, or was just added to it: until they open it. */
   marked: z.boolean().default(false),
+  /** When it was marked, by the server's clock: names the mark a `read` takes away. */
+  markedAt: zMsEpoch.nullable().optional(),
   /** The messages kept at its top, the last pinned first. */
   pins: z.array(zChatPin).default([]),
 });
@@ -759,11 +768,18 @@ export const CHAT_NOTHING_STAGED: ChatStaged = {
   filedAt: null,
 };
 
-/** A conversation that closed for the person, told once, with the words they had not sent there. */
+/**
+ * A conversation that closed for the person, told once, with the words and the files they had not
+ * sent there.
+ */
 export const zChatClosed = z.object({
   conversationId: zUuid,
   title: z.string().nullable(),
   draft: z.string().nullable(),
+  files: zChatStaged
+    .pick({ photos: true, video: true, file: true, filedAt: true })
+    .nullable()
+    .default(null),
 });
 export type ChatClosed = z.infer<typeof zChatClosed>;
 

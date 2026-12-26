@@ -85,7 +85,19 @@
     "taskTitle": "New task for you",
     "taskBody": "There is a task for you in Chat. Tap to see it.",
     "addedTitle": "You were added to a group",
-    "addedBody": "Open Chat to see the group."
+    "addedBody": "Open Chat to see the group.",
+    "own": {
+      "title": "{from}, {chat}",
+      "named": "{from} mentioned you in {chat}",
+      "announced": "Announcement from {from}, {chat}",
+      "added": "You were added to the group {chat}"
+    },
+    "reply": "Reply",
+    "replyField": "Write a reply",
+    "send": "Send",
+    "read": "Mark as read",
+    "keptTitle": "Reply not sent yet",
+    "keptBody": "Your reply is kept in this chat. Open Bolusi to send it."
   },
   "reminder": {
     "title": "News from Tanya AI",

@@ -48,6 +48,7 @@ import {
   sendDeviceAlert,
   type PushDeliveryDeps,
 } from './push/fanout.js';
+import { ChatPacer } from './push/chat-pace.js';
 import { ImmediateDeliveryDispatcher, type DeliveryDispatcher } from './push/dispatcher.js';
 import { unconfiguredPushPort, type PushPort } from './push/port.js';
 import { timerReceiptScheduler } from './push/receipts.js';
@@ -475,6 +476,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     pushPort,
     liveConnections: realtimeHub,
     coalescer: new InMemorySyncCoalescer(),
+    chatPacer: new ChatPacer(),
     receiptScheduler: timerReceiptScheduler,
     now,
     logger: (event) => console.warn('[push] dispatch failed', event),

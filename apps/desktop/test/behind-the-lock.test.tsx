@@ -107,6 +107,8 @@ it('a lock ends being here, typing and asking who is there, until the PIN', asyn
     send: vi.fn(() => 'm1'),
     edit: vi.fn(),
     setDraft: vi.fn(),
+    stage: vi.fn(),
+    filesGone: vi.fn(() => false),
     markRead: vi.fn(),
     loadOlder: vi.fn(() => Promise.resolve('none' as const)),
   };

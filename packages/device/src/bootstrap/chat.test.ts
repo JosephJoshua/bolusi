@@ -21,7 +21,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
 import { refusedNotices } from '../models/chat/refusals.js';
 import { lineAcks, lineActions, namesOf } from '../models/chat/rules.js';
-import { stagedIn } from '../models/chat/state.js';
+import { emptyChatState, stagedIn, withDraft, withRead, withStaged } from '../models/chat/state.js';
 import {
   firstUnread,
   inboxOf,
@@ -482,6 +482,20 @@ test('what others write arrives, counts as unread, and reading clears it', async
   const calls = s.calls.length;
   chat.markRead(ROOM);
   expect(s.calls.length).toBe(calls);
+});
+
+test('a message a notification told of is read before this device has fetched it', async () => {
+  const s = server();
+  const chat = device(s);
+  expect(chat.fetched()).toBe(false);
+  await chat.start();
+  expect(chat.fetched()).toBe(true);
+  s.setOnline(false);
+  const told = (chat.state().conversations.get(ROOM)?.lastSeq ?? 0) + 5;
+  chat.markRead(ROOM, told);
+  expect(chat.state().outbox.map((item) => item.change)).toMatchObject([
+    { type: 'read', conversationId: ROOM, throughSeq: told },
+  ]);
 });
 
 test('a new one-to-one chat is usable before the server knows it', async () => {
@@ -1548,4 +1562,121 @@ test('who types is told for the list of conversations, by conversation, until st
   } finally {
     vi.useRealTimers();
   }
+});
+
+const PHOTO = {
+  kind: 'image',
+  mediaId: '018f0000-0000-7000-8000-0000000000f1',
+  sha256: 'a'.repeat(64),
+  mime: 'image/jpeg',
+  sizeBytes: 1200,
+} as const;
+
+test('the day of a waiting photo runs from when it was added, however often the field is kept', async () => {
+  const day = 24 * 60 * 60 * 1000;
+  let state = withDraft(
+    emptyChatState(ME),
+    ROOM,
+    '',
+    { ...CHAT_NOTHING_STAGED, photos: [PHOTO] },
+    1,
+  );
+  // The open screen does not know when: it keeps the field again hours later.
+  state = withDraft(state, ROOM, 'LCD', { ...CHAT_NOTHING_STAGED, photos: [PHOTO] }, day / 2);
+  expect(stagedIn(state, ROOM, day).filesGone).toBe(false);
+  expect(stagedIn(state, ROOM, day + 1)).toMatchObject({ filesGone: true, staged: { photos: [] } });
+  // One added after that has a day of its own.
+  const next = { ...PHOTO, mediaId: ROOM };
+  state = withStaged(state, ROOM, (was) => ({ photos: [...was.photos, next] }), day + 1);
+  expect(stagedIn(state, ROOM, day * 2)).toMatchObject({ staged: { photos: [next] } });
+  expect(state.drafts.get(ROOM)).toBe('LCD');
+});
+
+test('someone taken out of a group with only photos waiting there is told they are gone', async () => {
+  const s = server();
+  s.say('rahasia');
+  const chat = device(s);
+  await chat.start();
+  chat.setDraft(ROOM, '', { ...CHAT_NOTHING_STAGED, photos: [PHOTO] });
+  s.removeRoom(ROOM);
+  await chat.sync();
+  // One more was still being made ready.
+  chat.stage(ROOM, (was) => ({ photos: [...was.photos, { ...PHOTO, mediaId: ANI }] }));
+  expect(refusedNotices(chat.state(), namesOf(chat.state()))).toMatchObject([
+    {
+      text: 'Anda sudah bukan anggota “Grup”. 2 foto yang belum terkirim sudah dihapus.',
+      copy: null,
+    },
+  ]);
+});
+
+test('a pin put back stands in its place at once, offline or not', async () => {
+  const s = server();
+  s.say('satu');
+  s.say('dua');
+  s.say('tiga');
+  const chat = device(s);
+  await chat.start();
+  const lines = timelineOf(chat.state(), ROOM);
+  for (const { id } of lines) chat.pin(id, true);
+  await chat.sync();
+  const pins = (state = chat.state()) => pinsOf(state, ROOM).map((pin) => pin.message.body);
+  expect(pins()).toEqual(['tiga', 'dua', 'satu']);
+  s.setOnline(false);
+  chat.pin(lines[1]!.id, false);
+  expect(pins()).toEqual(['tiga', 'satu']);
+  chat.pin(lines[1]!.id, true, true);
+  expect(pins()).toEqual(['tiga', 'dua', 'satu']);
+
+  // Taken off at the server already: the lines the chat wrote about the pins say where it stood.
+  const state = chat.state();
+  const conversation = state.conversations.get(ROOM)!;
+  const [first] = state.messages.get(ROOM)!;
+  const noted = {
+    ...state,
+    conversations: new Map([
+      [ROOM, { ...conversation, pins: conversation.pins.filter((_, at) => at !== 1) }],
+    ]),
+    messages: new Map([
+      [
+        ROOM,
+        [
+          ...state.messages.get(ROOM)!,
+          ...lines.map((line, n) => ({
+            ...first!,
+            id: `018f0000-0000-7000-8000-0000000001a${String(n)}`,
+            seq: 100 + n,
+            event: { event: 'pinned' as const, messageId: line.id },
+          })),
+        ],
+      ],
+    ]),
+  };
+  expect(pins(noted)).toEqual(['tiga', 'dua', 'satu']);
+});
+
+test('reading a chat names the unread mark this device knew of', async () => {
+  const s = server();
+  s.say('Halo');
+  const chat = device(s);
+  await chat.start();
+  const conversation = chat.state().conversations.get(ROOM)!;
+  const mark = (marked: boolean, markedAt?: number | null) => {
+    const state = {
+      ...chat.state(),
+      conversations: new Map([[ROOM, { ...conversation, marked, markedAt }]]),
+    };
+    const sent = withRead(state, ROOM, 2, 'c1').outbox.at(-1)?.change;
+    return sent?.type === 'read' ? sent.mark : 'none';
+  };
+  expect(mark(false)).toBeNull();
+  expect(mark(true, 900)).toBe(900);
+  // From a server that does not name it: any mark goes, as before.
+  expect(mark(true)).toBeUndefined();
+  // Just made here: the server has not named it.
+  s.setOnline(false);
+  chat.markUnread(ROOM, true);
+  chat.markRead(ROOM);
+  expect(chat.state().outbox.at(-1)?.change).toMatchObject({ type: 'read' });
+  expect(chat.state().outbox.at(-1)?.change).not.toHaveProperty('mark', null);
 });

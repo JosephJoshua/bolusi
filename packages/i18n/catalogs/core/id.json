@@ -103,7 +103,20 @@
     "notifyAhead": "Perkiraan uang kurang",
     "notifyMessages": "Batas biaya WhatsApp otomatis",
     "notifyChat": "Pesan baru di Chat",
-    "notifyReminder": "Pengingat dari Tanya AI"
+    "notifyReminder": "Pengingat dari Tanya AI",
+    "chatTone": "Nada pesan",
+    "chatToneHint": "Ketuk untuk mendengar dan memilih.",
+    "tone": {
+      "phone": "Bawaan HP",
+      "phoneNote": "Tidak bisa dicoba di sini",
+      "ting": "Ting",
+      "tetes": "Tetes air",
+      "denting": "Denting",
+      "ketuk": "Ketukan",
+      "silent": "Tanpa suara",
+      "silentNote": "Tetap bergetar"
+    },
+    "chatSound": "Bunyi pesan baru di Chat"
   },
   "language": {
     "id": "Bahasa Indonesia",

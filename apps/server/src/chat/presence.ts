@@ -188,7 +188,7 @@ export interface ChatTypingBoard {
   /**
    * Waits until something in one of the conversations stirs or `holdMs` is over, and not at all when
    * something stirred after `since`. One per `key` (a person on a device): a newer question ends the
-   * older one's wait.
+   * older one's wait. Answers whether something stirred.
    */
   wait(
     conversationIds: readonly string[],
@@ -196,12 +196,12 @@ export interface ChatTypingBoard {
     since: number,
     holdMs: number,
     gone?: AbortSignal,
-  ): Promise<void>;
+  ): Promise<boolean>;
 }
 
 export function createTypingBoard(scheduler: HubScheduler): ChatTypingBoard {
   const typing = new Map<string, Map<string, HubTimerHandle>>();
-  const waits = new Map<string, Set<() => void>>();
+  const waits = new Map<string, Set<(stirred: boolean) => void>>();
   const byKey = new Map<string, () => void>();
   /** The last stirs, oldest first; one older than these counts as missed. */
   const recent: string[] = [];
@@ -211,7 +211,7 @@ export function createTypingBoard(scheduler: HubScheduler): ChatTypingBoard {
     stirred += 1;
     recent.push(conversationId);
     if (recent.length > RECENT_STIRS) recent.shift();
-    for (const end of [...(waits.get(conversationId) ?? [])]) end();
+    for (const end of [...(waits.get(conversationId) ?? [])]) end(true);
   };
   const stop = (conversationId: string, userId: string): void => {
     const there = typing.get(conversationId);
@@ -246,31 +246,33 @@ export function createTypingBoard(scheduler: HubScheduler): ChatTypingBoard {
     wait(conversationIds, key, since, holdMs, gone) {
       byKey.get(key)?.();
       const missed = stirred - since;
+      if (gone?.aborted === true) return Promise.resolve(false);
       if (
-        gone?.aborted === true ||
         missed > recent.length ||
         (missed > 0 && recent.slice(-missed).some((id) => conversationIds.includes(id)))
       ) {
-        return Promise.resolve();
+        return Promise.resolve(true);
       }
       return new Promise((resolve) => {
-        const end = (): void => {
+        const over = (): void => end(false);
+        const end = (byStir: boolean): void => {
           timer.cancel();
-          gone?.removeEventListener('abort', end);
+          gone?.removeEventListener('abort', over);
           for (const conversationId of conversationIds) {
             const here = waits.get(conversationId);
             here?.delete(end);
             if (here?.size === 0) waits.delete(conversationId);
           }
-          if (byKey.get(key) === end) byKey.delete(key);
-          resolve();
+          if (byKey.get(key) === over) byKey.delete(key);
+          resolve(byStir);
         };
-        const timer = scheduler.setTimer(holdMs, end);
+        const timer = scheduler.setTimer(holdMs, over);
         for (const conversationId of conversationIds) {
-          waits.set(conversationId, (waits.get(conversationId) ?? new Set<() => void>()).add(end));
+          const here = waits.get(conversationId) ?? new Set<(stirred: boolean) => void>();
+          waits.set(conversationId, here.add(end));
         }
-        byKey.set(key, end);
-        gone?.addEventListener('abort', end);
+        byKey.set(key, over);
+        gone?.addEventListener('abort', over);
       });
     },
   };

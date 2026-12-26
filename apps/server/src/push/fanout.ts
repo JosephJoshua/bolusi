@@ -45,10 +45,20 @@ import {
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import type { Locale } from '@bolusi/i18n';
+import {
+  CHAT_ACTIONS,
+  CHAT_TONES,
+  chatNoticeTag,
+  chatToneFile,
+  isUrgentPush,
+  phoneChannelId,
+  type ChatTone,
+} from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import type { AuthDirectory } from '../auth/directory.js';
 import { usableOnDevice } from '../auth/person-sessions.js';
+import { chatNews, readSeqOf, shownDeleted, unreadOf } from '../chat/notice.js';
 import { chatPushTargets } from '../chat/service.js';
 import {
   allowanceWithDirectory,
@@ -64,6 +74,8 @@ import {
   composeAnswer,
   composeApproval,
   composeChat,
+  composeChatWake,
+  composeChatWords,
   composeConflict,
   composeDevice,
   composeDeviceBlocked,
@@ -82,6 +94,7 @@ import {
   type PUSH_CATEGORIES,
   type OutgoingPush,
 } from './payload.js';
+import type { ChatPacer } from './chat-pace.js';
 import type { PushPort, PushTicket } from './port.js';
 import { invalidateFromTickets, scheduleReceiptPoll, type ReceiptScheduler } from './receipts.js';
 import { PERM } from '../identity/permissions.js';
@@ -139,6 +152,7 @@ export interface PushDeliveryDeps {
   readonly pushPort: PushPort;
   readonly liveConnections: LiveConnectionRegistry;
   readonly coalescer: SyncCoalescer;
+  readonly chatPacer: ChatPacer;
   readonly receiptScheduler: ReceiptScheduler;
   readonly now: () => number;
   readonly logger?: (event: PushDeliveryLog) => void;
@@ -150,18 +164,48 @@ interface Recipient {
   readonly locale: string | null;
   /** A browser's subscription, when the device is a browser of the web back office. */
   readonly web?: OutgoingPush['web'];
+  /** What a phone's app said of itself; absent for a browser and for an app that does not say. */
+  readonly phone?: PhoneKind;
+}
+
+interface PhoneKind {
+  readonly platform: 'android' | 'ios';
+  readonly tone: ChatTone;
+  /** Who was proven to be signed in when it registered. */
+  readonly registeredTo: string | null;
+}
+
+function phoneKind(row: {
+  readonly platform: string;
+  readonly chatTone: string | null;
+  readonly registeredTo: string | null;
+}): PhoneKind | undefined {
+  const tone = CHAT_TONES.find((known) => known === row.chatTone);
+  if (tone === undefined || (row.platform !== 'android' && row.platform !== 'ios')) {
+    return undefined;
+  }
+  return { platform: row.platform, tone, registeredTo: row.registeredTo };
 }
 
 /** Active devices with a registered token whose pull scope covers an op with `opStoreId`
  *  (api/01-sync §4.3): a tenant-wide op (`opStoreId = null`) reaches every device; a store op
- *  reaches only that store's devices. Store-less/system devices do NOT match a specific store. */
+ *  reaches only that store's devices. Store-less/system devices do NOT match a specific store.
+ *  Someone's own Android phone that puts actions under a chat's notification is left out: every
+ *  data-only push starts its app, which does nothing with this one. */
 async function scopedRecipients(db: TenantDb, opStoreId: string | null): Promise<Recipient[]> {
   let q = db
     .selectFrom('pushTokens as pt')
     .innerJoin('devices as d', 'd.id', 'pt.deviceId')
     .leftJoin('userPrefs as up', 'up.userId', 'pt.userId')
     .select(['pt.deviceId as deviceId', 'pt.expoPushToken as token', 'up.locale as locale'])
-    .where('d.status', '=', 'active');
+    .where('d.status', '=', 'active')
+    .where((eb) =>
+      eb.or([
+        eb('d.personalUserId', 'is', null),
+        eb('pt.chatTone', 'is', null),
+        eb('pt.platform', '<>', 'android'),
+      ]),
+    );
   if (opStoreId !== null) q = q.where('d.storeId', '=', opStoreId);
   return q.execute();
 }
@@ -204,12 +248,31 @@ function outgoing(
   recipients: readonly Recipient[],
   compose: (r: Recipient) => ComposedPush,
 ): OutgoingPush[] {
-  return recipients.map((r) => ({
+  return recipients.map((r) => message(r, compose(r)));
+}
+
+function message(r: Recipient, push: ComposedPush): OutgoingPush {
+  const { phone } = r;
+  const category = push.data.category;
+  return {
     to: r.token,
     deviceId: r.deviceId,
-    push: compose(r),
+    push,
     ...(r.web === undefined ? {} : { web: r.web }),
-  }));
+    ...(phone === undefined || !('title' in push)
+      ? {}
+      : {
+          show: {
+            channelId: phoneChannelId(category, phone.tone),
+            urgent: isUrgentPush(category),
+            sound:
+              category !== 'chat' || phone.tone === 'phone' ? 'default' : chatToneFile(phone.tone),
+            ...(push.data.category === 'chat'
+              ? { tag: chatNoticeTag(push.data.params.conversationId) }
+              : {}),
+          },
+        }),
+  };
 }
 
 /**
@@ -468,6 +531,9 @@ async function currentPeople(db: TenantDb, now: number): Promise<PersonRecipient
       'pt.expoPushToken as token',
       'd.storeId as storeId',
       'd.personalUserId as personalUserId',
+      'pt.platform as platform',
+      'pt.chatTone as chatTone',
+      'pt.userId as registeredTo',
     ])
     .where('d.status', '=', 'active');
   // Browsers of the web back office: each is its person's own, told by Web Push (web-push.ts).
@@ -486,7 +552,10 @@ async function currentPeople(db: TenantDb, now: number): Promise<PersonRecipient
   const devices: (Omit<PersonRecipient, 'locale' | 'userId' | 'personal'> & {
     readonly personalUserId: string | null;
   })[] = [
-    ...(await q.execute()),
+    ...(await q.execute()).map(({ platform, chatTone, registeredTo, ...d }) => {
+      const phone = phoneKind({ platform, chatTone, registeredTo });
+      return { ...d, ...(phone === undefined ? {} : { phone }) };
+    }),
     ...(await browsers.execute()).map((b) => ({
       deviceId: b.deviceId,
       token: b.endpoint,
@@ -523,6 +592,7 @@ async function currentPeople(db: TenantDb, now: number): Promise<PersonRecipient
         userId,
         personal,
         ...(d.web === undefined ? {} : { web: d.web }),
+        ...(d.phone === undefined ? {} : { phone: d.phone }),
       });
     }
   }
@@ -1007,47 +1077,200 @@ export function sendMessageLimit(
 }
 
 /**
+ * Whether a message's words may be shown on this device: a phone that is this person's own, whose app
+ * says what it is and registered as that person, who may still use it (they work at its store).
+ * Everything else (a store's shared device, a browser, an older app, a registration nobody was proven
+ * for) is told only that something waits.
+ */
+async function wordsPhoneOf(db: TenantDb, person: PersonRecipient): Promise<PhoneKind | null> {
+  const { phone } = person;
+  if (!person.personal || person.web !== undefined || phone === undefined) return null;
+  if (phone.registeredTo !== person.userId) return null;
+  return (await usableOnDevice(db, person, person.userId)) ? phone : null;
+}
+
+/**
+ * What went wrong with a chat push, without the error's own text: that text may quote a message.
+ */
+function chatFailed(deps: PushDeliveryDeps, tenantId: string, err: unknown): void {
+  const { name, code } = (err ?? {}) as { readonly name?: unknown; readonly code?: unknown };
+  deps.logger?.({
+    kind: 'dispatch_failed',
+    category: 'chat',
+    tenantId,
+    error: [name, code].filter((part) => typeof part === 'string').join(' ') || 'Error',
+  });
+}
+
+/**
  * `chat`: a message was sent in a conversation, or made a task for someone. Told to the people
  * `chatPushTargets` names (or the one the task is for), on every device they are the current
- * person of. The push carries the conversation's id only.
+ * person of. Everything is read here, as the push goes out: a message deleted or a person gone
+ * since is not told of. Someone's own phone shows who wrote and what, a busy chat's messages as one
+ * notification with the newest (chat-pace.ts); any other device says only that one waits, once per
+ * chat until it is opened.
  */
 export async function sendChatMessage(
   deps: PushDeliveryDeps,
-  params: {
-    tenantId: string;
-    conversationId: string;
-    messageId: string;
-    /** The message was made a task for this person: they alone are told, in a task's words. */
-    taskFor?: string | undefined;
-    /** The message says these people were added to a group: they alone are told, of that. */
-    added?: readonly string[] | undefined;
-  },
+  params: ChatMessageTold,
 ): Promise<void> {
+  await tellChatMessage(deps, params, null);
+}
+
+export interface ChatMessageTold {
+  readonly tenantId: string;
+  readonly conversationId: string;
+  readonly messageId: string;
+  /** The message was made a task for this person: they alone are told, in a task's words. */
+  readonly taskFor?: string | undefined;
+  /** The message says these people were added to a group: they alone are told, of that. */
+  readonly added?: readonly string[] | undefined;
+}
+
+/** `waited`: the one phone this message was held back for. False when nobody was left to tell. */
+async function tellChatMessage(
+  deps: PushDeliveryDeps,
+  params: ChatMessageTold,
+  waited: string | null,
+): Promise<boolean> {
+  const { tenantId, conversationId, messageId } = params;
   try {
-    const messages = await deps.forTenant(params.tenantId, async (db) => {
+    const messages = await deps.forTenant(tenantId, async (db) => {
+      const news = await chatNews(db, messageId);
+      if (news === null || news.conversation.id !== conversationId) return [];
+      const chosen = params.taskFor !== undefined ? [params.taskFor] : params.added;
+      const present = chosen === undefined ? null : await news.present(chosen);
       const targets =
-        params.taskFor !== undefined
-          ? [{ userId: params.taskFor, about: 'task' as const }]
-          : params.added !== undefined
-            ? params.added.map((userId) => ({ userId, about: 'added' as const }))
-            : await chatPushTargets(db, params.messageId);
+        present === null
+          ? await chatPushTargets(db, messageId)
+          : [...present].map((userId) => ({
+              userId,
+              about: params.taskFor !== undefined ? ('task' as const) : ('added' as const),
+              again: false,
+            }));
       if (targets.length === 0) return [];
       const people = await currentPeople(db, deps.now());
-      return targets.flatMap((target) =>
-        outgoing(
-          people.filter((person) => person.userId === target.userId),
-          (r) => composeChat(params.conversationId, target.about, resolveLocale(localeRow(r))),
-        ),
+      const out: OutgoingPush[] = [];
+      // Read once for a whole group: the same words in each language it is told in.
+      const said = new Map<string, ReturnType<typeof news.words>>();
+      const wordsFor = (...of: Parameters<typeof news.words>): ReturnType<typeof news.words> => {
+        const key = of.join(' ');
+        const words = said.get(key) ?? news.words(...of);
+        said.set(key, words);
+        return words;
+      };
+      for (const target of targets) {
+        for (const person of people.filter((one) => one.userId === target.userId)) {
+          if (waited !== null && person.deviceId !== waited) continue;
+          const locale = resolveLocale(localeRow(person));
+          const discreet = composeChat(conversationId, target.about, locale);
+          const phone = await wordsPhoneOf(db, person);
+          if (phone === null) {
+            if (!target.again) out.push(message(person, discreet));
+            continue;
+          }
+          if (waited !== null) {
+            // Read since: nothing to tell. A task or an addition is told all the same.
+            const seen = present === null ? await readSeqOf(db, conversationId, person.userId) : 0;
+            if (seen >= news.seq) continue;
+          } else {
+            const { deviceId } = person;
+            const named = target.about !== 'message';
+            const now = deps.chatPacer.admit(
+              {
+                deviceId,
+                conversationId,
+                seq: news.seq,
+                named,
+                personal: named || news.conversation.kind === 'direct',
+                tell: () => tellChatMessage(deps, params, deviceId),
+              },
+              { now: deps.now, scheduler: deps.receiptScheduler },
+            );
+            if (!now) continue;
+          }
+          const words = message(
+            person,
+            composeChatWords(conversationId, news.seq, await wordsFor(target.about, locale)),
+          );
+          if (phone.platform === 'ios') {
+            const badge = await unreadOf(db, { tenantId, userId: person.userId });
+            out.push({
+              ...words,
+              ...(words.show === undefined
+                ? {}
+                : { show: { ...words.show, badge, actions: CHAT_ACTIONS } }),
+              retry: discreet,
+            });
+            continue;
+          }
+          out.push(
+            { ...words, retry: discreet },
+            message(person, composeChatWake('actions', { conversationId, seq: news.seq })),
+          );
+        }
+      }
+      return out;
+    });
+    await dispatch(deps, tenantId, 'chat', messages);
+    return messages.length > 0;
+  } catch (err) {
+    chatFailed(deps, tenantId, err);
+    return false;
+  }
+}
+
+/**
+ * A chat's notification no longer holds: the person read the chat on another device, up to a place
+ * in it, or a message was deleted. The push says which place, and the phone keeps a notification of
+ * any other message. Their own Android phones take it away now; an iPhone when its app is next
+ * open, since iOS does not run an app for this dependably.
+ */
+export async function sendChatCleared(
+  deps: PushDeliveryDeps,
+  params: { readonly tenantId: string } & (
+    | {
+        readonly readBy: string;
+        readonly conversationId: string;
+        readonly deviceId: string | null;
+      }
+    | { readonly deletedMessageId: string }
+  ),
+): Promise<void> {
+  const { tenantId } = params;
+  try {
+    const messages = await deps.forTenant(tenantId, async (db) => {
+      const about =
+        'deletedMessageId' in params
+          ? await shownDeleted(db, params.deletedMessageId)
+          : {
+              conversationId: params.conversationId,
+              seq: await readSeqOf(db, params.conversationId, params.readBy),
+              userIds: [params.readBy],
+            };
+      if (about === null || about.userIds.length === 0) return [];
+      const { conversationId, seq } = about;
+      let phones = db
+        .selectFrom('pushTokens as pt')
+        .innerJoin('devices as d', 'd.id', 'pt.deviceId')
+        .select(['pt.deviceId as deviceId', 'pt.expoPushToken as token'])
+        .where('d.status', '=', 'active')
+        .where('d.personalUserId', 'in', about.userIds)
+        .where('pt.platform', '=', 'android')
+        .where('pt.chatTone', 'is not', null);
+      if ('readBy' in params && params.deviceId !== null) {
+        phones = phones.where('d.id', '<>', params.deviceId);
+      }
+      const told = await phones.execute();
+      if (told.length === 0) return [];
+      return outgoing(
+        told.map((phone) => ({ ...phone, locale: null })),
+        () => composeChatWake('readBy' in params ? 'clear' : 'gone', { conversationId, seq }),
       );
     });
-    await dispatch(deps, params.tenantId, 'chat', messages);
+    await dispatch(deps, tenantId, 'chat', messages);
   } catch (err) {
-    deps.logger?.({
-      kind: 'dispatch_failed',
-      category: 'chat',
-      tenantId: params.tenantId,
-      error: err instanceof Error ? err.message : String(err),
-    });
+    chatFailed(deps, tenantId, err);
   }
 }
 
