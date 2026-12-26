@@ -46,6 +46,8 @@ export interface PaymentLinesProps {
   readonly deposit?: PaymentDeposit | null | undefined;
   /** Paying less than what is due is fine here (a debt paid in part), so its change is final. */
   readonly partial?: boolean | undefined;
+  /** Nothing has to be paid here at all, so the last line can be taken back too. */
+  readonly optional?: boolean | undefined;
   readonly testId?: string | undefined;
 }
 
@@ -126,6 +128,7 @@ export function PaymentLines({
   qris,
   deposit = null,
   partial = false,
+  optional = false,
   testId = 'money.desk.payment',
 }: PaymentLinesProps): React.JSX.Element {
   const methods = paymentMethods(accounts, deposit);
@@ -272,8 +275,9 @@ export function PaymentLines({
               </div>
             ) : null}
             <div className="mt-2 flex items-center justify-between gap-3">
-              {lines.length > 1 ? (
+              {lines.length > 1 || optional ? (
                 <Button
+                  edge="start"
                   label={tm('money.pay.remove')}
                   // Named by its method once there is one; never a method not picked yet.
                   aria-label={

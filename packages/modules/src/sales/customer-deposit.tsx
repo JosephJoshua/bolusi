@@ -4,6 +4,7 @@
 // checkout); and someone who may give money back hands back what is left, through a way it came
 // in (the Kas refund, money/refund.tsx). The
 // server checks every step (money/rules.ts). Each app only draws it.
+import { formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { useMemo, useRef, useState } from 'react';
 
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
@@ -26,6 +27,7 @@ import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { tsales } from './i18n.js';
+import { useSalesRuntime } from './runtime.js';
 
 /** Who may take a deposit, and who may hand one back. */
 export function depositAccess(hasPermission: (id: string) => boolean): {
@@ -59,11 +61,31 @@ export interface DepositTake {
   readonly submit: () => void;
 }
 
-/** Money left with the store: how it came in, each method with its amount; they add up to it. */
+/** The penawaran a DP is left for: what is still to pay on it. */
+export interface DownPaymentFor {
+  readonly quoteId: string;
+  readonly quoteNumber: string;
+  readonly open: number;
+}
+
+/** "Penawaran P-K7Q-0003, sisa Rp 400.000": what the DP is for. */
+export function downPaymentLine(quote: DownPaymentFor): string {
+  return tsales('sales.downPayment.for', {
+    number: keepCodeWhole(quote.quoteNumber),
+    amount: formatMoney(quote.open),
+  });
+}
+
+/**
+ * Money left with the store: how it came in, each method with its amount; they add up to it. Left
+ * as a DP for a penawaran, it is at most what is still to pay on it.
+ */
 export function useDepositTake(
   customerId: string,
   onDone: (taken: MoneyDone) => void,
+  quote: DownPaymentFor | null = null,
 ): DepositTake {
+  const sales = useSalesRuntime();
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const changeCheck = useChangeCheck();
@@ -84,8 +106,9 @@ export function useDepositTake(
   const amount = paymentEntry(0, lines, accountRows, cash.ref).paid;
   const entry = paymentEntry(amount, lines, accountRows, cash.ref);
   const document = useMemo(() => depositDocument(customerId), [customerId]);
+  const overQuote = quote !== null && amount > quote.open;
   const input: ReceivePaymentsInput | null =
-    accounts.status === 'ready' && entry.complete
+    accounts.status === 'ready' && entry.complete && !overQuote
       ? { document, payments: [...entry.payments] }
       : null;
   const problems = Object.values(entry.problems);
@@ -96,10 +119,12 @@ export function useDepositTake(
         lines.some((line) => pickedAccount(line.account, accountRows) === NO_METHOD)
         ? tm('money.pay.problem.pick')
         : amount <= 0
-          ? tsales('sales.deposit.amountHint')
-          : problems.includes('pick')
-            ? tm('money.pay.problem.pick')
-            : tm('money.receive.hint');
+          ? tsales(quote === null ? 'sales.deposit.amountHint' : 'sales.downPayment.amountHint')
+          : overQuote
+            ? tsales('sales.downPayment.tooMuch', { amount: formatMoney(quote.open) })
+            : problems.includes('pick')
+              ? tm('money.pay.problem.pick')
+              : tm('money.receive.hint');
   return {
     amount,
     accounts: accountRows,
@@ -117,7 +142,14 @@ export function useDepositTake(
       if (input === null) return;
       changeCheck.guard(input.payments, () => {
         void runner
-          .run(() => runtime.run('receivePayments', input))
+          .run(() =>
+            quote === null
+              ? runtime.run('receivePayments', input)
+              : sales.run('takeQuoteDownPayment', {
+                  quoteId: quote.quoteId,
+                  payments: input.payments,
+                }),
+          )
           .then((result) => {
             if (result === undefined) return;
             if (input.payments.some((payment) => payment.account === drawer.ref)) drawer.open();

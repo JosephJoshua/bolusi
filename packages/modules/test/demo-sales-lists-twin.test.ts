@@ -79,6 +79,11 @@ const STEPS: Steps<TwinStore> = {
       service: true,
     }),
   glass: priced('Kaca uji', 20, PRICE, 'goods'),
+  'glass by the box': (w, s) =>
+    w.inventory('owner').run('setItemPack', {
+      itemId: s['glass'].itemId,
+      pack: { name: 'Dus', size: 12 },
+    }),
   charger: priced('Charger uji', 6, 120_000, 'goods'),
   fitting: priced('Pasang kaca uji', 0, 10_000, 'work'),
   'glass cost': (w, s) =>
@@ -262,6 +267,8 @@ const STEPS: Steps<TwinStore> = {
       lines: glasses(s, 2),
       validUntil: w.now() + 3 * DAY,
     }),
+  'quote down payment': (w) =>
+    counter(w).run('takeQuoteDownPayment', { quoteId: QUOTE, payments: cash(20_000) }),
   'quote cancelled': (w) => counter(w).run('cancelQuote', { quoteId: QUOTE, reason: 'Batal' }),
   'quote to sell': (w, s) =>
     counter(w).run('writeQuote', {
@@ -270,11 +277,20 @@ const STEPS: Steps<TwinStore> = {
       lines: glasses(s, 1),
       validUntil: w.now() + 3 * DAY,
     }),
+  'quote to sell down payment': (w) =>
+    counter(w).run('takeQuoteDownPayment', { quoteId: QUOTE_SOLD, payments: cash(15_000) }),
   'quote sold': (w, s) =>
     counter(w).run('recordSale', {
       customerId: s['buyer'].customerId,
       lines: glasses(s, 1),
-      payments: cash(PRICE),
+      payments: [
+        {
+          account: 'customer_deposits',
+          amount: 15_000,
+          depositOf: s['buyer'].customerId,
+        },
+        ...cash(PRICE - 15_000),
+      ],
       quoteId: QUOTE_SOLD,
     }),
   checkout: (w, s) =>

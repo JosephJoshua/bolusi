@@ -919,7 +919,7 @@ test('a paket puts its items in the cart and its saving comes off the total', as
     .first()
     .click();
   const note = page.getByTestId('sales.history.sale.return.paketBroken').first();
-  await expect(note).toContainText('Diskon Paket HP baru Rp 10.000 hangus');
+  await expect(note).toContainText('Potongan Paket HP baru Rp 10.000 hangus');
   await note.scrollIntoViewIfNeeded();
   await shoot(page, 'paket-return');
 });
@@ -1190,4 +1190,53 @@ test('the counter scans a barcode and its item goes in the cart', async ({ page 
   );
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
   await shoot(page, 'scanned');
+});
+
+test('a struk scanned in Jual opens its sale, and back shows the cart', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  // The demo camera reads a struk's barcode instead of a battery's.
+  await page.route('**/*.js', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /scanCode:\s*\(\)\s*=>\s*Promise\.resolve\([^()]*\)/g,
+      "scanCode:()=>Promise.resolve('J-DEMO-B1')",
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.scan');
+  await expect(page.getByText('J-DEMO-B1').filter({ visible: true }).first()).toBeVisible();
+  await shoot(page, 'struk-scanned');
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
+});
+
+test('goods that come in a pack are counted by the pack', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.sell');
+  await fill(page, 'sales.sell.search', 'tempered glass a14');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .filter({ hasText: /Tempered glass 9D.*A14/ })
+    .first()
+    .click();
+  await tap(page, 'sales.sell.cart.pay');
+  const line = (part: string) =>
+    page.getByTestId(new RegExp(`^sales\\.sell\\.checkout\\.line\\..+\\.${part}$`)).first();
+  await line('unit').getByText('Pak isi 10', { exact: true }).click();
+  await expect(line('pieces')).toHaveText('1 Pak = 10 pcs');
+  await line('increase').click();
+  await expect(line('pieces')).toHaveText('2 Pak = 20 pcs');
+  await line('unit').scrollIntoViewIfNeeded();
+  await shoot(page, 'by-the-pack');
+  await line('unit').getByText('Pcs', { exact: true }).click();
+  await expect(line('input')).toHaveValue('20');
 });

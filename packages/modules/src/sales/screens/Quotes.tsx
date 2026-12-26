@@ -8,6 +8,7 @@ import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
+  Button,
   color,
   EmptyState,
   Rows,
@@ -32,6 +33,7 @@ import {
   type PlaceHeader,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
+import type { DownPaymentFor } from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
 import { paketLabel } from '../paket-copy.js';
 import { paketsSaving } from '../paket.js';
@@ -39,6 +41,7 @@ import {
   QUOTE_FILTERS,
   quoteFilterLabel,
   quoteBuyerLines,
+  quoteCancelWhat,
   quoteFlag,
   quoteRowDetail,
   quoteShort,
@@ -49,6 +52,7 @@ import {
   type QuoteView,
 } from '../quote-list.js';
 import type { QuoteDetail } from '../quotes.js';
+import { DepositTakeStep } from './CustomerDeposit.js';
 import { QuoteActions } from './QuoteActions.js';
 import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
 import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
@@ -86,11 +90,12 @@ export function QuotesSurface({
   const pull = usePullRefresh();
   const quotes = useQuotes(now);
   const [opened, setOpened] = useState<string | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  /** Over the open quote: withdrawing it, or taking a DP on it. */
+  const [step, setStep] = useState<QuoteStepOpen | null>(null);
   const [openNonce, setOpenNonce] = useState<number | null>(null);
   if (open !== null && open.nonce !== openNonce) {
     setOpenNonce(open.nonce);
-    setCancelling(false);
+    setStep(null);
     setOpened(open.quoteId);
   }
 
@@ -99,12 +104,12 @@ export function QuotesSurface({
       opened === null
         ? null
         : {
-            back: () => (cancelling ? setCancelling(false) : setOpened(null)),
+            back: () => (step !== null ? setStep(null) : setOpened(null)),
             listBeside: false,
           },
     );
     // Asked again for the quote already open, its step is told anew: back goes to the newer asker.
-  }, [opened, openNonce, cancelling, onRegisterStep]);
+  }, [opened, openNonce, step, onRegisterStep]);
 
   if (opened !== null) {
     return (
@@ -114,8 +119,8 @@ export function QuotesSurface({
         now={now}
         printer={receiptPrinter}
         documents={documentPrinter}
-        cancelling={cancelling}
-        onCancelling={setCancelling}
+        step={step}
+        onStep={setStep}
         onBack={() => {
           setOpened(null);
           quotes.retry();
@@ -213,6 +218,9 @@ export function QuotesSurface({
   );
 }
 
+/** A step over the open quote. */
+type QuoteStepOpen = 'cancel' | 'downPayment';
+
 /** One quote: its buyer, lines, total and last day, what became of it, and what may be done. */
 function QuoteDetailStep({
   chrome,
@@ -220,8 +228,8 @@ function QuoteDetailStep({
   now,
   printer,
   documents,
-  cancelling,
-  onCancelling,
+  step,
+  onStep,
   onBack,
   onSell,
   testID,
@@ -231,8 +239,8 @@ function QuoteDetailStep({
   readonly now: () => number;
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
-  readonly cancelling: boolean;
-  readonly onCancelling: (open: boolean) => void;
+  readonly step: QuoteStepOpen | null;
+  readonly onStep: (step: QuoteStepOpen | null) => void;
   readonly onBack: () => void;
   readonly onSell: ((quote: QuoteDetail) => void) | undefined;
   readonly testID: string;
@@ -242,12 +250,26 @@ function QuoteDetailStep({
   /** The sale it became, which its line opens. */
   const soldAs = quote?.status === 'sold' ? quote.saleId : null;
   const shortItems = quote === null ? null : quoteShortItems(quote);
-  if (cancelling && quote !== null && view.canCancel) {
+  // Kept while it is taken: once the DP covers all of it, no more may be, but its proof still shows.
+  const [downPayment, setDownPayment] = useState<DownPaymentFor | null>(null);
+  if (step === 'downPayment' && quote !== null && downPayment !== null) {
+    return (
+      <DepositTakeStep
+        chrome={chrome}
+        customerId={quote.customerId}
+        quote={downPayment}
+        printer={printer}
+        onDone={() => onStep(null)}
+        testID={`${testID}.downPayment`}
+      />
+    );
+  }
+  if (step === 'cancel' && quote !== null && view.canCancel) {
     return (
       <QuoteCancelStep
         chrome={chrome}
         view={view}
-        onBack={() => onCancelling(false)}
+        onBack={() => onStep(null)}
         testID={`${testID}.cancel`}
       />
     );
@@ -316,6 +338,20 @@ function QuoteDetailStep({
                 <QuoteActions view={view} testID={testID} />
               )}
               <QuoteLines quote={quote} testID={testID} />
+              {view.downPayment === null ? null : (
+                <View style={styles.downPayment}>
+                  <Button
+                    label={tsales('sales.downPayment.take')}
+                    variant="secondary"
+                    size="compact"
+                    onPress={() => {
+                      setDownPayment(view.downPayment);
+                      onStep('downPayment');
+                    }}
+                    testID={`${testID}.downPaymentOpen`}
+                  />
+                </View>
+              )}
               {quote.note === null ? null : (
                 <View style={styles.noteBox} testID={`${testID}.note`}>
                   <Text style={styles.noteLabel}>{tsales('sales.quote.noteLabel')}</Text>
@@ -327,7 +363,7 @@ function QuoteDetailStep({
                   <TextButton
                     label={tsales('sales.quote.cancel')}
                     tone="danger"
-                    onPress={() => onCancelling(true)}
+                    onPress={() => onStep('cancel')}
                     testID={`${testID}.cancelOpen`}
                   />
                 </View>
@@ -412,6 +448,22 @@ export function QuoteLines({
           strong
           testID={`${testID}.total`}
         />
+        {quote.downPaid === 0 ? null : (
+          <AmountRow
+            label={tsales('sales.downPayment.label')}
+            value={-quote.downPaid}
+            signed
+            testID={`${testID}.downPaid`}
+          />
+        )}
+        {quote.downPaid === 0 ? null : (
+          <AmountRow
+            label={tsales('sales.downPayment.left')}
+            value={quote.total - quote.downPaid}
+            strong
+            testID={`${testID}.left`}
+          />
+        )}
       </Rows>
     </Section>
   );
@@ -457,7 +509,9 @@ function QuoteCancelStep({
           {`${keepCodeWhole(view.quote.quoteNumber)} · ${view.quote.customerName}\n${formatMoney(view.quote.total)}`}
         </Text>
       )}
-      <Text style={styles.consequence}>{tsales('sales.quote.cancelWhat')}</Text>
+      <Text style={styles.consequence}>
+        {view.quote === null ? tsales('sales.quote.cancelWhat') : quoteCancelWhat(view.quote)}
+      </Text>
       <View style={styles.reason}>
         <TextInput
           label={tsales('sales.quote.cancelReason')}
@@ -480,6 +534,7 @@ const styles = StyleSheet.create({
   noteBox: { marginTop: space.lg, gap: space.xs },
   noteLabel: { ...type.caption, color: color.textMuted, fontWeight: '600' },
   note: { ...type.body, color: color.text },
+  downPayment: { marginTop: space.md, alignItems: 'flex-start' },
   consequence: { ...type.body, color: color.text, marginTop: space.md },
   reason: { marginTop: space.md, marginBottom: space.sm },
   quoteActions: {

@@ -63,6 +63,8 @@ export interface PaymentLinesProps {
   readonly deposit?: PaymentDeposit | null | undefined;
   /** Paying less than what is due is fine here (a debt paid in part), so its change is final. */
   readonly partial?: boolean | undefined;
+  /** Nothing has to be paid here at all, so the last line can be taken back too. */
+  readonly optional?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -134,6 +136,7 @@ export function PaymentLines({
   qris,
   deposit = null,
   partial = false,
+  optional = false,
   testID = 'money.payment',
 }: PaymentLinesProps): React.JSX.Element {
   const methods = paymentMethods(accounts, deposit);
@@ -301,7 +304,7 @@ export function PaymentLines({
                 ) : null}
               </View>
             )}
-            {lines.length > 1 ? (
+            {lines.length > 1 || optional ? (
               <View style={styles.lineAction}>
                 <TextButton
                   label={tm('money.pay.remove')}

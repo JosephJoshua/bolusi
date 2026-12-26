@@ -24,7 +24,7 @@ import {
   refundOp,
   zPaymentInput,
 } from '../money/commands.js';
-import { SYSTEM_ACCOUNT } from '../money/constants.js';
+import { depositDocument, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { documentMoneyQuery } from '../money/queries.js';
 import { zPhone } from '../repair/phone-input.js';
 import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
@@ -33,6 +33,7 @@ import { canonicalJson } from '../shared/canonical-json.js';
 import {
   DEFAULT_BON_DAYS,
   MAX_DISCOUNT_REASON,
+  MAX_DOWN_PAYMENTS,
   MAX_PAYMENTS,
   MAX_SALE_LINE_NAME,
   MAX_SALE_LINES,
@@ -102,13 +103,14 @@ import {
   linesHoldPakets,
   paketSaving,
   paketsSaving,
-  quotedPakets,
+  lentByQuote,
+  paketApplied,
   withQuoted,
   zCartPakets,
   type Paket,
   type SalePaket,
 } from './paket.js';
-import { returnAmount, returnSplit } from './returns.js';
+import { keptPieces, returnAmount, returnSplit, swapSaving, type SwapSaving } from './returns.js';
 import { sameAsOpened, type OpenedTerms } from './checkout-opened.js';
 import { checkoutCartOf } from './applier.js';
 import { saleAllows, saleStage } from './machine.js';
@@ -630,10 +632,11 @@ async function priceSale(
     }
     const thisSale = input.checkoutId ?? input.saleId ?? null;
     if (quote.cancelledAt === null && (quote.saleId === null || quote.saleId === thisSale)) {
-      for (const line of quote.lines) {
-        if (prices.has(line.itemId)) prices.set(line.itemId, line.unitPrice);
+      const lent = lentByQuote(quote, input.lines);
+      for (const [itemId, unitPrice] of lent.prices) {
+        if (prices.has(itemId)) prices.set(itemId, unitPrice);
       }
-      quoted = quotedPakets(quote);
+      quoted = lent.pakets;
     }
   }
   // An item off the list by now keeps the price a paid cart was opened at, so it can be rung up.
@@ -696,19 +699,17 @@ async function pricePakets(
   ctx: CommandContext,
 ): Promise<SalePaket[]> {
   if (asked.length === 0) return [];
-  const listed = new Map(
-    withQuoted((await ctx.query(paketsQuery, { withArchived: false })).rows, quoted).map((row) => [
-      row.id,
-      row,
-    ]),
+  const listed: readonly Paket[] = withQuoted(
+    (await ctx.query(paketsQuery, { withArchived: false })).rows,
+    quoted,
   );
-  const pakets = asked.map(({ paketId, count }) => {
-    const paket = listed.get(paketId);
+  const priceOf = (itemId: string): number | null =>
+    lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
+  const pakets = asked.map((one) => {
+    const { paketId, count } = one;
+    const paket = paketApplied(listed, one, priceOf);
     if (paket === undefined) throw invalid('pakets', `paket ${paketId} not on the list`);
-    const saving = paketSaving(
-      paket,
-      (itemId) => lines.find((line) => line.itemId === itemId)?.unitPrice ?? null,
-    );
+    const saving = paketSaving(paket, priceOf);
     if (saving === null) throw invalid('pakets', `paket ${paketId} costs more than its items`);
     return { paket, count, saving };
   });
@@ -835,6 +836,8 @@ interface ExchangeCredit {
   readonly amount: number;
   readonly saleId: string;
   readonly reason: string;
+  /** What the new sale takes off itself so its swapped pieces keep their paket. */
+  readonly saving: SwapSaving | null;
 }
 
 async function ringUp(
@@ -844,12 +847,17 @@ async function ringUp(
 ) {
   requireStore(ctx, 'lines');
   const priced = await priceSale(input, ctx);
-  const { categoryId, lines, services, pakets, quoteId } = priced;
+  const { categoryId, lines, services, quoteId } = priced;
+  const carried = exchange?.saving ?? null;
+  const pakets =
+    exchange === null || carried === null
+      ? priced.pakets
+      : [...priced.pakets, { paketId: exchange.from.id, count: 1, ...carried }];
   // Rounding is for a sale paid here and now in cash: never one a QR or bon had a share of.
   if (input.rounding !== 0 && (input.checkoutId !== null || input.bon > 0)) {
     throw invalid('rounding', 'only a sale paid all in cash');
   }
-  const total = priced.total + input.rounding;
+  const total = priced.total - (carried?.saving ?? 0) + input.rounding;
   const checkout =
     input.checkoutId === null
       ? undefined
@@ -1011,6 +1019,44 @@ export function cancelQuoteHandler(
   });
 }
 
+export const takeQuoteDownPaymentInput = z
+  .object({ quoteId: zUuid, payments: z.array(zPaymentInput).min(1).max(MAX_DOWN_PAYMENTS) })
+  .strict();
+export type TakeQuoteDownPaymentInput = z.input<typeof takeQuoteDownPaymentInput>;
+
+/**
+ * "Terima DP" on a quote: the money goes to the buyer's deposit ("Titipan"), marked as left for this
+ * quote. The sale made from it is then paid from the deposit; withdrawn, it stays their Titipan.
+ */
+export async function takeQuoteDownPaymentHandler(
+  input: z.output<typeof takeQuoteDownPaymentInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ entryIds: string[] }>> {
+  requireStore(ctx, 'quoteId');
+  const quote = (await ctx.query(quoteQuery, { quoteId: input.quoteId, now: 0 })).rows[0];
+  if (quote === undefined) {
+    throw new DomainError('ENTITY_NOT_FOUND', {
+      entityType: SALES_QUOTE_ENTITY,
+      entityId: input.quoteId,
+    });
+  }
+  const document = depositDocument(quote.customerId);
+  const payments = input.payments.map((payment) => paymentOp(ctx, document, payment));
+  const entryIds = payments.map((op) => op.entityId);
+  return {
+    ops: [
+      ...payments,
+      ctx.op({
+        type: SALES_OP.quoteDownPaid,
+        entityType: SALES_QUOTE_ENTITY,
+        entityId: input.quoteId,
+        payload: { entryIds },
+      }),
+    ],
+    result: { entryIds },
+  };
+}
+
 export const addSaleCustomerInput = z
   .object({ name: z.string().trim().min(1).max(200), phone: zPhone.default(null) })
   .strict();
@@ -1156,7 +1202,12 @@ export const returnSaleInput = z
   .strict();
 
 /** The pieces a return or an exchange brings back, checked against the sale, and their worth. */
-async function piecesBack(input: z.output<typeof returnSaleInput>, ctx: CommandContext) {
+async function piecesBack(
+  input: z.output<typeof returnSaleInput>,
+  ctx: CommandContext,
+  /** The goods taken instead of them ("Tukar barang"). */
+  taken: PricedSale['lines'] = [],
+) {
   requireStore(ctx, 'saleId');
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
@@ -1172,10 +1223,18 @@ async function piecesBack(input: z.output<typeof returnSaleInput>, ctx: CommandC
     }
   }
   const { step } = (await ctx.query(cashRoundingQuery, {})).rows[0]!;
-  const amount = returnAmount(sale, before, input.lines, step, sale.returnedAmount);
+  const products =
+    taken.length === 0
+      ? []
+      : (await ctx.query(itemPricesQuery, { itemIds: taken.map((line) => line.itemId) })).rows;
+  const productOf = new Map([...sale.lines, ...products].map((one) => [one.itemId, one.productId]));
+  const kept = keptPieces(sale, input.lines, taken, (itemId) => productOf.get(itemId) ?? null);
+  const amount = returnAmount(sale, before, input.lines, step, sale.returnedAmount, kept);
   return {
     sale,
     amount,
+    kept,
+    saving: swapSaving(sale, before, input.lines, kept),
     services: new Set(sale.lines.filter((line) => line.service).map((line) => line.itemId)),
     sink: { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber } as const,
     document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
@@ -1239,7 +1298,18 @@ export async function exchangeSaleHandler(
 ): Promise<
   CommandHandlerResult<{ saleId: string; saleNumber: string; total: number; left: number }>
 > {
-  const { sale: from, amount, services, sink, document } = await piecesBack(input.back, ctx);
+  const priced = await priceSale(input.sale, ctx);
+  // Goods that make up a paket of their own save there, not in the one they replace a piece of.
+  const taken = priced.pakets.length > 0 ? [] : priced.lines;
+  const {
+    sale: from,
+    amount,
+    kept,
+    saving,
+    services,
+    sink,
+    document,
+  } = await piecesBack(input.back, ctx, taken);
   if (input.back.lines.some((line) => services.has(line.itemId))) {
     throw invalid('lines', 'a service cannot be handed back');
   }
@@ -1248,7 +1318,13 @@ export async function exchangeSaleHandler(
   const money = (await ctx.query(documentMoneyQuery, { kind: SALES_DOCUMENT_KIND, id: from.id }))
     .rows[0]!;
   const { refunds } = returnSplit(amount, Math.max(0, money.balance));
-  const sold = await ringUp(input.sale, ctx, { from: document, amount: refunds, saleId, reason });
+  const sold = await ringUp(input.sale, ctx, {
+    from: document,
+    amount: refunds,
+    saleId,
+    reason,
+    saving,
+  });
   return {
     ops: [
       ctx.op({
@@ -1261,6 +1337,8 @@ export async function exchangeSaleHandler(
           lines: input.back.lines.map(({ itemId, qty, damaged }) => ({ itemId, qty, damaged })),
           amount,
           exchangeTo: saleId,
+          ...(kept.length > 0 ? { kept } : {}),
+          ...(saving === null ? {} : { saving }),
         },
       }),
       ...(amount > 0 ? [exchangeChargeOp(ctx, document, amount, reason, saleId)] : []),
