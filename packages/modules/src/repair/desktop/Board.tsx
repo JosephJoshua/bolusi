@@ -61,6 +61,7 @@ import {
   flagsUncollected,
   checksPhones,
   readerAbilities,
+  endedUnrepaired,
   ticketStatus,
   lateBefore,
   OVERDUE_KEY,
@@ -103,7 +104,12 @@ import {
   type TicketFacets,
 } from '../table.js';
 
-import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
+import {
+  ActionError,
+  QueryPanel,
+  overlayOpen,
+  typingInField,
+} from '../../screen-kit/desktop/index.js';
 import { StatusChip, TwoLines } from './parts.js';
 import { useIncomingPhones } from '../store-jobs-view.js';
 import { IncomingPhones } from './IncomingPhones.js';
@@ -747,6 +753,11 @@ export function RepairBoardPage({
                   : undefined
               }
             />
+            {next.runner.errorCode === null ? null : (
+              <div className="mx-6 my-2" data-testid="repair.desk.board.takeNext.error">
+                <ActionError errorCode={next.runner.errorCode} onDismiss={next.runner.clearError} />
+              </div>
+            )}
             {refused.length === 0 ? null : (
               <Banner
                 tone="danger"
@@ -952,6 +963,7 @@ function boardColumns({
         const lost = missing(row);
         const due = step(row);
         const away = outside(row);
+        const ended = endedUnrepaired(row);
         const warning = lost
           ? tn('repair.board.missing')
           : row.failedMessage !== null
@@ -1003,6 +1015,11 @@ function boardColumns({
           ) : showReminded && row.reminders > 0 ? (
             <span className="text-small text-text-muted" data-testid="repair.desk.board.reminded">
               {tn('repair.board.reminded', { count: row.reminders })}
+            </span>
+          ) : ended !== null ? (
+            // Under "Sudah diambil": why it is charged a fee, or nothing.
+            <span className="text-small text-text-muted" data-testid="repair.desk.board.ended">
+              {statusLabel(ended)}
             </span>
           ) : null;
         return (

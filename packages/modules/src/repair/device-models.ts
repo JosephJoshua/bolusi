@@ -13,7 +13,6 @@ import { zPhoneSpecs, type PhoneSpecs } from '@bolusi/schemas';
 import {
   type QueryContext,
   type QueryPage,
-  normalizeText,
   type ReadonlyProjectionDb,
   type SearchDocument,
   searchIndexFor,

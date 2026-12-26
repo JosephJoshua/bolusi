@@ -67,7 +67,9 @@ import {
   nextPhoneIntakeDraft,
   besideFact,
   finalActions,
-  downPaymentAction,
+  downPaymentActions,
+  type DownPaymentMode,
+  type DownPaymentOffer,
   paidLabelKey,
   partUse,
   repairNotCharged,
@@ -75,6 +77,7 @@ import {
   ticketMoneyActions,
   type Balance,
   ticketMoneyTarget,
+  endedUnrepaired,
   ticketStatus,
   checksPhones,
   flagsMissing,
@@ -98,6 +101,8 @@ import {
   waitingKinds,
 } from '../ticket-page.js';
 import {
+  asksRepairTypes,
+  type AfterRepairTypes,
   TICKET_DONE_KEY,
   lineCaption,
   lineWaits,
@@ -200,8 +205,9 @@ type Step =
   | { readonly kind: 'none' }
   | Exclude<TicketStep, { readonly kind: 'proposal' }>
   | { readonly kind: 'proposal'; readonly lineId: string; readonly line: QuoteLineRow }
-  | { readonly kind: 'downPayment'; readonly mode: 'record' | 'correct' }
-  | { readonly kind: 'repairTypes' }
+  | { readonly kind: 'downPayment'; readonly mode: DownPaymentMode }
+  /** `then`: the step that asked for them first. */
+  | { readonly kind: 'repairTypes'; readonly then?: AfterRepairTypes }
   | { readonly kind: 'claimReason' }
   | { readonly kind: 'outsidePrice'; readonly job: OutsideJob }
   | { readonly kind: 'print' }
@@ -273,6 +279,7 @@ export function TicketPane({
   } = useTicketPage(ticketId, 'desk.ticket');
   const outsideJobs = useOutsideJobs(ticket);
   const debt = useTicketDebt(ticket, now);
+  const ended = ticket === undefined ? null : endedUnrepaired(ticket);
   const printing = runtime.printing;
   const [step, setStep] = useState<Step>(() =>
     answerRequestId === undefined
@@ -331,7 +338,10 @@ export function TicketPane({
     const move = ticketMove(action, row);
     if (move === null) return;
     if (move.kind === 'run') runInPlace(action, move.command);
-    else setStep(move.step);
+    else {
+      const typesFirst = asksRepairTypes(move.step.kind, row, can);
+      setStep(typesFirst === null ? move.step : { kind: 'repairTypes', then: typesFirst });
+    }
   };
 
   const storeName = useStoreDisplayName();
@@ -542,6 +552,11 @@ export function TicketPane({
               </Tooltip>
             ) : null}
             <StatusChip status={ticketStatus(row)} />
+            {ended === null ? null : (
+              <span className="contents" data-testid="repair.desk.ticket.ended">
+                <StatusChip status={ended} />
+              </span>
+            )}
             {debt === null ? null : (
               <span className="contents" data-testid="repair.desk.ticket.unpaid">
                 <Chip
@@ -1141,7 +1156,7 @@ export function TicketPane({
           // The repair price stays as quiet history; the number that leads is what the customer
           // owes, the same fee the board and the handover show (Rp 0 when none was set).
           <div className="flex items-baseline justify-between gap-4">
-            <p className="text-body font-semibold text-text">{tn('repair.cancelFee.title')}</p>
+            <p className="text-body font-semibold text-text">{endFeeLabel(row)}</p>
             <p
               className="tabular text-title font-bold text-text"
               data-testid="repair.desk.ticket.cancelFee"
@@ -1160,7 +1175,7 @@ export function TicketPane({
           downPayment={row.downPayment}
           paidLabel={paidLabelKey(row)}
           returned={row.location !== 'in_store'}
-          action={downPaymentAction(row, can)}
+          offer={downPaymentActions(row, can)}
           correctLabel={tn(downPaymentTitleKey('correct', can.correctDownPayment))}
           disabled={runner.busy}
           onAction={(mode) => {
@@ -1590,6 +1605,7 @@ export function TicketPane({
             {...common}
             mode="change"
             discounted={discountsStanding(row.quoteLines)}
+            total={row.quoteTotal}
             onDone={finishStep}
             onAsked={asked}
             onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
@@ -1601,6 +1617,7 @@ export function TicketPane({
             {...common}
             mode="propose"
             discounted={discountsStanding(row.quoteLines)}
+            total={row.quoteTotal}
             onDone={finishStep}
             onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
           />
@@ -1632,7 +1649,18 @@ export function TicketPane({
           <RepairTypesDialog
             {...common}
             current={row.repairTypes}
-            onDone={() => finishStep('repair.done.repairTypes')}
+            onDone={() =>
+              step.then === undefined
+                ? finishStep('repair.done.repairTypes')
+                : setStep({ kind: step.then })
+            }
+            onSkip={
+              step.then === undefined
+                ? undefined
+                : () => {
+                    if (step.then !== undefined) setStep({ kind: step.then });
+                  }
+            }
           />
         );
       case 'claimReason':
@@ -1739,7 +1767,7 @@ function Passcode({ value }: { readonly value: string }): React.JSX.Element {
           <span className="tabular">••••</span>
         ) : lock.kind === 'pattern' ? (
           <span className="flex flex-col gap-2">
-            <span className="tabular">{patternSteps(lock.value)}</span>
+            <span className="tabular whitespace-nowrap">{patternSteps(lock.value)}</span>
             <PatternPad
               value={lock.value}
               size={144}
@@ -1884,7 +1912,7 @@ function DownPaymentLines({
   downPayment,
   paidLabel,
   returned,
-  action,
+  offer: { take, fix },
   correctLabel,
   disabled,
   onAction,
@@ -1899,28 +1927,28 @@ function DownPaymentLines({
   readonly paidLabel: RepairKey;
   /** The phone went home: what is left to give back is still owed. */
   readonly returned: boolean;
-  readonly action: 'record' | 'correct' | null;
+  readonly offer: DownPaymentOffer;
   /** "Ubah DP", or for the counter, asking an owner to. */
   readonly correctLabel: string;
   readonly disabled: boolean;
-  readonly onAction: (mode: 'record' | 'correct') => void;
+  readonly onAction: (mode: DownPaymentMode) => void;
 }): React.JSX.Element | null {
-  const record =
-    action === 'record' ? (
+  const more =
+    take === null ? null : (
       <Button
-        label={tn('repair.downPayment.recordTitle')}
+        label={tn(downPaymentTitleKey(take, false))}
         icon={Plus}
         variant="text"
         size="sm"
         className="-ml-2 self-start"
-        onClick={() => onAction('record')}
+        onClick={() => onAction(take)}
         disabled={disabled}
-        data-testid="repair.desk.ticket.downPayment.record"
+        data-testid={`repair.desk.ticket.downPayment.${take}`}
       />
-    ) : null;
+    );
   const paid = downPayment ?? 0;
   const owed = returned && balance?.kind === 'due' && balance.amount > 0;
-  if (paid === 0 && reduced === 0 && !owed) return record;
+  if (paid === 0 && reduced === 0 && !owed) return more;
   const paidText = paidRow(paid, paidLabel);
   return (
     <>
@@ -1946,7 +1974,7 @@ function DownPaymentLines({
           <div className="flex items-center justify-between gap-4 text-body text-text-muted">
             <dt className="flex items-center gap-2">
               {paidText.label}
-              {action === 'correct' ? (
+              {fix === 'correct' ? (
                 <Tooltip label={correctLabel}>
                   <Button
                     label={tn('repair.downPayment.change')}
@@ -1977,7 +2005,15 @@ function DownPaymentLines({
           </div>
         )}
       </dl>
-      {paid === 0 ? record : null}
+      {fix === 'kas' ? (
+        <p
+          className="text-small text-text-muted"
+          data-testid="repair.desk.ticket.downPayment.inKas"
+        >
+          {tn('repair.downPayment.inKas')}
+        </p>
+      ) : null}
+      {more}
     </>
   );
 }

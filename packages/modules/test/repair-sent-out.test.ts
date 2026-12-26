@@ -12,6 +12,7 @@ import {
   boardFilter,
   boardSort,
   repairAbilities,
+  takeableFilter,
   ticketActions,
   ticketStatus,
   type BoardView,
@@ -152,6 +153,28 @@ describe('a phone sent to someone else to repair', () => {
     expect(ticketStatus(lost)).toBe('lost');
     expect(await board(h, 'outside')).toEqual([]);
     expect(await refusal(back(h, ticketId))).toBe('repair.refusal.lost');
+  });
+
+  test('a phone out for repair that nobody holds is passed over by "Ambil servisan berikutnya"', async () => {
+    const h = await harness(6821);
+    const away = await opened(h);
+    const here = await opened(h);
+    await send(h, away);
+    const next = async (): Promise<string[]> =>
+      (
+        (
+          await h.query(
+            'listTickets',
+            { filter: takeableFilter(h.technicianId), sort: 'queue.asc' },
+            h.technicianId,
+          )
+        ).rows as readonly { id: string }[]
+      ).map((row) => row.id);
+    expect(await next()).toEqual([here]);
+    // It still waits for a technician, whom the counter may name meanwhile.
+    expect(await board(h, 'unassigned')).toEqual(expect.arrayContaining([away, here]));
+    await back(h, away);
+    expect(await next()).toEqual(expect.arrayContaining([away, here]));
   });
 
   test('sent by the counter or the technician who holds it, taken back by whoever is in the store', async () => {

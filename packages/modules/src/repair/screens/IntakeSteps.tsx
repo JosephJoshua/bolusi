@@ -13,6 +13,8 @@ import {
   t,
 } from '@bolusi/i18n';
 import {
+  Banner,
+  Button,
   Card,
   CoachedView,
   ChipRow,
@@ -54,7 +56,6 @@ import {
   PRICE_KIND_KEY,
   optionLabel,
   pickedRepairTypeLabel,
-  readyLabel,
   technicianFacts,
 } from '../labels.js';
 import { useIntakeQueue } from '../intake-queue.js';
@@ -70,7 +71,6 @@ import {
   checksWithIssue,
   chosenAccessories,
   chosenRepairTypes,
-  chosenReady,
   gradeQuestions,
   intakeDownPayment,
   intakeNeedsVideo,
@@ -88,11 +88,18 @@ import {
   type IntakeStep,
   type QuoteLineDraft,
 } from '../flows.js';
-import { useSettledValue, type VideoMediaRef } from '../../screen-kit/index.js';
+import type { VideoMediaRef } from '../../screen-kit/index.js';
 import type { PaymentAccountRow } from '../../money/queries.js';
 import { tm } from '../../money/i18n.js';
 import { PaymentMethodField } from '../../money/screens/PaymentMethodField.js';
 import type { IntakeHintsView } from '../intake-hints-view.js';
+import {
+  useOfferedCustomers,
+  type KnownBooking,
+  type PhoneStillHere,
+  type SameCustomerAsk,
+} from '../intake-known.js';
+import type { ReadyChoices } from '../ready-choices.js';
 import type { IntakeOption, IntakeOptionLists } from '../intake-options.js';
 import {
   CatalogPhoto,
@@ -106,7 +113,6 @@ import {
   Section,
   repairStyles,
 } from './parts.js';
-import { useRepairQuery } from '../runtime.js';
 import { type PriceKind } from '../flows.js';
 import { usePriceKinds } from '../price-change.js';
 import type { LastPaidFact } from '../last-paid.js';
@@ -163,6 +169,9 @@ export function CustomerStep({
   phoneError,
   currentCustomerId,
   messages,
+  same,
+  onNotSame,
+  bookings = [],
   testID,
 }: StepProps & {
   readonly nameError: string | undefined;
@@ -176,23 +185,20 @@ export function CustomerStep({
         readonly error: string | undefined;
       }
     | undefined;
+  /** "Pelanggan yang sama?", where a new customer would be registered (an intake). */
+  readonly same?: SameCustomerAsk | undefined;
+  /** "Bukan, pelanggan baru": goes on with what the question held back. */
+  readonly onNotSame?: (() => void) | undefined;
+  /** Their bookings still open, to take the phone in from. */
+  readonly bookings?: readonly KnownBooking[] | undefined;
 }): React.JSX.Element {
   const customer = draft.customer;
-  const typed = customer.kind === 'new' ? [customer.name, customer.phone].join(' ').trim() : '';
-  // Matched once the counter pauses typing, not on every key; a cleared name clears them at once.
-  const settledText = useSettledValue(typed);
-  const searchText = typed.length < 2 ? '' : settledText;
-  const matches = useRepairQuery(
-    async (rt) =>
-      searchText.length < 2
-        ? []
-        : (await rt.query('searchCustomers', { text: searchText, limit: 5 })).rows,
-    `customers:${searchText}`,
-  );
-
-  const offered =
-    matches.status === 'ready' ? matches.data.filter((row) => row.id !== currentCustomerId) : [];
-
+  // A name already registered is asked about in the list's place.
+  const asked = same?.rows ?? null;
+  const found = useOfferedCustomers(draft, currentCustomerId);
+  const offered = asked ?? found;
+  // The list opens under the field being typed in, where the keyboard leaves it in sight.
+  const [typedIn, setTypedIn] = useState<'name' | 'phone'>('name');
   const alike = useAlikeFacts(offered);
 
   const question =
@@ -205,6 +211,23 @@ export function CustomerStep({
       />
     ) : null;
 
+  const booked =
+    bookings.length === 0 ? null : (
+      <View style={styles.bookings}>
+        {bookings.map((booking) => (
+          <Banner
+            key={booking.id}
+            variant="info"
+            icon="calendar"
+            message={booking.message}
+            actionLabel={tn('repair.booking.useData')}
+            onAction={booking.use}
+            testID={`${testID}.booking.${booking.id}`}
+          />
+        ))}
+      </View>
+    );
+
   if (customer.kind === 'existing') {
     return (
       <View>
@@ -212,14 +235,17 @@ export function CustomerStep({
           {/* The way back to typing a new customer sits beside the picked one, not a row under it. */}
           <InlineAction
             action={
-              <TextButton
-                label={tn('repair.customer.changeShort')}
-                accessibilityLabel={tn('repair.customer.change')}
-                onPress={() =>
-                  update({ customer: { kind: 'new', name: '', phone: '' }, messagesAgreed: null })
-                }
-                testID={`${testID}.change`}
-              />
+              // A claim is for the customer whose servisan it is.
+              draft.claimOf !== null ? null : (
+                <TextButton
+                  label={tn('repair.customer.changeShort')}
+                  accessibilityLabel={tn('repair.customer.change')}
+                  onPress={() =>
+                    update({ customer: { kind: 'new', name: '', phone: '' }, messagesAgreed: null })
+                  }
+                  testID={`${testID}.change`}
+                />
+              )
             }
           >
             <Text style={repairStyles.heading}>{customer.name}</Text>
@@ -230,39 +256,24 @@ export function CustomerStep({
             )}
           </InlineAction>
         </Card>
+        {booked}
         {question}
       </View>
     );
   }
 
-  return (
-    <View>
-      <RefusedField problems={['customerName']}>
-        <TextInput
-          label={tn('repair.customer.name')}
-          value={customer.name}
-          onChangeText={(name) => update({ customer: { ...customer, name } })}
-          errorMessage={nameError}
-          autoCorrect={false}
-          autoCapitalize="words"
-          testID={`${testID}.name`}
-        />
-      </RefusedField>
-      <View style={repairStyles.gap}>
-        <RefusedField problems={['customerPhone']}>
-          <TextInput
-            label={tn('repair.customer.phoneOptional')}
-            placeholder={tn('repair.customer.phoneHint')}
-            value={customer.phone}
-            onChangeText={(phone) => update({ customer: { ...customer, phone: phoneText(phone) } })}
-            keyboardType="phone-pad"
-            errorMessage={phoneError}
-            testID={`${testID}.phone`}
-          />
-        </RefusedField>
-      </View>
-      {offered.length > 0 ? (
-        <Section title={tn('repair.customer.existing')} testID={`${testID}.matches`}>
+  const matches =
+    offered.length === 0 ? null : (
+      <RevealWhen token={same?.token ?? null}>
+        <Section
+          title={tn(asked === null ? 'repair.customer.existing' : 'repair.customer.sameTitle')}
+          testID={`${testID}.matches`}
+        >
+          {asked === null ? null : (
+            <Text style={repairStyles.warning} testID={`${testID}.same`}>
+              {tn('repair.customer.sameHint')}
+            </Text>
+          )}
           <Rows>
             {offered.map((row) => (
               <ListRow
@@ -274,7 +285,7 @@ export function CustomerStep({
                     ...(alike.has(row.id) ? [alike.get(row.id)!] : []),
                   ].join('\n') || undefined
                 }
-                onPress={() =>
+                onPress={() => {
                   update({
                     customer: {
                       kind: 'existing',
@@ -284,14 +295,64 @@ export function CustomerStep({
                     },
                     // Typed for someone else, or for them: asked again of whoever it now is.
                     messagesAgreed: null,
-                  })
-                }
+                  });
+                  Keyboard.dismiss();
+                }}
                 testID={`${testID}.match.${row.id}`}
               />
             ))}
           </Rows>
+          {asked === null ? null : (
+            <View style={repairStyles.gap}>
+              <Button
+                label={tn('repair.customer.notSame')}
+                variant="secondary"
+                onPress={() => onNotSame?.()}
+                testID={`${testID}.notSame`}
+              />
+            </View>
+          )}
         </Section>
-      ) : null}
+      </RevealWhen>
+    );
+
+  return (
+    <View>
+      <RefusedField problems={['customerName']}>
+        <TextInput
+          label={tn('repair.customer.name')}
+          value={customer.name}
+          onChangeText={(name) => {
+            setTypedIn('name');
+            update({ customer: { ...customer, name } });
+          }}
+          errorMessage={nameError}
+          revealOnFocus="to-top"
+          autoCorrect={false}
+          autoCapitalize="words"
+          testID={`${testID}.name`}
+        />
+      </RefusedField>
+      {typedIn === 'name' ? matches : null}
+      <View style={repairStyles.gap}>
+        <RefusedField problems={['customerPhone']}>
+          <TextInput
+            label={tn('repair.customer.phoneOptional')}
+            placeholder={tn('repair.customer.phoneHint')}
+            value={customer.phone}
+            onChangeText={(phone) => {
+              setTypedIn('phone');
+              update({ customer: { ...customer, phone: phoneText(phone) } });
+            }}
+            keyboardType="phone-pad"
+            errorMessage={phoneError}
+            revealOnFocus="to-top"
+            testID={`${testID}.phone`}
+          />
+        </RefusedField>
+      </View>
+      {typedIn === 'phone' ? matches : null}
+      {booked}
       {question}
     </View>
   );
@@ -348,6 +409,8 @@ export function DeviceStep({
   imeiError,
   lockError,
   brief = false,
+  stillHere = null,
+  onOpenTicket,
   testID,
 }: StepProps & {
   readonly brandError: string | undefined;
@@ -356,6 +419,9 @@ export function DeviceStep({
   readonly lockError?: string | undefined;
   /** A booking: which phone it is, without what only the phone in hand can tell. */
   readonly brief?: boolean | undefined;
+  /** The phone is in the store already, under a servisan that can be opened from here. */
+  readonly stillHere?: PhoneStillHere | null | undefined;
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
 }): React.JSX.Element {
   const device = draft.device;
   const set = (patch: Partial<IntakeDraft['device']>): void =>
@@ -529,6 +595,21 @@ export function DeviceStep({
                 />
               </View>
             ) : null}
+            {stillHere === null ? null : (
+              <View style={repairStyles.gap}>
+                <Banner
+                  variant="warning"
+                  message={stillHere.message}
+                  {...(onOpenTicket === undefined
+                    ? {}
+                    : {
+                        actionLabel: tn('repair.device.openStillHere'),
+                        onAction: () => onOpenTicket(stillHere.ticketId),
+                      })}
+                  testID={`${testID}.stillHere`}
+                />
+              </View>
+            )}
           </View>
           <RefusedField problems={['screenLock']}>
             <ScreenLockField
@@ -1019,6 +1100,7 @@ export function PriceStep({
   update,
   options,
   lineError,
+  emptyError,
   downPaymentError,
   deposit,
   accounts,
@@ -1026,10 +1108,12 @@ export function PriceStep({
   referenceError,
   methodError,
   listed,
+  ready,
   lastPaid,
   now,
   testID,
 }: StepProps & {
+  readonly ready: ReadyChoices;
   /** The screen's clock: who is at work today, for the suggested technician. */
   readonly now: number;
   /** The list's price for each picked repair it prices, by a line's `listed`. */
@@ -1037,6 +1121,8 @@ export function PriceStep({
   /** What this customer paid the last time for the same repair; null when nothing matches. */
   readonly lastPaid: LastPaidFact | null;
   readonly lineError: string | undefined;
+  /** Said on the first line while nothing is priced at all. */
+  readonly emptyError: string | undefined;
   readonly downPaymentError: string | undefined;
   /** The customer's deposit ("Titipan"), offered for the DP while something is left. */
   readonly deposit: PaymentDeposit | null;
@@ -1051,6 +1137,14 @@ export function PriceStep({
   const kinds = usePriceKinds();
   const lines = draft.lines.length === 0 ? [EMPTY_LINE] : draft.lines;
   const toldPrice = toldPriceLeft(draft);
+  const descriptionError = (line: QuoteLineDraft, index: number): string | undefined =>
+    line.description.trim() !== ''
+      ? undefined
+      : line.amount !== 0
+        ? lineError
+        : index === 0
+          ? emptyError
+          : undefined;
   const setLine = (index: number, patch: Partial<QuoteLineDraft>): void =>
     update({ lines: lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
   // Lines opened with "Ubah": the rest of the list's lines stay one row each.
@@ -1114,16 +1208,20 @@ export function PriceStep({
               <View style={repairStyles.gap}>
                 <RefusedField
                   problems={
-                    line.description.trim() === '' && line.amount !== 0 ? ['incompleteLine'] : []
+                    line.description.trim() !== ''
+                      ? []
+                      : line.amount !== 0
+                        ? ['incompleteLine']
+                        : index === 0
+                          ? ['quoteLines']
+                          : []
                   }
                 >
                   <TextInput
                     label={tn('repair.price.description')}
                     value={line.description}
                     onChangeText={(description) => setLine(index, { description })}
-                    errorMessage={
-                      line.description.trim() === '' && line.amount !== 0 ? lineError : undefined
-                    }
+                    errorMessage={descriptionError(line, index)}
                     testID={`${testID}.description.${index}`}
                   />
                 </RefusedField>
@@ -1225,8 +1323,8 @@ export function PriceStep({
       />
       <Section title={tn('repair.ticket.readyBy')}>
         <SegmentedControl
-          options={options.readyBy.map(({ id }) => ({ value: id, label: readyLabel(id) }))}
-          value={chosenReady(draft, options.readyBy)}
+          options={ready.options}
+          value={ready.value}
           onChange={(ready) => update({ ready })}
           size="compact"
           testID={`${testID}.ready`}
@@ -1288,12 +1386,15 @@ function QueueChoices({
 export function ReviewStep({
   draft,
   options,
+  ready,
   onEdit,
   photoStrip,
   testID,
 }: {
   readonly draft: IntakeDraft;
   readonly options: IntakeOptionLists;
+  /** When the phone is promised, as picked. */
+  readonly ready: string;
   readonly onEdit: (step: number) => void;
   /** The captured photos as a strip that opens full screen (the wizard owns the viewer). */
   readonly photoStrip: React.ReactNode;
@@ -1434,10 +1535,7 @@ export function ReviewStep({
             downPayment={intakeDownPayment(draft)}
             testID={testID}
           />
-          <Field
-            label={tn('repair.ticket.readyBy')}
-            value={readyLabel(chosenReady(draft, options.readyBy))}
-          />
+          <Field label={tn('repair.ticket.readyBy')} value={ready} />
         </>,
       )}
     </View>
@@ -1508,6 +1606,7 @@ const styles = StyleSheet.create({
   suggestions: { marginTop: space.sm },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   patternProblem: { ...type.bodySm, color: color.danger },
+  bookings: { gap: space.sm, marginTop: space.md },
   patternBlock: { marginTop: space.xl },
   patternHint: { marginBottom: space.sm },
   patternPad: { alignItems: 'center' },

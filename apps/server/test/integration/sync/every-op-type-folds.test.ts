@@ -1456,6 +1456,21 @@ function journey(world: ChainWorld): OpSpec[] {
       },
     },
     {
+      type: 'repair.intake_options_changed',
+      entityType: 'repair_intake_options',
+      entityId: world.tenantId,
+      storeId: null,
+      schemaVersion: 5,
+      payload: {
+        list: 'brands',
+        items: [
+          { id: 'samsung', label: 'Samsung' },
+          { id: 'zte', label: 'ZTE' },
+        ],
+        before: [{ id: 'samsung', label: 'Samsung' }],
+      },
+    },
+    {
       type: 'repair.store_cancel_fees_changed',
       schemaVersion: 2,
       entityType: 'repair_store_cancel_fees',
@@ -1529,6 +1544,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: world.storeId,
       schemaVersion: 4,
       payload: { list: 'grades', hidden: ['copotan'] },
+    },
+    {
+      type: 'repair.store_intake_options_changed',
+      entityType: 'repair_store_intake_options',
+      entityId: world.storeId,
+      schemaVersion: 5,
+      payload: { list: 'brands', hidden: ['zte'], before: [] },
     },
     {
       type: 'repair.store_print_settings_changed',

@@ -17,7 +17,7 @@ import type { DocumentMoney } from '../src/money/queries.js';
 import { refundMethods } from '../src/money/refund.js';
 import {
   amountOwed,
-  downPaymentAction,
+  downPaymentActions,
   paidLabelKey,
   repairAbilities,
   ticketBalance,
@@ -627,7 +627,7 @@ describe('the DP once the phone went home', () => {
     const owner = repairAbilities((id) =>
       h!.runtime.commands.enforcementPoint.hasPermission(identity, id),
     );
-    expect(downPaymentAction(ticket, owner)).toBeNull();
+    expect(downPaymentActions(ticket, owner)).toEqual({ take: null, fix: null });
     // Correcting it would void the pickup payment too and turn a paid phone into a debt.
     await expectRefused(
       h.run('correctDownPayment', { ticketId, amount: 50_000, reason: 'x' }, h.storeOwnerId),

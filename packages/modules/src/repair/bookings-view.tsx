@@ -68,7 +68,13 @@ import {
   useStoreHours,
   type RepairRuntime,
 } from './runtime.js';
-import { closedForHour, openOn, type StoreHoursRecord } from './store-hours.js';
+import {
+  closedForHour,
+  currentHours,
+  openDayFrom,
+  openOn,
+  type StoreHoursRecord,
+} from './store-hours.js';
 
 const DAY_MS = 24 * HOUR_MS;
 /** How far back the list reads: customers who did not come lately, and what became of the others. */
@@ -198,7 +204,7 @@ export function listedBooking(
       booking.repairTypes.length === 0
         ? booking.problem
         : booking.repairTypes.map((type) => repairTypeLabel({ ...type, grade: null })).join(', '),
-    next: nextStep(booking, status, { closed, told }, now),
+    next: nextStep(booking, status, { closed, told }, now, hours),
     late: (status === 'booked' || status === 'requested') && now >= booking.at + HOUR_MS,
     closed,
     told,
@@ -208,14 +214,15 @@ export function listedBooking(
 
 /**
  * A request is agreed to while its hour is still ahead, else another is proposed; once one is, the
- * customer is the one to answer. Today's customers are taken in when they come. The day before, one not reminded yet is due a
- * message; so is one who did not come, until someone wrote to them about it.
+ * customer is the one to answer. Today's customers are taken in when they come. On the last day the
+ * store is open before it, one not reminded yet is due a message; so is one who did not come, until someone wrote to them about it.
  */
 function nextStep(
   booking: BookingRow,
   status: BookingStatus,
   { closed, told }: Pick<ListedBooking, 'closed' | 'told'>,
   now: number,
+  hours: StoreHoursRecord,
 ): ListedBooking['next'] {
   const today = storeDayBounds(now);
   const reachable = whatsAppNumber(booking.customerPhone) !== null;
@@ -228,7 +235,8 @@ function nextStep(
     // no number to write to, the time is what is left to change.
     if (closed) return reachable && !told ? 'remind' : 'change';
     if (booking.at < today.end) return 'arrive';
-    return reachable && !told && booking.at < today.end + DAY_MS ? 'remind' : null;
+    const nextOpen = openDayFrom(currentHours(hours), today.end);
+    return reachable && !told && booking.at < nextOpen + DAY_MS ? 'remind' : null;
   }
   return status === 'missed' && reachable && !told ? 'remind' : null;
 }
@@ -616,11 +624,11 @@ async function readBookingsToday(rt: RepairRuntime, at: number): Promise<Booking
   };
 }
 
-export function useBookingsToday(now: () => number): BookingsToday {
+export function useBookingsToday(now: () => number, enabled = true): BookingsToday {
   const tick = useTick(CLOCK_MS);
   const query = useRepairQuery(
-    (rt) => readBookingsToday(rt, now()),
-    `bookingsToday:${String(tick)}`,
+    (rt) => (enabled ? readBookingsToday(rt, now()) : Promise.resolve(NO_BOOKINGS)),
+    `bookingsToday:${String(enabled)}:${String(tick)}`,
   );
   return query.status === 'ready' ? query.data : NO_BOOKINGS;
 }

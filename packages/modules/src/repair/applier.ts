@@ -61,7 +61,15 @@ import {
 } from './constants.js';
 import type { ClaimReason } from './claim-reason.js';
 import { storedCatalogKeys } from './device-models.js';
-import { recordedOption, type RecordedRepairType } from './intake-options.js';
+import {
+  hiddenAfterSave,
+  type IntakeOption,
+  type IntakeOptionList,
+  listAfterSave,
+  recordedOption,
+  type RecordedRepairType,
+  type SavedList,
+} from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
 import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
 import { openTrip } from './outside-jobs.js';
@@ -2122,15 +2130,22 @@ export const statusLinkMadeApplier: ProjectionApplier<RepairDatabase> = async (d
 // ── intake options ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * A franchise list replaced. The entity is the tenant itself, so an op naming any other entity is
+ * A franchise list saved (`listAfterSave`). The entity is the tenant itself, so an op naming any other entity is
  * not one a real device writes and is ignored: folding it would leave rows a re-fold of the tenant
  * entity could never clear.
  */
 export const intakeOptionsChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   if (op.entityId !== op.tenantId) return;
-  const { list, items } = payloadOf<{ list: string; items: readonly object[] }>(op);
+  const { list, ...saved } = payloadOf<{ list: IntakeOptionList } & SavedList>(op);
+  const row = await db
+    .selectFrom('repairIntakeOptions')
+    .select('itemsJson')
+    .where('tenantId', '=', op.tenantId)
+    .where('list', '=', list)
+    .executeTakeFirst();
+  const current = row === undefined ? null : (JSON.parse(row.itemsJson) as IntakeOption[]);
   const values = {
-    itemsJson: canonicalJson(items),
+    itemsJson: canonicalJson(listAfterSave(list, saved, current)),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };
@@ -2141,16 +2156,27 @@ export const intakeOptionsChangedApplier: ProjectionApplier<RepairDatabase> = as
     .execute();
 };
 
-/** A store's hidden items for one list replaced. The entity is the op's own store. */
+/** A store's hidden items for one list saved (`hiddenAfterSave`). The entity is the op's own store. */
 export const storeIntakeOptionsChangedApplier: ProjectionApplier<RepairDatabase> = async (
   db,
   op,
 ) => {
   const storeId = storeIdOf(op);
   if (op.entityId !== storeId) return;
-  const { list, hidden } = payloadOf<{ list: string; hidden: readonly string[] }>(op);
+  const { list, ...saved } = payloadOf<{
+    list: string;
+    hidden: readonly string[];
+    before?: readonly string[];
+  }>(op);
+  const row = await db
+    .selectFrom('repairStoreIntakeOptions')
+    .select('hiddenJson')
+    .where('storeId', '=', storeId)
+    .where('list', '=', list)
+    .executeTakeFirst();
+  const current = row === undefined ? [] : (JSON.parse(row.hiddenJson) as string[]);
   const values = {
-    hiddenJson: canonicalJson(hidden),
+    hiddenJson: canonicalJson(hiddenAfterSave(saved, current)),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };

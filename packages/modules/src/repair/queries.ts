@@ -309,6 +309,11 @@ export interface TicketDetailRow extends TicketSummaryRow {
    * it is not bon). Null to whoever may not read money: what was paid is then not known either.
    */
   readonly bill: { readonly dueAt: number | null } | null;
+  /**
+   * Its bill is recorded, or part of what was paid was given back: a down payment is then put right
+   * in Kas, payment by payment (`downPaymentFixRefusal`).
+   */
+  readonly downPaymentSettled: boolean;
   readonly quoteLines: readonly QuoteLineRow[];
   readonly photos: readonly TicketPhotoRow[];
   readonly events: readonly TicketEventRow[];
@@ -1211,7 +1216,9 @@ function intakePhotoAngles(json: string | null): readonly IntakePhotoAngle[] {
 async function ticketMoney(
   qctx: Qctx,
   ticket: TicketSummaryRow,
-): Promise<Pick<TicketDetailRow, 'refunds' | 'givenBack' | 'deposit' | 'bill'>> {
+): Promise<
+  Pick<TicketDetailRow, 'refunds' | 'givenBack' | 'deposit' | 'bill' | 'downPaymentSettled'>
+> {
   const db = qctx.db as unknown as Kysely<MoneyDatabase>;
   const entries = (
     await db
@@ -1268,6 +1275,8 @@ async function ticketMoney(
   const owing = ticket.location === 'returned' && credit < 0 && charge !== undefined;
   return {
     bill: { dueAt: owing ? await bonDue(qctx, ticket) : null },
+    downPaymentSettled:
+      charge !== undefined || entries.some((entry) => entry.kind === 'refund_paid'),
     refunds: split.map(named),
     givenBack: back.map(named),
     deposit:
@@ -1414,9 +1423,9 @@ export async function getTicketHandler(
       : null;
   const contact = (await contactsOf(qctx))(summary);
   const row = toSummary(summary, names, paymentsReadable, contact);
-  const { refunds, givenBack, deposit, bill } = paymentsReadable
+  const { refunds, givenBack, deposit, bill, downPaymentSettled } = paymentsReadable
     ? await ticketMoney(qctx, row)
-    : { refunds: [], givenBack: [], deposit: null, bill: null };
+    : { refunds: [], givenBack: [], deposit: null, bill: null, downPaymentSettled: false };
   const approved = await approvedRequestIds(qctx.db as unknown as Kysely<never>, {
     tenantId: qctx.tenantId,
     storeId: qctx.storeId ?? '',
@@ -1479,6 +1488,7 @@ export async function getTicketHandler(
         givenBack,
         deposit,
         bill,
+        downPaymentSettled,
         quoteLines: lines.map((line) => ({
           id: line.id,
           kind: line.kind as QuoteLineKind,

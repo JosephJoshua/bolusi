@@ -33,6 +33,7 @@ import { tn, type RepairKey } from './i18n.js';
 import {
   DAY_MS,
   type DownPaymentGap,
+  type DownPaymentMode,
   type IntakeStep,
   type StaleStep,
   type TicketAction,
@@ -380,6 +381,8 @@ export const DOWN_PAYMENT_GAP_KEY: Readonly<Record<DownPaymentGap, RepairKey>> =
   reference: 'repair.problem.downPaymentReference',
   correctAmount: 'repair.hint.downPaymentCorrect',
   same: 'repair.hint.downPaymentSame',
+  wrongPayment: 'repair.hint.downPaymentWrong',
+  wrongPaymentShort: 'repair.problem.downPaymentWrongShort',
   reason: 'repair.hint.reason',
 };
 
@@ -534,7 +537,19 @@ export function outsideFrom(
   });
 }
 
-export function eventNote(detail: Readonly<Record<string, unknown>>): string | null {
+/** What an event says a servisan ended without a repair costs, by the name its own bill has. */
+function feeLine(fee: number, kind: string | undefined): string {
+  const amount = formatMoney(fee);
+  if (kind === REPAIR_OP.unrepairableMarked) return tn('repair.message.checkFee', { amount });
+  if (kind === REPAIR_OP.cancelFeeChanged) return tn('repair.history.newFee', { amount });
+  return fee === 0 ? tn('repair.history.noFee') : tn('repair.history.fee', { amount });
+}
+
+export function eventNote(
+  detail: Readonly<Record<string, unknown>>,
+  /** The event's op type; without it a fee reads as a cancel's. */
+  kind?: string,
+): string | null {
   const lines: string[] = [];
   const changes = detail['changes'];
   if (Array.isArray(changes)) lines.push(...(changes as readonly DetailChange[]).map(changeLine));
@@ -554,12 +569,7 @@ export function eventNote(detail: Readonly<Record<string, unknown>>): string | n
   }
   // What a cancel costs the customer, as set at the cancel or changed afterwards.
   const fee = detail['fee'];
-  if (typeof fee === 'number')
-    lines.push(
-      fee === 0
-        ? tn('repair.history.noFee')
-        : tn('repair.history.fee', { amount: formatMoney(fee) }),
-    );
+  if (typeof fee === 'number') lines.push(feeLine(fee, kind));
   // What a price change or a DP was for, and how much: "Ganti baterai · Rp 200.000".
   const amount = detail['amount'];
   if (typeof amount === 'number') {
@@ -605,7 +615,7 @@ export function historyEntry(event: TicketEventRow): {
   readonly meta: string;
   readonly detail?: string;
 } {
-  const note = eventNote(event.detail);
+  const note = eventNote(event.detail, event.kind);
   // Who was given the work, beside who gave it.
   const technician =
     event.kind === REPAIR_OP.technicianAssigned && event.technicianName !== null
@@ -674,40 +684,39 @@ export function refundLabel(
 }
 
 /**
- * What saving a corrected DP does to the payments taken, as the dialog says it under the method:
- * a higher DP adds only the difference there, a lower one replaces what was taken. Nothing to say
- * until a new amount is typed, or when it removes the DP (the hint under the reason says that).
+ * What fixing a DP does to the payments taken, as the form says it under the method and an approval
+ * to whoever answers it (`downPaymentFix`): a higher DP adds only the difference, a lower one takes
+ * the difference off the method that was wrong, and one that came another way is recorded again.
+ * Nothing to say until a new amount is typed, nor about one taken away whole.
  */
-export function downPaymentChangeLine(
-  current: number | null,
-  amount: number | null,
-  method: string,
-  fromDeposit = false,
-): string | null {
-  const recorded = current ?? 0;
-  if (amount === null || amount === 0 || amount === recorded) return null;
-  if (fromDeposit) {
-    return amount > recorded
-      ? tn('repair.downPayment.raisedDeposit', {
-          added: formatMoney(amount - recorded),
-          current: formatMoney(recorded),
-        })
-      : tn('repair.downPayment.replacedDeposit', {
-          current: formatMoney(recorded),
-          amount: formatMoney(amount),
-        });
+export function downPaymentChangeLine(change: {
+  readonly paid: number;
+  readonly amount: number | null;
+  /** The method's name. */
+  readonly method: string;
+  /** From or to the customer's deposit ("Titipan"). */
+  readonly deposit: boolean;
+  /** All of it is recorded again through this method. */
+  readonly moved: boolean;
+}): string | null {
+  const { paid, amount, method, deposit, moved } = change;
+  if (amount === null || amount === 0 || amount === paid) return null;
+  const current = formatMoney(paid);
+  if (amount > paid) {
+    const added = formatMoney(amount - paid);
+    return deposit
+      ? tn('repair.downPayment.raisedDeposit', { added, current })
+      : tn('repair.downPayment.raised', { added, method, current });
   }
-  return amount > recorded
-    ? tn('repair.downPayment.raised', {
-        added: formatMoney(amount - recorded),
-        method,
-        current: formatMoney(recorded),
-      })
-    : tn('repair.downPayment.replaced', {
-        current: formatMoney(recorded),
-        amount: formatMoney(amount),
-        method,
-      });
+  if (moved) {
+    return deposit
+      ? tn('repair.downPayment.replacedDeposit', { current, amount: formatMoney(amount) })
+      : tn('repair.downPayment.replaced', { current, amount: formatMoney(amount), method });
+  }
+  const less = formatMoney(paid - amount);
+  return deposit
+    ? tn('repair.downPayment.loweredDeposit', { less })
+    : tn('repair.downPayment.lowered', { less, method });
 }
 
 /**
@@ -731,9 +740,17 @@ export function discountLimitHint(limit: number, discounted: number): string {
     : tn('repair.hint.discountLeft', { amount: formatMoney(Math.max(0, limit - discounted)) });
 }
 
+/** What the amount on a down payment step is. */
+export const DOWN_PAYMENT_AMOUNT_KEY: Readonly<Record<DownPaymentMode, RepairKey>> = {
+  record: 'repair.downPayment.amount',
+  add: 'repair.downPayment.addAmount',
+  correct: 'repair.downPayment.newAmount',
+};
+
 /** A down payment step's title: recording one, fixing one, or asking an owner to fix it. */
-export function downPaymentTitleKey(mode: 'record' | 'correct', holds: boolean): RepairKey {
+export function downPaymentTitleKey(mode: DownPaymentMode, holds: boolean): RepairKey {
   if (mode === 'record') return 'repair.downPayment.recordTitle';
+  if (mode === 'add') return 'repair.downPayment.addTitle';
   return holds ? 'repair.downPayment.correctTitle' : 'repair.downPayment.askTitle';
 }
 

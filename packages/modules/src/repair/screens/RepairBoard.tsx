@@ -68,6 +68,7 @@ import {
   defaultBoardView,
   flagsMissing,
   readerAbilities,
+  endedUnrepaired,
   ticketStatus,
   UNCOLLECTED_REFRESH_MS,
   flagsUncollected,
@@ -90,7 +91,8 @@ import {
 import { reminderStepLine, statusLabel, outcomeText, outsideLine } from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import type { PhoneCheckRow } from '../queries.js';
-import { StatusChip, repairStyles } from './parts.js';
+import { ActionErrorBanner, StatusChip, repairStyles } from './parts.js';
+import { useBookingsToday } from '../bookings-view.js';
 import { BookingsTodayStrip } from './Bookings.js';
 import { useIncomingPhones } from '../store-jobs-view.js';
 import { IncomingPhones } from './IncomingPhones.js';
@@ -488,6 +490,11 @@ export function RepairBoard({
   }, [query, searching, incomingFound, narrowed, narrow, setView, view, onOpenSyncStatus]);
 
   const loaded = query.status === 'ready' ? query.data : null;
+  // On the open work alone: over a list picked for something else it only pushes that down, and the
+  // count on Janji stays in sight.
+  const showsBookings =
+    onOpenBookings !== undefined && can.intake && !searching && view === 'active';
+  const bookingsToday = useBookingsToday(now, showsBookings);
   const statuses = loaded?.statuses;
   const empty = listState.kind === 'empty';
   useEffect(() => {
@@ -714,6 +721,15 @@ export function RepairBoard({
         </View>
       )}
 
+      {next.runner.errorCode === null ? null : (
+        <View style={styles.refused}>
+          <ActionErrorBanner
+            errorCode={next.runner.errorCode}
+            onDismiss={next.runner.clearError}
+            testID={`${testID}.takeNext.error`}
+          />
+        </View>
+      )}
       {bulk === undefined || bulk.refused.length === 0 ? null : (
         <View style={styles.refused}>
           <Banner
@@ -724,22 +740,6 @@ export function RepairBoard({
             testID={`${testID}.bulk.refused`}
           />
         </View>
-      )}
-      {showsPhoneCheck(view, searching) ? (
-        <CheckStrip
-          lastCheck={loaded?.lastCheck ?? null}
-          loaded={loaded !== null}
-          onCheck={checksPhones(can) ? onCheckPhones : undefined}
-          testID={`${testID}.check`}
-        />
-      ) : null}
-      {/* On the open work alone: over a list picked for something else it only pushes that down, and
-          the count on Janji stays in sight. */}
-      {onOpenBookings === undefined || !can.intake || searching || view !== 'active' ? null : (
-        <BookingsTodayStrip now={now} onOpen={onOpenBookings} testID={`${testID}.today`} />
-      )}
-      {onTakeStoreJob === undefined ? null : (
-        <IncomingPhones onTake={onTakeStoreJob} incoming={incoming} testID={`${testID}.incoming`} />
       )}
       <List
         // A new view or search starts at the top, not at the depth the last list was scrolled to.
@@ -752,6 +752,34 @@ export function RepairBoard({
             : undefined
         }
         renderRow={renderRow}
+        // The strips scroll away with the rows: on a small phone with large text they would leave the
+        // list no room.
+        header={
+          <>
+            {showsPhoneCheck(view, searching) ? (
+              <CheckStrip
+                lastCheck={loaded?.lastCheck ?? null}
+                loaded={loaded !== null}
+                onCheck={checksPhones(can) ? onCheckPhones : undefined}
+                testID={`${testID}.check`}
+              />
+            ) : null}
+            {!showsBookings ? null : (
+              <BookingsTodayStrip
+                today={bookingsToday}
+                onOpen={onOpenBookings}
+                testID={`${testID}.today`}
+              />
+            )}
+            {onTakeStoreJob === undefined ? null : (
+              <IncomingPhones
+                onTake={onTakeStoreJob}
+                incoming={incoming}
+                testID={`${testID}.incoming`}
+              />
+            )}
+          </>
+        }
         edgeToEdge
         testID={`${testID}.items`}
       />
@@ -888,6 +916,7 @@ const TicketRow = memo(function TicketRow({
       : tn(rest.kind === 'owed' ? 'repair.board.owed' : 'repair.board.collect', {
           amount: formatMoney(rest.amount),
         });
+  const ended = endedUnrepaired(row);
   const bookedFor = bookedHour(row);
   const booked =
     bookedFor === null ? null : tn('repair.booking.queue', { time: formatTime(bookedFor) });
@@ -900,6 +929,7 @@ const TicketRow = memo(function TicketRow({
   const label = [
     row.ticketNumber,
     statusLabel(ticketStatus(row)),
+    ended === null ? '' : statusLabel(ended),
     row.customerName,
     formatMoney(amount),
     restText ?? '',
@@ -1013,6 +1043,7 @@ const TicketRow = memo(function TicketRow({
           {ticketStatus(row) === viewStatus ? null : (
             <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
           )}
+          {ended === null ? null : <StatusChip status={ended} testID={`${testID}.ended`} />}
           {row.failedMessage === null ? null : (
             <Chip
               label={tn('repair.messages.untold')}

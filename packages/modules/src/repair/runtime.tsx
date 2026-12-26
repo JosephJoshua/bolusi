@@ -34,10 +34,11 @@ import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer, type DrawerHere } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
-import { DEPOSIT_METHOD, NO_METHOD, type PaymentDeposit } from '../money/payment-entry.js';
+import { DEPOSIT_METHOD, type PaymentDeposit } from '../money/payment-entry.js';
 import { methodsByHand, useXenditMethods, type MethodsByHand } from '../money/qris-hooks.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { HandoverQris } from './handover-payment.js';
+import type { LivePayment } from './down-payment-fix.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { documentCustomers, moneyParties } from './money-parties.js';
 import { NO_HOURS_SET, currentHours, type StoreHoursRecord } from './store-hours.js';
@@ -642,38 +643,29 @@ export interface PaymentMethodChoice {
   readonly reference: string;
 }
 
-/**
- * The method a down payment step records through: none for a new DP until it is picked (cash where
- * that is all the store takes); for a correction, the one the DP came in by, until another is picked.
- */
-export function useDownPaymentMethod(
+/** A payment on a servisan that still counts, as fixing its DP reads it. */
+export interface LiveDownPayment extends LivePayment {
+  readonly reference: string | null;
+}
+
+const NO_PAYMENTS: readonly LiveDownPayment[] = [];
+
+/** The payments a DP fix changes, oldest first; none while they load, or for a new DP. */
+export function useDownPaymentsTaken(
   ticketId: string,
-  mode: 'record' | 'correct',
-): readonly [
-  PaymentMethodChoice,
-  (method: PaymentMethodChoice) => void,
-  /** The account the DP came in by; null while recording one. */
-  string | null,
-] {
-  const [picked, setPicked] = useState<PaymentMethodChoice | null>(null);
-  const original = useRepairQuery(async (rt): Promise<PaymentMethodChoice | null> => {
-    if (mode === 'record') return null;
-    const money = (
-      await rt.money.query('documentMoney', { kind: REPAIR_DOCUMENT_KIND, id: ticketId })
-    ).rows[0];
-    const first = money?.entries.find(
-      (entry) => entry.kind === 'payment_received' && entry.voidedAt === null,
-    );
-    return first?.account == null
-      ? null
-      : { account: first.account, reference: first.reference ?? '' };
-  }, `downPaymentMethod:${ticketId}:${mode}`);
-  const fallback = original.status === 'ready' ? original.data : null;
-  return [
-    picked ?? fallback ?? { account: NO_METHOD, reference: '' },
-    setPicked,
-    fallback?.account ?? null,
-  ];
+  correcting: boolean,
+): readonly LiveDownPayment[] {
+  const query = useRepairQuery(
+    async (rt) =>
+      correcting
+        ? (
+            (await rt.money.query('documentMoney', { kind: REPAIR_DOCUMENT_KIND, id: ticketId }))
+              .rows[0]?.entries ?? []
+          ).filter((entry) => entry.kind === 'payment_received' && entry.voidedAt === null)
+        : NO_PAYMENTS,
+    `downPaymentsTaken:${ticketId}:${String(correcting)}`,
+  );
+  return query.status === 'ready' ? query.data : NO_PAYMENTS;
 }
 
 /** A model photo's uri once loaded; null while loading or when there is none to show. */

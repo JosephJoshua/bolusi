@@ -10,6 +10,7 @@ import {
   formatDayTimeInText,
   formatMoney,
   joinFactsWhole,
+  keepCodeWhole,
   keepNumbersWhole,
   t,
 } from '@bolusi/i18n';
@@ -74,6 +75,7 @@ import {
 
 import { tn, type RepairKey } from '../i18n.js';
 import {
+  endFeeLabel,
   cancelFeeText,
   actionKey,
   downPaymentTitleKey,
@@ -107,13 +109,15 @@ import {
   partUse,
   claimIntakeDraft,
   nextPhoneIntakeDraft,
-  downPaymentAction,
+  downPaymentActions,
+  type DownPaymentMode,
   paidLabelKey,
   takePartIsCorrection,
   repairNotCharged,
   ticketBalance,
   ticketMoneyActions,
   ticketMoneyTarget,
+  endedUnrepaired,
   ticketStatus,
   flagsUncollected,
   flagsMissing,
@@ -137,6 +141,8 @@ import {
 } from '../ticket-page.js';
 import { flaggedMissing } from '../phone-check.js';
 import {
+  asksRepairTypes,
+  type AfterRepairTypes,
   lineCaption,
   lineWaits,
   openStepStale,
@@ -215,8 +221,9 @@ type Step =
   | { readonly kind: 'proposal'; readonly lineId: string; readonly line: QuoteLineRow }
   /** The servisan as it read when the correction opened: the form starts from it. */
   | { readonly kind: 'correctDetails'; readonly ticket: TicketDetailRow }
-  | { readonly kind: 'downPayment'; readonly mode: 'record' | 'correct' }
-  | { readonly kind: 'repairTypes' }
+  | { readonly kind: 'downPayment'; readonly mode: DownPaymentMode }
+  /** `then`: the step that asked for them first. */
+  | { readonly kind: 'repairTypes'; readonly then?: AfterRepairTypes }
   | { readonly kind: 'claimReason' }
   | { readonly kind: 'outsidePrice'; readonly job: OutsideJob }
   | { readonly kind: 'print' }
@@ -344,6 +351,13 @@ export function TicketDetail({
     [query, ticketId],
   );
   const closeStep = (): void => setStep({ kind: 'none' });
+  /** On to the step that asked for the repair types first. */
+  const goOn = (then: AfterRepairTypes): void => {
+    if (then === 'handover') {
+      closeStep();
+      onHandover(ticketId);
+    } else setStep({ kind: then });
+  };
   const leaveStep = useCallback((): void => {
     const guard = stepGuardRef.current;
     const close = (): void => setStep({ kind: 'none' });
@@ -574,6 +588,7 @@ export function TicketDetail({
           {...stepProps}
           mode="change"
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
+          total={ticket?.quoteTotal ?? 0}
           onDone={(said) => {
             closeStep();
             setDone(tn(said));
@@ -588,6 +603,7 @@ export function TicketDetail({
           {...stepProps}
           mode="propose"
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
+          total={ticket?.quoteTotal ?? 0}
           // The new line sits lower on the page, so the press is answered in words.
           onDone={(said) => {
             closeStep();
@@ -626,9 +642,20 @@ export function TicketDetail({
           {...stepProps}
           current={ticket?.repairTypes ?? []}
           onDone={() => {
+            if (step.then !== undefined) {
+              goOn(step.then);
+              return;
+            }
             closeStep();
             setDone(tn('repair.done.repairTypes'));
           }}
+          onSkip={
+            step.then === undefined
+              ? undefined
+              : () => {
+                  if (step.then !== undefined) goOn(step.then);
+                }
+          }
         />
       );
     case 'claimReason':
@@ -681,9 +708,9 @@ export function TicketDetail({
               use={use}
               part={step.part}
               onCancel={closeStep}
-              onDone={() => {
+              onDone={(said) => {
                 closeStep();
-                setDone(ti('inventory.done.putBack'));
+                setDone(said);
               }}
             />
           )}
@@ -774,7 +801,9 @@ export function TicketDetail({
       return;
     }
     const next = move.step;
-    if (next.kind === 'handover') onHandover(ticketId);
+    const typesFirst = asksRepairTypes(next.kind, row, can);
+    if (typesFirst !== null) setStep({ kind: 'repairTypes', then: typesFirst });
+    else if (next.kind === 'handover') onHandover(ticketId);
     else if (next.kind === 'correctDetails') setStep({ kind: next.kind, ticket: row });
     else if (next.kind === 'proposal') setStep(next);
     else setStep({ kind: next.kind });
@@ -1218,6 +1247,7 @@ export function TicketDetail({
         ? uncollectedDays(row, uncollectedLimit.data.days, now())
         : null;
     const cancelled = row.outcome === 'cancelled';
+    const ended = endedUnrepaired(row);
     const outside = outsideFact(row, now());
     const theirs = forStoreFact(row);
     // Just taken in, its customer may still have phones on the counter.
@@ -1262,6 +1292,7 @@ export function TicketDetail({
               <Card freshId={row.id} testID={`${testID}.summary`}>
                 <View style={styles.statusRow}>
                   <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
+                  {ended === null ? null : <StatusChip status={ended} testID={`${testID}.ended`} />}
                   {/* Not synced yet: said on the record, not only by the header's cloud. A refused
                       change has its own banner above. */}
                   <SyncStatusChip
@@ -1546,7 +1577,7 @@ export function TicketDetail({
                         !passcodeShown
                           ? '••••'
                           : lock.kind === 'pattern'
-                            ? patternSteps(lock.value)
+                            ? keepCodeWhole(patternSteps(lock.value))
                             : lock.value
                       }
                       testID={`${testID}.passcode`}
@@ -1676,7 +1707,7 @@ export function TicketDetail({
     // The bottom action already opens the first proposal; per-line buttons only when there are more.
     const perLine = deciding && pending.length > 1;
     const notCharged = repairNotCharged(row);
-    const paymentAction = downPaymentAction(row, can);
+    const payment = downPaymentActions(row, can);
     const moneyActions = ticketMoneyActions(row, runtime.hasPermission);
     return (
       <Section title={tn('repair.ticket.price')} action={action} testID={`${testID}.price`}>
@@ -1742,7 +1773,7 @@ export function TicketDetail({
           // The repair price stays as quiet history; the number that leads is what the customer
           // owes, the same fee the board and the handover show (Rp 0 when none was set).
           <View style={[repairStyles.row, stackedRows && repairStyles.rowStacked, styles.owed]}>
-            {/* Named as its link "Ubah biaya pembatalan" names it, so the row and its link say it once. */}
+            {/* Named as the slip and the handover name it: "Biaya cek" once it could not be repaired. */}
             <Text
               style={[
                 styles.totalLabel,
@@ -1750,7 +1781,7 @@ export function TicketDetail({
                 stackedRows && repairStyles.rowTextStacked,
               ]}
             >
-              {tn('repair.cancelFee.title')}
+              {endFeeLabel(row)}
             </Text>
             <Text
               style={[styles.totalValue, styles.amount, repairStyles.rowValue]}
@@ -1773,7 +1804,7 @@ export function TicketDetail({
           paidLabel={paidLabelKey(row)}
           returned={row.location !== 'in_store'}
           action={
-            paymentAction === 'correct' ? (
+            payment.fix === 'correct' ? (
               <TextButton
                 label={tn('repair.downPayment.change')}
                 accessibilityLabel={tn(downPaymentTitleKey('correct', can.correctDownPayment))}
@@ -1793,17 +1824,24 @@ export function TicketDetail({
             {debt.detail}
           </Text>
         )}
-        {paymentAction === 'record' ? (
+        {payment.fix === 'kas' ? (
+          <Text style={repairStyles.caption} testID={`${testID}.downPayment.inKas`}>
+            {tn('repair.downPayment.inKas')}
+          </Text>
+        ) : null}
+        {payment.take === null ? null : (
           <View style={styles.lineAction}>
             <TextButton
-              label={tn('repair.downPayment.recordTitle')}
+              label={tn(downPaymentTitleKey(payment.take, can.correctDownPayment))}
               icon="add"
-              onPress={() => setStep({ kind: 'downPayment', mode: 'record' })}
+              onPress={() => {
+                if (payment.take !== null) setStep({ kind: 'downPayment', mode: payment.take });
+              }}
               disabled={runner.busy}
-              testID={`${testID}.downPayment.record`}
+              testID={`${testID}.downPayment.${payment.take}`}
             />
           </View>
-        ) : null}
+        )}
         {!deciding || pending.length === 0 ? null : (
           // The total is what the customer agreed to; what a decision would add is said, not summed.
           <Text style={styles.lineWarning} testID={`${testID}.pendingTotal`}>

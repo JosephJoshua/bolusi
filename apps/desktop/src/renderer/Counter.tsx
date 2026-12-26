@@ -2443,6 +2443,11 @@ function CounterPages({
             setFilters(onQueue(filters, filters.view));
             setPage({ kind: 'board' });
           }}
+          // The intake waits on this computer meanwhile, and the board offers to carry on with it.
+          onOpenTicket={(ticketId) => {
+            setSelectedTicketId(ticketId);
+            setPage({ kind: 'board' });
+          }}
           onCancel={() => setPage(page.returns === true ? home : { kind: 'board' })}
         />
       ) : !showsRepair ? (

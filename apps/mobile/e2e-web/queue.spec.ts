@@ -62,7 +62,7 @@ test('intake asks whether the customer waits and suggests a technician', async (
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
   await tap(page, 'repair.board.newIntake');
-  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
   await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.device.brandChoice.Samsung');
   await fill(page, 'repair.intake.device.model', 'Galaxy A12');

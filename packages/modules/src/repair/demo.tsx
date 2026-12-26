@@ -116,8 +116,9 @@ import {
   type UnrepairableReason,
 } from './constants.js';
 import type { ClaimReason } from './claim-reason.js';
-import { replacedPayment, sortedSkills } from './commands.js';
-import { normalizePhone, recordedAs } from './contact.js';
+import { sortedSkills } from './commands.js';
+import { downPaymentFix, downPaymentFixRefusal } from './down-payment-fix.js';
+import { imeiInvalid, normalizePhone, recordedAs } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoApprovalKinds } from './demo-approval-kinds.js';
@@ -557,6 +558,13 @@ function line(
   };
 }
 
+/** Each demo phone's own valid IMEI, made from its servisan's number. */
+function demoImei(ticketNumber: string): string {
+  const body = `35678910${ticketNumber.replace(/\D/g, '').slice(-6).padStart(6, '0')}`;
+  const check = [...'0123456789'].find((digit) => !imeiInvalid(body + digit));
+  return `${body}${check ?? '0'}`;
+}
+
 function ticket(spec: {
   id: string;
   number: string;
@@ -607,7 +615,7 @@ function ticket(spec: {
     deviceBrand: spec.brand,
     deviceModel: spec.model,
     deviceColor: spec.color,
-    deviceImei: '356789104455660',
+    deviceImei: demoImei(spec.number),
     complaint: spec.complaint,
     outcome: spec.outcome,
     location: spec.location ?? 'in_store',
@@ -692,6 +700,7 @@ function ticket(spec: {
     refunds: spec.refunds ?? [],
     deposit: null,
     bill: null,
+    downPaymentSettled: false,
     givenBack: [],
     quoteLines: spec.lines,
     photos: [...INTAKE_SLOTS.map((slot) => photoRow(slot)), ...(spec.extraPhotos ?? [])],
@@ -1922,6 +1931,11 @@ export function demoRepairRuntime(
       deposit: ticketDeposit(t),
       bill: ticketBill(t),
       handedOverAt: handedOverAt(t),
+      downPaymentSettled:
+        permitted.has(M.read) &&
+        (ledger.documentMoney(t.id)?.entries ?? []).some(
+          (e) => e.kind === 'charge_recorded' || e.kind === 'refund_paid',
+        ),
       claimOf:
         claimed === undefined
           ? null
@@ -2670,6 +2684,7 @@ export function demoRepairRuntime(
         givenBack: [],
         deposit: null,
         bill: null,
+        downPaymentSettled: false,
         quoteLines: lines.map((l) =>
           line(l.kind, l.description, l.amount, { createdAt: clock.tick() }),
         ),
@@ -3149,38 +3164,51 @@ export function demoRepairRuntime(
       demoStep('correctDownPayment', t);
       const amount = Number(input['amount']);
       const recorded = t.downPayment ?? 0;
-      const live = (ledger.documentMoney(t.id)?.entries ?? []).filter(
-        (e) => e.kind === 'payment_received' && e.voidedAt === null,
-      );
-      const account = String(input['account'] ?? live[0]?.account ?? CASH_ACCOUNT);
-      const reference = (input['reference'] ?? live[0]?.reference ?? null) as string | null;
-      const taken = amount > recorded ? amount - recorded : amount;
+      const entries = ledger.documentMoney(t.id)?.entries ?? [];
+      const live = entries.filter((e) => e.kind === 'payment_received' && e.voidedAt === null);
+      const said = input['account'] as string | undefined;
+      const fix = downPaymentFix(live, { amount, account: said });
+      const refused = downPaymentFixRefusal(fix, {
+        charged: ledger.documentMoney(t.id)?.charged ?? 0,
+        refunded: entries.some((e) => e.kind === 'refund_paid'),
+      });
+      if (refused !== null) throw REPAIR_REFUSALS.refuse(refused);
+      const paying =
+        fix.kind === 'add'
+          ? { ...fix, replaces: null }
+          : fix.kind === 'replace'
+            ? fix.paying
+            : null;
+      const voiding = fix.kind === 'replace' ? fix.voiding : [];
       // Recorded again in place of what was taken, which goes back to the Titipan it came from.
-      const freed =
-        amount > recorded
-          ? 0
-          : live
-              .filter((e) => e.account === SYSTEM_ACCOUNT.customerDeposits)
-              .reduce((sum, e) => sum + e.amount, 0);
-      if (taken > 0) {
-        ledger.judgePayments([{ account, amount: taken, reference }], t.customerId, freed);
+      const freed = voiding
+        .filter((e) => e.account === SYSTEM_ACCOUNT.customerDeposits)
+        .reduce((sum, e) => sum + e.amount, 0);
+      const account = paying?.account ?? CASH_ACCOUNT;
+      const reference = (
+        live.length > 1 && paying?.replaces != null
+          ? paying.replaces.reference
+          : (input['reference'] ?? live[0]?.reference ?? null)
+      ) as string | null;
+      if (paying !== null) {
+        ledger.judgePayments([{ account, amount: paying.amount, reference }], t.customerId, freed);
       }
       if (t.quoteTotal > 0 && amount > t.quoteTotal) {
         throw MONEY_REFUSALS.refuse('aboveOwed', { code: 'VALIDATION_FAILED' });
       }
       if (amount < recorded) {
-        const replaces = amount > 0 ? replacedPayment(live, account)?.id : undefined;
+        const replaces = paying?.replaces?.id;
         ledger.voidPayments({
           documentId: t.id,
-          ids: live.map((entry) => entry.id),
+          ids: voiding.map((entry) => entry.id),
           reason: String(input['reason']),
-          ...(replaces === undefined ? {} : { paying: { replaces, amount } }),
+          ...(replaces === undefined ? {} : { paying: { replaces, amount: paying!.amount } }),
           pay: () => {
-            if (amount > 0) takePayment(t, account, amount, replaces);
+            if (paying !== null) takePayment(t, account, paying.amount, replaces);
           },
         });
-      } else {
-        takePayment(t, account, taken);
+      } else if (paying !== null) {
+        takePayment(t, account, paying.amount);
       }
       return paid(t.id, amount > 0 ? amount : null);
     },

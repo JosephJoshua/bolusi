@@ -152,17 +152,22 @@ export function recordedAs(
   return [row, ...row.joined].some((record) => sameCustomer(record, typed));
 }
 
+/** Whether two names are written the same, but for capitals and spaces. */
+export function sameName(a: string, b: string): boolean {
+  const name = (text: string): string => text.trim().toLowerCase().replace(/\s+/g, ' ');
+  return name(a) === name(b);
+}
+
 /** Whether two customer records name the same person: the same number and the same name. */
 export function sameCustomer(
   a: { readonly name: string; readonly phone: string | null },
   b: { readonly name: string; readonly phone: string | null },
 ): boolean {
-  const name = (text: string): string => text.trim().toLowerCase().replace(/\s+/g, ' ');
   const phoneA = a.phone === null ? null : normalizePhone(a.phone);
   return (
     phoneA !== null &&
     phoneA === (b.phone === null ? null : normalizePhone(b.phone)) &&
-    name(a.name) === name(b.name)
+    sameName(a.name, b.name)
   );
 }
 

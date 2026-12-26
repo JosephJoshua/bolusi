@@ -51,6 +51,8 @@ import {
   needsOwnershipVideo,
   DEFAULT_INTAKE_OPTIONS,
   gradeOf,
+  hiddenAfterSave,
+  listAfterSave,
   recordedOption,
   storeIntakeOptions,
   warrantyUntil,
@@ -58,6 +60,7 @@ import {
   type IntakeOptionList,
   type IntakeOptionSettings,
   type RecordedRepairType,
+  type SavedList,
 } from './intake-options.js';
 import { sameModelAnySpelling } from './device-models.js';
 import { removedAccessories } from './applier.js';
@@ -173,6 +176,10 @@ export const REPAIR_REFUSALS = defineRefusals(
     'customerAgreementMismatch',
     'downPaymentAboveTotal',
     'downPaymentRecorded',
+    'downPaymentRefunded',
+    'downPaymentCharged',
+    'downPaymentMethodUnsaid',
+    'downPaymentMethodShort',
     'repairTypesNotYours',
     'claimNotReturned',
     'claimOfClaim',
@@ -271,6 +278,9 @@ export const REPAIR_REFUSALS = defineRefusals(
     'nothingChanged',
     'returned',
     'downPaymentRefunded',
+    'downPaymentCharged',
+    'downPaymentMethodUnsaid',
+    'downPaymentMethodShort',
     'undoChangedSince',
     'closedDownPayment',
     'bookingClosed',
@@ -1125,16 +1135,20 @@ async function listVersions(
   list: IntakeOptionList,
   current: readonly IntakeOption[],
 ): Promise<(readonly IntakeOption[])[]> {
-  const saved = await pastPayloads<{ list: string; items: IntakeOption[] }>(
-    db,
-    REPAIR_OP.intakeOptionsChanged,
-    op.tenantId,
-  );
-  return [
-    DEFAULT_INTAKE_OPTIONS[list],
-    ...saved.filter((payload) => payload.list === list).map((payload) => payload.items),
-    current,
-  ];
+  const saved = (
+    await pastPayloads<{ list: string } & SavedList>(
+      db,
+      REPAIR_OP.intakeOptionsChanged,
+      op.tenantId,
+    )
+  ).filter((payload) => payload.list === list);
+  // Each save as its own device had it, and as every device had it once the saves met.
+  let met: readonly IntakeOption[] | null = null;
+  const versions = saved.flatMap((payload) => {
+    met = listAfterSave(list, payload, met);
+    return [payload.items, met];
+  });
+  return [DEFAULT_INTAKE_OPTIONS[list], ...versions, current];
 }
 
 /** Every version of the franchise lists a repair type's terms are judged against. */
@@ -1227,14 +1241,20 @@ async function requireIntakePhotos(
 ): Promise<void> {
   const taken = new Set(slots);
   const angles = await listVersions(db, op, 'photoAngles', settings.lists.photoAngles);
-  const hidden = await pastPayloads<{ list: string; hidden: string[] }>(
-    db,
-    REPAIR_OP.storeIntakeOptionsChanged,
-    storeOf(op),
-  );
+  const hidden = (
+    await pastPayloads<{ list: string; hidden: string[]; before?: string[] }>(
+      db,
+      REPAIR_OP.storeIntakeOptionsChanged,
+      storeOf(op),
+    )
+  ).filter((payload) => payload.list === 'photoAngles');
+  let met: readonly string[] = [];
   const hiddenVersions = [
     [],
-    ...hidden.filter((payload) => payload.list === 'photoAngles').map((payload) => payload.hidden),
+    ...hidden.flatMap((payload) => {
+      met = hiddenAfterSave(payload, met);
+      return [payload.hidden, met];
+    }),
     settings.hidden.photoAngles,
   ];
   const covered = angles.some((photoAngles) =>

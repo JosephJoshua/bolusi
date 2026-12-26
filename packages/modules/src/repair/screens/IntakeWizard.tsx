@@ -7,7 +7,9 @@
 
 import { formatPhone, joinFactsWhole } from '@bolusi/i18n';
 
+import { useReadyChoices } from '../ready-choices.js';
 import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft.js';
+import { useKnownBookings, usePhoneStillHere, useSameCustomerAsk } from '../intake-known.js';
 import { useIntakeHints } from '../intake-hints-view.js';
 import { useIntakeLastPaid } from '../last-paid.js';
 import { useListedQuote } from '../intake-prices.js';
@@ -63,6 +65,7 @@ import {
   useRepairRuntime,
   useSendsMessages,
 } from '../runtime.js';
+import { useSmallPriceCheck } from '../small-price-check.js';
 
 import { intakeTitle } from '../store-jobs-view.js';
 import {
@@ -99,6 +102,8 @@ export interface IntakeWizardProps {
   /** Hardware back moves one step back; at the first step it is the surface's leave (with confirm). */
   readonly onRegisterStepBack?: ((back: StepBack | null) => void) | undefined;
   readonly onOpened: (ticketId: string) => void;
+  /** Leaves the intake, kept as it is, for a servisan it names (the phone is in the store already). */
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }
@@ -112,6 +117,7 @@ export function IntakeWizard({
   onRegisterDiscardGuard,
   onRegisterStepBack,
   onOpened,
+  onOpenTicket,
   onCancel,
   testID = 'repair.intake',
 }: IntakeWizardProps): React.JSX.Element {
@@ -148,6 +154,10 @@ export function IntakeWizard({
   const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options, settings.status !== 'loading');
   const hints = useIntakeHints(draft, options, now);
+  const ready = useReadyChoices(draft, options.readyBy, now());
+  const same = useSameCustomerAsk(draft);
+  const bookings = useKnownBookings(draft, setDraft, options, now);
+  const stillHere = usePhoneStillHere(draft);
   const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
   const problems = stepProblems(
@@ -161,7 +171,10 @@ export function IntakeWizard({
   );
   const firstProblem = problems[0];
   const listedProblems = problems.filter(
-    (problem) => !FIELD_PROBLEMS.has(problem) && !(step === 'condition' && problem === 'complaint'),
+    (problem) =>
+      !FIELD_PROBLEMS.has(problem) &&
+      !(step === 'condition' && problem === 'complaint') &&
+      !(step === 'price' && problem === 'quoteLines'),
   );
   // The line under the list says why; the button says what to do about it.
   const mayDiscount = usePriceKinds().includes('discount');
@@ -268,6 +281,7 @@ export function IntakeWizard({
     onDraftChange?.(null);
     onOpened(ticketId);
   });
+  const smallPrice = useSmallPriceCheck(draft.lines.map((line) => line.amount));
   const next = (): void => {
     if (missingPhoto !== null) {
       takePhoto(missingPhoto);
@@ -282,6 +296,12 @@ export function IntakeWizard({
       setRefused({});
       return;
     }
+    if (step === 'customer') {
+      same.before(() => goTo(stepIndex + 1));
+      return;
+    }
+    // "150" for 150 ribu is asked about once, before the review.
+    if (step === 'price' && !smallPrice.passes()) return;
     if (step !== 'review') {
       goTo(stepIndex + 1);
       return;
@@ -336,6 +356,7 @@ export function IntakeWizard({
         // A price under the list waits on the line's own way back, so the button says why it waits.
         primaryDisabled={problems.includes('belowList')}
         primaryHint={tn(mayDiscount ? 'repair.hint.belowList' : 'repair.hint.belowListRestore')}
+        asks={step === 'price' ? smallPrice.message : null}
         busy={runner.busy}
         errorCode={runner.errorCode}
         onClearError={runner.clearError}
@@ -402,6 +423,8 @@ export function IntakeWizard({
                 <Banner
                   variant="info"
                   message={tn('repair.booking.fromBooking')}
+                  actionLabel={tn('repair.booking.notThis')}
+                  onAction={() => update({ bookingId: null })}
                   testID={`${testID}.booking`}
                 />
               </View>
@@ -457,6 +480,12 @@ export function IntakeWizard({
               sends: sendsMessages,
               error: problemText('messagesAgreed'),
             }}
+            same={same}
+            onNotSame={() => {
+              same.answerNew();
+              next();
+            }}
+            bookings={bookings}
             testID={`${testID}.customer`}
           />
         );
@@ -470,6 +499,8 @@ export function IntakeWizard({
             modelError={problemText('deviceModel')}
             imeiError={problemText('deviceImei')}
             lockError={problemText('screenLock')}
+            stillHere={stillHere}
+            onOpenTicket={onOpenTicket}
             testID={`${testID}.device`}
           />
         );
@@ -504,9 +535,13 @@ export function IntakeWizard({
             update={update}
             options={options}
             listed={quote.listed}
+            ready={ready}
             lastPaid={lastPaid}
             now={now()}
             lineError={problemText('incompleteLine')}
+            emptyError={
+              problemText('quoteLines') === undefined ? undefined : tn('repair.problem.emptyLine')
+            }
             accounts={accounts}
             leftOut={leftOut}
             deposit={deposit}
@@ -522,6 +557,7 @@ export function IntakeWizard({
           <ReviewStep
             draft={draft}
             options={options}
+            ready={ready.label}
             onEdit={goTo}
             photoStrip={photos.strip}
             testID={`${testID}.review`}

@@ -446,27 +446,31 @@ export const intakeOptionsChangedPayloadV3 = z
   .object({ list: z.enum(V3_LISTS), items: z.array(zListItemV3).max(MAX_OPTIONS) })
   .strict();
 
+const zListItems = z
+  .array(
+    zListItemV3
+      .extend({
+        grades: z
+          .array(z.object({ id: zOptionId, warrantyDays: zWarrantyDays }).strict())
+          .max(MAX_OPTIONS)
+          .optional(),
+      })
+      .strict(),
+  )
+  .max(MAX_OPTIONS);
+
+export const intakeOptionsChangedPayloadV4 = z
+  .object({ list: z.enum(INTAKE_OPTION_LISTS), items: zListItems })
+  .strict();
+
 /**
- * The whole of one franchise list, replacing the previous one (last save wins). v2: repair types,
- * whose items carry their warranty and whether they need an ownership video. v3: handover checks.
- * v4: part grades, and the grades each repair type offers with their warranty.
+ * The whole of one franchise list. v1 to v4 replace the previous one. v2: repair types, whose items
+ * carry their warranty and whether they need an ownership video. v3: handover checks. v4: part
+ * grades, and the grades each repair type offers with their warranty. v5: the list it was changed
+ * from too (`before`), so a list saved on two PCs that had not synced keeps what each of them did.
  */
-export const intakeOptionsChangedPayload = z
-  .object({
-    list: z.enum(INTAKE_OPTION_LISTS),
-    items: z
-      .array(
-        zListItemV3
-          .extend({
-            grades: z
-              .array(z.object({ id: zOptionId, warrantyDays: zWarrantyDays }).strict())
-              .max(MAX_OPTIONS)
-              .optional(),
-          })
-          .strict(),
-      )
-      .max(MAX_OPTIONS),
-  })
+export const intakeOptionsChangedPayload = intakeOptionsChangedPayloadV4
+  .extend({ before: zListItems })
   .strict();
 
 export const storeIntakeOptionsChangedPayloadV1 = z
@@ -481,15 +485,20 @@ export const storeIntakeOptionsChangedPayloadV3 = z
   .object({ list: z.enum(V3_LISTS), hidden: z.array(zOptionId).max(MAX_OPTIONS) })
   .strict();
 
-/**
- * The whole set of one list's items a store hides, replacing the previous set. v2: repair types;
- * v3: handover checks; v4: part grades.
- */
-export const storeIntakeOptionsChangedPayload = z
+export const storeIntakeOptionsChangedPayloadV4 = z
   .object({
     list: z.enum(INTAKE_OPTION_LISTS),
     hidden: z.array(zOptionId).max(MAX_OPTIONS),
   })
+  .strict();
+
+/**
+ * The whole set of one list's items a store hides. v1 to v4 replace the previous set. v2: repair
+ * types; v3: handover checks; v4: part grades; v5: the set it was changed from too (`before`). That
+ * one may name items the owner has taken off the list since, so it is not held to a list's length.
+ */
+export const storeIntakeOptionsChangedPayload = storeIntakeOptionsChangedPayloadV4
+  .extend({ before: z.array(zOptionId) })
   .strict();
 
 export const intakeOptionsChangedPayloadV2 = intakeOptionsChangedPayloadV3
@@ -1527,12 +1536,13 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.details, severity: 'minor' },
   },
   [REPAIR_OP.intakeOptionsChanged]: {
-    schemaVersion: 4,
+    schemaVersion: 5,
     payload: intakeOptionsChangedPayload,
     payloadByVersion: {
       1: intakeOptionsChangedPayloadV1,
       2: intakeOptionsChangedPayloadV2,
       3: intakeOptionsChangedPayloadV3,
+      4: intakeOptionsChangedPayloadV4,
     },
     // An older list's items lack what later versions added, so saving it would drop that.
     minPushVersion: 4,
@@ -1543,17 +1553,18 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_INTAKE_OPTIONS_ENTITY,
     // One list for the whole franchise, on every device, whichever store edited it. No conflict
-    // key: the entity holds all five lists, so saving two different lists would read as a clash,
-    // and two owners saving the same list is settled by the later save, as for a locale.
+    // key: the entity holds every list, so saving two different lists would read as a clash, and
+    // two owners saving the same list keeps what each of them changed (`listAfterSave`).
     scope: 'tenant',
   },
   [REPAIR_OP.storeIntakeOptionsChanged]: {
-    schemaVersion: 4,
+    schemaVersion: 5,
     payload: storeIntakeOptionsChangedPayload,
     payloadByVersion: {
       1: storeIntakeOptionsChangedPayloadV1,
       2: storeIntakeOptionsChangedPayloadV2,
       3: storeIntakeOptionsChangedPayloadV3,
+      4: storeIntakeOptionsChangedPayloadV4,
     },
     reversal: 'Reversed by showing the items again (another store_intake_options_changed).',
     apply: storeIntakeOptionsChangedApplier,
