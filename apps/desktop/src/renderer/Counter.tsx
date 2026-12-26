@@ -2232,6 +2232,17 @@ function CounterPages({
             place={{ title: tsales('sales.customerList.title'), trail: sellTrail }}
             openCustomerId={page.customerId}
             openList={page.list}
+            onOpenKas={
+              showsKas && !visiting
+                ? (target) =>
+                    jump(() =>
+                      go({
+                        kind: 'kas',
+                        ...(target === null ? {} : { open: { nonce: Date.now(), target } }),
+                      }),
+                    )
+                : undefined
+            }
             onSell={
               showsSale
                 ? (customer) => go({ kind: 'sell', sellTo: { nonce: Date.now(), customer } })
@@ -2472,6 +2483,11 @@ function CounterPages({
             setOpenedTicketId(ticketId);
             // Out of a search or a filter it does not match, so the list shows it.
             setFilters(onQueue(filters, filters.view));
+            setPage({ kind: 'board' });
+          }}
+          // The intake waits on this computer meanwhile, and the board offers to carry on with it.
+          onOpenTicket={(ticketId) => {
+            setSelectedTicketId(ticketId);
             setPage({ kind: 'board' });
           }}
           onCancel={() => setPage(page.returns === true ? home : { kind: 'board' })}

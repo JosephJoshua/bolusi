@@ -56,6 +56,30 @@ describe('the customer page', () => {
     );
   });
 
+  test('a phone to ask the store about first is not said to be ready, nor why', () => {
+    const steps = [{ step: 'repaired' as const, at: NOW }];
+    const held = view({ status: 'repaired', steps, contactFirst: true });
+    expect(held).toMatchObject({
+      status: 'Selesai diperbaiki',
+      statusHint: 'Mohon hubungi toko sebelum datang.',
+    });
+    expect(JSON.stringify(held.steps)).not.toContain('Siap diambil');
+    expect(view({ status: 'cancelled', contactFirst: true }).statusHint).toBe(held.statusHint);
+  });
+
+  test('a phone back under its warranty is followed on the claim’s page', () => {
+    const home = { status: 'returned' as const, returnedAt: NOW };
+    expect(view(home).claimPath).toBeNull();
+    expect(view({ ...home, claimCode: 'K7M2Q9XA4BRS' }).claimPath).toBe('/c/K7M2Q9XA4BRS');
+  });
+
+  test('a phone handed over again reads the day it last went home', () => {
+    const steps = [{ step: 'returned' as const, at: NOW }];
+    expect(view({ status: 'returned', steps, returnedAt: NOW - 5 * 86_400_000 }).statusHint).toBe(
+      'Diambil 28/10/2026',
+    );
+  });
+
   test('an estimate holds through its own day and then says it has passed', () => {
     expect(view({ estimatedReadyAt: NOW - 3_600_000 }).statusHint).toMatch(
       /^Estimasi selesai [^ ]+$/,

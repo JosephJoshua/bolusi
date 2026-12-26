@@ -61,11 +61,19 @@ import {
 } from './constants.js';
 import type { ClaimReason } from './claim-reason.js';
 import { storedCatalogKeys } from './device-models.js';
-import { recordedOption, type RecordedRepairType } from './intake-options.js';
+import {
+  hiddenAfterSave,
+  type IntakeOption,
+  type IntakeOptionList,
+  listAfterSave,
+  recordedOption,
+  type RecordedRepairType,
+  type SavedList,
+} from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
 import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
 import { openTrip } from './outside-jobs.js';
-import { returnsLike, settleOutsidePrice } from './store-jobs.js';
+import { returnsLike, settleLostBills, settleOutsidePrice } from './store-jobs.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 type Db = Parameters<ProjectionApplier<RepairDatabase>>[0];
@@ -145,7 +153,10 @@ export const repairTicketsTable: ProjectionTableManifest = {
   projectionVersion: 5,
 };
 
-/** What outside technicians ask for their repairs, one row each time a phone comes back from one. */
+/**
+ * What outside technicians ask for their repairs, one row each time a phone comes back from one, and
+ * one for a phone lost at another store that billed its work (store-jobs.ts `settleLostBills`).
+ */
 export const repairOutsideJobsTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -161,7 +172,8 @@ export const repairOutsideJobsTable: ProjectionTableManifest = {
   primaryKey: ['id'],
   entityType: REPAIR_TICKET_ENTITY,
   entityIdColumn: 'ticket_id',
-  projectionVersion: 1,
+  // 2: a re-fold adds what another store billed for a phone recorded lost.
+  projectionVersion: 2,
 };
 
 export const repairQuoteLinesTable: ProjectionTableManifest = {
@@ -913,6 +925,7 @@ async function settleHandover(
   if (!returned && closed?.kind !== REPAIR_OP.deviceReleased) {
     await replayOutcome(db, ticketId, storeId, updatedAt);
   }
+  await settleLostBills(db, ticketId, storeId);
   return { returned, latest: latest?.id ?? null };
 }
 
@@ -1026,6 +1039,7 @@ async function settleOutside(
     .where('id', '=', ticketId)
     .where('storeId', '=', storeId)
     .execute();
+  await settleLostBills(db, ticketId, storeId);
 }
 
 /** The handover photo and signature belong to a phone that is out, from its latest handover. */
@@ -1931,8 +1945,10 @@ export function removedAccessories(
 /** What a correction of intake's record sets, as its op carries it. */
 interface DetailsCorrection {
   readonly customer?: { name?: string; phone?: string | null };
-  /** Since v2, what each part of a rename in place read before. */
+  /** What each part read before: of a rename in place since v2, of a move since v3. */
   readonly customerWas?: { name?: string; phone?: string | null };
+  /** Since v3, whose name and number they were. */
+  readonly customerOf?: string;
   readonly customerId?: string;
   readonly device?: { brand: string; model: string; color: string; imei: string | null };
   readonly passcode?: string | null;
@@ -1948,7 +1964,6 @@ async function correctDetails(
   db: Db,
   ticketId: string,
   storeId: string,
-  actorId: string,
   at: number,
   correction: DetailsCorrection,
 ): Promise<DetailChange[] | null> {
@@ -1963,7 +1978,15 @@ async function correctDetails(
   const note = (field: string, from: string | null, to: string | null): void => {
     if (from !== to) changes.push({ field, from, to });
   };
-  if (correction.customer !== undefined) {
+  // Another device moved the servisan meanwhile: to the same customer, or away from the one whose
+  // details this puts right. That says nothing of this servisan's customer then.
+  const { customerOf, customerId } = correction;
+  const elsewhere =
+    customerOf !== undefined &&
+    (customerId === undefined
+      ? customerOf !== ticket.customerId
+      : customerId === ticket.customerId);
+  if (correction.customer !== undefined && !elsewhere) {
     const { name, phone } = correction.customer;
     const row = await db
       .selectFrom('repairCustomers')
@@ -1971,10 +1994,15 @@ async function correctDetails(
       .where('id', '=', ticket.customerId)
       .where('storeId', '=', storeId)
       .executeTakeFirst();
-    // The customer's row may hold a later correction already, so v2 says what it was itself.
+    // The customer's row may hold a later correction already, or have none yet, so a newer change
+    // says what it was itself.
     const was = { name: row?.name ?? null, phone: row?.phone ?? null, ...correction.customerWas };
     if (name !== undefined) note('customerName', was.name, name);
     if (phone !== undefined) note('customerPhone', was.phone, phone);
+    // Moved between two records that read the same: still said, for it is another customer.
+    if (customerId !== undefined && customerId !== ticket.customerId && changes.length === 0) {
+      changes.push({ field: 'customerName', from: was.name, to: name ?? null });
+    }
   }
   if (correction.device !== undefined) {
     note('brand', ticket.deviceBrand, correction.device.brand);
@@ -1997,25 +2025,8 @@ async function correctDetails(
       removed.length === 0 ? { field: 'peripherals' } : { field: 'peripherals', removed },
     );
   }
-  // Without a move, the servisan's own customer is renamed: the rule allowed it only for a
-  // customer this servisan alone names.
-  if (correction.customer !== undefined && correction.customerId === undefined) {
-    const { name, phone } = correction.customer;
-    let rename = db
-      .updateTable('repairCustomers')
-      .set({
-        ...(name === undefined ? {} : { name }),
-        ...(phone === undefined ? {} : { phone }),
-        updatedBy: actorId,
-        updatedAt: at,
-      })
-      .where('id', '=', ticket.customerId)
-      .where('storeId', '=', storeId);
-    // Folded again after a later correction of the customer, it leaves that one standing: the
-    // customer's own entry of this rename has its place among theirs.
-    if (correction.customerWas !== undefined) rename = rename.where('updatedAt', '<=', at);
-    await rename.execute();
-  }
+  // Without a move, the customer's own entry of the same step renames them
+  // (`customerDetailsCorrected`), at every version.
   await db
     .updateTable('repairTickets')
     .set({
@@ -2046,14 +2057,7 @@ async function correctDetails(
  */
 export const ticketDetailsCorrectedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { reason, ...correction } = payloadOf<DetailsCorrection & { reason: string }>(op);
-  const changes = await correctDetails(
-    db,
-    op.entityId,
-    storeIdOf(op),
-    op.userId,
-    op.timestamp,
-    correction,
-  );
+  const changes = await correctDetails(db, op.entityId, storeIdOf(op), op.timestamp, correction);
   await recordEvent(
     db,
     op,
@@ -2070,14 +2074,13 @@ async function correctPending(
 ): Promise<void> {
   const event = await db
     .selectFrom('repairTicketEvents')
-    .select(['actorId', 'at'])
+    .select('at')
     .where('id', '=', eventId)
     .executeTakeFirstOrThrow();
   const changes = await correctDetails(
     db,
     op.entityId,
     storeIdOf(op),
-    event.actorId,
     Number(event.at),
     detail['pending'] as DetailsCorrection,
   );
@@ -2131,15 +2134,22 @@ export const statusLinkMadeApplier: ProjectionApplier<RepairDatabase> = async (d
 // ── intake options ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * A franchise list replaced. The entity is the tenant itself, so an op naming any other entity is
+ * A franchise list saved (`listAfterSave`). The entity is the tenant itself, so an op naming any other entity is
  * not one a real device writes and is ignored: folding it would leave rows a re-fold of the tenant
  * entity could never clear.
  */
 export const intakeOptionsChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   if (op.entityId !== op.tenantId) return;
-  const { list, items } = payloadOf<{ list: string; items: readonly object[] }>(op);
+  const { list, ...saved } = payloadOf<{ list: IntakeOptionList } & SavedList>(op);
+  const row = await db
+    .selectFrom('repairIntakeOptions')
+    .select('itemsJson')
+    .where('tenantId', '=', op.tenantId)
+    .where('list', '=', list)
+    .executeTakeFirst();
+  const current = row === undefined ? null : (JSON.parse(row.itemsJson) as IntakeOption[]);
   const values = {
-    itemsJson: canonicalJson(items),
+    itemsJson: canonicalJson(listAfterSave(list, saved, current)),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };
@@ -2150,16 +2160,27 @@ export const intakeOptionsChangedApplier: ProjectionApplier<RepairDatabase> = as
     .execute();
 };
 
-/** A store's hidden items for one list replaced. The entity is the op's own store. */
+/** A store's hidden items for one list saved (`hiddenAfterSave`). The entity is the op's own store. */
 export const storeIntakeOptionsChangedApplier: ProjectionApplier<RepairDatabase> = async (
   db,
   op,
 ) => {
   const storeId = storeIdOf(op);
   if (op.entityId !== storeId) return;
-  const { list, hidden } = payloadOf<{ list: string; hidden: readonly string[] }>(op);
+  const { list, ...saved } = payloadOf<{
+    list: string;
+    hidden: readonly string[];
+    before?: readonly string[];
+  }>(op);
+  const row = await db
+    .selectFrom('repairStoreIntakeOptions')
+    .select('hiddenJson')
+    .where('storeId', '=', storeId)
+    .where('list', '=', list)
+    .executeTakeFirst();
+  const current = row === undefined ? [] : (JSON.parse(row.hiddenJson) as string[]);
   const values = {
-    hiddenJson: canonicalJson(hidden),
+    hiddenJson: canonicalJson(hiddenAfterSave(saved, current)),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };

@@ -1073,6 +1073,64 @@ test('a counter offline gives back no more than it knew was left, and two parts 
   expect(await drawer()).toBe(0);
 });
 
+test('money given back at a cancel the server refused stands, and an owner is told', async () => {
+  const s = await store(7560);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await s.pushPc(1, [cashIn(0x501, 100_000)]);
+  // The phone sends the servisan's phone out for repair; a phone that is out cannot be cancelled.
+  const photo = {
+    mediaId: id(0x502),
+    sha256: 'e'.repeat(64),
+    mime: 'image/jpeg',
+    type: 'image',
+    sizeBytes: 7,
+    capturedAt: T0,
+    location: null,
+    userId: s.phone.userId,
+    deviceId: s.phone.deviceId,
+  };
+  expect(
+    await s.pushPhone(10, [
+      onTicket('repair.device_sent_out', { to: 'Pak Budi', phone: null, note: '', photo }),
+    ]),
+  ).toEqual(['accepted']);
+  const at = { timestamp: T0 + 5 * MINUTE };
+  const [cancel, refund] = await s.pushPc(30, [
+    { ...CANCELLED, ...at },
+    { ...cashBack(0x510, 100_000), ...at },
+  ]);
+  expect(cancel).toContain('repair.refusal.');
+  expect(refund).toBe('accepted');
+  expect(await flags()).toEqual([
+    { key: MONEY_CONFLICT_KEY.refundedForRefused, entityId: id(0x510) },
+  ]);
+  // Told of the refusal, an owner who gives money back on the open servisan chooses to.
+  await s.pcHears(31);
+  await s.pushPc(32, [cashIn(0x511, 20_000)]);
+  expect(await s.pushPc(40, [{ ...cashBack(0x512, 20_000), timestamp: T0 + 35 * MINUTE }])).toEqual(
+    ['accepted'],
+  );
+  expect(await flags()).toHaveLength(1);
+});
+
+test('a phone whose clock runs ahead tells an owner of the same refund', async () => {
+  const s = await store(7561);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await s.pushPc(1, [cashIn(0x501, 100_000)]);
+  await s.pushPhone(10, [onTicket('repair.technician_assigned', { technicianId: s.phone.userId })]);
+  // Refused for any reason: the cancel names a fee the store never had.
+  const ahead = { timestamp: T0 + 35 * MINUTE };
+  const [cancel, refund] = await s.pushPc(30, [
+    { ...CANCELLED, payload: { ...CANCELLED.payload, fee: -1 }, ...ahead },
+    { ...cashBack(0x510, 100_000), ...ahead },
+  ]);
+  expect(cancel).not.toBe('accepted');
+  expect(refund).toBe('accepted');
+  expect(await flags()).toEqual([
+    { key: MONEY_CONFLICT_KEY.refundedForRefused, entityId: id(0x510) },
+  ]);
+});
+
 test('two owners offline each give a whole bill back: both stand whole, flagged once', async () => {
   const s = await store(7547);
   await seedRepairTicket(db, s.pc, TICKET);

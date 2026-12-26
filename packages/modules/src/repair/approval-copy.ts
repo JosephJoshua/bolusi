@@ -7,7 +7,12 @@ import { formatMoney } from '@bolusi/i18n';
 import type { ApprovalDescription } from '../approvals/copy.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { tn } from './i18n.js';
-import { CASH_ACCOUNT, MONEY_APPROVAL_KIND, type CashMoveKind } from '../money/constants.js';
+import {
+  CASH_ACCOUNT,
+  MONEY_APPROVAL_KIND,
+  SYSTEM_ACCOUNT,
+  type CashMoveKind,
+} from '../money/constants.js';
 import { CASH_MOVE_LABEL, categoryName } from '../money/kas.js';
 import type { MoneyCategory } from '../money/categories.js';
 import { tm } from '../money/i18n.js';
@@ -15,6 +20,7 @@ import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
 import { describeSalesApproval, isSalesApproval } from '../sales/approval-copy.js';
 import { bonTermsLine } from '../sales/bon-copy.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
+import { downPaymentChangeLine } from './labels.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 
 /**
@@ -177,10 +183,29 @@ export function describeRepairApproval(
     };
   }
   if (row.kind === REPAIR_APPROVAL_KIND.downPayment) {
+    const amount = Number(input['amount'] ?? 0);
+    const before = row.subject?.downPayment;
+    if (before === undefined) {
+      return {
+        title: tn('repair.approval.downPaymentNew'),
+        amount: formatMoney(amount),
+        notes: [],
+      };
+    }
+    const change = downPaymentChangeLine({
+      paid: before.paid,
+      amount,
+      method: before.method ?? tm('money.method.cash'),
+      deposit: before.account === SYSTEM_ACCOUNT.customerDeposits,
+      moved: before.moved,
+    });
     return {
-      title: tn('repair.approval.downPaymentNew'),
-      amount: formatMoney(Number(input['amount'] ?? 0)),
-      notes: [tn('repair.approval.downPaymentTakenOff', { amount: formatMoney(row.amount) })],
+      title: tn('repair.price.downPayment'),
+      amount: tn('repair.approval.fromTo', {
+        from: formatMoney(before.paid),
+        to: formatMoney(amount),
+      }),
+      notes: change === null ? [] : [change],
     };
   }
   if (row.kind === REPAIR_APPROVAL_KIND.freeHandover) {
@@ -200,7 +225,7 @@ export function describeRepairApproval(
   const fee = input['fee'];
   if (row.kind === REPAIR_APPROVAL_KIND.cancelFeeCharged) {
     return {
-      title: tn('repair.cancel.fee'),
+      title: tn('repair.cancelFee.short'),
       amount: typeof fee === 'number' ? formatMoney(fee) : null,
       notes: [
         tn('repair.approval.cancelBillDown', { amount: formatMoney(row.amount) }),
@@ -208,11 +233,14 @@ export function describeRepairApproval(
       ],
     };
   }
-  // The store's own fee as it is now, while a cancel at that fee waits.
+  // Asked at the store's own fee: that fee as it is now while it waits, the one charged once approved.
   const charged = typeof fee === 'number' ? fee : row.subject?.cancel?.fee;
   const refund = row.subject?.cancel?.refund ?? 0;
   return {
-    title: tn('repair.cancel.fee'),
+    // Changed afterwards, it may be a cancel's or a "Biaya cek": the servisan says which.
+    title: tn(
+      row.kind === REPAIR_APPROVAL_KIND.cancelFee ? 'repair.cancelFee.short' : 'repair.cancel.fee',
+    ),
     amount: charged === undefined ? null : formatMoney(charged),
     notes: [
       typeof fee === 'number' && row.amount > 0

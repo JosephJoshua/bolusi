@@ -19,7 +19,8 @@ import {
   stepProblems,
   type BoardDue,
 } from '../src/repair/flows.js';
-import { asksToStop } from '../src/repair/auto-messages.js';
+import { asksToStop, dueMessages } from '../src/repair/auto-messages.js';
+import { readCustomerStatus } from '../src/repair/customer-status.js';
 import { asksReplies, repliesView } from '../src/repair/customer-replies.js';
 import { DEFAULT_INTAKE_OPTIONS } from '../src/repair/intake-options.js';
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
@@ -454,5 +455,66 @@ describe('what the customer wrote back', () => {
     expect(asksReplies(customer, false, true)).toBe(false);
     expect(asksReplies({ ...customer, messagesAgreed: false }, false, true)).toBe(true);
     expect(asksReplies({ ...customer, customerPhone: null }, true, true)).toBe(false);
+  });
+});
+
+describe('a phone the latest Cek HP did not find', () => {
+  const check = (h: RepairHarness, found: string[], missing: string[]) => {
+    h.advance(1000);
+    return h.run('checkPhones', { found, missing, shelf: true }, h.cashierId);
+  };
+  const page = async (h: RepairHarness, ticketId: string) => {
+    const where = { tenantId: h.tenantId, storeId: h.storeId, ticketId };
+    const read = await readCustomerStatus(h.db as never, where, 'Bolusi', h.now());
+    if (read.kind !== 'found') throw new Error(read.kind);
+    return read.status;
+  };
+
+  test('is not to be told about, even when a message failed, until it is found', async () => {
+    const h = await harness(8821);
+    const ticketId = await openTicket(h);
+    await repaired(h, ticketId);
+    expect((await page(h, ticketId)).contactFirst).toBe(false);
+    await fails(h, ticketId, 'pickup');
+    h.advance(3 * DAY);
+    expect(await listed(h)).toEqual([ticketId]);
+
+    await check(h, [], [ticketId]);
+    expect(await listed(h)).toEqual([]);
+    expect((await ticket(h, ticketId)).failedMessage).toBeNull();
+    expect((await page(h, ticketId)).contactFirst).toBe(true);
+
+    await check(h, [ticketId], []);
+    expect(await listed(h)).toEqual([ticketId]);
+    expect((await page(h, ticketId)).contactFirst).toBe(false);
+  });
+});
+
+describe('the consent of a customer recorded twice', () => {
+  test('a BERHENTI about one servisan holds for the other once their records are joined', async () => {
+    const h = await harness(8822);
+    const store = { tenantId: h.tenantId, storeId: h.storeId };
+    const asked = { messagesAgreed: true };
+    const register = async (name: string, phone: string) =>
+      ((await h.run('registerCustomer', { name, phone }, h.cashierId)) as { customerId: string })
+        .customerId;
+    const kept = await register('Ibu Ana', '081311112222');
+    const twice = await register('Ana', '081333334444');
+    const first = await openTicket(h, { ...asked, customer: { customerId: kept } });
+    const second = await openTicket(h, { ...asked, customer: { customerId: twice } });
+    await repaired(h, first);
+    await byServer(h, second, REPAIR_OP.messagesAgreedSet, { agreed: false });
+    h.advance(3 * HOUR);
+    const to = async () =>
+      (await dueMessages(h.db as never, store, h.now())).map((one) => [one.ticketId, one.to]);
+    expect(await to()).toEqual([[first, '6281311112222']]);
+
+    await h.run('joinCustomers', { customerId: twice, into: kept }, h.ownerId);
+    expect(await to()).toEqual([]);
+    // Asked again, they said Ya.
+    await h.run('setMessagesAgreed', { ticketId: first, agreed: false }, h.cashierId);
+    h.advance(1000);
+    await h.run('setMessagesAgreed', { ticketId: first, agreed: true }, h.cashierId);
+    expect(await to()).toEqual([[first, '6281311112222']]);
   });
 });

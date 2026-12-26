@@ -134,7 +134,17 @@ test('a number another customer has is said, and two alike are told apart at int
   );
   await shoot(page, 'edit-same-number');
   // The same person after all: the join opens on the one who has the number.
+  // Joining leaves the form, so what was typed there is asked about first.
   await tap(page, 'sales.customers.edit.sameNumber.act');
+  await expect(page.getByText('Gabungkan tanpa menyimpan?')).toBeVisible();
+  await shoot(page, 'edit-join-ask');
+  await page.getByText('Tetap di sini', { exact: true }).click();
+  await expect(page.getByTestId('sales.customers.edit.phone.field').first()).toHaveValue(phone);
+  await tap(page, 'sales.customers.edit.sameNumber.act');
+  await page
+    .getByTestId('sales.customers.edit.join.confirm')
+    .getByText('Lanjut', { exact: true })
+    .click();
   await expect(
     page
       .getByTestId(/^sales\.customers\.join\.option\./)
@@ -403,4 +413,79 @@ test('what a customer still comes for is on their page, and back from it returns
     .first()
     .click();
   await expect(page.getByTestId('repair.bookings.row.b-5').first()).toBeVisible();
+});
+
+test('a search with no match in a narrowed list finds the customer outside it, and stays', async ({
+  page,
+}) => {
+  await openList(page, 'owner');
+  const search = page.getByTestId('sales.customers.search.field').first();
+  const rows = page.getByTestId(/^sales\.customers\.row\.[^.]+$/);
+  await page.getByTestId('sales.customers.shown').getByText('Belum lunas', { exact: true }).click();
+  await search.fill('yohanis wenda');
+  await expect(page.getByTestId('sales.customers.outside').first()).toContainText(
+    'Tidak ada di Belum lunas.',
+  );
+  await shoot(page, 'search-outside');
+  await page.getByText('Cari di semua pelanggan', { exact: true }).first().click();
+  await expect(rows.first()).toContainText('Yohanis Wenda');
+
+  // Back from the customer the search is still there.
+  await rows.first().click();
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(search).toHaveValue('yohanis wenda');
+  await expect(rows.first()).toContainText('Yohanis Wenda');
+});
+
+test('a Kasir is told who can add a missing number', async ({ page }) => {
+  await openList(page, 'counter');
+  await page.getByTestId('sales.customers.search.field').first().fill('petrus yikwa');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.customers.page.noPhoneAsk').first()).toContainText(
+    'Minta pemilik atau Manajer',
+  );
+  await shoot(page, 'no-phone-counter');
+});
+
+test('money the store owes a customer back is on their page and opens in Kas', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  // A bill lowered past what was still owed: the rest goes back to the customer.
+  await tap(page, 'shell-tabs.kas');
+  const owed = page.getByTestId(/^money\.kas\.owed\.t-9$/).first();
+  await owed.scrollIntoViewIfNeeded();
+  await owed.click();
+  await page.getByRole('radio', { name: 'Tunai' }).first().click();
+  await page.getByTestId('money.receive.pay.line0.amount.field').first().fill('200000');
+  await tap(page, 'money.receive.primary');
+  await owed.scrollIntoViewIfNeeded();
+  await owed.click();
+  await tap(page, 'money.receive.reduce');
+  await page.getByTestId('money.reduce.amount.field').first().fill('300000');
+  await page.getByTestId('money.reduce.reason.field').first().fill('Pelanggan lama');
+  await tap(page, 'money.reduce.primary');
+  const inKas = page.getByTestId('money.kas.owedBack.t-9').first();
+  await inKas.scrollIntoViewIfNeeded();
+  const name = (await inKas.innerText()).split('\n')[0]!;
+
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sell.sections.customers');
+  await page.getByTestId('sales.customers.search.field').first().fill(name);
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  const line = page.getByTestId(/^sales\.customers\.page\.owedBack\.row\.[^.]+$/).first();
+  await expect(line).toContainText('50.000');
+  await shoot(page, 'owed-back');
+  await line.click();
+  await expect(page.getByTestId('money.refund').first()).toBeVisible();
+  await shoot(page, 'owed-back-kas');
+  // Left without giving it back, it returns to the customer.
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await expect(line).toBeVisible();
 });

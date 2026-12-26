@@ -41,6 +41,24 @@ export interface ApprovalSubject {
   readonly total?: number;
   /** What a cancel charges, and how much of the down payment goes back; that is absent unread. */
   readonly cancel?: { readonly fee: number; readonly refund?: number };
+  /** A down payment to fix: what was paid when it was asked, and the method the fix names. */
+  readonly downPayment?: {
+    readonly paid: number;
+    readonly account: string;
+    /** The name the store gave it; null for the main drawer's cash. */
+    readonly method: string | null;
+    /** All of it is recorded again through that method, which none of it came by. */
+    readonly moved: boolean;
+  };
+  /** What was approved has been taken back since (a cancelled servisan opened again). */
+  readonly undone?: boolean;
+}
+
+/** The request a subject is read for: what it was asked against and how it stands. */
+export interface AskedRequest {
+  readonly basis: string;
+  readonly status: string;
+  readonly decidedAt: number | null;
 }
 
 /** An op as a decision records it: its type, the record it is on and what its payload says. */
@@ -161,6 +179,7 @@ export interface ApprovalKind<Input = never> {
     input: Input,
     /** Whether the reader holds a permission: money they may not read is left out. */
     may: (permissionId: string) => boolean,
+    request: AskedRequest,
   ) => Promise<ApprovalSubject | null>;
 }
 

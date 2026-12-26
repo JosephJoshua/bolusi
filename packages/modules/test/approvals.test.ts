@@ -474,6 +474,31 @@ describe('a cancel asked for by the counter', () => {
     expect(await ticket(h, ticketId)).toMatchObject({ outcome: 'cancelled', cancelFee: 30_000 });
   });
 
+  test('an approved cancel keeps the fee it charged, and reads undone once opened again', async () => {
+    h = await openRepairHarness(9598);
+    const fees = (beforeWork: number) =>
+      h!.run('setCancelFees', { beforeWork, afterWork: 150_000, unrepairable: 0 }, h!.storeOwnerId);
+    await fees(40_000);
+    const ticketId = await openTicket(h);
+    // Asked at the store's own fee, with none typed.
+    const requestId = await ask(
+      h,
+      'repair.cancel',
+      { ticketId, reason: 'Pelanggan batal' },
+      h.cashierId,
+    );
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    await fees(90_000);
+    const answered = (await request(h, requestId, h.cashierId)).subject;
+    expect(answered?.cancel).toEqual({ fee: 40_000 });
+    expect(answered?.undone).toBeUndefined();
+    await h.run('reopenCancelled', { ticketId, reason: 'Jadi servis' }, h.storeOwnerId);
+    expect((await request(h, requestId, h.cashierId)).subject).toMatchObject({
+      cancel: { fee: 40_000 },
+      undone: true,
+    });
+  });
+
   test('a smaller fee counts with the discounts on the servisan, as the rule counts it', async () => {
     h = await openRepairHarness(9513);
     await h.run(
@@ -1015,7 +1040,7 @@ describe('a cancelled servisan’s fee lowered beyond a manager’s limit (Ubah 
     expect(waiting).toMatchObject({ status: 'waiting', amount: 50_000, canDecide: true });
     expect(waiting.input).toMatchObject({ fee: 20_000 });
     expect(describeRepairApproval(waiting)).toMatchObject({
-      title: tn('repair.cancel.fee'),
+      title: tn('repair.cancelFee.short'),
       amount: formatMoney(20_000),
       notes: [tn('repair.approval.cancelBillDown', { amount: formatMoney(50_000) })],
     });
@@ -1244,6 +1269,141 @@ describe('a down payment fix asked for by the counter', () => {
       'approvals.refusal.overLimit',
     );
     await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+  });
+
+  /** A DP of 300.000: 100.000 of it cash, the rest through BCA. */
+  async function paidTwoWays(harness: RepairHarness) {
+    const { accountId } = (await harness.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA' },
+      harness.storeOwnerId,
+    )) as { accountId: string };
+    const bank = `account:${accountId}`;
+    const ticketId = await openTicket(harness, { downPayment: 100_000 });
+    await harness.run(
+      'recordDownPayment',
+      { ticketId, amount: 200_000, account: bank },
+      harness.cashierId,
+    );
+    const live = async () =>
+      (
+        await harness.db
+          .selectFrom('moneyEntries')
+          .select(['account', 'amount'])
+          .where('documentId', '=', ticketId)
+          .where('kind', '=', 'payment_received')
+          .where('voidedAt', 'is', null)
+          .orderBy('amount')
+          .execute()
+      ).map(({ account, amount }) => [account, Number(amount)]);
+    return { bank, ticketId, live };
+  }
+
+  test('raised through another method takes nothing off, and says the old and new DP', async () => {
+    h = await openRepairHarness(9544);
+    const { bank, ticketId, live } = await paidTwoWays(h);
+    const requestId = await ask(
+      h,
+      'repair.downPayment',
+      fix(ticketId, 400_000, { account: bank }),
+      h.cashierId,
+    );
+    const asked = await request(h, requestId, h.managerId);
+    expect(asked.counted).toBe(0);
+    expect(asked.subject?.downPayment).toEqual({
+      paid: 300_000,
+      account: bank,
+      method: 'BCA',
+      moved: false,
+    });
+    expect(describeRepairApproval(asked)).toMatchObject({
+      title: tn('repair.price.downPayment'),
+      amount: tn('repair.approval.fromTo', {
+        from: formatMoney(300_000),
+        to: formatMoney(400_000),
+      }),
+      notes: [
+        tn('repair.downPayment.raised', {
+          added: formatMoney(100_000),
+          method: 'BCA',
+          current: formatMoney(300_000),
+        }),
+      ],
+    });
+    // Past no limit: a manager takes it, whatever their refund limit.
+    await h.approvals('approveRequest', { requestId }, h.managerId);
+    expect((await ticket(h, ticketId)).downPayment).toBe(400_000);
+    // The card still says what it was asked against.
+    expect((await request(h, requestId, h.managerId)).subject?.downPayment?.paid).toBe(300_000);
+    expect(await live()).toEqual([
+      ['cash', 100_000],
+      [bank, 100_000],
+      [bank, 200_000],
+    ]);
+  });
+
+  test('lowered, only the payment that was wrong changes, and only the drop counts', async () => {
+    h = await openRepairHarness(9545);
+    const { bank, ticketId, live } = await paidTwoWays(h);
+    const requestId = await ask(
+      h,
+      'repair.downPayment',
+      fix(ticketId, 280_000, { account: bank }),
+      h.cashierId,
+    );
+    expect((await request(h, requestId, h.managerId)).counted).toBe(20_000);
+    await h.approvals('approveRequest', { requestId }, h.managerId);
+    expect(await live()).toEqual([
+      ['cash', 100_000],
+      [bank, 180_000],
+    ]);
+  });
+
+  test('paid by two methods, a lower DP names the one that was wrong', async () => {
+    h = await openRepairHarness(9546);
+    const { bank, ticketId, live } = await paidTwoWays(h);
+    await refused(
+      h.run('correctDownPayment', fix(ticketId, 250_000), h.storeOwnerId),
+      'repair.refusal.downPaymentMethodUnsaid',
+    );
+    await refused(
+      h.run('correctDownPayment', fix(ticketId, 150_000, { account: 'cash' }), h.storeOwnerId),
+      'repair.refusal.downPaymentMethodShort',
+    );
+    await h.run('correctDownPayment', fix(ticketId, 200_000, { account: 'cash' }), h.storeOwnerId);
+    expect(await live()).toEqual([[bank, 200_000]]);
+  });
+
+  test('moved to another method, all of it counts toward a manager’s limit', async () => {
+    h = await openRepairHarness(9547);
+    const ticketId = await openTicket(h, { downPayment: 100_000 });
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA' },
+      h.storeOwnerId,
+    )) as { accountId: string };
+    const moved = fix(ticketId, 99_000, { account: `account:${accountId}` });
+    // Their own fix is held to the same limit.
+    await expect(h.run('correctDownPayment', moved, h.managerId)).rejects.toThrow();
+    expect((await ticket(h, ticketId)).downPayment).toBe(100_000);
+    const requestId = await ask(h, 'repair.downPayment', moved, h.cashierId);
+    expect((await request(h, requestId, h.managerId)).counted).toBe(100_000);
+    await refused(
+      h.approvals('approveRequest', { requestId }, h.managerId),
+      'approvals.refusal.overLimit',
+    );
+  });
+
+  test('once the bill is recorded, by a handover taken back, a lower DP is refused', async () => {
+    h = await openRepairHarness(9548);
+    const ticketId = await repaired(h, { downPayment: 100_000 });
+    await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+    await h.run('undoHandover', { ticketId, reason: 'Salah HP' }, h.storeOwnerId);
+    expect((await ticket(h, ticketId)).downPaymentSettled).toBe(true);
+    await refused(
+      h.run('correctDownPayment', fix(ticketId, 80_000), h.storeOwnerId),
+      'repair.refusal.downPaymentCharged',
+    );
   });
 
   test('closes once the payments it would void change', async () => {

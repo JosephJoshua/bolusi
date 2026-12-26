@@ -13,6 +13,7 @@ import { monthOf } from '../src/pay/index.js';
 import { readTakenBackStoreJobs } from '../src/repair/below-list-flags.js';
 import { claimPutIntoRusak } from '../src/repair/claim-reason.js';
 import { REPAIR_OP } from '../src/repair/constants.js';
+import { repairAbilities, ticketActions } from '../src/repair/flows.js';
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
@@ -532,6 +533,73 @@ describe('a phone repaired by another store', () => {
     for (const one of seen) expect(one).toEqual(seen[0]);
   });
 
+  /** Another device of the first store sends the phone to an outside technician, unheard. */
+  async function sentElsewhere(seed: number) {
+    const world = await stores(seed);
+    const { first, second, server, unsent } = world;
+    const { ticketId } = (await first.run('openTicket', intake(first), first.cashierId)) as {
+      ticketId: string;
+    };
+    const opened = await unsent(first);
+    const other = await openRepairHarness(seed + 5, {
+      tenantId: first.tenantId,
+      storeId: first.storeId,
+      users: [
+        first.cashierId,
+        first.technicianId,
+        first.technician2Id,
+        first.zeroUserId,
+        first.ownerId,
+        first.storeOwnerId,
+      ],
+    });
+    open.push(other);
+    for (const [n, op] of opened.entries()) {
+      for (const h of [server, other]) await h.deliverPulled(op, n + 1);
+    }
+    const send = (h: RepairHarness, to: string, toStoreId: string | null) =>
+      h.run(
+        'sendDeviceOut',
+        { ticketId, to, phone: null, note: '', photo: h.photo(20), toStoreId },
+        h.cashierId,
+      );
+    first.advance(60_000);
+    await send(first, 'Toko B', second.storeId);
+    await send(other, 'Pak Budi', null);
+    const [trip] = (await other.ownOps()).slice(-1);
+    return { ...world, ticketId, sending: await unsent(first), trip: trip! };
+  }
+
+  test('is not promised to another store when another device sent it to someone else', async () => {
+    const { server, sending, trip } = await sentElsewhere(7301);
+    await server.deliverPulled(trip, 50);
+    expect(sending.map((op) => op.type)).toEqual([REPAIR_OP.deviceSentOut, REPAIR_OP.storeJobSent]);
+    for (const op of sending) {
+      expect(
+        await refusal(
+          server.checkRule(op, undefined, { storeKind: () => Promise.resolve('store') }),
+        ),
+      ).not.toBe('accepted');
+    }
+  });
+
+  test('costs what the technician who had it asks, though another store was told of it', async () => {
+    const { first, server, sending, trip, ticketId } = await sentElsewhere(7311);
+    // As the server once took it: their trip refused, its job for the other store kept.
+    await server.deliverPulled(trip, 50);
+    await server.deliverPulled(sending[1]!, 51);
+    const ticket = await ticketOf(server, ticketId);
+    expect(ticket).toMatchObject({ outTo: 'Pak Budi', storeJob: null });
+    expect(ticket.strayStoreJob).toMatchObject({ id: sending[1]!.entityId });
+    await server.run('takeDeviceBack', { ticketId, note: '', price: 150_000 }, first.cashierId);
+    expect((await ticketOf(server, ticketId)).outsideJobs).toMatchObject([
+      { technician: 'Pak Budi', price: 150_000, theirBill: false },
+    ]);
+    // The other store no longer waits for it.
+    const [job] = await server.db.selectFrom('repairStoreJobs').select('closedAt').execute();
+    expect(job!.closedAt).not.toBeNull();
+  });
+
   test('is taken in once, and not after the first store has it back', async () => {
     const { first, second, sync } = await stores(7041);
     const ticketId = await sent(first, second.storeId);
@@ -739,6 +807,147 @@ describe('what the other store hears after the phone is handed back', () => {
     expect(storeJob).toMatchObject({ price: null });
     expect(storeJob!.lostAt).not.toBeNull();
     expect(await followUp(theirs)).toBeNull();
+  });
+
+  test('work on a phone recorded lost here is still owed for once that store bills it', async () => {
+    const { first, second, server, sync, followUp } = await stores(7401);
+    const ticketId = await sent(first, second.storeId);
+    await sync(first);
+    const theirs = await taken(second);
+    await sync(second);
+    await first.run('markDeviceLost', { ticketId, reason: 'Hilang' }, first.ownerId);
+    await sync(first);
+    expect(await owed(first, ticketId)).toEqual([]);
+    await repaired(second, theirs);
+    await handedLater(second, theirs);
+    await sync(second);
+    for (const h of [first, server]) {
+      expect(await owed(h, ticketId)).toMatchObject([
+        { technician: 'Toko B', price: PRICE, stage: 'owed', theirBill: true, lost: true },
+      ]);
+    }
+    const [debt] = await owed(first, ticketId);
+    expect(
+      await refusal(
+        first.run('priceOutsideJob', { ticketId, jobId: debt!.id, price: 5 }, first.ownerId),
+      ),
+    ).toBe('repair.refusal.outsidePriceTheirs');
+    // Paid as any outside repair.
+    await first.money(
+      'moveCash',
+      { kind: 'float', amount: 5_000_000, reason: 'Modal' },
+      first.ownerId,
+    );
+    await first.money(
+      'moveCash',
+      {
+        kind: 'expense',
+        amount: PRICE,
+        reason: 'Servis luar',
+        outsideJob: debt!.id,
+        receipt: first.photo(40),
+      },
+      first.ownerId,
+    );
+    await sync(first);
+    expect(await owed(first, ticketId)).toMatchObject([{ stage: 'settled' }]);
+    // Folded again from the log, on its own, it reads the same.
+    await first.engine.rebuild('repair');
+    expect(await owed(first, ticketId)).toMatchObject([{ price: PRICE, stage: 'settled' }]);
+    await second.run('undoHandover', { ticketId: theirs, reason: 'Salah' }, second.ownerId);
+    await sync(second);
+    expect(await followUp(theirs)).toBe(REPAIR_OP.storeJobWithdrawn);
+    expect(await owed(first, ticketId)).toEqual([]);
+  });
+
+  test('a phone an older app took back and later lost owes that store its bill once', async () => {
+    const { first, second, server, unsent, sync } = await stores(7403);
+    const ticketId = await sent(first, second.storeId);
+    await sync(first);
+    const theirs = await taken(second);
+    await sync(second);
+    await repaired(second, theirs);
+    await handedLater(second, theirs);
+    await sync(second);
+    await first.run('takeDeviceBack', { ticketId, note: '' }, first.cashierId);
+    await first.run('markDeviceLost', { ticketId, reason: 'Hilang' }, first.ownerId);
+    // That app's return names no trip.
+    for (const [n, op] of (await unsent(first)).entries()) {
+      const { trip, ...older } = op.payload as { trip?: string };
+      await server.deliverPulled(
+        trip === undefined ? op : ({ ...op, schemaVersion: 3, payload: older } as typeof op),
+        900 + n,
+      );
+    }
+    expect(await owed(server, ticketId)).toHaveLength(1);
+    expect(await owed(server, ticketId)).toMatchObject([{ price: PRICE }]);
+  });
+
+  test('a bill for a lost phone ends the same in whatever order the two stores are heard', async () => {
+    const { first, second, unsent } = await stores(7411);
+    const ticketId = await sent(first, second.storeId);
+    const sending = await unsent(first);
+    for (const [n, op] of sending.entries()) {
+      if (repairOperations[op.type]?.otherStore !== undefined)
+        await second.deliverPulled(op, n + 1);
+    }
+    const theirs = await taken(second);
+    await repaired(second, theirs);
+    await handedLater(second, theirs);
+    const repairing = await unsent(second);
+    await first.run('markDeviceLost', { ticketId, reason: 'Hilang' }, first.ownerId);
+    const lost = await unsent(first);
+    const seen: unknown[] = [];
+    for (const [n, order] of [
+      [...sending, ...repairing, ...lost],
+      [...sending, ...lost, ...repairing],
+      [...repairing, ...[...lost].reverse(), ...sending],
+      [...lost, ...[...sending].reverse(), ...repairing],
+    ].entries()) {
+      const h = await openRepairHarness(7420 + n, {
+        tenantId: first.tenantId,
+        storeId: first.storeId,
+        users: [
+          first.cashierId,
+          first.technicianId,
+          first.technician2Id,
+          first.zeroUserId,
+          first.ownerId,
+          first.storeOwnerId,
+        ],
+      });
+      open.push(h);
+      for (const [at, op] of order.entries()) await h.deliverPulled(op, at + 1);
+      seen.push([
+        (await ticketOf(h, ticketId)).outsideJobs,
+        await h.db.selectFrom('repairOutsideJobs').selectAll().execute(),
+      ]);
+    }
+    expect(seen[0]).toMatchObject([[{ price: PRICE, lost: true }], [{ technician: 'Toko B' }]]);
+    for (const one of seen) expect(one).toEqual(seen[0]);
+  });
+
+  test('a phone of theirs that nobody fetches is not let go of there', async () => {
+    const { first, second, sync } = await stores(7431);
+    await sent(first, second.storeId);
+    await sync(first);
+    const theirs = await taken(second);
+    await repaired(second, theirs);
+    second.advance(61 * DAY);
+    const step = { ticketId: theirs, reason: 'Tidak diambil', photo: second.photo(30) };
+    expect(await refusal(second.run('releaseDevice', step, second.ownerId))).toBe(
+      'repair.refusal.otherStorePhone',
+    );
+    const can = repairAbilities((permission) => second.hasPermission(second.ownerId, permission));
+    const offered = ticketActions(
+      await ticketOf(second, theirs),
+      can,
+      second.ownerId,
+      second.now(),
+      60,
+    );
+    expect(offered).not.toContain('release');
+    expect(offered).toContain('markLost');
   });
 
   test('a phone fetched before its handover was recorded is said to the store that repairs it', async () => {

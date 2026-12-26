@@ -19,7 +19,10 @@ import type { RepairRuntime } from './runtime.js';
  */
 const waiting = new Set<string>();
 
-/** Those of the person's own `requests` that were answered since they were last seen waiting. */
+/**
+ * Those of the person's own `requests` that were answered since they were last seen waiting. An
+ * approval taken back before it was told (a cancelled servisan opened again) is not told as one.
+ */
 export function newlyAnswered(
   requests: readonly ApprovalRow[],
   seen: Set<string>,
@@ -27,7 +30,11 @@ export function newlyAnswered(
   const answered: ApprovalRow[] = [];
   for (const row of requests) {
     if (row.status === 'waiting') seen.add(row.id);
-    else if (seen.delete(row.id) && (row.status === 'approved' || row.status === 'rejected')) {
+    else if (
+      seen.delete(row.id) &&
+      row.subject?.undone !== true &&
+      (row.status === 'approved' || row.status === 'rejected')
+    ) {
       answered.push(row);
     }
   }
@@ -160,8 +167,8 @@ export function AnsweredRequests({
     if (opened !== undefined) {
       now.onTapped?.();
       now.opens(opened)?.();
-      // One whose answer has not come in yet is told as it does.
-      if (opened.status !== 'waiting') void now.tell([opened]);
+      // One whose answer has not come in yet is told as it does, and one undone since is not.
+      if (opened.status !== 'waiting' && opened.subject?.undone !== true) void now.tell([opened]);
     }
     void now.tell(answered);
     const [newest] = answered;

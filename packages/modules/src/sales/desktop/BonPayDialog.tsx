@@ -1,6 +1,6 @@
 // "Terima pembayaran" for what a customer owes on bon, from Jual: the cart's overdue bon, or one
-// sale's from its page in Riwayat. What they owe as the dialog opened, oldest first, read through
-// Jual's own sales and Kas.
+// sale's from its page in Riwayat. The debts it opened on, oldest first, read
+// through Jual's own sales and Kas; what each still owes stays live in it (receive-debt.tsx).
 import { useEffect, useState } from 'react';
 
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';

@@ -106,7 +106,9 @@ Agreed with the owner after slice 1's phone screens.
   that store's device). Built-in items keep their translated names until
   renamed. Every listed photo angle is required at intake, and a store always
   keeps at least one photo angle and one ready-by choice. Ready-by choices are
-  day counts (0 to 60) plus an optional "Belum tahu". The later save wins.
+  day counts (0 to 60) plus an optional "Belum tahu". A list saved on
+  two PCs that had not synced keeps what each added, removed or renamed; only where
+  both changed one item does the later save win.
 - **Phone catalog:** the owner chose to crawl GSMArena, slowly, including phone
   photos, knowingly accepting its terms-of-use and image-copyright risk. Models
   learned from intakes supplement it. The catalog syncs to devices for offline
@@ -335,7 +337,8 @@ Agreed with the owner after reviewing what the repair release still lacks.
   automatic suggestion for now: a fuzzy match is not useful, and a smarter model can
   come later, trained on the counter's picks, as a suggestion only. The counter
   picks them at intake; the counter or a technician can change them until the phone
-  goes home or the servisan is cancelled. A servisan keeps the warranty its types
+  goes home or the servisan is cancelled. A repair with none is asked for them before
+  Selesai, and again before its handover; "Tanpa garansi" goes on without. A servisan keeps the warranty its types
   had when picked, so editing the list later never changes a promise already made.
   The server checks a newly picked type against every version the owner's list has
   had, so an intake taken offline before the owner edited the list still counts;
@@ -490,7 +493,9 @@ book for repairs and starts the store's money ledger.
 - **DP:** a down payment is a real payment with its method, taken at intake or
   later, and printed on the slips as before. Once there is a price, DPs never
   add up past what is still owed (Joseph 2026-12-01); a price lowered after the
-  DP is settled at pickup.
+  DP is settled at pickup. "Tambah DP" takes more of it like the first one. "Ubah DP"
+  changes only the payment that was wrong: with several methods used, whoever fixes it
+  picks which. Once the bill is recorded or part was given back, it is put right in Kas.
 - **Integrated QRIS:** Xendit (Bolusi shows a QR for the exact amount and Xendit
   confirms it). Built after manual payments; each settlement owner (a store or
   the franchise) opens its own Xendit account. While its QR is unpaid nothing
@@ -1023,7 +1028,7 @@ governance notes in "Decision" where they differ.
   servisan's debt up to the approved amount, and a higher bill needs asking
   again. The counter's "Ubah DP" asks too; a fix counts against the refund
   limit by what its voids take off (the decrease through the same method, all
-  of it through another). Refunds beyond an overpayment and voids from Kas are
+  of it through another, nothing when more was paid). Refunds beyond an overpayment and voids from Kas are
   not requestable: no counter screen starts them.
 - **Ubah biaya on a cancelled servisan (2026-11-01):** a manager past their
   limit asks too, on the phone and the PC. Before pickup it asks for the new fee
@@ -1542,7 +1547,8 @@ Agreed with the owner on 2026-12-09.
 
 - **Pelanggan:** a customer list (search by name or number) and a customer page with
   all their servisan, purchases and bon owed. Owner or Manajer sets the price category
-  and bon limit there and fixes the name or number. Each store keeps its own list.
+  there and fixes the name or number; only owners set the bon limit (2026-11-29). Each
+  store keeps its own list.
 - **Titipan pays for servisan** (2026-12-22): a customer's Titipan can pay the DP, the
   pickup and anything still owed on their own servisan, at the store that holds the money,
   never past what is left. The slip and the WhatsApp text show it, and Kas lists every use
@@ -1668,7 +1674,8 @@ Agreed with the owner on 2026-12-16.
   public booking link (name, WhatsApp, model, problem, preferred time) that only makes a
   request; staff confirm it or propose another time. A slot is a date and an hour, with
   how many are booked that hour and no cap. "Janji hari ini" sits on Servisan; arrival
-  is one tap to a prefilled intake. The day before, staff get a WhatsApp reminder to send;
+  is one tap to a prefilled intake. On the last open day before it, staff get a WhatsApp
+  reminder to send;
   a booking still open when its day ends is "Tidak datang" and can be booked again. No DP; a
   booking may raise a Permintaan for a missing part and shows when it arrived. Hours are the
   store's opening hours, up to 90 days ahead.
@@ -2369,6 +2376,9 @@ earns and pays the other.
 - What the other store changes after handing it back reaches the first store by itself: a reduced
   bill, a handover taken back (nothing is owed until it is handed back again) and a lost phone
   (2026-12-25). The other store is told when the first one says it already has the phone.
+- The work on a phone the first store recorded as HP hilang is still owed: the other store's bill is
+  what it costs, though the phone never comes back. Lepas HP is for a customer's phone: another
+  store's goes back to it, or is recorded lost.
 - A phone the customer brings back under warranty, sent to the same store again, is offered there as
   a warranty claim on its own earlier servisan while that warranty runs: free.
 - Only the servisan opened when that phone is taken in goes on the first store's bill; one the store

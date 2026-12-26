@@ -82,19 +82,26 @@ interface Words {
   readonly colours: ReadonlySet<string>;
 }
 
-/** A name's words, "iphone11" and "11promax" taken apart and "A 14" put together. */
-function wordsOf(name: string): Words {
-  const plain = name
-    .normalize('NFKC')
-    .toLowerCase()
-    // One of a thing says nothing; a pack of ten is another thing to buy.
-    .replace(/\b1\s*(?:pcs|pc|buah|unit|set|lembar)\b/g, ' ')
+/** A phone's name in lower case with its shorthand written out: "ip11", "rn13", "11promax" and "xsmax". */
+export function spellOutPhone(text: string): string {
+  return text
     .replace(/\bip(?=\s?(?:\d|x[rs]?\b))/g, 'iphone ')
     .replace(/\brn(?=\s?\d)/g, 'redmi note ')
-    .replace(/(\p{L}{4,})(\d)/gu, '$1 $2')
     .replace(/(\d)(pro|plus|max|ultra|lite|mini|fe|neo|prime)/g, '$1 $2')
     .replace(/\bx([rs])?max\b/g, 'x$1 max')
-    .replace(/\b(?:promax|pm)\b/g, 'pro max')
+    .replace(/\b(?:promax|pm)\b/g, 'pro max');
+}
+
+/** A name's words, "iphone11" and "11promax" taken apart and "A 14" put together. */
+function wordsOf(name: string): Words {
+  const plain = spellOutPhone(
+    name
+      .normalize('NFKC')
+      .toLowerCase()
+      // One of a thing says nothing; a pack of ten is another thing to buy.
+      .replace(/\b1\s*(?:pcs|pc|buah|unit|set|lembar)\b/g, ' '),
+  )
+    .replace(/(\p{L}{4,})(\d)/gu, '$1 $2')
     .replace(/(\d)\s+(gb|tb|mah|w|mm|inch)\b/g, '$1$2')
     .split(/[^\p{L}\d+]+/u)
     .map((word) => word.replace(/\++$/, (plus) => (plus === '' ? '' : ' plus')).split(' '))

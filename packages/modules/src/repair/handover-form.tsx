@@ -7,7 +7,7 @@ import { useChangeCheck } from '../money/change-check.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { REPAIR_PERMISSION } from './constants.js';
-import { ticketBalance, type HandoverDraft } from './flows.js';
+import { amountOwed, ticketBalance, type HandoverDraft } from './flows.js';
 import { freeHandoverHintKey, useFreeHandover, type FreeHandover } from './free-handover.js';
 import type { RepairKey } from './i18n.js';
 import { useHandoverChecks } from './handover-checks.js';
@@ -36,6 +36,7 @@ export type HandoverTicket = Pick<
   | 'cancelFee'
   | 'reduced'
   | 'downPayment'
+  | 'paymentsReadable'
   | 'refunds'
   | 'claimOfTicketId'
   | 'ticketNumber'
@@ -89,7 +90,8 @@ export function useHandoverForm(
   const accounts = loadedAccounts ?? [];
   const balance = (ticket === undefined ? null : ticketBalance(ticket)) ?? {
     kind: 'due' as const,
-    amount: 0,
+    // Whoever may not read what was paid still settles the whole bill, never nothing.
+    amount: ticket === undefined || ticket.paymentsReadable ? 0 : amountOwed(ticket),
   };
   const due = balance.kind === 'due' ? balance.amount : 0;
   const qris = useTicketQris(ticketId, ticket?.ticketNumber ?? null);

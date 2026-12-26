@@ -358,6 +358,8 @@ test('work done outside the store counts for no technician of its own', async ()
       price: null,
     })
     .execute();
+  // Whoever marked it finished once it was back did not repair it.
+  await s.said(s.first, 'marked_repaired', nov(4), '');
   const technicians = async () =>
     (await s.ask(s.owner, NOVEMBER)).body.tables.find((table) => table.id === 'returnTechnicians')
       ?.rows ?? [];

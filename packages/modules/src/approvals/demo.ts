@@ -7,7 +7,13 @@ import { DomainError } from '@bolusi/core';
 import { judgeCommand, judgeInput, type DemoCommands } from '../shared/demo-judge.js';
 import type { ApprovalStatus } from './constants.js';
 import { decisionLimit, decisionPermissions } from './deciders.js';
-import type { ApprovalKind, ApprovalKinds, ApprovalSubject, DecisionBlock } from './kinds.js';
+import type {
+  ApprovalKind,
+  ApprovalKinds,
+  ApprovalSubject,
+  AskedRequest,
+  DecisionBlock,
+} from './kinds.js';
 import type { ApprovalRow } from './queries.js';
 import { APPROVAL_REFUSALS, requireWaiting, requireWithdrawable } from './rules.js';
 
@@ -24,6 +30,7 @@ export interface DemoDecision {
   readonly subject?: (
     input: Input,
     may: (permissionId: string) => boolean,
+    request: AskedRequest,
   ) => ApprovalSubject | null;
   /** The made-up store's own command, which approving this request runs; absent for a permit. */
   readonly apply?: (input: Input, requestId: string) => unknown;
@@ -174,7 +181,12 @@ export function demoApprovals(options: {
       targetType: target.entityType,
       targetId: target.entityId,
       targetName: nameOf(target.entityId),
-      subject: decisionOf(kind).subject?.(input, me.can) ?? null,
+      subject:
+        decisionOf(kind).subject?.(input, me.can, {
+          basis: request.basis,
+          status,
+          decidedAt: request.decidedAt,
+        }) ?? null,
       input,
       amount,
       reason,
@@ -210,11 +222,12 @@ export function demoApprovals(options: {
     status: ApprovalStatus,
     by: DemoActor,
     note: unknown = null,
+    at = now(),
   ): { readonly requestId: string } => {
     request.status = status;
     request.decidedBy = by.userId;
     request.decidedByName = by.name;
-    request.decidedAt = now();
+    request.decidedAt = at;
     request.note = typeof note === 'string' && note.trim() !== '' ? note.trim() : null;
     notify();
     return { requestId: request.id };
@@ -275,9 +288,11 @@ export function demoApprovals(options: {
       if (limit !== null && countedOf(kind, request.input, request.amount) > limit) {
         throw refuse('overLimit', { code: 'PERMISSION_DENIED' });
       }
-      // The decision's own rules may still refuse it: then the request goes on waiting.
+      // The answer comes before what it does, as the approver's device signs them. The decision's
+      // own rules may still refuse it: then the request goes on waiting.
+      const at = now();
       await decisionOf(kind).apply?.(request.input, request.id);
-      return answer(request, 'approved', me, given['note']);
+      return answer(request, 'approved', me, given['note'], at);
     },
     rejectRequest: async (given, me) => {
       const request = waiting(given);

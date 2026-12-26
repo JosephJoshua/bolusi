@@ -284,13 +284,14 @@ describe('older signed changes', () => {
     expect(
       intakeOptionsChangedPayloadV1.safeParse({ list: 'repairTypes', items: [] }).success,
     ).toBe(false);
-    expect(intakeOptionsChangedPayload.safeParse({ list: 'repairTypes', items }).success).toBe(
-      true,
-    );
+    expect(
+      intakeOptionsChangedPayload.safeParse({ list: 'repairTypes', items, before: [] }).success,
+    ).toBe(true);
     expect(
       intakeOptionsChangedPayload.safeParse({
         list: 'repairTypes',
         items: [{ ...items[0], warrantyDays: 400 }],
+        before: [],
       }).success,
     ).toBe(false);
   });

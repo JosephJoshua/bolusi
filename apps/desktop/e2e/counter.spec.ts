@@ -897,7 +897,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await toBoard(page);
   await page.keyboard.press('F2');
   await page.getByTestId('repair.desk.intake').waitFor();
-  await input('repair.desk.intake.name').fill('Ester Mandowen');
+  await input('repair.desk.intake.name').fill('Ester Mandacan');
   await input('repair.desk.intake.brand').fill('Samsung');
   await input('repair.desk.intake.model').fill('Galaxy A12');
   await input('repair.desk.intake.complaint').fill('Layar pecah');
@@ -947,6 +947,58 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await dialog.getByTestId('repair.desk.price.change.listed.screen|original').click();
   await expect(input('repair.desk.price.change.description')).toHaveValue('Ganti layar (Original)');
   await shoot(page, { path: 'e2e/artifacts/price-change-listed.png' });
+});
+
+test('a price is added to the total, more DP is taken, and a lower DP names the wrong payment', async () => {
+  const shots = join(import.meta.dirname, 'artifacts', 'down-payment');
+  const input = (id: string) =>
+    page.locator(
+      `input[data-testid="${id}"], [data-testid="${id}"] input, textarea[data-testid="${id}"], [data-testid="${id}"] textarea`,
+    );
+  await page.getByText('Yohanis Wenda').first().click();
+  await page.getByRole('button', { name: 'Ubah harga' }).first().click();
+  const change = 'repair.desk.price.change';
+  await expect(page.getByTestId(change)).toContainText('Tambah biaya');
+  await input(`${change}.description`).fill('Ganti baterai');
+  await input(`${change}.amount`).fill('150');
+  await input(`${change}.reason`).fill('Baterai kembung');
+  await page.getByTestId(`${change}.agreed`).click();
+  // "150" for 150 ribu is asked about once.
+  await expect(page.getByTestId(change)).toContainText('Yakin Rp\u00A0150, bukan Rp\u00A0150.000?');
+  await expect(page.getByTestId(`${change}.small.keep`)).toHaveText('Ya, Rp\u00A0150');
+  await expect(page.getByTestId(`${change}.unconfirmed`)).toHaveCount(0);
+  await shoot(page, { path: join(shots, 'price-small.png') });
+  await input(`${change}.amount`).fill('150000');
+  await expect(page.getByTestId(`${change}.newTotal`)).toContainText('Total Rp');
+  await shoot(page, { path: join(shots, 'price-added.png') });
+  await page.getByTestId(`${change}.agreed`).click();
+  await expect(page.getByTestId(change)).toBeHidden();
+
+  const pay = async (mode: 'record' | 'add', amount: string, method: string): Promise<void> => {
+    await page.getByTestId(`repair.desk.ticket.downPayment.${mode}`).click();
+    const form = `repair.desk.downPayment.${mode}`;
+    await input(`${form}.amount`).fill(amount);
+    await page.getByTestId(`${form}.method`).getByText(method, { exact: true }).click();
+    if (mode === 'add') {
+      await expect(page.getByTestId(`${form}.change`)).toHaveText('DP menjadi Rp\u00A0150.000.');
+      await shoot(page, { path: join(shots, 'add.png') });
+    }
+    await page.getByTestId(`${form}.submit`).click();
+    await expect(page.getByTestId(form)).toBeHidden();
+  };
+  await pay('record', '100000', 'QRIS BCA');
+  await pay('add', '50000', 'Tunai');
+  await page.getByTestId('repair.desk.ticket.downPayment.add').scrollIntoViewIfNeeded();
+  await shoot(page, { path: join(shots, 'ticket.png') });
+  await page.getByTestId('repair.desk.ticket.downPayment.correct').click();
+  const fix = 'repair.desk.downPayment.correct';
+  await input(`${fix}.amount`).fill('120000');
+  await expect(page.getByTestId(`${fix}.submit`)).toBeDisabled();
+  await page.getByTestId(`${fix}.wrongPayment`).getByText('Tunai').click();
+  await expect(page.getByTestId(`${fix}.change`)).toHaveText(
+    'Rp\u00A030.000 dikurangi dari Tunai.',
+  );
+  await shoot(page, { path: join(shots, 'wrong-payment.png') });
 });
 
 test('the owner raises the prices shown on the sheet, checks them, and saves', async () => {

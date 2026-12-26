@@ -181,8 +181,16 @@ async function rowsOf(
       subject:
         kind?.subject === undefined || parsed?.success !== true
           ? null
-          : await kind.subject(asNever(qctx), scopeOf(qctx), parsed.data as never, (id) =>
-              qctx.hasPermission(id),
+          : await kind.subject(
+              asNever(qctx),
+              scopeOf(qctx),
+              parsed.data as never,
+              (id) => qctx.hasPermission(id),
+              {
+                basis: row.basis,
+                status,
+                decidedAt: row.decidedAt === null ? null : Number(row.decidedAt),
+              },
             ),
     });
   }

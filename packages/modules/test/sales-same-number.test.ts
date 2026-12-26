@@ -9,7 +9,7 @@ import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { joinAsk } from '../src/sales/join-customers.js';
-import { numberHolder } from '../src/sales/number-holder.js';
+import { numberHolders } from '../src/sales/number-holder.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -45,15 +45,23 @@ describe('another customer who has the number', () => {
     }),
   ];
 
+  const held = (phone: string, exceptId: string | null = null) =>
+    numberHolders(rows, phone, exceptId).map((one) => one.id);
+
   test('is found however the number is written, and under a record joined into theirs', () => {
-    expect(numberHolder(rows, '+62 812-3456-7890', null)?.id).toBe('a');
-    expect(numberHolder(rows, '0813 0000 1111', null)?.id).toBe('b');
+    expect(held('+62 812-3456-7890')).toEqual(['a']);
+    expect(held('0813 0000 1111')).toEqual(['b']);
   });
 
   test('is nobody for their own number, a number nobody has, or none typed', () => {
-    expect(numberHolder(rows, '081234567890', 'a')).toBeNull();
-    expect(numberHolder(rows, '081299999999', null)).toBeNull();
-    expect(numberHolder([customer('c', { phone: null })], '', null)).toBeNull();
+    expect(held('081234567890', 'a')).toEqual([]);
+    expect(held('081299999999')).toEqual([]);
+    expect(numberHolders([customer('c', { phone: null })], '', null)).toEqual([]);
+  });
+
+  test('is everybody who shares it', () => {
+    const family = [...rows, customer('c', { name: 'Debora' })];
+    expect(numberHolders(family, '081234567890', null).map((one) => one.id)).toEqual(['a', 'c']);
   });
 });
 

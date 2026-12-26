@@ -452,6 +452,22 @@ function Found({
               )}
             </div>
           </div>
+          {view.claimPath === null ? null : (
+            <div
+              data-testid="status-claim-here"
+              className="flex flex-col items-start gap-2 rounded-md bg-surface-alt p-3"
+            >
+              <p className="break-words text-body text-text">
+                {tn('repair.customerPage.claimHere')}
+              </p>
+              <ButtonLink
+                href={view.claimPath}
+                variant="secondary"
+                size="lg"
+                label={tn('repair.customerPage.claimOpen')}
+              />
+            </div>
+          )}
           {view.explanation === null ? null : (
             // What the technician noted, in plain words (the server writes it; docs/ai.md). A
             // quiet box of its own, so the status and what to do next still lead.
