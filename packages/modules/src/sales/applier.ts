@@ -22,6 +22,7 @@ import {
   SALES_ORDER_WORD_ENTITY,
   SALES_WARRANTY_ENTITY,
   SALES_CASH_ROUNDING_ENTITY,
+  SALES_OPENING_ANSWER_ENTITY,
   SALES_PAKET_ENTITY,
   SALES_OPENING_BON_ENTITY,
   SALES_QUOTE_ENTITY,
@@ -41,6 +42,7 @@ import type {
   WarrantyClaimedPayload,
   WarrantySetPayload,
   CashRoundingSetPayload,
+  OpeningAnsweredPayload,
   OpeningBonRecordedPayload,
   QuoteCancelledPayload,
   QuoteWrittenPayload,
@@ -293,6 +295,21 @@ export const salesOpeningBonsTable: ProjectionTableManifest = {
   primaryKey: ['id'],
   entityType: SALES_OPENING_BON_ENTITY,
   entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const salesOpeningAnswersTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    none: 'integer',
+    answered_by: 'text',
+    answered_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_OPENING_ANSWER_ENTITY,
+  entityIdColumn: 'store_id',
   projectionVersion: 1,
 };
 
@@ -980,6 +997,22 @@ export const openingBonVoidedApplier: Applier = async (db, op) => {
     .set({ voidedBy: op.userId, voidedAt: op.timestamp, voidReason: reason })
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+/** Every answer is kept, so who said it stays known; the latest one stands. */
+export const openingAnsweredApplier: Applier = async (db, op) => {
+  const { none } = payloadOf<OpeningAnsweredPayload>(op);
+  await db
+    .insertInto('salesOpeningAnswers')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: op.entityId,
+      none: none ? 1 : 0,
+      answeredBy: op.userId,
+      answeredAt: op.timestamp,
+    })
     .execute();
 };
 

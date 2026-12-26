@@ -2300,6 +2300,15 @@ export interface SalesEmptiedCarts {
   total: Int8 | null;
 }
 
+export interface SalesOpeningAnswers {
+  answeredAt: Int8;
+  answeredBy: string;
+  id: string;
+  none: number;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesOpeningBons {
   amount: Int8;
   customerId: string;
@@ -2930,6 +2939,7 @@ export interface DB {
   salesCustomerKtpMarks: SalesCustomerKtpMarks;
   salesCustomerKtps: SalesCustomerKtps;
   salesEmptiedCarts: SalesEmptiedCarts;
+  salesOpeningAnswers: SalesOpeningAnswers;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;

@@ -1,5 +1,5 @@
 // The month a PPh final payment in the owners' book is for (product-scope.md, "Laporan and
-// Pembukuan"), once for each month of the business. Mirrors client migration 143.
+// Pembukuan"), once for each month of the business. Mirrors client migration 144.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

@@ -1411,6 +1411,7 @@
       "kind": "Kind"
     },
     "searchHint": "Search ticket, customer or requester",
+    "search": "Search name or number",
     "searchHintGudang": "Search requests or who asked",
     "filter": {
       "kind": "Type"
@@ -1440,7 +1441,8 @@
       "removedAt": "Removed",
       "cancelledAt": "Cancelled",
       "noticedAt": "Noticed",
-      "closedAt": "Marked"
+      "closedAt": "Marked",
+      "sentBack": "Sent back"
     },
     "intoRusak": {
       "title": "Damaged items",
@@ -1565,7 +1567,11 @@
       "value": "{count} over",
       "arrived": "{received} came of {ordered}",
       "cancelled": "The order was cancelled.",
-      "open": "Open order"
+      "open": "Open order",
+      "unordered": "{received} arrived, not ordered",
+      "never": "No",
+      "sentBack": "{count} sent back",
+      "sentBackNote": "{count} already sent back."
     },
     "billRepriced": {
       "title": "Price set to the bill",
@@ -2020,6 +2026,14 @@
       "bon": "Bon",
       "deposit": "Deposit",
       "kasbon": "Kasbon"
+    },
+    "answer": {
+      "ask": "Any old debts or bon?",
+      "none": "None",
+      "stands": "No old debts or bon.",
+      "by": "Answered by {who}",
+      "change": "Change answer",
+      "some": "Yes, import from Excel"
     },
     "owedTotal": "{amount} left",
     "heldTotal": "{amount} held",

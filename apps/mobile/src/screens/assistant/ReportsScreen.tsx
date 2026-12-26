@@ -38,6 +38,7 @@ import {
 import { formatTime, t } from '@bolusi/i18n';
 import {
   journalDownload,
+  onPulled,
   reportDownload,
   type ReportFile,
   tableFirst,
@@ -119,7 +120,8 @@ export function ReportsScreen({
     reportPeriodFor,
   );
   const [picking, setPicking] = useState<'period' | 'days' | null>(null);
-  const { setReport } = report;
+  const { setReport, refresh } = report;
+  useEffect(() => onPulled(refresh), [refresh]);
   useEffect(() => setReport(shownReport), [setReport, shownReport]);
   const [stores, setStores] = useState<ReportModel['stores']>([]);
   useEffect(() => {

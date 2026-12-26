@@ -523,7 +523,7 @@ export const priceRulesSetRule: Rule = async (op, { db }) => {
 };
 
 /** "Pembulatan tunai" is each store's own: set at that store. */
-export const cashRoundingSetRule: Rule = (op) => {
+export const ownStoreRule: Rule = (op) => {
   if (op.entityId !== op.storeId) {
     throw refuse('otherStore', {
       code: 'VALIDATION_FAILED',

@@ -17,6 +17,8 @@ import {
   TextButton,
   TextInput,
   type,
+  pullControl,
+  usePullRefresh,
 } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -81,6 +83,7 @@ export function QuotesSurface({
   open = null,
   testID = 'sales.quotes',
 }: QuotesSurfaceProps): React.JSX.Element {
+  const pull = usePullRefresh();
   const quotes = useQuotes(now);
   const [opened, setOpened] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -183,6 +186,7 @@ export function QuotesSurface({
             <ScrollView
               style={styles.list}
               contentContainerStyle={styles.listContent}
+              refreshControl={pullControl(pull)}
               testID={`${testID}.list`}
             >
               <Rows>

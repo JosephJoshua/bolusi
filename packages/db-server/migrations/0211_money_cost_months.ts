@@ -1,5 +1,5 @@
 // Costs that cover several months (product-scope.md, "Biaya rutin"): the months a store cost pays
-// for, and how many months apart a regular cost is paid. Mirrors client migration 142.
+// for, and how many months apart a regular cost is paid. Mirrors client migration 143.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {
