@@ -198,7 +198,7 @@ export async function otherStore(home: RepairHarness, seed: number) {
  * A working day at noon. The made-up store has clocks of the day before and the real one has none,
  * so after midnight, when that day may still run, a clock in would be of another day in each.
  */
-export const NOON = storeTime(2024, 9, 11, 12);
+const NOON = storeTime(2024, 9, 11, 12);
 
 /** `settled` as Latihan has it, where the technician has no kasbon. */
 export async function madeUpStore(settled = false, now = NOON): Promise<TwinStore> {
