@@ -34,11 +34,15 @@ public class SentFilesModule: Module {
     }.runOnQueue(.main)
 
     // Takes away the sheet still up: the app's lock is drawn beneath it.
+    // That is the viewer or the save sheet, else the share sheet, which expo-sharing puts up.
     AsyncFunction("close") {
-      guard let sheet = self.sheet else { return }
+      var up = self.sheet ?? self.appContext?.utilities?.currentViewController()
+      if self.sheet == nil {
+        while let one = up, !(one is UIActivityViewController) { up = one.presentingViewController }
+      }
       self.sheet = nil
       self.export?.leave()
-      sheet.presentingViewController?.dismiss(animated: false)
+      up?.presentingViewController?.dismiss(animated: false)
     }.runOnQueue(.main)
 
     // "gallery", "denied", "place" or "cancelled".

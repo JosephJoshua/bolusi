@@ -139,7 +139,9 @@ describe('what the server refused is told to the person', () => {
       admin: false,
     };
     const [last] = said(refuse({ ...before, conversations }, change, 'notAllowed'));
-    expect(last).toMatch(/Grup harus punya minimal satu admin\.$/);
+    expect(last).toMatch(
+      /^Anda masih menjadi admin di “.*”\. Grup harus punya minimal satu admin\.$/,
+    );
     const names = namesOf(before);
     const event = { event: 'admin', userId: me, admin: false } as const;
     expect(eventText(event, me, me, names)).toBe('Anda tidak lagi menjadi admin');

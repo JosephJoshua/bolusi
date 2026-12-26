@@ -778,7 +778,13 @@ export function ChatPage({
                     <StatePanel
                       icon={noStars ? Star : SearchX}
                       title={t(noStars ? 'auth.chat.star.none' : 'auth.chat.find.none')}
-                      hint={t(noStars ? 'auth.chat.star.noneHint' : 'auth.chat.find.noneHint')}
+                      hint={
+                        noStars
+                          ? t('auth.chat.star.noneHint')
+                          : query.trim() === ''
+                            ? undefined
+                            : t('auth.chat.find.noneHint')
+                      }
                       action={
                         // A chip that narrows the search may be scrolled out of its row.
                         noStars || search.clearFilters === undefined ? undefined : (

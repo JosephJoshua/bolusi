@@ -2294,6 +2294,7 @@
       "closedPlain": "You are no longer in one of your chats.",
       "closedDraft": "Not sent: “{text}”.",
       "closedFiles": "{what} had not been sent and has been deleted.",
+      "stillAdmin": "You are still an admin of “{title}”.",
       "lastAdmin": "A group needs at least one admin.",
       "top": "Not kept at the top: “{title}”. {count} chats at most."
     },
@@ -2556,7 +2557,7 @@
       "tooLarge": "The document is too large. At most 16 MB.",
       "notKept": "The document could not be added. Try again.",
       "notAllowed": "This kind of file cannot be sent. Choose PDF, Excel, Word, PowerPoint (pptx), CSV or text.",
-      "notWhole": "This file is damaged, has a password or holds macros, so it cannot be sent."
+      "notWhole": "This file cannot be sent. It is empty, damaged, has a password or holds a program."
     },
     "all": {
       "open": "All conversations",

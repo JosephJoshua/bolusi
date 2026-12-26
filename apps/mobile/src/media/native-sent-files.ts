@@ -87,16 +87,23 @@ async function copyOf({ uri, name }: Given, stayed: () => boolean): Promise<stri
   return null;
 }
 
+/** Ends the wait for the share sheet that is up. */
+let letGo = (): void => undefined;
+
 async function share(file: Given, stayed = whoIsHere()): Promise<StaffChatHanded> {
   if (!(await Sharing.isAvailableAsync())) return 'failed';
   const copy = await copyOf(file, stayed);
   if (copy === null) return 'cancelled';
-  await Sharing.shareAsync(copy, {
+  const shared = Sharing.shareAsync(copy, {
     mimeType: file.mime,
     UTI: UTI[file.mime],
     dialogTitle: file.name,
+  }).then(() => 'shared' as const);
+  // A sheet taken away by the lock may never answer, and the buttons wait for one.
+  const left = new Promise<'cancelled'>((done) => {
+    letGo = () => done('cancelled');
   });
-  return 'shared';
+  return Promise.race([shared, left]);
 }
 
 const hand: SentFilesPlatform = {
@@ -142,6 +149,7 @@ export const expoChatFiles: ChatFilePlatform = {
   hand: { open: told(hand.open), save: told(hand.save), share: told(hand.share) },
   forget: () => {
     personLeft();
+    letGo();
     void sentFiles?.close?.().catch(() => undefined);
     clearSentFiles();
   },

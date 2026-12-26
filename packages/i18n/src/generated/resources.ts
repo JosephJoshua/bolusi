@@ -2629,6 +2629,7 @@ const source = {
           closedPlain: 'Anda sudah bukan anggota salah satu chat.',
           closedDraft: 'Belum terkirim: “{text}”.',
           closedFiles: '{what} yang belum terkirim sudah dihapus.',
+          stillAdmin: 'Anda masih menjadi admin di “{title}”.',
           lastAdmin: 'Grup harus punya minimal satu admin.',
           top: 'Gagal menaruh “{title}” di atas. Paling banyak {count} chat.',
         },
@@ -2883,7 +2884,7 @@ const source = {
           notAllowed:
             'Jenis file ini tidak bisa dikirim. Pilih PDF, Excel, Word, PowerPoint (pptx), CSV, atau teks.',
           notWhole:
-            'File ini rusak, menggunakan kata sandi, atau berisi makro, jadi tidak bisa dikirim.',
+            'File ini tidak bisa dikirim. File ini kosong, rusak, menggunakan kata sandi, atau berisi program.',
         },
         all: {
           open: 'Semua percakapan',
@@ -6100,6 +6101,7 @@ export const resources = {
             closedPlain: 'You are no longer in one of your chats.',
             closedDraft: 'Not sent: “{text}”.',
             closedFiles: '{what} had not been sent and has been deleted.',
+            stillAdmin: 'You are still an admin of “{title}”.',
             lastAdmin: 'A group needs at least one admin.',
             top: 'Not kept at the top: “{title}”. {count} chats at most.',
           },
@@ -6346,7 +6348,8 @@ export const resources = {
             notKept: 'The document could not be added. Try again.',
             notAllowed:
               'This kind of file cannot be sent. Choose PDF, Excel, Word, PowerPoint (pptx), CSV or text.',
-            notWhole: 'This file is damaged, has a password or holds macros, so it cannot be sent.',
+            notWhole:
+              'This file cannot be sent. It is empty, damaged, has a password or holds a program.',
           },
           all: {
             open: 'All conversations',

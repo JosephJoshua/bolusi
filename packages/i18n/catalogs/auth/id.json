@@ -2294,6 +2294,7 @@
       "closedPlain": "Anda sudah bukan anggota salah satu chat.",
       "closedDraft": "Belum terkirim: “{text}”.",
       "closedFiles": "{what} yang belum terkirim sudah dihapus.",
+      "stillAdmin": "Anda masih menjadi admin di “{title}”.",
       "lastAdmin": "Grup harus punya minimal satu admin.",
       "top": "Gagal menaruh “{title}” di atas. Paling banyak {count} chat."
     },
@@ -2556,7 +2557,7 @@
       "tooLarge": "Dokumen terlalu besar. Maksimal 16 MB.",
       "notKept": "Dokumen gagal ditambahkan. Coba lagi.",
       "notAllowed": "Jenis file ini tidak bisa dikirim. Pilih PDF, Excel, Word, PowerPoint (pptx), CSV, atau teks.",
-      "notWhole": "File ini rusak, menggunakan kata sandi, atau berisi makro, jadi tidak bisa dikirim."
+      "notWhole": "File ini tidak bisa dikirim. File ini kosong, rusak, menggunakan kata sandi, atau berisi program."
     },
     "all": {
       "open": "Semua percakapan",

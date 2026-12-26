@@ -94,6 +94,31 @@ describe('isDocumentContent', () => {
       expect(holds(object, letters(oleOf(['\u0001Ole10Native'])))).toBe(false);
       expect(holds(object, 'MZ')).toBe(false);
       expect(holds('word/evil.exe', 'x')).toBe(false);
+      // Office finds a part by what refers to it, so another name changes nothing.
+      for (const name of ['word/embeddings/oleObject1.dat', 'word/media/image1.png']) {
+        expect(holds(name, letters(oleOf(['\u0001Ole10Native']))), name).toBe(false);
+        expect(holds(name, 'MZ\u0090'), name).toBe(false);
+      }
+    });
+
+    test('may hold a sheet, old or new, never one with a program in it', () => {
+      const holds = (object: Uint8Array): boolean =>
+        isDocumentContent(
+          packed({ ...OFFICE_PARTS.docx, 'word/embeddings/oleObject1.bin': letters(object) }),
+          DOCX,
+        );
+      const { xlsx } = OFFICE_PARTS;
+      const bad = letters(oleOf(['\u0001Ole10Native']));
+      expect(holds(oleOf(['Workbook']))).toBe(true);
+      expect(holds(oleOf(['Workbook', '_VBA_PROJECT_CUR']))).toBe(false);
+      expect(holds(oleOf([['Workbook', xlsBook(['sheet', 'macro'])]]))).toBe(false);
+      expect(holds(packed(xlsx))).toBe(true);
+      expect(holds(packed({ ...xlsx, 'xl/embeddings/oleObject1.bin': bad }))).toBe(false);
+      expect(holds(oleOf([['Package', packed(xlsx)]]))).toBe(true);
+      expect(
+        holds(oleOf([['Package', packed({ ...xlsx, 'xl/embeddings/oleObject1.bin': bad })]])),
+      ).toBe(false);
+      expect(holds(packed({ 'program.txt': 'x' }))).toBe(false);
       expect(
         isDocumentContent(oleOf(['WordDocument', '\u0001Ole10Native']), 'application/msword'),
       ).toBe(false);

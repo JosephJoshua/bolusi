@@ -16,7 +16,10 @@ const phone = vi.hoisted(() => ({
 vi.mock('expo', () => ({
   requireOptionalNativeModule: () => ({ save: phone.save, open: phone.open, close: phone.close }),
 }));
-vi.mock('expo-sharing', () => ({}));
+vi.mock('expo-sharing', () => ({
+  isAvailableAsync: () => Promise.resolve(true),
+  shareAsync: () => new Promise(() => undefined),
+}));
 vi.mock('../src/media/native-documents.js', () => ({ pickChatDocument: vi.fn() }));
 vi.mock('../src/media/native-gallery.js', () => ({ pickSavedVideo: vi.fn() }));
 vi.mock('expo-file-system', () => {
@@ -97,6 +100,14 @@ test('an opened file goes as the person locks, and as another takes their place'
   await expoChatFiles.hand.open(FILE);
   view.rerender(<Here user="c" />);
   expect(phone.copies.size).toBe(0);
+});
+
+test('a share sheet still up as the person locks keeps no button waiting', async () => {
+  const sharing = expoChatFiles.hand.share(FILE);
+  await vi.waitFor(() => expect(phone.copies.size).toBe(1));
+  await new Promise((done) => setTimeout(done));
+  expoChatFiles.forget();
+  expect(await sharing).toBe('cancelled');
 });
 
 test('a file still loading or being copied as the person locks goes nowhere', async () => {

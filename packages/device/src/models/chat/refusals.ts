@@ -112,22 +112,26 @@ function noticeOf(
               title: titleOf(change.conversationId),
             }),
       );
-    case 'members.admin':
+    case 'members.admin': {
+      const title = titleOf(change.conversationId);
+      const mayChange = conversations
+        .get(change.conversationId)
+        ?.members.some((member) => member.userId === state.userId && member.admin);
+      // An admin still, so they may: this was the group's last one, another having gone meanwhile.
+      if (refused === 'notAllowed' && !change.admin && mayChange === true) {
+        return about(
+          change.conversationId,
+          change.userId === state.userId
+            ? t('auth.chat.notDone.stillAdmin', { title })
+            : t('auth.chat.notDone.admin', { name: person(change.userId), title }),
+          t('auth.chat.notDone.lastAdmin'),
+        );
+      }
       return about(
         change.conversationId,
-        t('auth.chat.notDone.admin', {
-          name: person(change.userId),
-          title: titleOf(change.conversationId),
-        }),
-        // Still an admin, so they may: it was the group's last one, another having gone meanwhile.
-        refused === 'notAllowed' &&
-          !change.admin &&
-          conversations
-            .get(change.conversationId)
-            ?.members.some((member) => member.userId === state.userId && member.admin) === true
-          ? t('auth.chat.notDone.lastAdmin')
-          : refusalText(refused),
+        t('auth.chat.notDone.admin', { name: person(change.userId), title }),
       );
+    }
     case 'direct.open':
       return {
         conversationId: null,

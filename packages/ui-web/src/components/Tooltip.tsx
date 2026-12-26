@@ -33,7 +33,16 @@ export function Tooltip({
   const portalHost = usePortalHost();
   return (
     <RadixTooltip.Root {...(disabled ? { open: false } : {})}>
-      <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
+      <RadixTooltip.Trigger
+        asChild
+        onFocus={(event) => {
+          // Only for the keyboard: focus also comes back here by itself as a file chooser or a menu
+          // closes, and the label then lay over what was said about the choice.
+          if (!event.currentTarget.matches(':focus-visible')) event.preventDefault();
+        }}
+      >
+        {children}
+      </RadixTooltip.Trigger>
       <RadixTooltip.Portal container={portalHost}>
         <RadixTooltip.Content
           side={side}

@@ -2102,7 +2102,7 @@ conversation, the message not deleted, the file uploaded by the device that sent
 
 Documents (2026-12-26) are PDF, Excel (xlsx, xls), Word (docx, doc), PowerPoint (pptx), CSV and
 text, 16 MB at most and one to a message. Never a program, a web page, an SVG, an archive, an
-Office file with macros or with another file set into it as an object, or one whose password hides whether it has them, a Word file from before
+Office file with macros or a program set into it (told by its content, also inside a sheet set into a letter), or one whose password hides whether it has them, a Word file from before
 Word 97, or an old PowerPoint file (ppt), whose macros cannot be told from its slides. The device reads the file itself before it keeps one and the server reads
 it again: a file that is not what its name says is refused. A video already on the phone or the PC
 may be sent up to 60 seconds and 48 MB; Bolusi does not trim one, only the iPhone's own picker does.
