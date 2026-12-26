@@ -34,6 +34,7 @@ export {
   goodsRanker,
   likeliestGoods,
   namesOtherGoods,
+  spellOutPhone,
   type GoodsAlike,
   type GoodsCandidate,
   type GoodsMatch,
