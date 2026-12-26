@@ -47,6 +47,7 @@ import {
   paymentAccountIdOf,
   SYSTEM_ACCOUNT,
   movesNoStoreMoney,
+  settledFrom,
 } from '../money/constants.js';
 import type { PayoutKind } from '../money/payouts.js';
 import {
@@ -171,6 +172,33 @@ async function requireStaff(ctx: Parameters<Rule>[1], userId: string): Promise<v
     code: 'VALIDATION_FAILED',
     details: { field: 'userId', issue: 'does not work at this store' },
   });
+}
+
+/**
+ * Someone a kasbon is recorded for: working here now, or gone, for money they took out of this store
+ * that never arrived ("Jadikan kasbon"). It is theirs to pay back whether or not they still work here.
+ */
+async function requireKasbonTaker(
+  ctx: Parameters<Rule>[1],
+  op: SignedOperation,
+  kasbon: { readonly userId: string; readonly amount: number; readonly account: string },
+): Promise<void> {
+  if (await ctx.holdsPermission(kasbon.userId, PAY_PERMISSION.own, { uses: false })) return;
+  const missing = await (ctx.db as unknown as Kysely<MoneyDatabase>)
+    .selectFrom('moneyEntries')
+    .select(['kind', 'subKind', 'account', 'amount'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('kind', '=', 'cash_moved')
+    .where('subKind', 'in', ['deposit', 'withdrawal'])
+    .where('createdBy', '=', kasbon.userId)
+    .where('checkedOutcome', '=', 'missing')
+    .where('voidedBy', 'is', null)
+    .execute();
+  const theirs = missing.some(
+    (entry) => Number(entry.amount) === kasbon.amount && settledFrom(entry) === kasbon.account,
+  );
+  if (!theirs) await requireStaff(ctx, kasbon.userId);
 }
 
 /** Owners are not paid through Gaji, so no payout would ever take a kasbon of theirs back. */
@@ -427,7 +455,7 @@ export const advanceGrantedRule: Rule = async (op, ctx) => {
   }>(op);
   await requireNew(ctx.db, 'payAdvances', op);
   requireOther(op, payload.userId);
-  await requireStaff(ctx, payload.userId);
+  await requireKasbonTaker(ctx, op, payload);
   await requireNotOwner(ctx, payload.userId);
   await requirePayAccount(ctx, op, payload.account, 'out');
   // What someone owed from before Bolusi is entered once per person: a sheet imported on two devices

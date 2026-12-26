@@ -107,6 +107,12 @@ test('moving someone to another store asks first, then takes them off the list',
   await expect(confirm).toContainText('Komputer kasir belum disinkronkan sejak');
   await expect(confirm).toContainText('Tidak bisa masuk lagi di Toko Sorong Kota');
   await shoot(page, 'move-confirm');
+  // On a small phone the consequences scroll: the question and both buttons stay on screen.
+  await page.setViewportSize({ width: 360, height: 640 });
+  for (const part of ['title', 'confirm', 'cancel']) {
+    await expect(page.getByTestId(`staff-move-confirm.${part}`)).toBeInViewport({ ratio: 1 });
+  }
+  await shoot(page, 'move-confirm-small');
   await page.getByTestId('staff-move-confirm.confirm').click();
   await expect(
     page.getByText('Maria Kogoya sekarang bekerja di Toko Jayapura Abepura.'),

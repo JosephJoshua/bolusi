@@ -717,7 +717,7 @@ export function createUsersRouter(deps: ServerDeps) {
       // of their stores with no live connection now, and when it last sent changes. The server
       // cannot see into an offline device, so this is all it can honestly say (owner decision
       // 2026-12-09); such work, once it arrives, waits in the owner's Perlu dicek (held-work.ts).
-      // With them, the servisan and kasbon they still hold at each store the asker may read.
+      // With them, the servisan, kasbon and unconfirmed cash they still hold at each store the asker may read.
       .get('/:userId/unsynced-devices', (c) =>
         withIdentityErrors(c, async () => {
           const targetUserId = c.req.param('userId');

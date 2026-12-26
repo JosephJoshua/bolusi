@@ -4696,6 +4696,20 @@ test('cash that never reached the owner is a kasbon or a cost in Arus kas, not A
     'flow.advances': -150_000,
   });
   expect(body.tables[0]!.total!.values).toEqual([500_000]);
+
+  // Settled a month later, November stays as it was read and December puts it right.
+  await entry(Date.UTC(2026, 11, 3), 'staff_advances', 'owner_draw', 300_000);
+  const december = await report(p.ownerUserId, {
+    report: 'cashflow',
+    from: '2026-12-01',
+    to: '2026-12-31',
+  });
+  const [later] = december.body.tables;
+  const amountOf = (term: string) => later!.rows.find((row) => row.term === term)!;
+  expect(amountOf('flow.ownerOut').values).toEqual([300_000]);
+  expect(amountOf('flow.ownerOut').before).toEqual([-300_000]);
+  expect(amountOf('flow.advances').values).toEqual([-300_000]);
+  expect(later!.total!.values).toEqual([500_000]);
 });
 
 test('Kartu stok starts a part at its first count, and depreciation is dated in its own month', async () => {

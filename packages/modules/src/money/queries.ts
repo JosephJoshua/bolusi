@@ -1709,7 +1709,8 @@ async function cashHandoversHandler(
     .where((eb) => eb.not(settledDepositExists(eb)))
     .orderBy('createdAt', 'asc')
     .orderBy('id', 'asc')
-    .limit(HANDOVERS_MAX)
+    // One person's are added up, so none is left out.
+    .$if(input.createdBy === undefined, (query) => query.limit(HANDOVERS_MAX))
     .execute();
   return { rows: await entryRows(qctx, rows), nextCursor: null };
 }

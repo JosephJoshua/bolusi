@@ -250,8 +250,8 @@ silent edits, and each one names who did it and what it was before.
   and does not count toward the other cash-outs' day.
 - **An owner confirms cash handed to them** (owner, 2026-12-26): "Setor ke pemilik" out of a drawer
   waits in Perlu dicek until an owner says "Sudah terima". "Belum" keeps it there, flagged with the
-  person's name, until the cash arrives, it becomes their kasbon, or it is written off as a store
-  loss, each off what the owner was said to have taken. Server-enforced: an owner only, never the
+  person's name, until the cash arrives, it becomes their kasbon (also once they have left), or it
+  is written off as a store loss, each off what the owner was said to have taken. Server-enforced: an owner only, never the
   one who recorded it, settled once and whole; a cancelled kasbon opens it again. What an owner took
   out themselves is not asked about.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
