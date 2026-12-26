@@ -487,8 +487,15 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
           .execute();
   const lotIds = new Set(lots.map((row) => row.id));
   const delivery = (row: MovementRecord) => ({ receiptId: row.useId!, at: Number(row.at) });
-  // Pieces a supplier was wrongly said to refuse never came back to Rusak.
-  const undone = new Set(moved.flatMap((row) => (row.kind === 'reversed' ? [row.useId] : [])));
+  // Pieces a supplier was wrongly said to refuse never came back to Rusak, and those of a cancelled
+  // Kiriman never left it.
+  const undone = new Set(
+    moved.flatMap((row) =>
+      row.kind === 'reversed' || (row.kind === 'received' && row.useKind === 'transfer_cancel')
+        ? [row.useId]
+        : [],
+    ),
+  );
   return items.map(toPart).map((item) => {
     const own = moved.filter((row) => row.itemId === item.id);
     return {

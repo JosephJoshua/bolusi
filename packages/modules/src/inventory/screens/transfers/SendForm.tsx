@@ -14,12 +14,13 @@ import {
   useAskStock,
   useFillFromLow,
 } from '../../transfers/request-forms.js';
-import { QuantityStepper, TextButton, TextInput, color, space, type, Text, Rows } from '@bolusi/ui';
+import { TextButton, TextInput, color, space, type, Text, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { limitText, type DiscardGuard } from '../../../screen-kit/index.js';
+import type { DiscardGuard } from '../../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../../screen-kit/screens/discard.js';
 import { PickField } from '../../../screen-kit/screens/pick.js';
+import { QuantityStepper } from '../../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { MAX_MOVEMENT_QTY } from '../../constants.js';
 import { ti } from '../../i18n.js';
@@ -108,6 +109,7 @@ export function SendForm({
       onPrimary={send}
       primaryDisabled={!canSend(draft)}
       primaryHint={sendBlocker(draft, asking) ?? undefined}
+      asks={asking ? null : sending.asks(draft)}
       busy={runner.busy || low.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -200,7 +202,6 @@ export function SendForm({
                     max={rusak ? line.onHand : MAX_MOVEMENT_QTY}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
-                    limitLabel={limitText}
                     testID={`${testID}.line.${line.itemId}.qty`}
                   />
                 </View>

@@ -4,21 +4,33 @@ import { formatMoney, t } from '@bolusi/i18n';
 import { Button, Dialog, TextField } from '@bolusi/ui-web';
 
 import { useToastScope } from '../../screen-kit/index.js';
+import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { tsales } from '../i18n.js';
 import { exchangeHint, type ExchangeStart, type SaleExchange } from '../sale-exchange.js';
 import { PieceRows, PieceSums } from './ReturnSaleDialog.js';
 
-export function ExchangeDialog({
-  exchange,
-  onNext,
-  onClose,
-  testId,
-}: {
+interface ExchangeDialogProps {
   readonly exchange: SaleExchange;
   readonly onNext: (start: ExchangeStart) => void;
   readonly onClose: () => void;
   readonly testId: string;
-}): React.JSX.Element {
+}
+
+export function ExchangeDialog(props: ExchangeDialogProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <ExchangeDialogFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function ExchangeDialogFrame({
+  exchange,
+  onNext,
+  onClose,
+  testId,
+}: ExchangeDialogProps): React.JSX.Element {
+  const unread = useHasUnread();
   const { start } = exchange;
   const worth = exchange.totals[exchange.totals.length - 1];
   useToastScope(`dialog:${testId}`, { over: true });
@@ -50,7 +62,7 @@ export function ExchangeDialog({
           <Button
             label={tsales('sales.exchange.next')}
             variant="primary"
-            disabled={start === null}
+            disabled={start === null || unread}
             onClick={() => {
               if (start !== null) onNext(start);
             }}

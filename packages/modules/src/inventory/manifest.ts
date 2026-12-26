@@ -83,6 +83,8 @@ import {
   editCategoryInput,
   editItemHandler,
   editItemInput,
+  moveOptionsHandler,
+  moveOptionsInput,
   priceStockHandler,
   priceStockInput,
   setOpeningCostHandler,
@@ -409,6 +411,11 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.manageItems,
         input: editItemInput,
         handler: editItemHandler,
+      },
+      moveOptions: {
+        permission: INVENTORY_PERMISSION.manageItems,
+        input: moveOptionsInput,
+        handler: moveOptionsHandler,
       },
       setMinimum: {
         permission: INVENTORY_PERMISSION.manageItems,

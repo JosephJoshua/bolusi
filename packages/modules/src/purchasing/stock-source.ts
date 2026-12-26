@@ -6,7 +6,7 @@ import type { Kysely } from 'kysely';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { landedCostOf } from './bills/landed.js';
-import { PURCHASING_PERMISSION, PURCHASING_RECEIPT_ENTITY } from './constants.js';
+import { PURCHASING_OP, PURCHASING_PERMISSION, PURCHASING_RECEIPT_ENTITY } from './constants.js';
 import { voidCoversReturned } from './queries.js';
 import { sentBackOf } from './returns/sent-back.js';
 import { PURCHASING_REFUSALS } from './rules.js';
@@ -106,23 +106,41 @@ export const purchaseReceiptSource: StockSourceTarget = {
   },
 };
 
+/** The part of the server's own log read here: what each accepted op of a bill said. */
+interface BillLog {
+  readonly operations: {
+    readonly tenantId: string;
+    readonly entityId: string;
+    readonly type: string;
+    readonly payload: { readonly orderId?: string | null };
+  };
+}
+
 /**
- * The standing deliveries of a bill's order, in its store: a delivery counted in before its bill
- * reached the server is priced once the bill does, and one priced by hand is repriced to the bill.
+ * The standing deliveries, in its store, of every order a bill is or was entered for: a delivery
+ * counted in before its bill reached the server is priced once the bill does, one priced by hand is
+ * repriced to the bill, and a bill voided or moved to another order leaves the order's other bills
+ * to say the price.
  */
 export async function billDeliveries(
-  /** The judging side's projection. */
+  /** The server's records and log. */
   db: Kysely<never>,
   tenantId: string,
   billId: string,
 ): Promise<{ readonly storeId: string; readonly movementId: string }[]> {
+  const said = await (db as unknown as Kysely<BillLog>)
+    .selectFrom('operations')
+    .select('payload')
+    .where('tenantId', '=', tenantId)
+    .where('entityId', '=', billId)
+    .where('type', 'in', [PURCHASING_OP.billRecorded, PURCHASING_OP.billEdited])
+    .execute();
+  const orderIds = [...new Set(said.flatMap(({ payload }) => payload.orderId ?? []))];
+  if (orderIds.length === 0) return [];
   return (db as unknown as Kysely<PurchasingDatabase & InventoryDatabase>)
     .selectFrom('purchasingBills as b')
     .innerJoin('purchasingReceipts as r', (join) =>
-      join
-        .onRef('r.orderId', '=', 'b.orderId')
-        .onRef('r.storeId', '=', 'b.storeId')
-        .onRef('r.tenantId', '=', 'b.tenantId'),
+      join.onRef('r.storeId', '=', 'b.storeId').onRef('r.tenantId', '=', 'b.tenantId'),
     )
     .innerJoin('inventoryMovements as m', (join) =>
       join
@@ -135,6 +153,7 @@ export async function billDeliveries(
     .select(['m.storeId', 'm.id as movementId'])
     .where('b.id', '=', billId)
     .where('b.tenantId', '=', tenantId)
+    .where('r.orderId', 'in', orderIds)
     .where('r.voidedAt', 'is', null)
     .orderBy('m.id')
     .execute();

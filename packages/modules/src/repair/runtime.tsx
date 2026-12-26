@@ -221,7 +221,7 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   ticketSyncStatuses(ticketIds: readonly string[]): Promise<EntitySyncStatuses>;
   /** Active colleagues who hold `repair.work` in this store, by name. */
   technicians(): Promise<readonly RepairTechnician[]>;
-  /** Another store open for a visit: this device does not know who works there. */
+  /** Another store open for a visit, to read and to make its decisions. */
   readonly visiting?: boolean | undefined;
   readonly capturePhoto: PhotoCapture;
   /**
@@ -366,7 +366,6 @@ export function useHolderLeft(technicianId: string | null): boolean {
   const left = useRepairQuery(
     async (rt) =>
       technicianId !== null &&
-      rt.visiting !== true &&
       !(await rt.technicians()).some((person) => person.id === technicianId),
     `holderLeft:${String(technicianId)}`,
   );
@@ -752,6 +751,7 @@ export function payRuntimeOf(
     loadThumbnail: repair.loadThumbnail,
     location: repair.location,
     conflicts: repair.conflicts,
+    visiting: repair.visiting,
   };
 }
 

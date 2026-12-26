@@ -187,7 +187,7 @@ export function transferPage(
           ? {
               action: {
                 id: 'settleQuiet',
-                label: ti('inventory.transfer.action.settle'),
+                label: ti(settleLabel),
                 move: { kind: 'settle' },
               },
             }

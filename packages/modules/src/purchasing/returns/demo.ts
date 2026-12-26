@@ -5,7 +5,7 @@ import { DomainError, tablePage } from '@bolusi/core';
 
 import type { StockPlace } from '../../inventory/constants.js';
 import { demoSynonyms } from '../../shared/demo-search-words.js';
-import type { ReturnOutcome } from '../constants.js';
+import { bringsStock, type ReturnOutcome, type StockOutcome } from '../constants.js';
 import { PURCHASING_REFUSALS } from '../rules.js';
 import type { PaymentPart } from '../payments/balances.js';
 import {
@@ -18,7 +18,7 @@ import {
   type UndoneAnswerRow,
 } from './queries.js';
 import { requireStandingAnswer } from './rules.js';
-import { answerStock, type ReturnLineState } from './state.js';
+import { answeredPieces, answerStock, type ReturnLineState } from './state.js';
 
 type Input = Record<string, unknown>;
 
@@ -84,11 +84,18 @@ export interface DemoReturnsOptions {
   ) => void;
   /** Takes what an answer brought in back off the made-up shelf, refused once some moved on. */
   readonly undoStock: (
-    outcome: Exclude<ReturnOutcome, 'credited'>,
+    outcome: StockOutcome,
     lines: readonly StockLine[],
     of: { readonly id: string; readonly label: string },
   ) => void;
-  readonly held: (itemId: string, place: StockPlace) => number;
+  readonly reversible: (
+    sourceId: string,
+    lines: readonly {
+      readonly itemId: string;
+      readonly qty: number;
+      readonly place?: StockPlace | undefined;
+    }[],
+  ) => boolean;
 }
 
 type StockLine = ReturnType<typeof answerStock>[number];
@@ -109,18 +116,19 @@ export function demoReturns(options: DemoReturnsOptions) {
           .flatMap((s) => s.lines)
           .filter((l) => l.itemId === line.itemId)
           .reduce((sum, l) => sum + l.qty, 0);
-      const replaced = count('replaced');
-      const refused = count('refused');
-      const credited = count('credited');
+      const counts = {
+        replaced: count('replaced'),
+        refused: count('refused'),
+        credited: count('credited'),
+        unbilled: count('unbilled'),
+      };
       return {
         itemId: line.itemId,
         name: line.name,
         place: line.place,
         sent: line.qty,
-        replaced,
-        refused,
-        credited,
-        open: line.qty - replaced - refused - credited,
+        ...counts,
+        open: line.qty - answeredPieces(counts),
       };
     });
   /** As `sentBackOf`: pieces of an order's part away at the supplier or credited. */
@@ -167,10 +175,9 @@ export function demoReturns(options: DemoReturnsOptions) {
       .map((s): ReturnSettlementRow => ({
         ...answerOf(ret, s),
         reversible:
-          s.outcome !== 'credited' &&
-          answerStock(s.outcome, s.lines, ret.lines).every(
-            (line) => options.held(line.itemId, line.place ?? 'stock') >= line.qty,
-          ),
+          s.outcome === 'unbilled' ||
+          (bringsStock(s.outcome) &&
+            options.reversible(s.id, answerStock(s.outcome, s.lines, ret.lines))),
       })),
     undone: undone
       .filter(({ answer }) => answer.returnId === ret.id)
@@ -338,7 +345,7 @@ export function demoReturns(options: DemoReturnsOptions) {
         if (credit?.billId != null) options.requireBill(credit.billId, ret.supplierId);
         const done = settle(input);
         const outcome = input['outcome'] as ReturnOutcome;
-        if (outcome !== 'credited') {
+        if (bringsStock(outcome)) {
           for (const { itemId, qty } of settlements.find((s) => s.id === done.settlementId)!
             .lines) {
             const { place } = ret.lines.find((line) => line.itemId === itemId)!;
@@ -360,10 +367,12 @@ export function demoReturns(options: DemoReturnsOptions) {
           answer,
           undone.some((one) => one.answer.id === id),
         );
-        options.undoStock(answer.outcome, answerStock(answer.outcome, answer.lines, ret.lines), {
-          id: answer.id,
-          label: ret.returnNumber,
-        });
+        if (bringsStock(answer.outcome)) {
+          options.undoStock(answer.outcome, answerStock(answer.outcome, answer.lines, ret.lines), {
+            id: answer.id,
+            label: ret.returnNumber,
+          });
+        }
         settlements.splice(settlements.indexOf(answer), 1);
         undone.push({
           answer,

@@ -946,7 +946,9 @@ export const APP_TOOLS = {
             status: {
               text:
                 row.stage === 'partial'
-                  ? `${formatNumber(row.missingQty)} dari ${pieces(row.sentQty)} belum sampai`
+                  ? row.missingQty === 0
+                    ? ti('inventory.transfer.broken.chip')
+                    : `${formatNumber(row.missingQty)} dari ${pieces(row.sentQty)} belum sampai`
                   : ti(`inventory.transfer.stage.${row.stage}`),
               alert: row.stage === 'partial' || row.stage === 'over',
               ...(row.stage === 'done' ? { good: true as const } : {}),

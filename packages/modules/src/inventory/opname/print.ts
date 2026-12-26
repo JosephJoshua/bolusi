@@ -7,7 +7,7 @@ import type { PrintBlock, PrintColumn, PrintDocument, PrintHeader } from '@bolus
 import { ti } from '../i18n.js';
 import type { CategoryRow } from '../queries.js';
 import type { OpnameRow, OpnameSheetLine } from './queries.js';
-import { opnameScopeText, sheetGroups } from './view.js';
+import { opnameScopeText, sheetGroups, undecidedText } from './view.js';
 import { paperDateTime } from '../../screen-kit/paper-dates.js';
 
 export function opnameSheetDocument(
@@ -37,7 +37,7 @@ export function opnameSheetDocument(
       rows: group.lines.map((line) => [
         String(numbers.get(line.itemId) ?? ''),
         ...(codes ? [line.code ?? ''] : []),
-        line.name,
+        line.undecided === 0 ? line.name : `${line.name} (${undecidedText(line.undecided)})`,
         '',
         '',
       ]),

@@ -8,7 +8,7 @@ import { foldCost, type ConsignmentTerm } from '../cost.js';
 import type { MovementRow } from '../queries.js';
 import { INVENTORY_REFUSALS } from '../rules.js';
 import type { OpnameApprovalPlan, OpnameReview, OpnameRow, OpnameSheet } from './queries.js';
-import { reviewed, sheetCounts, toReviewLine, toSheetLine } from './queries.js';
+import { reviewed, sheetCounts, toReviewLine, toSheetLine, uncountedParts } from './queries.js';
 import {
   adjustmentOf,
   foldOpnameLines,
@@ -76,6 +76,8 @@ export interface DemoOpnamesOptions {
   };
   readonly items: () => readonly DemoItem[];
   readonly movements: () => readonly Movement[];
+  /** Broken pieces of its Kiriman that nobody has decided on yet. */
+  readonly undecided: (itemId: string) => number;
   readonly costOf: (
     movementId: string,
   ) => { readonly unitCost: number; readonly totalCost: number | null } | null;
@@ -247,7 +249,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       lines: reviewLines,
       missingQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.expected - a.counted), 0),
       foundQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.counted - a.expected), 0),
-      uncountedWithStock: reviewLines.filter((l) => l.counted === null && l.expected !== 0).length,
+      ...uncountedParts(reviewLines),
       lossValue: costs ? lossValue(adjustments, averages) : null,
       unpricedLoss: costs ? unpricedLoss(adjustments, averages) : null,
       gainValue: costs ? gain : null,
@@ -281,7 +283,9 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const counts = sheetCounts(opname.counts);
       const awaited = awaitedRecounts(opname.recounts, opname.counts, movesOf(opname.counts));
       const sheetLines = listed(opname)
-        .map((item) => toSheetLine(item, counts, opname.recounts, awaited, nameOf))
+        .map((item) =>
+          toSheetLine(item, counts, opname.recounts, awaited, nameOf, options.undecided(item.id)),
+        )
         .sort(
           (a, b) =>
             // By category, the parts filed under none last.

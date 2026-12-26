@@ -63,6 +63,13 @@ export function sameLimits(a: LimitAmounts, b: LimitAmounts): boolean {
   return LIMIT_KINDS.every((kind) => a[kind] === b[kind]);
 }
 
+/** The amounts that differ from the saved ones: all a save sends. */
+export function changedLimits(limits: LimitAmounts, saved: LimitAmounts): Partial<LimitAmounts> {
+  return Object.fromEntries(
+    LIMIT_KINDS.filter((kind) => limits[kind] !== saved[kind]).map((kind) => [kind, limits[kind]]),
+  );
+}
+
 /** A limited role with its amounts here, as the screens list it. */
 export type LimitRole = StaffRole & { readonly limits: LimitAmounts };
 

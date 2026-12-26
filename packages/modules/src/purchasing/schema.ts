@@ -195,7 +195,7 @@ export interface PurchasingReturnSettlementsTable {
   tenantId: string;
   storeId: string;
   returnId: string;
-  /** `replaced`, `refused` or `credited` (constants.ts `RETURN_OUTCOMES`). */
+  /** constants.ts `RETURN_OUTCOMES`. */
   outcome: string;
   note: string | null;
   userId: string;

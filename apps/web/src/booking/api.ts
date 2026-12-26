@@ -7,6 +7,8 @@ import type {
   PublicBookingRequest,
 } from '@bolusi/schemas';
 
+import { fetchInTime } from '../in-time.js';
+
 export type PageResult =
   | { readonly kind: 'found'; readonly page: PublicBookingPage }
   | { readonly kind: 'notFound' }
@@ -34,7 +36,7 @@ export async function fetchBookingPage(
   fetcher: typeof fetch = fetch,
 ): Promise<PageResult> {
   try {
-    const res = await fetcher(base(code), {
+    const res = await fetchInTime(fetcher, base(code), {
       headers: { Accept: 'application/json' },
       cache: 'no-store',
     });
@@ -55,7 +57,7 @@ export async function sendBookingRequest(
   fetcher: typeof fetch = fetch,
 ): Promise<SendResult> {
   try {
-    const res = await fetcher(`${base(code)}/requests`, {
+    const res = await fetchInTime(fetcher, `${base(code)}/requests`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(request),

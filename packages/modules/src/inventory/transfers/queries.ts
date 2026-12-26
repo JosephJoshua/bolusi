@@ -17,6 +17,7 @@ import {
 import { damagePhoto } from './damage.js';
 import type { InventoryDatabase } from '../schema.js';
 import {
+  reportProgress,
   loadTransferStates,
   transferActions,
   type TransferLineState,
@@ -101,6 +102,8 @@ export interface TransferDamageRow {
   readonly withdrawnByName: string | null;
   /** Nothing of it is decided yet, so it can still be taken back. */
   readonly open: boolean;
+  /** Some of it still waits for the sending owner to say who pays. */
+  readonly waits: boolean;
 }
 
 export interface TransferDetailRow extends TransferRow {
@@ -316,7 +319,18 @@ export async function getTransferHandler(
     .where('transferId', '=', head.id)
     .orderBy('position')
     .execute();
-  const waiting = new Map(state.lines.map((line) => [line.itemId, line.broken]));
+  const progress = reportProgress(
+    damages
+      .filter((damage) => damage.withdrawnAt === null)
+      .map((damage) => ({
+        id: damage.id,
+        at: Number(damage.at),
+        lines: damageLines
+          .filter((line) => line.damageId === damage.id)
+          .map((line) => ({ itemId: line.itemId, qty: Number(line.qty) })),
+      })),
+    state.lines,
+  );
   const itemName = new Map(state.lines.map((line) => [line.itemId, line.name]));
   const names = await userNames(qctx.db, [
     head.sentBy,
@@ -390,9 +404,8 @@ export async function getTransferHandler(
         withdrawnAt: damage.withdrawnAt === null ? null : Number(damage.withdrawnAt),
         withdrawnByName:
           damage.withdrawnBy === null ? null : (names.get(damage.withdrawnBy) ?? null),
-        open:
-          damage.withdrawnAt === null &&
-          own.every((line) => line.qty <= (waiting.get(line.itemId) ?? 0)),
+        open: progress.get(damage.id)?.open ?? false,
+        waits: progress.get(damage.id)?.waits ?? false,
       };
     }),
     can: transferActions(state),

@@ -9,11 +9,11 @@ import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 
-import { MAX_SELL_PRICE } from '../constants.js';
 import { costWarning } from '../cost-warning.js';
 import { tsales } from '../i18n.js';
 import {
   fieldNote,
+  MAX_TYPED_PRICE,
   PRICE_EDIT_LABEL,
   PRICE_EDIT_TITLE,
   ofOption,
@@ -243,9 +243,10 @@ function PriceForm({
                 label={row.name}
                 labelHidden
                 prefix={tsales('sales.amount.currency')}
-                max={MAX_SELL_PRICE}
+                max={MAX_TYPED_PRICE}
                 value={row.digits === '' ? null : Number(row.digits)}
                 hint={fieldNote(row) ?? undefined}
+                error={row.problem ?? undefined}
                 onChange={(value) => form.set(row.categoryId, value === null ? '' : String(value))}
                 data-testid={`${dialogId}.${row.categoryId}`}
               />

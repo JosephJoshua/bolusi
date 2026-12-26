@@ -33,7 +33,14 @@ import {
   type RepairHarness,
 } from './support/repair-harness.js';
 
-const OWNER_CAN = { view: true, kasbon: true, pay: true, manage: true, bpjs: true };
+const OWNER_CAN = {
+  view: true,
+  kasbon: true,
+  givesKasbon: true,
+  pay: true,
+  manage: true,
+  bpjs: true,
+};
 
 const open: RepairHarness[] = [];
 afterEach(async () => {

@@ -8,7 +8,6 @@ import {
   color,
   Icon,
   ListRow,
-  QuantityStepper,
   Rows,
   SearchField,
   space,
@@ -22,8 +21,10 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ti } from '../../inventory/i18n.js';
-import { limitText, useSettledValue } from '../../screen-kit/index.js';
+import { useSettledValue } from '../../screen-kit/index.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import { MAX_SALE_QTY } from '../constants.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
@@ -241,9 +242,9 @@ function OrderLineRow({
             value={line.qty}
             onChange={(qty) => fill.setQty(line.key, qty)}
             min={1}
+            max={MAX_SALE_QTY}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
-            limitLabel={limitText}
             testID={`${testID}.qty`}
           />
         </View>

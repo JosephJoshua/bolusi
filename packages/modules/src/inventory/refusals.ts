@@ -8,6 +8,8 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   // Products with options (rules.ts requireSoundOption).
   'optionInvalid',
   'optionTaken',
+  // Moving a product to a category that could not tell its options apart (item-bulk.tsx).
+  'optionsNeedField',
   // Its stocked field told options apart (rules.ts categoryEditedRule).
   'categoryHasOptions',
   'itemNotFound',

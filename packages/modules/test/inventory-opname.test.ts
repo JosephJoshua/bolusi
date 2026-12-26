@@ -10,6 +10,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { OpnameReview, OpnameSheet } from '../src/inventory/opname/queries.js';
 import { lossValue, stockAt, type StoreMovement } from '../src/inventory/opname/state.js';
 import type { OpnameRow } from '../src/inventory/opname/queries.js';
+import { reviewFilterCount } from '../src/inventory/opname/view.js';
 import { MANAGER_LIMITS, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -202,7 +203,10 @@ describe('stock opname', () => {
     expect([lineOf(lcd, 'stock')!.difference, lineOf(lcd, 'rusak')!.difference]).toEqual([0, -1]);
     // The glass's Rusak piece nobody counted waits, and stays unless "Anggap 0".
     expect(lineOf(glass, 'rusak')).toMatchObject({ counted: null, expected: 1 });
-    expect(before.uncountedWithStock).toBe(1);
+    // Every part's stock is counted, so none is "Belum dihitung": only that Rusak is left.
+    expect(before).toMatchObject({ uncountedWithStock: 0, uncountedRusak: 1 });
+    expect(before.opname.partCount - before.opname.countedCount).toBe(0);
+    expect(reviewFilterCount(before.lines, 'uncounted')).toBe(0);
     expect(before.missingQty).toBe(1);
     expect((await review(h, opnameId, true)).missingQty).toBe(2);
 

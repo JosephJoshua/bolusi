@@ -8,7 +8,7 @@ import { payoutUndo } from '../src/pay/statement-view.js';
 import type { PayStatement, PayoutRow } from '../src/pay/queries.js';
 
 const standing = { voidedAt: null, drawerSettled: false };
-const CAN = { view: true, kasbon: true, pay: true, manage: true, bpjs: true };
+const CAN = { view: true, kasbon: true, givesKasbon: true, pay: true, manage: true, bpjs: true };
 
 describe('pay cancels', () => {
   test('anything cancelled or settled in a later count stays', () => {

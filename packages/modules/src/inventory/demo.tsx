@@ -83,7 +83,7 @@ import { SLOW_DAYS } from './slow-items.js';
 import type { InventoryRuntime, LabelPrinter, PickedFile } from './runtime.js';
 import type { WaitingBooking } from '../repair/booking-part.js';
 import { shopBarcode } from './barcode-label.js';
-import { pricesOfAdded, sameValues, type importItemsInput } from './commands.js';
+import { pricesOfAdded, sameValues, type ChargedPrice, type importItemsInput } from './commands.js';
 import { MAX_PART_NAME } from './operations.js';
 import { changesHands, ownershipRefusal } from './ownership-machine.js';
 import { checkOption, INVENTORY_REFUSALS, requireRusakProof } from './rules.js';
@@ -131,8 +131,9 @@ export interface DemoInventoryOptions {
   readonly notify: () => void;
   /** Takes the sell prices an import names, as the sales module keeps them. */
   readonly takePrices?: ((prices: readonly DemoImportedPrice[]) => void) | undefined;
-  /** Jual's side of a price: what is set for an item or product, and whether Umum has one. */
-  readonly priceSet?: ((id: string, categoryId: string, own: boolean) => number | null) | undefined;
+  /** Jual's side of a price: what a product charges, and whether Umum has one. */
+  readonly productPrices?:
+    ((productId: string, own: boolean) => readonly ChargedPrice[]) | undefined;
   readonly priced?: ((itemId: string) => boolean) | undefined;
   /** The demo phone catalog, as the intake searches it. */
   readonly searchModels?: InventoryRuntime['searchModels'];
@@ -552,7 +553,15 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     }[],
     of: { readonly id: string; readonly label: string },
   ) => void;
-  readonly demoHeld: (itemId: string, place: StockPlace) => number;
+  /** Whether what a delivery or a supplier's answer brought in can still leave stock again. */
+  readonly demoReversible: (
+    sourceId: string,
+    lines: readonly {
+      readonly itemId: string;
+      readonly qty: number;
+      readonly place?: StockPlace | undefined;
+    }[],
+  ) => boolean;
   readonly returnDemoStock: (
     direction: 'out' | 'replaced' | 'refused',
     line: { readonly itemId: string; readonly qty: number; readonly place: StockPlace },
@@ -606,7 +615,7 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoTakenFor: (itemId: string, useId: string) => boolean;
   /** The parts added during the preview, still on the list. */
   readonly demoAddedParts: () => readonly (ItemRow & { readonly cost: number | null })[];
-  /** An item's category, for its warranty; null when it has none. */
+  /** An item's category, or a product's, for its warranty; null when it has none. */
   readonly demoCategoryOf: (itemId: string) => string | null;
   /** The categories in use, for Garansi and the price rules. */
   readonly demoCategories: () => readonly {
@@ -669,6 +678,7 @@ export interface DemoCost {
   /** All its pieces together, when that is no whole price a piece. */
   readonly totalCost: number | null;
   readonly by: string;
+  readonly at: number;
   readonly replaced: { readonly unitCost: number; readonly by: string } | null;
 }
 
@@ -687,6 +697,8 @@ export interface DemoConsignment {
   readonly entries: (supplierId: string) => readonly {
     readonly itemId: string;
     readonly at: number;
+    /** Missing at a count, or found by one, rather than sold or used. */
+    readonly missing: boolean;
     readonly pieces: number;
     readonly amount: number;
   }[];
@@ -725,6 +737,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       unitCost,
       totalCost,
       by: actor().name,
+      at: clock.tick(),
       replaced:
         before === undefined || before.unitCost === unitCost
           ? null
@@ -1031,6 +1044,23 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     return (last?.counted ?? 0) + after.reduce((sum, m) => sum + placeQty(m, place), 0);
   };
   const onHand = (itemId: string): number => inPlace(itemId, 'stock');
+  /** As `requireReversible`: all still there, and no count since found fewer. */
+  const reversible: DemoInventoryRuntime['demoReversible'] = (sourceId, lines) =>
+    lines.every(({ itemId, qty, place = 'stock' }) => {
+      if (inPlace(itemId, place) < qty) return false;
+      const came = movements.findIndex(
+        (m) => m.useId === sourceId && m.itemId === itemId && m.kind !== 'reversed',
+      );
+      const since = movements.filter(
+        (m, index) =>
+          m.kind === 'counted' &&
+          m.itemId === itemId &&
+          m.place === place &&
+          came >= 0 &&
+          (m.at > movements[came]!.at || (m.at === movements[came]!.at && index > came)),
+      );
+      return since.reduce((sum, m) => sum + m.qty, 0) >= 0;
+    });
   const row = (item: DemoItem): ItemRow => ({
     id: item.id,
     name: item.name,
@@ -1088,9 +1118,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     checkOption(item, {
       fields: categoryOf(item.categoryId)?.fields ?? null,
       idIsAnItem: items.some((one) => one.id === item.productId),
-      others: items.filter(
-        (one) => one.productId === item.productId && one.id !== item.id && !one.archived,
-      ),
+      others: items
+        .filter((one) => one.productId === item.productId && one.id !== item.id && !one.archived)
+        .map((one) => ({
+          fields: categoryOf(one.categoryId)?.fields ?? null,
+          values: one.values,
+        })),
     });
   };
   /** Every item a person adds, one at a time as the rules take them. */
@@ -1689,6 +1722,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const counted = list.map((item) => Number(item['counted'] ?? 0));
       if (counted.some((n) => n > 0)) require(I.count);
       const added: Parameters<typeof pricesOfAdded>[0][number][] = [];
+      const existing = new Set(items.flatMap((one) => one.productId ?? []));
       const itemIds = list.map((item, i) => {
         const adding = details(item);
         const category = categoryOf(adding.categoryId);
@@ -1720,9 +1754,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       });
       const own = input['priceList'] === 'store';
       importedPrices.push(
-        ...pricesOfAdded(
-          added,
-          (id, categoryId) => options.priceSet?.(id, categoryId, own) ?? null,
+        ...pricesOfAdded(added, (id) =>
+          existing.has(id) ? (options.productPrices?.(id, own) ?? []) : null,
         ).map((row) => ({ ...row, own })),
       );
       return { itemIds };
@@ -1864,6 +1897,23 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const productId = input['productId'] === undefined ? item.productId : productOf(input);
       save(item, { ...change, productId, archived: input['archived'] === true });
       return { itemId: item.id };
+    },
+    moveOptions: (input) => {
+      require(I.manageItems);
+      const options = input['options'] as Input[];
+      const moving = options.map((option) => find(String(option['itemId'])));
+      const productId = moving[0]!.productId;
+      if (productId === null || moving.some((item) => item.productId !== productId)) {
+        throw new DomainError('VALIDATION_FAILED', { field: 'options' });
+      }
+      options.forEach((option, i) =>
+        save(moving[i]!, {
+          ...details({ ...option, categoryId: input['categoryId'] }),
+          productId,
+          archived: option['archived'] === true,
+        }),
+      );
+      return { itemIds: moving.map((item) => item.id) };
     },
     setMinimum: (input) => {
       const itemId = findStocked(String(input['itemId'])).id;
@@ -2125,6 +2175,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     items: () => items,
     movements: () => movements,
+    undecided: transfers.undecided,
     costOf: (movementId) => costs.get(movementId) ?? null,
     termsOf,
     record: (itemId, kind, qty, extra) => record(itemId, kind, qty, extra),
@@ -2225,7 +2276,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       cost: { readonly unitCost: number; readonly totalCost: number | null },
     ) => setCost(movementId, cost.unitCost, cost.totalCost),
     reverseDemoStock: (itemId: string, qty: number, source: { id: string; label: string }) => {
-      if (onHand(itemId) < qty) {
+      if (!reversible(source.id, [{ itemId, qty }])) {
         throw INVENTORY_REFUSALS.refuse('stockMovedOn', { code: 'VALIDATION_FAILED' });
       }
       return record(itemId, 'reversed', -qty, {
@@ -2256,13 +2307,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         place: direction === 'refused' ? line.place : 'stock',
       });
     },
-    demoHeld: inPlace,
+    demoReversible: reversible,
     reverseDemoReturn: (
       outcome: 'replaced' | 'refused',
       lines: readonly { itemId: string; qty: number; place?: 'rusak' }[],
       of: { id: string; label: string },
     ) => {
-      if (lines.some((line) => inPlace(line.itemId, line.place ?? 'stock') < line.qty)) {
+      if (!reversible(of.id, lines)) {
         throw INVENTORY_REFUSALS.refuse('stockMovedOn', { code: 'VALIDATION_FAILED' });
       }
       for (const { itemId, qty, place } of lines) {
@@ -2313,7 +2364,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
               item: row(item),
               lots,
               moves: own.flatMap((m) => {
-                const undone = own.some((r) => r.kind === 'reversed' && r.useId === m.useId);
+                const undone = own.some(
+                  (r) =>
+                    r.useId === m.useId &&
+                    (r.kind === 'reversed' ||
+                      r.useKind === 'transfer_cancel' ||
+                      (m.useKind === 'transfer_cancel' && r.kind === 'sent')),
+                );
                 const qty = undone ? 0 : placeQty(m, 'rusak');
                 const kind = lots.includes(m)
                   ? ('lot' as const)
@@ -2408,10 +2465,16 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       entries: (supplierId) =>
         [...consignment.keys()].flatMap((itemId) => {
           const { own, fold } = costed(itemId);
-          return own.flatMap(({ id, at }) =>
+          return own.flatMap(({ id, at, kind }) =>
             (fold.owed.get(id) ?? [])
               .filter((part) => part.supplierId === supplierId)
-              .map(({ pieces, amount }) => ({ itemId, at, pieces, amount })),
+              .map(({ pieces, amount }) => ({
+                itemId,
+                at,
+                missing: kind === 'counted',
+                pieces,
+                amount,
+              })),
           );
         }),
       move: (direction, line, visit) => {
@@ -2448,7 +2511,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         .filter((p) => addedItems.has(p.id) && !p.archived)
         .filter((p) => !row(p).service)
         .map((p) => ({ ...row(p), cost: costed(p.id).fold.average })),
-    demoCategoryOf: (itemId: string) => items.find((p) => p.id === itemId)?.categoryId ?? null,
+    demoCategoryOf: (itemId: string) =>
+      items.find((p) => p.id === itemId || p.productId === itemId)?.categoryId ?? null,
     demoCategories: () =>
       categories
         .filter((c) => !c.archived)

@@ -76,10 +76,10 @@ export const returnSentPayload = z
   })
   .strict();
 
-export const returnSettledPayload = z
+const returnSettledV1 = z
   .object({
     returnId: zUuidV7,
-    outcome: z.enum(RETURN_OUTCOMES),
+    outcome: z.enum(['replaced', 'refused', 'credited']),
     note: zOptionalPayloadText(MAX_PURCHASING_NOTE),
     lines: z
       .array(z.object({ itemId: zUuidV7, qty: zQty }).strict())
@@ -87,6 +87,11 @@ export const returnSettledPayload = z
       .max(MAX_ORDER_LINES)
       .refine(onceEach, { message: 'a part twice' }),
   })
+  .strict();
+
+/** `unbilled`: the supplier has them and no bill counts them, so nothing is owed or credited. */
+export const returnSettledPayload = returnSettledV1
+  .extend({ outcome: z.enum(RETURN_OUTCOMES) })
   .strict();
 
 export const supplierCreditedPayload = z
@@ -107,6 +112,11 @@ export const creditVoidedPayload = z
   .object({ reason: z.string().trim().min(1).max(MAX_RETURN_REASON) })
   .strict();
 
+/** `unbilled` undoes an answer that brought nothing in, so it stands without a stock change. */
+export const returnAnswerVoidedPayload = creditVoidedPayload
+  .extend({ unbilled: z.literal(true).optional() })
+  .strict();
+
 const P = PURCHASING_PERMISSION;
 
 export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<PurchasingDatabase>>> =
@@ -123,8 +133,9 @@ export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<Pur
       entityType: PURCHASING_RETURN_ENTITY,
     },
     [PURCHASING_OP.returnSettled]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: returnSettledPayload,
+      payloadByVersion: { 1: returnSettledV1 },
       reversal: 'Undone by purchasing.return_answer_voided, or with its voided credit note.',
       apply: returnSettledApplier,
       rule: returnSettledRule,
@@ -157,10 +168,17 @@ export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<Pur
       entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
     },
     [PURCHASING_OP.returnAnswerVoided]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       // Closes the parts taken back out of stock before it (inventory.receipt_reversed).
-      unit: entityUnit('close'),
-      payload: creditVoidedPayload,
+      unit: {
+        role: 'close',
+        key: (op) =>
+          (op.payload as z.infer<typeof returnAnswerVoidedPayload>).unbilled === true
+            ? null
+            : op.entityId,
+      },
+      payload: returnAnswerVoidedPayload,
+      payloadByVersion: { 1: creditVoidedPayload },
       reversal: 'Final: the parts are out again and get the right answer.',
       apply: returnAnswerVoidedApplier,
       rule: returnAnswerVoidedRule,

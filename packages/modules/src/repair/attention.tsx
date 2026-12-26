@@ -586,7 +586,13 @@ export interface FlaggedRow {
    * A move into Rusak: why the parts broke as recorded (null on a move made before causes were
    * asked), and whether this person may say otherwise (an owner).
    */
-  readonly rusak?: { readonly cause: RusakCause | null; readonly mayChange: boolean } | undefined;
+  readonly rusak?:
+    | {
+        readonly cause: RusakCause | null;
+        readonly mayChange: boolean;
+        readonly movementIds: readonly string[];
+      }
+    | undefined;
 }
 
 const OPEN_RECORD: Readonly<Record<string, RepairKey>> = {
@@ -1092,7 +1098,7 @@ function rusakRow(
     (movement.kind === 'put_back' || movement.kind === 'sold') && movement.useLabel !== null;
   const cause = movement.rusakCause;
   return {
-    rusak: { cause, mayChange },
+    rusak: { cause, mayChange, movementIds: [movement.id] },
     conflictId,
     entityId: movement.id,
     record: { kind: ITEM_RECORD_KIND, id: movement.itemId },
@@ -1596,7 +1602,12 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
     stake: null,
     line: {
       what: parts,
-      value: tn('repair.attention.orderOver.value', { count: extra }),
+      value: tn(
+        over.every((line) => line.ordered === 0)
+          ? 'repair.attention.orderOver.unorderedValue'
+          : 'repair.attention.orderOver.value',
+        { count: extra },
+      ),
       on: `${delivery.orderNumber} · ${delivery.supplierName}`,
       note:
         [
@@ -1958,13 +1969,17 @@ function kasbonOverpaidRow(
  * A Kiriman flagged: the parts written off as lost, those a voided arrival had counted in, or broken ones
  * another store sent back or charged to this one, with how many; the Kiriman; why; then who did it and when. A voided arrival also says who received it.
  */
-function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): FlaggedRow {
+function transferRow(
+  { conflictId, otherConflictIds, record }: FlaggedTransfer,
+  readAt: number,
+): FlaggedRow {
   const count = record.lines.reduce((sum, line) => sum + line.qty, 0);
   const parts = record.lines.map((line) => line.name).join(', ');
   const lost = record.kind === 'lost';
   const voided = record.kind === 'arrivalVoided';
   return {
     conflictId,
+    otherConflictIds,
     entityId: record.id,
     record: { kind: TRANSFER_RECORD_KIND, id: record.transferId },
     label: record.transferNumber,
@@ -2369,7 +2384,21 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     },
     {
       kind: 'rusakBack',
-      rows: byTime((transfers?.rusakBack ?? []).map((one) => transferRow(one, now))),
+      rows: byTime(
+        (transfers?.rusakBack ?? []).map((one) => ({
+          ...transferRow(one, now),
+          // What came broken from another store is claimed here, so its owner says why it broke.
+          ...(one.record.rusak === null
+            ? {}
+            : {
+                rusak: {
+                  ...one.record.rusak,
+                  mayChange:
+                    rt.inventory?.hasPermission(INVENTORY_PERMISSION.restoreRusak) === true,
+                },
+              }),
+        })),
+      ),
     },
     {
       kind: 'arrivedLate',
@@ -2931,8 +2960,12 @@ export function useChangeRusakCause(onDone: () => void): {
     const inventory = runtime.inventory;
     const before = shown(row);
     if (inventory === undefined || cause === before) return;
-    const record = (to: RusakCause) =>
-      inventory.run('changeRusakCause', { movementId: row.entityId, cause: to });
+    const record = async (to: RusakCause): Promise<true> => {
+      for (const movementId of row.rusak?.movementIds ?? []) {
+        await inventory.run('changeRusakCause', { movementId, cause: to });
+      }
+      return true;
+    };
     void runner
       .run(() => record(cause))
       .then((done) => {

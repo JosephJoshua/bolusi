@@ -7,6 +7,7 @@ import {
   PURCHASING_CREDIT_ENTITY,
   PURCHASING_RETURN_ENTITY,
   PURCHASING_RETURN_SETTLEMENT_ENTITY,
+  type ReturnOutcome,
 } from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
 
@@ -135,7 +136,7 @@ export interface ReturnSent {
 /** What came of some of a return's parts, as `purchasing.return_settled` carries it. */
 export interface ReturnSettled {
   readonly returnId: string;
-  readonly outcome: 'replaced' | 'refused' | 'credited';
+  readonly outcome: ReturnOutcome;
   readonly note: string | null;
   readonly lines: readonly { readonly itemId: string; readonly qty: number }[];
 }

@@ -148,7 +148,7 @@ export function DecideBrokenDialog({
   const form = useDecideBroken(transfer, onDone);
   const choicesOf = usePayerChoices(transfer);
   const lines = brokenLines(transfer);
-  const reports = transfer.damages.filter((damage) => damage.open);
+  const reports = transfer.damages.filter((damage) => damage.waits);
   // One report of one part names it, and how many, right above the question.
   const named = lines.length === 1 && reports.length === 1;
   const [zoomed, setZoomed] = useState<MediaRef | null>(null);

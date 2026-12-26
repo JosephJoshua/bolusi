@@ -7,7 +7,9 @@ import enInventory from '../src/inventory/i18n/en.json' with { type: 'json' };
 import idInventory from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import {
+  nextToPrice,
   priceBatches,
+  priceSaves,
   priceSheetRows,
   readPriceRow,
   type PriceChange,
@@ -18,7 +20,7 @@ import enSales from '../src/sales/i18n/en.json' with { type: 'json' };
 import idSales from '../src/sales/i18n/id.json' with { type: 'json' };
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import { SALES_PERMISSION } from '../src/sales/constants.js';
-import { priceDrafts, priceEdits, type PriceLine } from '../src/sales/item-prices.js';
+import { priceDrafts, priceEdits, priceNote, type PriceLine } from '../src/sales/item-prices.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -62,6 +64,7 @@ describe('priceSheetRows', () => {
       ['gold', null],
     ]),
     products: new Map([['case', 'Casing A03']]),
+    options: new Map([['case', ['black', 'gold', 'white']]]),
   };
   const items = [item('lcd'), item('black', 'case'), item('gold', 'case'), item('white', 'case')];
 
@@ -93,8 +96,12 @@ describe('priceSheetRows', () => {
     expect(priceSheetRows(items, 'list', here).map((row) => row.id)).toEqual(['lcd', 'case']);
   });
 
-  test("a store price is the whole product's", () => {
-    expect(priceSheetRows(items, 'store', read).map((row) => row.id)).toEqual(['lcd', 'case']);
+  test('an option with its own list price has its own row in a store too', () => {
+    expect(priceSheetRows(items, 'store', read).map((row) => [row.id, row.edit])).toEqual([
+      ['lcd', 'store'],
+      ['case', 'store'],
+      ['gold', 'storeOption'],
+    ]);
   });
 });
 
@@ -178,6 +185,135 @@ describe('readPriceRow', () => {
       expect(row.problems['umum']).toMatchObject({ tone: 'danger' });
       expect(row.changes).toEqual([]);
     }
+  });
+});
+
+describe('a store price for a product with an option priced apart', () => {
+  const product = [
+    line('umum', { listPrice: 80_000, price: 80_000 }),
+    line('agen', { listPrice: 70_000, price: 70_000 }),
+  ];
+  const lines = new Map([
+    ['case', product],
+    ['black', product.map((one) => ({ ...one, productPrice: one.price }))],
+    [
+      'gold',
+      [
+        line('umum', {
+          listPrice: 90_000,
+          optionList: 90_000,
+          price: 90_000,
+          productPrice: 80_000,
+        }),
+        line('agen', { listPrice: 70_000, price: 70_000, productPrice: 70_000 }),
+      ],
+    ],
+  ]);
+  const save = (items: readonly PricedItem[], typed: Record<string, Record<string, string>>) => {
+    const rows = priceSheetRows(items, 'store', {
+      lines,
+      averages: new Map(),
+      products: new Map([['case', 'Casing']]),
+      options: new Map([['case', ['black', 'gold']]]),
+    });
+    return priceSaves(
+      new Map(
+        rows.map((source) => {
+          const start = { id: source.id, cells: { umum: '', agen: '' } };
+          const cells = { ...start.cells, ...typed[source.id] };
+          return [source.id, readPriceRow(source, start, { id: source.id, cells })];
+        }),
+      ),
+    );
+  };
+
+  test('keeps that option at what it paid, ticked or not, and puts it back on undo', () => {
+    for (const items of [[item('black', 'case'), item('gold', 'case')], [item('black', 'case')]]) {
+      expect(save(items, { case: { umum: '75.000', agen: '65.000' } })).toEqual([
+        {
+          id: 'case',
+          changes: [
+            { itemId: 'case', categoryId: 'umum', price: 75_000 },
+            { itemId: 'case', categoryId: 'agen', price: 65_000 },
+            // Agen it shares with the rest, so that moves with them.
+            { itemId: 'gold', categoryId: 'umum', price: 90_000 },
+          ],
+          before: [
+            { itemId: 'case', categoryId: 'umum', price: null },
+            { itemId: 'case', categoryId: 'agen', price: null },
+            { itemId: 'gold', categoryId: 'umum', price: null },
+          ],
+        },
+      ]);
+    }
+  });
+
+  test('a price typed on its own row wins', () => {
+    const both = [item('black', 'case'), item('gold', 'case')];
+    const saved = save(both, { case: { umum: '75.000' }, gold: { umum: '95.000' } });
+    expect(saved.flatMap((row) => row.changes)).toEqual([
+      { itemId: 'case', categoryId: 'umum', price: 75_000 },
+      { itemId: 'gold', categoryId: 'umum', price: 95_000 },
+    ]);
+  });
+
+  test('a row with a price that is none is not saved, its other prices included', () => {
+    const both = [item('black', 'case'), item('gold', 'case')];
+    const typed = { case: { umum: 'mahal', agen: '65.000' }, gold: { umum: '95.000' } };
+    expect(save(both, typed).map((row) => row.id)).toEqual(['gold']);
+  });
+
+  test('saved from the item itself it wins, and the option says it pays the store’s price', () => {
+    const won = line('umum', {
+      listPrice: 90_000,
+      optionList: 90_000,
+      storePrice: 75_000,
+      price: 75_000,
+      productPrice: 75_000,
+    });
+    const plain = (text: string | null) => text?.replace(/\u00a0/g, ' ');
+    expect(plain(priceNote(won))).toBe('Harga toko ini (harga semua toko Rp 90.000)');
+    expect(plain(priceNote(lines.get('gold')![0]!))).toBe(
+      'Khusus pilihan ini (harga barang Rp 80.000)',
+    );
+    expect(priceDrafts('option', [won], null)[0]).toMatchObject({ storeNow: 75_000 });
+  });
+});
+
+describe('an item’s own price form', () => {
+  const problem = (digits: string) =>
+    priceDrafts('list', [line('umum', { listPrice: 50_000 })], null, {
+      umum: digits,
+    })[0]!.problem?.replace(/\u00a0/g, ' ') ?? null;
+
+  test('refuses Rp 0 and a barcode, and takes an emptied field', () => {
+    expect(problem('0')).toBe('Harga tidak bisa Rp 0. Kosongkan jika belum ada.');
+    expect(problem('8991234567890')).toBe('Maksimal Rp 1.000.000.000.');
+    expect(problem('')).toBeNull();
+    expect(problem('45000')).toBeNull();
+  });
+});
+
+describe('Isi harga', () => {
+  test('goes on past the items a saved sheet left blank, and starts over after the last', async () => {
+    let unpriced = ['a', 'b', 'c', 'd', 'e'].map((id) => item(id));
+    const page = ({ offset, limit }: { offset: number; limit: number }) =>
+      Promise.resolve({
+        rows: unpriced.slice(offset, offset + limit),
+        nextCursor: offset + limit < unpriced.length ? String(offset + limit) : null,
+      });
+    const shown = new Set<string>();
+    const next = async () => {
+      const { items, more } = await nextToPrice(page, 2, shown);
+      for (const one of items) shown.add(one.id);
+      return [items.map((one) => one.id).join(''), more];
+    };
+    expect(await next()).toEqual(['ab', true]);
+    // B was priced, A left blank.
+    unpriced = unpriced.filter((one) => one.id !== 'b');
+    expect(await next()).toEqual(['cd', true]);
+    expect(await next()).toEqual(['e', false]);
+    expect(await next()).toEqual(['ac', true]);
   });
 });
 

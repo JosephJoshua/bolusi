@@ -33,7 +33,8 @@ export interface StaffControls {
   readonly onSetActive: (userId: string, active: boolean) => Promise<void>;
   /** The signed-in user may set limited roles' amounts at this store (`auth.limit_manage`). */
   readonly canSetLimits: boolean;
-  readonly onSetLimits: (roleId: string, limits: LimitAmounts) => Promise<void>;
+  /** Sets the amounts named; the others stay as the server has them. */
+  readonly onSetLimits: (roleId: string, limits: Partial<LimitAmounts>) => Promise<void>;
   /** The role editor, for the main owner ({@link tenantAdmin}) only. */
   readonly onCreateRole: (
     name: string,
@@ -90,7 +91,9 @@ export interface StaffWorkplaces extends Workplaces {
 /** What the role editor changes about a role; anything left out stays. */
 export interface RoleChange {
   readonly name?: string;
-  readonly permissionIds?: readonly string[];
+  /** The switches flipped (@bolusi/modules role-abilities ids), merged by the server. */
+  readonly switchOn?: readonly string[];
+  readonly switchOff?: readonly string[];
   readonly limited?: boolean;
 }
 

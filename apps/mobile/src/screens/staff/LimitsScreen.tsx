@@ -7,7 +7,7 @@
  * directory afterwards, so it never shows an amount the server refused. With one limited role (the
  * usual store) the form opens straight away; otherwise a list of roles comes first.
  */
-import { useDoneNote } from '@bolusi/modules/screen-kit';
+import { rebaseForm, useDoneNote } from '@bolusi/modules/screen-kit';
 import {
   staffAdminFailure,
   type LimitAmounts,
@@ -37,6 +37,7 @@ import type { SurfaceNav } from '../../navigation/surface.js';
 
 import {
   acceptsLimitText,
+  changedLimits,
   LIMIT_FIELDS,
   limitHintKey,
   limitRoles,
@@ -54,9 +55,9 @@ export interface LimitsScreenProps {
   readonly actor: StaffActor;
   /** Read the roles and their amounts from this phone's directory. */
   readonly load: () => Promise<StaffDirectory>;
-  /** Resolves once the server has the amounts and this phone's directory was refreshed; REJECTS
-   *  with a `StaffAdminError`. */
-  readonly onSave: (roleId: string, limits: LimitAmounts) => Promise<void>;
+  /** Sends the amounts changed. Resolves once the server has them and this phone's directory was
+   *  refreshed; REJECTS with a `StaffAdminError`. */
+  readonly onSave: (roleId: string, limits: Partial<LimitAmounts>) => Promise<void>;
   readonly onClose: () => void;
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
 }
@@ -229,7 +230,7 @@ function LimitsForm({
   readonly onClearNotice: () => void;
   readonly onRegisterBack: (back: (() => void) | null) => void;
   readonly onLeave: () => void;
-  readonly onSave: (limits: LimitAmounts) => Promise<void>;
+  readonly onSave: (limits: Partial<LimitAmounts>) => Promise<void>;
 }): React.JSX.Element {
   const [text, setText] = useState<LimitsText>(() => limitsText(role.limits));
   const [attempted, setAttempted] = useState(false);
@@ -237,8 +238,14 @@ function LimitsForm({
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
   const [discarding, setDiscarding] = useState(false);
 
+  // After a save the role re-reads, with what another owner set too: the form is clean again.
+  const [base, setBase] = useState(role.limits);
+  if (base !== role.limits) {
+    setBase(role.limits);
+    setText(rebaseForm(text, limitsText(base), limitsText(role.limits)));
+  }
+
   const draft = parseLimits(text);
-  // After a save the role re-reads with the new amounts, so the form is clean again.
   const dirty = draft === null || !sameLimits(draft, role.limits);
 
   const leave = useLatestCallback(() => {
@@ -262,7 +269,7 @@ function LimitsForm({
     setBusy(true);
     setFailure(null);
     onClearNotice();
-    void onSave(draft).then(
+    void onSave(changedLimits(draft, role.limits)).then(
       () => setBusy(false),
       (error: unknown) => {
         setBusy(false);

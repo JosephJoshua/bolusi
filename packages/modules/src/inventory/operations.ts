@@ -515,7 +515,9 @@ export function inventoryOperations(
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },
     [INVENTORY_OP.stockSent]: {
-      schemaVersion: 1,
+      // v2: may name Rusak as its place, which a v1 app would read as usable stock.
+      schemaVersion: 2,
+      payloadByVersion: { 1: stockSentPayload },
       payload: stockSentPayload,
       otherStore: (payload) => {
         const { sink } = payload as z.infer<typeof stockSentPayload>;
@@ -653,7 +655,9 @@ export function inventoryOperations(
     },
     ...consignmentOperations(consignors),
     [INVENTORY_OP.receiptReversed]: {
-      schemaVersion: 1,
+      // v2: may name Rusak as its place, which a v1 app would read as usable stock.
+      schemaVersion: 2,
+      payloadByVersion: { 1: receiptReversedPayload },
       // Leaves stock only beside the void of the receipt it names (core op-units.ts).
       unit: { key: receiptOfReversal, role: 'part' },
       payload: receiptReversedPayload,

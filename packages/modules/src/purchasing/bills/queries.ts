@@ -50,6 +50,9 @@ export interface BillRow {
   readonly balance: number;
   /** A nota owed from before Bolusi: an amount alone, no parts. */
   readonly opening: boolean;
+  readonly createdAt: number;
+  /** When it was last corrected; `createdAt` while it never was. */
+  readonly updatedAt: number;
 }
 
 export interface BillLineRow {
@@ -83,7 +86,6 @@ export interface BillDetailRow extends BillRow {
   readonly note: string | null;
   readonly createdBy: string;
   readonly createdByName: string | null;
-  readonly createdAt: number;
   readonly voidedAt: number | null;
   readonly voidedByName: string | null;
   readonly voidReason: string | null;
@@ -157,6 +159,7 @@ function storeBills(qctx: Qctx) {
       'b.note',
       'b.createdBy',
       'b.createdAt',
+      'b.updatedAt',
       'b.voidedBy',
       'b.voidedAt',
       'b.voidReason',
@@ -208,6 +211,8 @@ function toRow(raw: RawBill, total: number, balances: Balances): BillRow {
     paid,
     balance: raw.status === 'open' ? total - paid : 0,
     opening: Number(raw.opening) === 1,
+    createdAt: Number(raw.createdAt),
+    updatedAt: Number(raw.updatedAt),
   };
 }
 
@@ -381,7 +386,6 @@ export async function getBillHandler(
     note: raw.note,
     createdBy: raw.createdBy,
     createdByName: names.get(raw.createdBy) ?? null,
-    createdAt: Number(raw.createdAt),
     voidedAt: raw.voidedAt === null ? null : Number(raw.voidedAt),
     voidedByName: raw.voidedBy === null ? null : (names.get(raw.voidedBy) ?? null),
     voidReason: raw.voidReason,

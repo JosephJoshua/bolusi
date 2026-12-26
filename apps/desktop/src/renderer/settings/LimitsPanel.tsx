@@ -2,10 +2,11 @@
 // this store, per servisan (product-scope.md, "Managers, limits, approvals and roles"). The phone's
 // limits model decides which roles are offered; each save is a server call, so it needs the
 // internet and the page shows only what the server took.
-import { useDoneNote, useOnChange } from '@bolusi/modules/screen-kit';
+import { rebaseForm, useDoneNote, useOnChange } from '@bolusi/modules/screen-kit';
 import { staffAdminFailure, type LimitAmounts } from '@bolusi/core';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import {
+  changedLimits,
   LIMIT_FIELDS,
   limitHintKey,
   limitRoles,
@@ -61,7 +62,10 @@ export function LimitsPanel({
   const latest = useRef(controls);
   latest.current = controls;
 
-  /** Re-read the saved amounts; the form starts over from them unless `keepTyped`. */
+  /** The amounts the draft started from. */
+  const base = useRef<Draft>({});
+
+  /** Re-read the saved amounts: the form starts over from them, or keeps what was typed on them. */
   const reload = useCallback(
     async (keepTyped = false): Promise<void> => {
       try {
@@ -71,7 +75,19 @@ export function LimitsPanel({
           tenantAdmin: latest.current.tenantAdmin,
         });
         setLoaded({ kind: 'ready', roles });
-        if (!keepTyped) setDraft(draftOf(roles));
+        const before = base.current;
+        const saved = draftOf(roles);
+        base.current = saved;
+        setDraft((typed) =>
+          keepTyped
+            ? Object.fromEntries(
+                Object.entries(saved).map(([id, amounts]) => [
+                  id,
+                  rebaseForm(typed[id] ?? amounts, before[id] ?? amounts, amounts),
+                ]),
+              )
+            : saved,
+        );
       } catch (error: unknown) {
         setLoaded({ kind: 'error', offline: staffAdminFailure(error) === 'offline' });
       }
@@ -106,7 +122,7 @@ export function LimitsPanel({
       try {
         // One role at a time: each is its own server change, and a refusal stops the rest.
         for (const { role, limits } of pending) {
-          await latest.current.onSetLimits(role.id, limits!);
+          await latest.current.onSetLimits(role.id, changedLimits(limits!, role.limits));
         }
         await reload();
         setAttempted(false);

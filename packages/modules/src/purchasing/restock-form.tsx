@@ -378,17 +378,24 @@ export function arrangeRestock(
   const groups = new Map<string, { supplierName: string; lines: RestockLine[] }>();
   const asks = new Map<string, { storeName: string; lines: RestockLine[] }>();
   const unknown: RestockLine[] = [];
-  /** The line as the form shows it in one place; null once it is saved there. */
+  const savedInPart = new Set([...edits.saved].map((key) => key.slice(key.indexOf(':') + 1)));
+  /**
+   * The line as the form shows it in one place; null once it is saved there. A part saved in one
+   * place keeps the rest where it was asked: moving it would order pieces twice, or not at all.
+   */
   const lineIn = (place: string, part: RestockNeed['line'], max = MAX_LINE_QTY) => {
     const key = `${place}:${part.itemId}`;
     if (edits.saved.has(key)) return null;
+    const { swap, ...fixed } = part;
+    const moves = !savedInPart.has(part.itemId);
     return {
-      ...part,
+      ...fixed,
+      ...(moves && swap !== undefined ? { swap } : {}),
       key,
       max,
       qty: Math.min(max, edits.counts.get(key) ?? part.qty),
       left: edits.left.has(key),
-      chosen: edits.suppliers.has(part.itemId),
+      chosen: moves && edits.suppliers.has(part.itemId),
     };
   };
   const ask = (storeId: string, storeName: string, part: RestockNeed['line'], max?: number) => {

@@ -46,7 +46,7 @@ test('the Retur list, and recording a credit for what is still out', async ({ pa
   await shoot(page, '02-return');
 
   await tap(page, 'purchasing.return.settle');
-  await expect(page.getByText('Pilih hasil retur dulu.')).toBeVisible();
+  await expect(page.getByText('Pilih keputusan supplier dulu.')).toBeVisible();
   await shoot(page, '03-settle');
   await page.getByTestId('purchasing.returnSettle.note').first().scrollIntoViewIfNeeded();
   await shoot(page, '03-settle-lines');

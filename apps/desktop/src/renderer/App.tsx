@@ -80,6 +80,7 @@ import {
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/desktop';
 import { dataArriving, dataStalled } from '@bolusi/device/models/sync-status/model';
+import { storeKindOf } from '@bolusi/device/models/staff/stores';
 import {
   Button,
   createDomVoiceDeck,
@@ -331,6 +332,7 @@ function LiveApp({
     locked: session?.locked ?? false,
     pinFor,
     reenrolling,
+    nobodyLeft: session?.users?.length === 0,
     switching,
     route: 'home',
   });
@@ -470,6 +472,7 @@ function LiveApp({
               noteSignIn(zone.userId);
               setPinFor(null);
               setSwitching(false);
+              setReenrolling(false);
             }}
             onBack={() => setPinFor(null)}
           />
@@ -995,7 +998,11 @@ function LiveCounter({
           visitLanding={visitLanding}
           onVisitLanding={setVisitLanding}
           storeName={storeName}
-          storeKind={state.deviceInfo?.storeKind ?? 'store'}
+          storeKind={
+            stores?.visiting != null
+              ? storeKindOf(stores.visiting)
+              : (state.deviceInfo?.storeKind ?? 'store')
+          }
           person={person}
           onPractice={setPractising}
           nameOf={nameOf}

@@ -7,10 +7,15 @@ import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
-import { approveText, type ApproveOpnameForm } from '../src/inventory/opname/actions.js';
+import {
+  approveText,
+  missingAsZeroCaption,
+  type ApproveOpnameForm,
+} from '../src/inventory/opname/actions.js';
 import { opnameStageChip, refusedApprovalText } from '../src/inventory/opname/approval.js';
 import type { InventoryRuntime } from '../src/inventory/runtime.js';
-import { isBarcodeText, notCountText } from '../src/inventory/typed-count.js';
+import { notCountText } from '../src/inventory/typed-count.js';
+import { isBarcodeText } from '../src/screen-kit/limit-text.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -18,9 +23,9 @@ beforeAll(() => {
 });
 
 describe('approveText', () => {
-  const text = (adjusted: number, zeroed: number) =>
+  const text = (adjusted: number, zeroed: number, zeroedRusak = 0) =>
     approveText({
-      outlook: { adjusted, zeroed } as ApproveOpnameForm['outlook'],
+      outlook: { adjusted, zeroed, zeroedRusak } as ApproveOpnameForm['outlook'],
       caution: null,
       limit: null,
     });
@@ -33,6 +38,19 @@ describe('approveText', () => {
     expect(warning).toContain('0');
     expect(text(3, 0).warning).toBeNull();
     expect(text(0, 12).adjust).toBeNull();
+  });
+
+  test('Rusak pieces nobody counted are told apart from the parts nobody counted', () => {
+    expect(text(3, 2, 4).warning).toBe(
+      '2 barang yang belum dihitung menjadi 0. Rusak pada 4 barang yang belum dihitung menjadi 0.',
+    );
+    const caption = (uncountedWithStock: number, uncountedRusak: number) =>
+      missingAsZeroCaption({ uncountedWithStock, uncountedRusak });
+    expect(caption(2, 4)).toBe(
+      '2 barang belum dihitung dan masih ada stok. Rusak pada 4 barang belum dihitung. Jika dipilih, semuanya jadi 0.',
+    );
+    expect(caption(0, 4)).not.toContain('masih ada stok');
+    expect(caption(0, 0)).toBeNull();
   });
 });
 

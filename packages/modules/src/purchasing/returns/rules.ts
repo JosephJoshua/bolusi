@@ -31,6 +31,7 @@ import {
   PURCHASING_RETURN_ENTITY,
   PURCHASING_RETURN_SETTLEMENT_ENTITY,
   RETURN_SEND_PERMISSIONS,
+  bringsStock,
   type ReturnOutcome,
 } from '../constants.js';
 import { storeBalances } from '../payments/balances.js';
@@ -45,7 +46,7 @@ import {
 import type { PurchasingDatabase } from '../schema.js';
 import { requireDeviceNumber } from '../../shared/device-number.js';
 import type { ReturnSent, ReturnSettled, SupplierCredited } from './applier.js';
-import { loadReturnState, type ReturnState } from './state.js';
+import { answeredPieces, loadReturnState, type ReturnState } from './state.js';
 import { returnStage, returnStepRefusal, type ReturnStep } from './machine.js';
 
 type Rule = OpRule<PurchasingDatabase>;
@@ -208,7 +209,7 @@ export const returnSettledRule: Rule = async (op, { db, holdsPermission }) => {
         details: { field: 'lines', issue: 'a part the return does not hold' },
       });
     }
-    const settled = out.replaced + out.refused + out.credited;
+    const settled = answeredPieces(out);
     const open = Math.min(out.open, (left.get(line.itemId) ?? 0) - settled);
     if (line.qty > open) {
       throw refuse('moreThanOut', {
@@ -217,7 +218,8 @@ export const returnSettledRule: Rule = async (op, { db, holdsPermission }) => {
       });
     }
   }
-  if (payload.outcome !== 'credited') return;
+  // Closing pieces without the store being owed for them is a call on money, like a credit note.
+  if (bringsStock(payload.outcome)) return;
   if (!(await holdsPermission(op.userId, PURCHASING_PERMISSION.bills))) {
     throw refuse('creditNotAllowed', {
       code: 'PERMISSION_DENIED',
@@ -352,6 +354,15 @@ export const returnAnswerVoidedRule: Rule = async (op, { db }) => {
       details: { field: 'timestamp', issue: 'before the answer it undoes' },
     });
   }
+  const unbilled = payloadOf<{ readonly unbilled?: true }>(op).unbilled === true;
+  if (unbilled !== (answer.outcome === 'unbilled')) {
+    throw refuse('answerNotFound', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'unbilled', issue: `the answer is ${answer.outcome}` },
+    });
+  }
+  // It brought nothing in, so nothing leaves again.
+  if (unbilled) return;
   const lines = await db
     .selectFrom('purchasingReturnSettlementLines')
     .select(['itemId', 'qty'])

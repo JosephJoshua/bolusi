@@ -30,6 +30,8 @@ import {
   SyncTransportError,
   runTransition,
   insertOpLogRow,
+  isDeviceClockAhead,
+  readSyncState,
   type SyncLoopEvent,
   type SyncLoopState,
   type SyncTriggerReason,
@@ -1078,5 +1080,26 @@ describe('onPushed tells the screens that ops changed status', () => {
     await loop.settle();
     expect(loop.state).toBe('idle');
     expect((await syncStateRow()).lastSuccessfulSyncAt).not.toBeNull();
+  });
+});
+
+describe('a clock found ahead and set back since', () => {
+  it('is not called ahead again once it passes the time of that sync, even offline', async () => {
+    const loop = await harness.makeLoop({ deviceId: device.id });
+    const real = harness.clock.now();
+    harness.clock.set(real + 20 * 60_000);
+    harness.transport.scriptPull({ ops: [], hasMore: false, nextCursor: 0, serverTime: real });
+    loop.requestSync('manual');
+    await loop.settle();
+    expect(isDeviceClockAhead(await readSyncState(harness.db), harness.clock.now())).toBe(true);
+
+    harness.clock.set(real + 60_000);
+    harness.transport.scriptPull(netFail);
+    loop.requestSync('manual');
+    await loop.settle();
+    const state = await readSyncState(harness.db);
+    expect(isDeviceClockAhead(state, real + 60 * 60_000)).toBe(false);
+    // The last sync was when the server said, not when the wrong clock did.
+    expect(state.lastSuccessfulSyncAt).toBe(real);
   });
 });

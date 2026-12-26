@@ -92,6 +92,7 @@ const cost = (id: string, unitCost: number | null): ReceiptCostRow => ({
   qty: 2,
   unitCost,
   totalCost: null,
+  pricedAt: TODAY - DAY,
 });
 const bill = (id: string, total: number, itemIds: readonly string[] = []): OrderPageBill => ({
   itemIds,
@@ -109,6 +110,8 @@ const bill = (id: string, total: number, itemIds: readonly string[] = []): Order
   paid: 0,
   balance: total,
   opening: false,
+  createdAt: TODAY,
+  updatedAt: TODAY,
 });
 
 const read = <TRow>(...data: readonly TRow[]): OrderPart<TRow> => ({
