@@ -46,6 +46,7 @@ import {
 import type { BookKind } from '../books.js';
 import { MAX_DOCUMENT_LABEL } from '../constants.js';
 import { tm } from '../i18n.js';
+import { DayField } from '../../screen-kit/screens/day-field.js';
 import { AmountField } from './KasSteps.js';
 
 /** Past this font scale a row's figure moves under its text. */
@@ -478,6 +479,17 @@ function BookFormStep({
               <Text style={styles.error}>{form.sourceError}</Text>
             )}
           </View>
+        )}
+        {form.day === null ? null : (
+          <DayField
+            label={tm('money.late.day')}
+            value={form.day.value}
+            onChange={form.day.set}
+            now={form.day.now}
+            min={form.day.min}
+            max={form.day.now}
+            testID={`${testID}.day`}
+          />
         )}
         <AmountField
           label={form.amountLabel}

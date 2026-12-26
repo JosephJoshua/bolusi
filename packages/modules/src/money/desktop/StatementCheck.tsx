@@ -9,9 +9,16 @@ import { useRef, useState } from 'react';
 
 import { tm } from '../i18n.js';
 import { useMethodAccess } from '../methods.js';
-import { useStatementCheck, type StatementRow } from '../statement-check.js';
+import {
+  lineWords,
+  useStatementCheck,
+  type BalanceView,
+  type StatementRow,
+} from '../statement-check.js';
+import type { StatementLine } from '../statement.js';
 
-import { MoneyDialog } from './parts.js';
+import { BankLineDialog } from './BankLineDialog.js';
+import { AmountLine, MoneyDialog } from './parts.js';
 import { MethodDialog } from './PaymentMethods.js';
 
 export function StatementCheckDialog({
@@ -34,6 +41,7 @@ export function StatementCheckDialog({
   const [listed, setListed] = useState(false);
   const none = check.ready && banks.length === 0;
   const [adding, setAdding] = useState(false);
+  const [noting, setNoting] = useState<StatementLine | null>(null);
   const access = useMethodAccess();
   const mayAdd = none && (access.store || access.central);
   const pickLabel = tm(
@@ -43,6 +51,20 @@ export function StatementCheckDialog({
   if (adding) {
     const back = (): void => setAdding(false);
     return <MethodDialog firstKind="transfer" onDone={back} onClose={back} />;
+  }
+  if (noting !== null && bank !== null) {
+    return (
+      <BankLineDialog
+        line={noting}
+        account={bank}
+        now={now}
+        onClose={() => setNoting(null)}
+        onDone={(words) => {
+          check.noteLine(noting, words);
+          setNoting(null);
+        }}
+      />
+    );
   }
   return (
     <MoneyDialog
@@ -188,6 +210,15 @@ export function StatementCheckDialog({
                 />
               </div>
             )}
+            {check.balance?.agrees !== false ? null : (
+              <p
+                className="mt-2 flex items-start gap-2 text-body font-semibold text-text"
+                data-testid={`${testId}.apart`}
+              >
+                <TriangleAlert size={16} aria-hidden className="mt-1 shrink-0 text-warning" />
+                {check.balance.words}
+              </p>
+            )}
             {check.matched === null ? null : (
               <div data-testid={`${testId}.found`}>
                 <div className="mt-2 flex items-center justify-between gap-4">
@@ -222,9 +253,127 @@ export function StatementCheckDialog({
             rows={result.rest}
             testId={`${testId}.rest`}
           />
+          {check.balance === null ? null : (
+            <>
+              <Balance check={check} balance={check.balance} testId={`${testId}.balance`} />
+              <UnknownLines
+                lines={check.balance.unknown}
+                busy={runner.busy}
+                onNote={setNoting}
+                testId={`${testId}.unknown`}
+              />
+            </>
+          )}
         </div>
       )}
     </MoneyDialog>
+  );
+}
+
+/** The account's balance at the bank beside the books', and what they come to. */
+function Balance({
+  check,
+  balance,
+  testId,
+}: {
+  readonly check: Pick<ReturnType<typeof useStatementCheck>, 'recordStart' | 'runner'>;
+  readonly balance: BalanceView;
+  readonly testId: string;
+}): React.JSX.Element {
+  const { agrees, rows, start } = balance;
+  const Mark = agrees === true ? CircleCheck : TriangleAlert;
+  return (
+    <section className="flex flex-col gap-2" data-testid={testId}>
+      <div>
+        <h3 className="text-body font-semibold text-text">{tm('money.statement.balance.title')}</h3>
+        <p className="text-small text-text-muted">{balance.asOf}</p>
+      </div>
+      {rows.map((row) => (
+        <AmountLine
+          key={row.id}
+          label={row.label}
+          value={row.value}
+          testId={`${testId}.${row.id}`}
+        />
+      ))}
+      <p
+        className={`flex items-start gap-2 ${agrees === null ? 'text-small text-text-muted' : 'text-body font-semibold text-text'}`}
+        data-testid={`${testId}.verdict`}
+      >
+        <Mark
+          size={16}
+          aria-hidden
+          className={`mt-1 shrink-0 ${agrees === true ? 'text-success' : 'text-warning'}`}
+        />
+        {balance.words}
+      </p>
+      {balance.unexplained === null ? null : (
+        <p className="text-small text-text-muted">{balance.unexplained}</p>
+      )}
+      {start === null ? null : (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            label={tm('money.statement.balance.start', { amount: formatMoney(start) })}
+            onClick={check.recordStart}
+            disabled={check.runner.busy}
+            data-testid={`${testId}.start`}
+          />
+          <span className="text-small text-text-muted">
+            {tm('money.statement.balance.startHint')}
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The bank's lines the books know nothing of, each with "Catat". */
+function UnknownLines({
+  lines,
+  busy,
+  onNote,
+  testId,
+}: {
+  readonly lines: readonly StatementLine[];
+  readonly busy: boolean;
+  readonly onNote: (line: StatementLine) => void;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (lines.length === 0) return null;
+  const title = `${tm('money.statement.unknown.title')} (${String(lines.length)})`;
+  return (
+    <section data-testid={testId}>
+      <h3 className="text-body font-semibold text-text">{title}</h3>
+      <p className="text-small text-text-muted">{tm('money.statement.unknown.hint')}</p>
+      <ul aria-label={title} className="mt-2 rounded-md border border-border bg-surface">
+        {lines.map((line) => {
+          const words = lineWords(line);
+          return (
+            <li
+              key={line.at}
+              className="flex items-center gap-4 border-b border-border px-4 py-3 last:border-b-0"
+              data-testid={`${testId}.${String(line.at)}`}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-body text-text">{words.text}</span>
+                <span className="block text-small text-text-muted">{words.day}</span>
+              </span>
+              <span className="tabular shrink-0 text-body font-semibold text-text">
+                {words.amount}
+              </span>
+              <Button
+                label={tm('money.statement.unknown.note')}
+                aria-label={tm('money.statement.unknown.noteLabel', words)}
+                size="sm"
+                disabled={busy}
+                onClick={() => onNote(line)}
+                data-testid={`${testId}.${String(line.at)}.note`}
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

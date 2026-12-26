@@ -22,11 +22,12 @@ import {
   type OpRule,
   type RuleRefusal,
 } from '@bolusi/core';
-import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
+import { storeDayBounds, storeDayOf, type SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermitInputs } from '../approvals/permits.js';
 import { isBankMove } from './bank-moves.js';
 import { bookAccountOf, isBookKind, LOAN_DOCUMENT, type BookRecorded } from './books.js';
+import { lateDayProblem } from './late.js';
 import { lockedSettlements, standingSettlements, tookInWindow } from './card-windows.js';
 import {
   CASH_ACCOUNT,
@@ -148,6 +149,11 @@ export const MONEY_REFUSALS = defineRefusals(
     'loanNotFound',
     'aboveLoan',
     'openingRecorded',
+    // A record entered late (late.ts).
+    'lateDay',
+    'lateDrawer',
+    'monthClosed',
+    'beforeLoan',
     'loanHasPayments',
     // A customer's deposit ("Titipan").
     'notDepositCustomer',
@@ -2560,15 +2566,18 @@ export function createMoneyRules(
    */
   const cashMovedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
-    const { kind, amount, account, drawer, category, receipt, outsideJob } = payloadOf<{
-      kind: CashMoveKind;
-      amount: number;
-      account: string | null;
-      drawer?: string;
-      category?: string | null;
-      receipt?: object | null;
-      outsideJob?: string | null;
-    }>(op);
+    const { kind, amount, account, drawer, category, receipt, outsideJob, on, bankLine } =
+      payloadOf<{
+        kind: CashMoveKind;
+        amount: number;
+        account: string | null;
+        drawer?: string;
+        category?: string | null;
+        receipt?: object | null;
+        outsideJob?: string | null;
+        on?: string | null;
+        bankLine?: string | null;
+      }>(op);
     await requireFreshEntry(db, op);
     const from = drawer ?? CASH_ACCOUNT;
     if (goesThroughAccount(kind) && !(await isDrawerAccount(db, op, from))) {
@@ -2585,7 +2594,15 @@ export function createMoneyRules(
           details: { permissionId: MONEY_PERMISSION.recordAccountMoney },
         });
       }
+      await requireLateDay(ctx, op, on);
     } else {
+      // A drawer's cash is counted as it stands: a move put before a count would make it wrong.
+      if (on != null || bankLine != null) {
+        throw refuse('lateDrawer', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'on', issue: 'drawer cash moves the day it is recorded' },
+        });
+      }
       await requireDrawer(ctx, op, from);
     }
     // Money coming in that no customer paid is the owners' and the Manajer's to record.
@@ -2600,14 +2617,16 @@ export function createMoneyRules(
     }
     await requireCategory(db, op, kind, category ?? null);
     await requireCashOutAllowed(ctx, op, { kind, amount, drawer: from, account });
-    // A store cost shows what the money went on: a photo of its receipt, or of what was bought.
-    if (kind === 'expense' && (receipt ?? null) === null) {
+    // A store cost shows what the money went on: a photo of its receipt, or of what was bought. One
+    // the bank itself took or listed is shown by its statement, which an owner recorded it from.
+    if (kind === 'expense' && (receipt ?? null) === null && bankLine == null) {
       throw refuse('receiptRequired', {
         code: 'VALIDATION_FAILED',
         details: { field: 'receipt', issue: 'a store cost carries a photo of its receipt' },
       });
     }
-    if (kind === 'expense') await requireReceiptUnused(db, op, receipt as ReceiptRef);
+    if (kind === 'expense' && receipt != null)
+      await requireReceiptUnused(db, op, receipt as ReceiptRef);
     if (
       outsideJob != null &&
       !(await outsideJobs.exists(db as unknown as Kysely<never>, {
@@ -3453,11 +3472,11 @@ export async function loanOwed(db: Db, storeId: string, loanId: string): Promise
   return Number(row?.owed ?? 0);
 }
 
-/** A loan of this store that was not cancelled. */
-async function requireLoan(db: Db, op: SignedOperation, loanId: string): Promise<void> {
+/** A loan of this store that was not cancelled, and the day it was taken. */
+async function requireLoan(db: Db, op: SignedOperation, loanId: string): Promise<string> {
   const loan = await db
     .selectFrom('moneyOwnerEntries')
-    .select(['kind', 'voidedBy'])
+    .select(['kind', 'voidedBy', 'createdAt'])
     .where('id', '=', loanId)
     .where('storeId', '=', storeOf(op))
     .executeTakeFirst();
@@ -3467,18 +3486,37 @@ async function requireLoan(db: Db, op: SignedOperation, loanId: string): Promise
       details: { entityType: MONEY_OWNER_ENTRY_ENTITY, entityId: loanId },
     });
   }
+  return storeDayOf(Number(loan.createdAt));
+}
+
+/** A record entered late names a day it may still stand on. */
+async function requireLateDay(
+  ctx: Parameters<typeof lateDayProblem>[0],
+  op: SignedOperation,
+  on: string | null | undefined,
+): Promise<void> {
+  const problem = await lateDayProblem(ctx, op, on);
+  if (problem === null) return;
+  throw refuse(problem, {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'on', issue: 'not a day records may still be entered on' },
+  });
 }
 
 /** An instalment is set on a loan of this store that stands. */
-export const loanDueSetRule: Rule = async (op, { db }) => requireLoan(db, op, op.entityId);
+export const loanDueSetRule: Rule = async (op, { db }) => {
+  await requireLoan(db, op, op.entityId);
+};
 
 /**
  * A guided entry, once: through a bank account this store uses, a payment on a live loan of this
  * store for no more than is still owed on it, and one balance at the start per bank account.
  */
-export const bookRecordedRule: Rule = async (op, { db }) => {
+export const bookRecordedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   await requireFreshEntry(db, op);
   const payload = payloadOf<BookRecorded>(op);
+  await requireLateDay(ctx, op, payload.on);
   const account = bookAccountOf(payload.source);
   if (
     paymentAccountIdOf(account) !== null &&
@@ -3490,7 +3528,13 @@ export const bookRecordedRule: Rule = async (op, { db }) => {
     });
   }
   if (payload.kind === 'loan_paid' && payload.loanId !== undefined) {
-    await requireLoan(db, op, payload.loanId);
+    const taken = await requireLoan(db, op, payload.loanId);
+    if (payload.on != null && payload.on < taken) {
+      throw refuse('beforeLoan', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'on', issue: 'paid before the loan was taken' },
+      });
+    }
     if (payload.amount > (await loanOwed(db, storeOf(op), payload.loanId))) {
       throw refuse('aboveLoan', {
         code: 'VALIDATION_FAILED',
@@ -3540,8 +3584,9 @@ async function requireBankSource(
 /** Money between two of the store's accounts: only a bank account receives it. */
 export const bankMovedRule: Rule = async (op, ctx) => {
   await requireFreshEntry(ctx.db, op);
-  const { account, to } = payloadOf<{ account: string; to: string }>(op);
+  const { account, to, on } = payloadOf<{ account: string; to: string; on?: string | null }>(op);
   await requireBankSource(ctx, op, account);
+  await requireLateDay(ctx, op, on);
   if ((await requireAccountUsed(ctx, op, to)) !== 'transfer') {
     throw refuse('accountNotUsable', {
       code: 'VALIDATION_FAILED',
@@ -3559,7 +3604,9 @@ export const bankMovedRule: Rule = async (op, ctx) => {
 /** A charge stands only with its move, from the same command (`bankChargeUnit`). */
 export const bankChargedRule: Rule = async (op, ctx) => {
   await requireFreshEntry(ctx.db, op);
-  await requireBankSource(ctx, op, payloadOf<{ account: string }>(op).account);
+  const { account, on } = payloadOf<{ account: string; on?: string | null }>(op);
+  await requireBankSource(ctx, op, account);
+  await requireLateDay(ctx, op, on);
 };
 
 /** A move between accounts or a charge cancelled as a mistake, once. */

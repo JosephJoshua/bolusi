@@ -36,6 +36,7 @@ import {
   CATEGORY_KINDS,
   MAX_ACCOUNT_NAME,
   MAX_AMOUNT,
+  MAX_BANK_LINE,
   MAX_DRAWER_ROLES,
   MAX_REASON,
   MAX_REFERENCE,
@@ -74,12 +75,15 @@ import {
   bankChargeUnit,
   bankChargedApplier,
   bankChargedPayload,
+  bankChargedPayloadV1,
   bankMoveUnit,
   bankMoveVoidedApplier,
   bankMovedApplier,
   bankMovedPayload,
+  bankMovedPayloadV1,
 } from './bank-moves.js';
-import { bookRecordedPayload } from './books.js';
+import { bookRecordedPayload, bookRecordedPayloadV1 } from './books.js';
+import { zLateDay } from './late.js';
 import { loanDueSetApplier, loanDueSetPayload } from './loan-due.js';
 import {
   accountSavedRule,
@@ -263,17 +267,42 @@ export const cashMovedPayloadV4 = z
   );
 
 /** v5: a store cost that pays an outside technician names the repair it pays (outside-job.ts). */
-export const cashMovedPayload = z
-  .object({ ...cashMovedV4Fields, outsideJob: zUuid.nullable() })
+const cashMovedV5Fields = { ...cashMovedV4Fields, outsideJob: zUuid.nullable() };
+const onlyCostPaysTechnician = {
+  message: 'only a store cost pays an outside technician',
+  path: ['outsideJob'],
+};
+export const cashMovedPayloadV5 = z
+  .object(cashMovedV5Fields)
   .strict()
   .refine(
     (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
     onlyCostPaysShipping,
   )
-  .refine((payload) => payload.outsideJob === null || payload.kind === 'expense', {
-    message: 'only a store cost pays an outside technician',
-    path: ['outsideJob'],
-  });
+  .refine(
+    (payload) => payload.outsideJob === null || payload.kind === 'expense',
+    onlyCostPaysTechnician,
+  );
+
+/**
+ * v6: the earlier day money through a bank account moved, when recorded late (late.ts); and the
+ * bank's words of the statement line it is recorded from, which stand in for a cost's receipt.
+ */
+export const cashMovedPayload = z
+  .object({
+    ...cashMovedV5Fields,
+    on: zLateDay,
+    bankLine: z.string().trim().min(1).max(MAX_BANK_LINE).nullable(),
+  })
+  .strict()
+  .refine(
+    (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
+    onlyCostPaysShipping,
+  )
+  .refine(
+    (payload) => payload.outsideJob === null || payload.kind === 'expense',
+    onlyCostPaysTechnician,
+  );
 
 /**
  * The unit of a store cost that pays a return's shipping: the return it names, shared with
@@ -578,8 +607,9 @@ export function createMoneyOperations(
   }
   return {
     [MONEY_OP.bookRecorded]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: bookRecordedPayload,
+      payloadByVersion: { 1: bookRecordedPayloadV1 },
       reversal: 'Cancelled by money.book_voided.',
       apply: bookRecordedApplier,
       rule: bookRecordedRule,
@@ -639,8 +669,9 @@ export function createMoneyOperations(
       read: MONEY_PERMISSION.read,
     },
     [MONEY_OP.bankMoved]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: bankMovedPayload,
+      payloadByVersion: { 1: bankMovedPayloadV1 },
       unit: bankMoveUnit,
       reversal: 'Cancelled by money.bank_move_voided.',
       apply: bankMovedApplier,
@@ -650,8 +681,9 @@ export function createMoneyOperations(
       entityType: MONEY_OWNER_ENTRY_ENTITY,
     },
     [MONEY_OP.bankCharged]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: bankChargedPayload,
+      payloadByVersion: { 1: bankChargedPayloadV1 },
       unit: bankChargeUnit,
       reversal: 'Cancelled by money.bank_move_voided.',
       apply: bankChargedApplier,
@@ -836,13 +868,14 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashMoved]: {
       ...entry,
-      schemaVersion: 5,
+      schemaVersion: 6,
       payload: cashMovedPayload,
       payloadByVersion: {
         1: cashMovedPayloadV1,
         2: cashMovedPayloadV2,
         3: cashMovedPayloadV3,
         4: cashMovedPayloadV4,
+        5: cashMovedPayloadV5,
       },
       // A cost that pays a return's shipping stands only beside the return's record of it.
       unit: { key: shippingReturnOf, role: 'part' },

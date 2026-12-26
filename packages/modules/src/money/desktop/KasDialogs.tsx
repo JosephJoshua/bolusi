@@ -1,6 +1,7 @@
 // The tasks the Kas page opens on the counter PC, each a dialog over it: Tutup kas, cash out of or
 // into the drawer, an owner settling a counted difference, a customer paying a debt, money going
 // back to a customer, an owner lowering a bill and an owner cancelling a payment. The rules are the phone's (kas.ts and the commands); only the layout differs.
+import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { SpendWarningNote } from './SpendWarningNote.js';
 import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
@@ -17,6 +18,7 @@ import {
   CASH_ACCOUNT,
   FROM_BANK,
   MAX_REASON,
+  OTHER_CATEGORY,
   MAX_REFERENCE,
   MONEY_PERMISSION,
 } from '../constants.js';
@@ -54,9 +56,6 @@ import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.
 import { AmountField, AmountLine, MoneyDialog } from './parts.js';
 import { ChangeCheckDialog, PaymentLines } from './PaymentLines.js';
 import { QrisDialog } from './QrisDialog.js';
-
-/** The option standing for "no category" (Lainnya) in a choice that needs a value. */
-export const OTHER_CATEGORY = 'other';
 
 export interface TaskProps {
   /** The task landed. */
@@ -269,6 +268,19 @@ export function MoveCashDialog({
   const { targets, to, categories, category, setCategory, ask, blocked } = move;
   const testId = 'money.desk.move';
 
+  const day =
+    move.day === null ? null : (
+      <DayField
+        label={tm('money.late.day')}
+        value={move.day.value}
+        onChange={move.day.set}
+        now={move.day.now}
+        min={move.day.min}
+        max={move.day.now}
+        testId={`${testId}.day`}
+      />
+    );
+
   // What the person checks leads, above the kinds and the long category list, so the amount and
   // what the limit says of it are in view at 1024 x 520. A store cost's receipt sits beside the two.
   const checked = (
@@ -383,6 +395,7 @@ export function MoveCashDialog({
               {move.throughNote}
             </span>
           )}
+          {day}
         </div>
       )}
       {categories.length === 0 ? null : (
@@ -423,6 +436,7 @@ export function MoveCashDialog({
               onChange={move.bank.setTo}
               testId={`${testId}.bankTo`}
             />
+            {day}
           </div>
           {/* Beside where it goes, so the amount and what is still missing are in view together. */}
           {checked}

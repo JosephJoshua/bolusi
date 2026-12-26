@@ -98,6 +98,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     voidedBy: null,
     voidedAt: null,
     voidReason: null,
+    recordedAt: null,
     provider: null,
     checkedOutcome: null,
     checkedBy: null,

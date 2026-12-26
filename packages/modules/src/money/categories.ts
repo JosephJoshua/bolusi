@@ -35,15 +35,25 @@ export const zCategoryItems = z
 
 /** What a business starts with: the costs and income a phone-repair counter sees most. */
 export const BUILT_IN_CATEGORIES: Readonly<Record<CategoryKind, readonly string[]>> = {
-  expense: ['rent', 'utilities', 'internet', 'meals', 'transport', 'supplies', 'upkeep', 'fees'],
-  income: ['scrap', 'cashback'],
+  expense: [
+    'rent',
+    'utilities',
+    'internet',
+    'meals',
+    'transport',
+    'supplies',
+    'upkeep',
+    'fees',
+    'bank',
+  ],
+  income: ['scrap', 'cashback', 'interest'],
 };
 
 /**
  * Built-ins an app from before them does not know: a list it saves over the untouched built-ins
  * comes without them, and loses no name anyone gave.
  */
-const ADDED_LATER: readonly string[] = ['rent'];
+const ADDED_LATER: readonly string[] = ['rent', 'bank', 'interest'];
 
 export function isBuiltIn(kind: CategoryKind, id: string): boolean {
   return BUILT_IN_CATEGORIES[kind].includes(id);

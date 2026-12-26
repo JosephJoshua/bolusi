@@ -25,6 +25,8 @@ export interface StatementLine {
   readonly text: string;
   /** Rupiah into the account; negative out of it. */
   readonly amount: number;
+  /** What the account held after it; null where the file does not say. */
+  readonly balance?: number | null;
   /** Nothing in the file says whether it came in or went out: it is shown to no payment as proof. */
   readonly unsided?: true;
 }
@@ -379,11 +381,12 @@ export function readStatementRows(
   return {
     ok: true,
     statement: {
-      lines: ordered.map(({ day, text, amount }, at) => ({
+      lines: ordered.map(({ day, text, amount, balance }, at) => ({
         at,
         day,
         text,
         amount,
+        balance,
         // No balance stands before the first one to show which way it went.
         ...(sided || at > 0 ? {} : { unsided: true as const }),
       })),

@@ -3,7 +3,7 @@
  * written there a second time (money/demo-rules.ts). Each step here is done in both, by the same
  * person: they refuse for the same reason, or both let it through and the drawer moves the same.
  */
-import { storeDayOf, storeMonth } from '@bolusi/schemas';
+import { addStoreDays, storeDayOf, storeMonth } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { moneyModule } from '../src/index.js';
@@ -761,6 +761,31 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await w.money('owner').run('voidBookEntry', { entryId: id, reason: 'x' });
     return set(null);
   },
+  'records entered late, on a day they may stand on': async (w) => {
+    const ago = (days: number) => addStoreDays(storeDayOf(w.now()), -days);
+    await move(w, 'owner', { kind: 'withdrawal', amount: 10_000, drawer: w.bank, on: ago(2) });
+    const { id } = await w.money('owner').run('recordBookEntry', {
+      entry: { kind: 'loan_received', name: 'KUR', amount: 90_000, source: w.bank, on: ago(5) },
+    });
+    return w.money('owner').run('recordBookEntry', {
+      entry: {
+        kind: 'loan_paid',
+        loanId: id,
+        amount: 10_000,
+        interest: 0,
+        source: w.bank,
+        on: ago(6),
+      },
+    });
+  },
+  'a line of the bank’s file recorded, on the bank’s word': (w) =>
+    move(w, 'owner', { kind: 'expense', amount: 15_000, drawer: w.bank, bankLine: 'BIAYA ADM' }),
+  'a line of the bank’s file does not stand in for a receipt from the drawer': (w) =>
+    move(w, 'owner', { kind: 'expense', amount: 15_000, bankLine: 'BIAYA ADM' }),
+  'a drawer move entered late': (w) =>
+    move(w, 'owner', { kind: 'float', amount: 10_000, on: storeDayOf(w.now() - 86_400_000) }),
+  'a record from tomorrow': (w) =>
+    move(w, 'owner', { kind: 'float', amount: 10_000, drawer: w.bank, on: '2099-01-01' }),
   'the owner takes money from the bank, and puts money in': async (w) => {
     await move(w, 'owner', { kind: 'float', amount: 50_000, drawer: w.bank });
     await move(w, 'owner', { kind: 'withdrawal', amount: 90_000_000, drawer: w.bank });

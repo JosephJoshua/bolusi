@@ -71,7 +71,12 @@ export async function storeMoneyIn(
     : [];
   const loans = money.hasPermission(MONEY_PERMISSION.recordAccountMoney)
     ? (await money.query('bookEntries', {})).rows.filter(
-        (row) => row.kind === 'loan_received' && row.account === ref,
+        (row) =>
+          row.kind === 'loan_received' &&
+          row.account === ref &&
+          row.voidedAt === null &&
+          row.createdAt >= from &&
+          row.createdAt < before,
       )
     : [];
   return {

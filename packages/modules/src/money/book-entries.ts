@@ -104,7 +104,9 @@ export interface BookEntryRow {
   /** A loan's monthly instalment, and the store day it is asked for from. */
   readonly due: LoanDue | null;
   readonly dueFrom: string | null;
+  /** The day it counts from; `recordedAt` when it was written down, if that was later (late.ts). */
   readonly createdAt: number;
+  readonly recordedAt: number | null;
   readonly createdBy: string;
   readonly voidedAt: number | null;
   readonly voidReason: string | null;
@@ -161,6 +163,7 @@ export const bookEntriesQuery = {
             : { day: Number(row.dueDay), installment: Number(row.installment) },
         dueFrom: row.dueFrom,
         createdAt: Number(row.createdAt),
+        recordedAt: row.recordedAt === null ? null : Number(row.recordedAt),
         createdBy: row.createdBy,
         voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
         voidReason: row.voidReason,

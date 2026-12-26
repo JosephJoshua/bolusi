@@ -3,12 +3,13 @@
 // file is read here and forgotten. A line may be money this device has not heard of yet, from
 // another device of the store or from another store on the same account: what they recorded is asked
 // of the server and held against the lines, up to the day all of them have reported.
-import { formatDay, formatDayInText, formatMoney } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney, formatSignedMoney } from '@bolusi/i18n';
+import type { StatementLedger } from '@bolusi/schemas';
 import { useState } from 'react';
 
-import { useActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, useToast } from '../screen-kit/index.js';
 
-import { MONEY_PERMISSION } from './constants.js';
+import { MONEY_PERMISSION, paymentAccountRef } from './constants.js';
 import { tm } from './i18n.js';
 import { checkLine, type CheckLine } from './payment-checks.js';
 import type { MoneyEntryRow, PaymentAccountRow } from './queries.js';
@@ -18,11 +19,12 @@ import {
   bankDayStart,
   readStatementFile,
   type Statement,
+  type StatementLine,
   type StatementProblem,
 } from './statement.js';
 import { claimOf, storeMoneyIn } from './statement-claims.js';
 import type { StatementElsewhereOutcome, StoreRecorded } from './statement-elsewhere.js';
-import { MATCH_DAYS, matchStatement } from './statement-match.js';
+import { MATCH_DAYS, matchStatement, unknownLines, type Claim } from './statement-match.js';
 
 export interface StatementRow {
   readonly entry: MoneyEntryRow;
@@ -49,6 +51,22 @@ export interface StatementResult {
   readonly leftOut: number;
   /** Whether other stores' money is on the statement too. */
   readonly shared: boolean;
+  /** The account's balance beside the bank's; null when the books of every device are not known. */
+  readonly books: StatementBooks | null;
+}
+
+/** The bank's balance and the books', at the end of the last day matched. */
+export interface StatementBooks {
+  /** Null where the file writes no balance. */
+  readonly bank: number | null;
+  /** What the account and its QRIS hold by the books. */
+  readonly bolusi: number;
+  /** QRIS money the bank has not paid out yet, less what it kept so far. */
+  readonly waiting: number;
+  /** Whether the balance the account started with is recorded: without it the books cannot agree. */
+  readonly started: boolean;
+  /** Lines the books know nothing of, oldest first. */
+  readonly unknown: readonly StatementLine[];
 }
 
 interface Behind {
@@ -126,6 +144,7 @@ export interface StatementAccounts {
 export interface StatementKnown {
   readonly own: StoreRecorded | null;
   readonly others: readonly StoreRecorded[];
+  readonly ledger?: StatementLedger | undefined;
 }
 
 /** What a statement of `account` says about the payments through it and its QRIS. */
@@ -133,7 +152,7 @@ export async function checkStatement(
   rt: MoneyRuntime,
   file: Statement,
   { account, qris, unsaid = [], accounts }: StatementAccounts,
-  { own, others: stores }: StatementKnown = { own: null, others: [] },
+  { own, others: stores, ledger }: StatementKnown = { own: null, others: [] },
 ): Promise<StatementResult> {
   const { behind, known: statement } = readable(file, own, stores);
   const { checks, others } = await storeMoneyIn(rt, {
@@ -166,7 +185,17 @@ export async function checkStatement(
           },
         ];
   const elsewhere = [...sent, ...stores];
-  const { found: proved, absent } = matchStatement(
+  const qrisClaims = (id: string): readonly Claim[] => [
+    ...through(id).map(claimOf),
+    ...elsewhere.flatMap((store) =>
+      store.qris.filter(({ accountId }) => accountId === id).flatMap(({ claims }) => claims),
+    ),
+  ];
+  const {
+    found: proved,
+    absent,
+    payouts,
+  } = matchStatement(
     statement,
     [...through(account.id).map(claimOf), ...others, ...elsewhere.flatMap(({ bank }) => bank)],
     qris.map(({ id }) => ({
@@ -176,12 +205,7 @@ export async function checkStatement(
           .filter(({ checkedOutcome }) => checkedOutcome === 'missing')
           .map((row) => row.id),
       ),
-      claims: [
-        ...through(id).map(claimOf),
-        ...elsewhere.flatMap((store) =>
-          store.qris.filter(({ accountId }) => accountId === id).flatMap(({ claims }) => claims),
-        ),
-      ],
+      claims: qrisClaims(id),
     })),
   );
   // Money into the account this person is not shown (an owner's income, a loan) may be the line.
@@ -226,11 +250,68 @@ export async function checkStatement(
     leftOut: unsaid.flatMap(({ id }) => through(id)).filter((row) => open(row) && inFile(row))
       .length,
     shared: stores.length > 0,
+    books:
+      ledger === undefined || !owner
+        ? null
+        : booksOf(statement, ledger, {
+            payouts,
+            proved,
+            // What this device recorded and has not sent yet.
+            bank: [...through(account.id).map(claimOf), ...others],
+            qris: qris.flatMap(({ id }) => qrisClaims(id)),
+          }),
+  };
+}
+
+function booksOf(
+  { lines, to }: Statement,
+  ledger: StatementLedger,
+  match: {
+    readonly payouts: ReadonlySet<number>;
+    readonly proved: ReadonlySet<string>;
+    readonly bank: readonly Claim[];
+    readonly qris: readonly Claim[];
+  },
+): StatementBooks {
+  const sum = (rows: readonly { readonly amount: number }[]): number =>
+    rows.reduce((total, { amount }) => total + amount, 0);
+  const notIn = (sent: readonly Claim[], held: readonly Claim[]): readonly Claim[] => {
+    const known = new Set(sent.map(({ id }) => id));
+    return held.filter(({ id }) => !known.has(id));
+  };
+  const unsent = notIn(ledger.bank, match.bank);
+  const unsentQris = notIn(ledger.qris, match.qris);
+  const end = bankDayStart(to + 1);
+  const moves = [...ledger.bank, ...unsent];
+  const after = [...moves, ...ledger.qris, ...unsentQris].filter(({ at }) => at >= end);
+  // The bank pays QRIS out in batches, a day or more later: what came in since the last one waits.
+  const paidOut = lines.filter(({ at }) => match.payouts.has(at)).at(-1)?.day;
+  const since = paidOut ?? to - MATCH_DAYS.after;
+  const waiting = [...ledger.qris, ...unsentQris].filter(({ id, at }) => {
+    const day = bankDayOf(at);
+    return day >= since && day <= to && !match.proved.has(id);
+  });
+  return {
+    bank: lines.at(-1)?.balance ?? null,
+    bolusi: ledger.balance + sum(unsent) + sum(unsentQris) - sum(after),
+    waiting: sum(waiting),
+    started: ledger.started,
+    unknown: unknownLines(
+      lines.filter(
+        (line) =>
+          !match.payouts.has(line.at) &&
+          line.unsided !== true &&
+          // What came before the store's first record is part of the balance it started with.
+          ledger.since !== null &&
+          line.day >= bankDayOf(ledger.since),
+      ),
+      moves,
+    ),
   };
 }
 
 /** Whether an account's statement is this store's alone. */
-const ownOnly = (row: PaymentAccountRow, stores: number): boolean =>
+export const ownOnly = (row: PaymentAccountRow, stores: number): boolean =>
   !row.central || row.storeIds.length === 1 || (row.storeIds.length === 0 && stores === 1);
 
 /** Why a file was not matched: what other devices recorded into the account cannot be told. */
@@ -281,13 +362,98 @@ export function knownOf(
   return outcome.kind === 'offline' ? 'offlineHere' : 'unavailableHere';
 }
 
-function paidIntoFrom(saved: string | null | undefined): PaidInto {
+export function paidIntoFrom(saved: string | null | undefined): PaidInto {
   try {
     const read: unknown = JSON.parse(saved ?? '{}');
     return typeof read === 'object' && read !== null ? (read as PaidInto) : {};
   } catch {
     return {};
   }
+}
+
+/** A line as a list shows it. */
+export function lineWords(line: StatementLine): {
+  readonly text: string;
+  readonly day: string;
+  readonly amount: string;
+} {
+  const text = line.text.replace(/\s+/g, ' ').trim();
+  return {
+    text: text === '' ? tm('money.statement.line.noText') : text,
+    day: formatDay(bankDayStart(line.day)),
+    amount: formatSignedMoney(Math.round(line.amount)),
+  };
+}
+
+/** How the balance is said on the result. */
+export interface BalanceView {
+  /** The day both are read at the end of. */
+  readonly asOf: string;
+  readonly rows: readonly { readonly id: string; readonly label: string; readonly value: string }[];
+  /** Whether they agree; null where they cannot be compared. */
+  readonly agrees: boolean | null;
+  /** What they come to: how far apart, or what stands in the way of comparing. */
+  readonly words: string;
+  /** The starting balance that would make them agree; null when one is recorded or none would. */
+  readonly start: number | null;
+  readonly unknown: readonly StatementLine[];
+  /** Where to look when they differ though every line of the file is recorded. */
+  readonly unexplained: string | null;
+}
+
+export function balanceView(
+  books: StatementBooks,
+  noted: ReadonlySet<number>,
+  /** The starting balance recorded from this result. */
+  opened: number | null,
+  to: number,
+): BalanceView {
+  const sum = (lines: readonly StatementLine[]): number =>
+    lines.reduce((total, { amount }) => total + amount, 0);
+  const unknown = books.unknown.filter(({ at }) => !noted.has(at));
+  const started = books.started || opened !== null;
+  const bolusi =
+    books.bolusi + (opened ?? 0) + sum(books.unknown.filter(({ at }) => noted.has(at)));
+  const waiting = Math.round(books.waiting);
+  const row = (id: 'bank' | 'bolusi' | 'waiting' | 'expected', value: string) => ({
+    id,
+    label: tm(`money.statement.balance.${id}`),
+    value,
+  });
+  // The books count rupiah, a bank its interest in cents.
+  const apart = books.bank === null ? null : Math.round(books.bank - bolusi + books.waiting);
+  const agrees = !started || apart === null ? null : Math.abs(apart) <= 1;
+  const start =
+    started || books.bank === null
+      ? null
+      : Math.round(books.bank - bolusi + books.waiting - sum(unknown));
+  const words = ((): string => {
+    if (!started) return tm('money.statement.balance.noStart');
+    if (apart === null) return tm('money.statement.balance.noFigure');
+    if (agrees === true) return tm('money.statement.balance.agrees');
+    return tm(apart > 0 ? 'money.statement.balance.more' : 'money.statement.balance.less', {
+      amount: formatMoney(Math.abs(apart)),
+    });
+  })();
+  return {
+    asOf: tm('money.statement.balance.asOf', { date: formatDayInText(to) }),
+    rows: [
+      ...(started ? [row('bolusi', formatMoney(Math.round(bolusi)))] : []),
+      ...(started && waiting > 0
+        ? [
+            row('waiting', formatSignedMoney(-waiting)),
+            row('expected', formatMoney(Math.round(bolusi) - waiting)),
+          ]
+        : []),
+      ...(books.bank === null ? [] : [row('bank', formatMoney(Math.round(books.bank)))]),
+    ],
+    agrees,
+    words,
+    start: start !== null && start > 0 ? start : null,
+    unknown,
+    unexplained:
+      agrees === false && unknown.length === 0 ? tm('money.statement.balance.unexplained') : null,
+  };
 }
 
 export type StatementFile = { readonly name: string; readonly bytes: Uint8Array | null };
@@ -321,6 +487,12 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
   } | null>(null);
   const [result, setResult] = useState<StatementResult | null>(null);
   const [saved, setSaved] = useState<number | null>(null);
+  // The lines recorded since the file was read, and the balance at the start.
+  const [noted, setNoted] = useState<ReadonlySet<number>>(new Set());
+  const [opened, setOpened] = useState<number | null>(null);
+  // Set anew by each line recorded, for the phone to come back to the ones left.
+  const [recorded, setRecorded] = useState<object | null>(null);
+  const toast = useToast();
   const bank = banks.find((row) => row.id === picked) ?? (banks.length === 1 ? banks[0]! : null);
   const into: PaidInto = { ...remembered, ...said };
   const { through, unsaid } = qrisOf(bank, banks, qris, into);
@@ -329,6 +501,9 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
   const read = (file: StatementFile | null): void => {
     if (file === null || bank === null) return;
     setProblem(null);
+    setNoted(new Set());
+    setOpened(null);
+    setRecorded(null);
     void runner.run(async () => {
       const read =
         file.bytes === null
@@ -395,8 +570,37 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
   };
 
   const count = result?.found.length ?? 0;
+  const balance =
+    result?.books == null ? null : balanceView(result.books, noted, opened, result.to);
   return {
     runner,
+    /** The bank's balance beside the books', and the lines the books do not know. */
+    balance,
+    recorded,
+    /** A line of the result recorded: it leaves the list, and the books count it. */
+    noteLine: (line: StatementLine, words: string) => {
+      setNoted((at) => new Set([...at, line.at]));
+      setRecorded({});
+      toast?.({ message: words });
+    },
+    /** Records the balance at the start that makes the books agree with the file. */
+    recordStart: () => {
+      const amount = balance?.start ?? null;
+      if (amount === null || bank === null) return;
+      void runner
+        .run(() =>
+          runtime.run('recordBookEntry', {
+            entry: { kind: 'opening_balance', amount, source: paymentAccountRef(bank.id) },
+          }),
+        )
+        .then((saved) => {
+          if (saved === undefined) return;
+          setOpened(amount);
+          toast?.({
+            message: tm('money.statement.balance.started', { amount: formatMoney(amount) }),
+          });
+        });
+    },
     /** The result's heading: how many of the payments still to check the file proves. */
     heading:
       result === null

@@ -25,6 +25,7 @@ import { useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { useEntrance } from '../motion.js';
+import { useRevealOnMount } from '../shell/keyboard.js';
 import { Text } from '../text.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
@@ -212,6 +213,8 @@ function Month({
   readonly testID: string;
 }): React.JSX.Element {
   const bounds = { min, max, closed };
+  // A field low on the screen opens its month behind the bottom action.
+  const { anchorRef, onLayout } = useRevealOnMount();
   // Opens on the chosen day's month, else this month, else the nearest month that has a day.
   const [month, setMonth] = useState<CalendarMonth>(() => {
     const start = monthOf(value ?? now);
@@ -246,7 +249,12 @@ function Month({
     );
   };
   return (
-    <Animated.View style={[styles.month, entrance]} testID={testID}>
+    <Animated.View
+      ref={anchorRef}
+      onLayout={onLayout}
+      style={[styles.month, entrance]}
+      testID={testID}
+    >
       {years === undefined ? null : (
         <View style={styles.head}>
           {arrow('previousYear', years.previous, -12)}
@@ -281,6 +289,7 @@ function Month({
                   accessibilityRole="button"
                   accessibilityLabel={say(cell.at)}
                   accessibilityState={{ selected: cell.selected, disabled: cell.disabled }}
+                  aria-selected={cell.selected}
                   disabled={cell.disabled}
                   onPress={() => onChoose(cell.at)}
                   style={({ pressed }) => [

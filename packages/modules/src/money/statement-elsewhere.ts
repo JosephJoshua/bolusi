@@ -1,4 +1,8 @@
-import type { StatementElsewhereReq, StatementElsewhereRes } from '@bolusi/schemas';
+import type {
+  StatementElsewhereReq,
+  StatementElsewhereRes,
+  StatementLedger,
+} from '@bolusi/schemas';
 
 /** What one store recorded into the account, and until when all its devices have reported. */
 export type StoreRecorded = StatementElsewhereRes['stores'][number];
@@ -9,6 +13,8 @@ export type StatementElsewhereOutcome =
       /** This store's own, as far as its devices have reported; null when it does not use it. */
       readonly own: StoreRecorded | null;
       readonly others: readonly StoreRecorded[];
+      /** The account by the books of all of them together. */
+      readonly ledger: StatementLedger;
     }
   | {
       /** `denied`: they may not tick payments, or read Kas, at every store using the account. */

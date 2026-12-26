@@ -17,6 +17,7 @@ import {
   depositsLabel,
   positionLines,
   useMoneyPositions,
+  type DrawerNow,
 } from '../positions.js';
 
 const ROW = 'grid w-full items-center gap-x-4 px-4';
@@ -51,7 +52,7 @@ export function KasPositions({
           </>
         ) : null}
         <QueryPanel query={query} onRetry={() => setNonce((n) => n + 1)}>
-          {({ rows, deposits, uses }) => {
+          {({ rows, banks, deposits, uses }) => {
             if (rows.length === 0) {
               return (
                 <StatePanel
@@ -66,22 +67,13 @@ export function KasPositions({
               <>
                 {drawers.length === 0 ? null : (
                   <Section title={tm('money.positions.drawers')} testId={`${testId}.drawers`}>
-                    <ul className="rounded-md border border-border bg-surface">
-                      {drawers.map((drawer) => (
-                        <li
-                          key={drawer.ref}
-                          className={`${NOW_GRID} border-b border-border py-3 last:border-b-0`}
-                          data-testid={`${testId}.drawer.${drawer.ref}`}
-                        >
-                          <span className="min-w-0 break-words text-body font-semibold text-text">
-                            {drawer.name}
-                          </span>
-                          <span className="tabular text-right text-body font-semibold text-text">
-                            {formatMoney(drawer.balance)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+                    <Places places={drawers} testId={`${testId}.drawer`} />
+                  </Section>
+                )}
+                {banks.length === 0 ? null : (
+                  <Section title={tm('money.positions.banks')} testId={`${testId}.banks`}>
+                    <Places places={banks} testId={`${testId}.bank`} />
+                    <p className="text-small text-text-muted">{tm('money.positions.banksHint')}</p>
                   </Section>
                 )}
                 {/* Customers' money inside the drawers and accounts: not the store's to spend. */}
@@ -147,7 +139,7 @@ export function KasPositions({
                       ))}
                     </ul>
                   </div>
-                  {flows.length > drawers.length ? (
+                  {flows.length > drawers.length && banks.length === 0 ? (
                     <p className="text-small text-text-muted">
                       {tm('money.positions.accountsHint')}
                     </p>
@@ -194,6 +186,34 @@ export function KasPositions({
         {beforeBolusiFirst ? null : beforeBolusi}
       </div>
     </div>
+  );
+}
+
+/** Drawers, or bank accounts, with what each holds. */
+function Places({
+  places,
+  testId,
+}: {
+  readonly places: readonly DrawerNow[];
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <ul className="rounded-md border border-border bg-surface">
+      {places.map((place) => (
+        <li
+          key={place.ref}
+          className={`${NOW_GRID} border-b border-border py-3 last:border-b-0`}
+          data-testid={`${testId}.${place.ref}`}
+        >
+          <span className="min-w-0 break-words text-body font-semibold text-text">
+            {place.name}
+          </span>
+          <span className="tabular text-right text-body font-semibold text-text">
+            {formatMoney(place.balance)}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

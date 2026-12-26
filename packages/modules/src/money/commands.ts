@@ -15,6 +15,7 @@ import {
   MAX_ACCOUNT_NAME,
   MAX_CATEGORY_NAME,
   MAX_AMOUNT,
+  MAX_BANK_LINE,
   MAX_DRAWER_ROLES,
   MAX_REASON,
   MAX_REFERENCE,
@@ -38,6 +39,7 @@ import {
   type CashMoveKind,
   type ChargeAccount,
 } from './constants.js';
+import { zLateDay } from './late.js';
 import { zCategoryId } from './categories.js';
 import { feeRateSetPayload } from './bank-fees.js';
 import { zDocument, type MoneyDocument } from './documents.js';
@@ -555,6 +557,10 @@ export const moveCashInput = z
     shippingOfReturn: zUuidV7.nullable().default(null),
     /** The outside technician's repair this store cost pays (repair outside-jobs.ts). */
     outsideJob: zUuid.nullable().default(null),
+    /** The earlier day money through a bank account moved (late.ts); null for today. */
+    on: zLateDay.default(null),
+    /** The bank's words of the statement line it is recorded from, in place of a receipt. */
+    bankLine: z.string().trim().min(1).max(MAX_BANK_LINE).nullable().default(null),
   })
   .strict();
 
@@ -604,6 +610,8 @@ export async function moveCashHandler(
       receipt: kind === 'expense' ? input.receipt : null,
       shippingOfReturn: kind === 'expense' ? input.shippingOfReturn : null,
       outsideJob: kind === 'expense' ? input.outsideJob : null,
+      on: input.on,
+      bankLine: input.bankLine,
     },
     input.entryId,
   );

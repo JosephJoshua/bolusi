@@ -4,6 +4,7 @@
  * what they still owe on a phone they already took home, money going back to a customer, and an
  * owner lowering a bill.
  */
+import { DayField } from '../../screen-kit/screens/day-field.js';
 import { SpendWarningNote } from './SpendWarningNote.js';
 import { useReceiveDebt } from '../receive-debt.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
@@ -46,6 +47,7 @@ import {
   CASH_ACCOUNT,
   FROM_BANK,
   MAX_REASON,
+  OTHER_CATEGORY,
   MAX_REFERENCE,
   MONEY_PERMISSION,
 } from '../constants.js';
@@ -335,9 +337,6 @@ export function CountCashStep({
 
 // ── cash out or in ─────────────────────────────────────────────────────────────────────────────
 
-/** "Lainnya" on the category choices: a record with no category. Never a category's id. */
-export const OTHER_CATEGORY = 'other';
-
 /** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
 export function MoveCashStep({
   chrome,
@@ -396,6 +395,21 @@ export function MoveCashStep({
       </TileGrid>
     </View>
   ) : null;
+
+  const day =
+    move.day === null ? null : (
+      <View style={styles.gap}>
+        <DayField
+          label={tm('money.late.day')}
+          value={move.day.value}
+          onChange={move.day.set}
+          now={move.day.now}
+          min={move.day.min}
+          max={move.day.now}
+          testID={`${testID}.day`}
+        />
+      </View>
+    );
 
   const note = (
     <View style={styles.gap}>
@@ -491,6 +505,7 @@ export function MoveCashStep({
               {move.throughNote}
             </Text>
           )}
+          {day}
         </View>
       )}
       {categories.length === 0 ? null : (
@@ -529,6 +544,7 @@ export function MoveCashStep({
             onChange={move.bank.setTo}
             testID={`${testID}.bankTo`}
           />
+          {day}
           <View style={styles.gap} />
           <AmountField
             label={tm('money.move.bankFee')}
