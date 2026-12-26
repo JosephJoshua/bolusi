@@ -25,6 +25,7 @@ import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { NotaOrderDialog } from './NotaOrderDialog.js';
 import { FaultyNote } from './FaultyNote.js';
 import { NotaReview } from './nota-review.js';
+import { AddGoodsDialog } from './add-goods.js';
 import { OrderedLines } from './ordered-lines.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm, useVoidReceipt } from '../actions.js';
@@ -362,6 +363,22 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
     form.save,
     'purchasing.desk.receive.nota',
   );
+  // A part never ordered being added: for a nota line (its `key`), or by hand.
+  const [adding, setAdding] = useState<{
+    readonly key: string | null;
+    readonly text: string;
+  } | null>(null);
+  const addOther = (
+    <Button
+      edge="start"
+      label={tp('purchasing.receive.addOther')}
+      icon={Plus}
+      variant="text"
+      size="sm"
+      onClick={() => setAdding({ key: null, text: '' })}
+      data-testid="purchasing.desk.receive.addOther"
+    />
+  );
   return (
     <TaskDialog
       title={tp('purchasing.receive.title')}
@@ -393,11 +410,24 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
       testId="purchasing.desk.receive"
     >
       {saving.dialog}
+      {adding === null ? null : (
+        <AddGoodsDialog
+          text={adding.text}
+          picked={new Set(form.goods.map((line) => line.itemId))}
+          onPick={(item) => {
+            form.addGoods(item, adding.key);
+            setAdding(null);
+          }}
+          onClose={() => setAdding(null)}
+          testId="purchasing.desk.receive.add"
+        />
+      )}
       {reviewing ? (
         <NotaReview
           form={form}
           nota={form.nota!}
-          order={order}
+          onAdd={(row) => setAdding({ key: row.key, text: row.text })}
+          addOther={addOther}
           testId="purchasing.desk.receive.nota"
         />
       ) : (
@@ -414,11 +444,11 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
             />
           )}
           <OrderedLines
-            order={order}
             form={form}
             autoFocus={form.nota === null}
             testId="purchasing.desk.receive"
           />
+          <div>{addOther}</div>
           <TextArea
             label={tp('purchasing.receive.note')}
             value={form.note}

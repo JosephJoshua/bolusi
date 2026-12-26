@@ -324,6 +324,37 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       orderId: (await order(w)).orderId,
       lines: [{ itemId: w.battery, qty: 1, unitCost: 1000 }],
     }),
+  'a delivery of the ordered part and one not ordered, voided': async (w) => {
+    const { orderId } = await order(w);
+    const { receiptId } = await receive(w, {
+      orderId,
+      lines: [
+        { itemId: w.screen, qty: 5, unitCost: 100_000 },
+        { itemId: w.battery, qty: 2, unitCost: 1000 },
+      ],
+    });
+    const ordered = async () => {
+      const [row] = (await w.purchasing('owner').query('getOrder', { orderId, now: null })).rows;
+      return [
+        row.stage,
+        row.lines.length,
+        row.unordered.map((line: { qty: number; received: number }) => [line.qty, line.received]),
+      ];
+    };
+    const before = await ordered();
+    await w.purchasing('owner').run('voidReceipt', { orderId, receiptId, ...VOID });
+    return new Told([before, await ordered()]);
+  },
+  "a delivery of a part not ordered that is a supplier's Titip jual": async (w) =>
+    receive(w, {
+      orderId: (await order(w)).orderId,
+      lines: [{ itemId: w.consigned, qty: 1, unitCost: 1000 }],
+    }),
+  'a delivery of a part that is not there': async (w) =>
+    receive(w, {
+      orderId: (await order(w)).orderId,
+      lines: [{ itemId: NOBODY, qty: 1, unitCost: 1000 }],
+    }),
   'a delivery on a draft': async (w) =>
     receive(w, { orderId: (await order(w, { place: false })).orderId }),
   'a delivery on a cancelled order': async (w) => {

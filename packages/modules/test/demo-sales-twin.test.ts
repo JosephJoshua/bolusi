@@ -647,6 +647,14 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       }),
     );
   },
+  'no old debts, said by the owner': async (w) => {
+    await w.sales('owner').run('answerOpening', { none: true });
+    const said = (await rowsOf(w, 'openingAnswer'))[0].none;
+    await w.sales('owner').run('answerOpening', { none: false });
+    return new Told([said, (await rowsOf(w, 'openingAnswer'))[0]]);
+  },
+  'no old debts, said by the counter': (w) =>
+    w.sales('counter').run('answerOpening', { none: true }),
   'counted lower': (w) => count(w, 3),
   'counted lower with no note': (w) => count(w, 3, {}),
   'counted higher with no note': (w) => count(w, 8, {}),

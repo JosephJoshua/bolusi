@@ -9,6 +9,7 @@ import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
   ATTENTION_COUNTED_KEY,
+  ATTENTION_SECTION_COPY,
   attentionCount,
   type Attention,
   type AttentionCount,
@@ -129,6 +130,29 @@ export function rankedRowId(row: RankedRow): string {
   if ('flagged' in row) return row.flagged.conflictId;
   return row.section === 'list' ? row.id : `${row.section}.${row.id}`;
 }
+
+/** What kind of record a row is; a list says so itself. */
+export function kindTitle(row: RankedRow): string {
+  return row.section === 'list' ? '' : tn(ATTENTION_SECTION_COPY[row.section].title);
+}
+
+/** The servisan number a row is on, for search by code; none for a flagged record. */
+function rowTicketNumber(row: RankedRow): string {
+  if (row.section === 'requests') return row.request.ticket?.ticketNumber ?? '';
+  if (row.section === 'wrongGrades') return row.ticket.ticket.ticketNumber;
+  if (row.section === 'outsidePay') return row.job.ticketNumber;
+  return '';
+}
+
+/** What a search of Perlu dicek reads of a row, the same on the phone and the PC. */
+export const RANKED_SEARCH = {
+  id: rankedRowId,
+  document: (row: RankedRow) => ({
+    text: [kindTitle(row), row.line.what, row.line.on ?? '', row.line.note ?? '', row.line.meta],
+    codes: [rowTicketNumber(row)],
+  }),
+  value: () => null,
+};
 
 /** The lists with something in them, as rows. */
 export function attentionLists(attention: Attention, refused: number): readonly AttentionListRow[] {

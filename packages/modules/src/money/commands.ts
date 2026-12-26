@@ -28,6 +28,7 @@ import {
   MONEY_RECURRING_ENTITY,
   MONEY_PERMISSION,
   PAYMENT_ACCOUNT_KINDS,
+  MAX_CHECKED_AT_ONCE,
   PAYMENT_CHECK_OUTCOMES,
   SYSTEM_ACCOUNT,
   depositDocument,
@@ -402,6 +403,26 @@ export function checkPaymentHandler(
 ): CommandHandlerResult<null> {
   return {
     ops: [entryOp(ctx, MONEY_OP.paymentChecked, { outcome: input.outcome }, input.entryId)],
+    result: null,
+  };
+}
+
+export const checkPaymentsInput = z
+  .object({
+    entryIds: z.array(zUuid).min(1).max(MAX_CHECKED_AT_ONCE),
+    outcome: z.enum(PAYMENT_CHECK_OUTCOMES).nullable(),
+  })
+  .strict();
+
+/** The payments of a QRIS day answered for together: all of them, or none when one is refused. */
+export function checkPaymentsHandler(
+  input: z.output<typeof checkPaymentsInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: [...new Set(input.entryIds)].map((entryId) =>
+      entryOp(ctx, MONEY_OP.paymentChecked, { outcome: input.outcome }, entryId),
+    ),
     result: null,
   };
 }

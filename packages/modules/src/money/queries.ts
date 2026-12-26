@@ -1603,6 +1603,26 @@ async function paymentChecksHandler(
     )
     .orderBy('createdAt', 'asc')
     .orderBy('id', 'asc');
+  // The store's own QRIS is checked a day at a time (`qrisDays`): here only one found missing.
+  if (input.between === undefined && (input.open || input.matchedSince !== undefined)) {
+    query = query.where((eb) =>
+      eb.or([
+        eb('checkedOutcome', '=', 'missing'),
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('moneyAccounts as q')
+              .select('q.id')
+              .whereRef('q.tenantId', '=', 'moneyEntries.tenantId')
+              .where('q.kind', '=', 'qris')
+              .where(
+                sql<boolean>`'account:' || ${sql.ref('q.id')} = ${sql.ref('moneyEntries.account')}`,
+              ),
+          ),
+        ),
+      ]),
+    );
+  }
   if (input.matchedSince !== undefined) {
     query = query
       .where('checkedOutcome', '=', 'matched')

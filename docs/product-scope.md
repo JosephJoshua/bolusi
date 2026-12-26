@@ -517,6 +517,14 @@ book for repairs and starts the store's money ledger.
   matched is flagged in Perlu dicek. Bank fees are not covered. A direct
   connection to BCA's machines waits for BCA to accept Bolusi and give its
   integration document.
+- **QRIS a day at a time** (Joseph, 2026-12-26): the bank pays the store's own QRIS out
+  in batches, so Cocokkan mutasi lists it as one line for each method and store day:
+  the total, how many payments, and about what arrives after the bank's fee. "Cocok"
+  answers for the payments the line was shown with; one that syncs later comes back as
+  a line of its own. Opened, a payment that never came is flagged "Tidak ada" alone and
+  leaves the total. Today's line does not count as waiting until the day is over. The
+  counter types nothing. A payment flagged missing can be cancelled, or an owner asked
+  to, from its own row.
 - **Refunds are owners':** the counter gives back only what a customer paid
   beyond their bill, through the method they paid with (a cancelled servisan's
   DP less its fee, an overpayment). Anything more, a lower bill or a cancelled
@@ -1430,6 +1438,10 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
 - It leads with Uang masuk hari ini, Servisan masih di toko (with how many are late) and
   Perlu dicek. Every figure says its comparison in words and opens what it is made of, down
   to the real list. Saved Tanya AI charts sit below the built-in cards.
+- Under "Pembayaran masuk", which counts what came in before anything went back, a second line says
+  what customers were given back over the same days and stores ("Rp 150.000 dikembalikan",
+  2026-12-26): returned goods, a servisan's DP or overpayment, Titipan paid out. A cancelled refund
+  and money put into Titipan do not count, and nothing is said when none was given back.
 - Laba rugi per store (owner decision 2026-12-09): owners see this month so far beside the whole of
   last month, each store's result or one store's lines. Parts are counted when used, and goods sold
   at the counter when sold (Penjualan barang beside Modal barang terjual), at the store's average cost; counts, lost Kiriman and supplier credits count as stock differences; pay counts
@@ -1469,6 +1481,12 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
 - Owners open the app on Beranda; Manajer keep opening on Perlu dicek; staff are unchanged.
 - Perlu dicek is one ranked list (2026-12-22): people waiting come first, then money at risk
   (the largest first), then the rest.
+- The phone searches Perlu dicek and marks several records checked together as the PC does
+  (2026-12-26): the search forgives typos and reads the kind picked or every kind; in one kind a
+  long press ticks flagged records. Each is judged by itself, and those refused are named and stay.
+- On the phone, pulling a place's page or list down syncs and reads it again (2026-12-26). It ends
+  within 10 seconds, the sync going on behind it, and with no internet it says so. Records, steps
+  and Latihan are not pulled down.
 - Figures are counted on the server for what the person may read, never stored on the
   device. Offline, Beranda says so and the real lists still work.
 - Owners of several stores act on every store from one phone (2026-12-09): a store
@@ -1704,7 +1722,11 @@ of each entry is the opening balance (equity).
 An owner's Perlu dicek lists what a store still lacks before its first day ("Siapkan toko",
 2026-12-22): karyawan, a Manajer still at Rp 0, items, reseller prices, the first cash count, the
 debts above, then its slips and payment methods. A step leaves once done, "Utang dan bon lama" at
-the first payment, and the whole list two weeks after that payment.
+the first payment, and the whole list two weeks after that payment. A store that owed nothing and
+was owed nothing says so on "Catat utang dan bon lama" ("Tidak ada", 2026-12-26): whoever may enter
+the old debts answers, once for every device of the store, and the page says who and when. The
+answer can be taken back ("Ubah jawaban"), and a debt can still be entered later; it then stands
+instead of the answer.
 
 ## Supplier warranty claims and Titip jual (2026-12-16)
 
@@ -2250,6 +2272,22 @@ Agreed with the owner on 2026-12-25 ("Yes, all three").
   their last pay as it does for someone deactivated, but expects neither attendance nor a month's pay
   for the time they work elsewhere. Their own phone gets nothing new from it. What they made there
   before leaving and synced later waits in Perlu dicek.
+
+## Goods a supplier sent that were never ordered (2026-12-26)
+
+Agreed with the owner on 2026-12-26: staff add them in Terima barang with one tap, so their stock
+and cost are not left out.
+
+- A nota line on no ordered part offers "Tambah" with the one Barang item it plainly is, or opens
+  the item picker (a new item too, for whoever may add items). "Tambah barang lain" does it by hand.
+- They are saved in the same delivery, by whoever may receive goods, as stock with its cost. Who may
+  not see prices leaves the price missing, as for any line. Titip jual is refused: it is not bought.
+- The order lists them as "Tidak dipesan". They never complete it or hide a part still to come, and
+  they are on the bill made from it, marked "Tidak dipesan". They can go back to the supplier
+  ("Retur barang"), and a new bill leaves out what went back.
+- Every such delivery is flagged in Perlu dicek with who received it, until it is marked checked,
+  also when the goods went back since. A voided delivery keeps its place in the order's history.
+- Devices need the update to add them; deliveries already saved are read the same way.
 
 ## Barang, Belanja and Gudang: prices and losses (2026-12-25)
 

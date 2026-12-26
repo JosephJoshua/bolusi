@@ -741,7 +741,19 @@
       "missing": "Not on the slip",
       "doneMissing": "{title} marked as not on the slip.",
       "none": "No card payment is recorded for this settlement."
-    }
+    },
+    "qris": {
+      "arrives": "About {amount} arrives after the bank’s fee",
+      "named": "{name} {date}",
+      "ask": "Flag the payment that is not on the statement.",
+      "empty": "No payment left to check here.",
+      "view": "See",
+      "fee": "Estimated bank fee",
+      "net": "Should arrive"
+    },
+    "voidLabel": "Cancel payment {title} {amount}",
+    "open": "Open",
+    "voided": "Payment cancelled."
   },
   "statement": {
     "action": "Match with a file",

@@ -481,6 +481,7 @@ export function Root({
   // Who has read more than this phone holds since they signed in (or another store, on a visit):
   // that leaves its memory at a lock, and so do their screens; anyone else's stay for their return.
   const readBeyond = useRef<string | null>(null);
+  const pullSync = useCallback(() => sync?.syncNow() ?? Promise.resolve(null), [sync]);
   const forgetPushRoute = useCallback(() => setPushRoute(null), []);
   /**
    * The notes surface for the CURRENT session (task 119).
@@ -1570,6 +1571,7 @@ export function Root({
         removedName={sessionSnapshot?.removedName}
         sync={shell.sync}
         onSyncNow={() => sync?.requestManual()}
+        onPullSync={sync === null ? undefined : pullSync}
         // 06 §5.2 (e) — the media loop's manual trigger, the exact counterpart of `onSyncNow` one
         // line up. `MediaClient.requestManual()` shipped in task 82 with ZERO production callers
         // while `SyncClient.requestManual()` was wired here all along; this is the missing line.

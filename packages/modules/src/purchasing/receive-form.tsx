@@ -39,8 +39,10 @@ import {
   type NotaFill,
   type NotaMatch,
 } from './nota-match.js';
+import type { NotaOrderItem } from './nota-order.js';
+import { usePlainItems } from './nota-sources.js';
 import { receivedTotal, receiveStart } from './order-form.js';
-import { stillToCome, type OrderDetailRow, type OrderLineRow } from './queries.js';
+import { isUnordered, stillToCome, type OrderDetailRow, type OrderLineRow } from './queries.js';
 import { usePurchasingRuntime } from './runtime.js';
 
 /** Where one page's reading stands. */
@@ -56,15 +58,20 @@ export interface NotaPage {
   readonly poor: boolean;
 }
 
+/** A part of Barang, as adding one that was never ordered names it. */
+export type Goods = Pick<NotaOrderItem, 'id' | 'name'>;
+
 /** One line read off the nota, where it is, and the part it fills. */
 export interface NotaRow extends NotaFill {
   /** From 1, across every page, as the table numbers it. */
   readonly number: number;
-  /** The order's part it fills, or null when it is no part of this order. */
+  /** The part it fills: the order's, or one added that was never ordered; null when on neither. */
   readonly itemId: string | null;
   readonly partName: string | null;
-  /** How many of its part are still to come on the order, or null when it is on no part. */
+  /** How many of its part are still to come on the order, or null when it is on none of its parts. */
   readonly ordered: number | null;
+  /** Its part was added, never ordered. */
+  readonly unordered: boolean;
   /**
    * The numbers of every line of its part when the nota has several, this one's too: they add up,
    * and the first holds the part's count and price. Empty when it is the only one, or on no part.
@@ -82,6 +89,8 @@ export interface NotaRow extends NotaFill {
    * clearly that matched nothing is offered no part; nor is a part offered on two lines.
    */
   readonly suggest: { readonly itemId: string; readonly name: string } | null;
+  /** For a line on no part: the one part of Barang it plainly is, to add with a tap. */
+  readonly offer: Goods | null;
   /**
    * What of it wants a look and nobody has said is right, in a few words each: of the line itself
    * first, then, on the line that leads, of its part's count and price.
@@ -152,10 +161,26 @@ export interface NotaScan {
   readonly confirm: (key: string) => void;
   /** Take back a `confirm`. */
   readonly unconfirm: (key: string) => void;
+  /**
+   * What takes a settled line back to be looked at: first what a person said was right, then the
+   * part never ordered it was added as, which leaves with its last line. Null when nothing does.
+   */
+  readonly undo: (row: NotaRow) => (() => void) | null;
 }
 
 export interface ReceiveForm {
   readonly runner: ActionRunner;
+  /** Every part that can be counted in: the order's, then those added that were never ordered. */
+  readonly goods: readonly OrderLineRow[];
+  /** Of the added parts, those no nota line fills. */
+  readonly byHand: readonly OrderLineRow[];
+  /**
+   * Counts in a part the supplier sent that was never ordered: the part a nota line is (its `key`),
+   * or one of it by hand. A part that is on the order after all is counted there.
+   */
+  readonly addGoods: (item: Goods, key?: string | null) => void;
+  /** Takes an added part out again; the nota lines it was added for are to look at again. */
+  readonly removeGoods: (itemId: string) => void;
   readonly counts: Readonly<Record<string, number>>;
   readonly setCount: (itemId: string, qty: number) => void;
   /** Typed digits per part, kept apart from the count so a part set to 0 and back keeps its price. */
@@ -217,6 +242,8 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
   // The person's own picks, laid over the match however many pages come and go.
   const [picks, setPicks] = useState<readonly NotaPick[]>([]);
   const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(new Set());
+  // Parts never ordered that came along. One added for a nota line is here while a line fills it.
+  const [added, setAdded] = useState<readonly (Goods & { readonly byHand: boolean })[]>([]);
 
   const { capturePhoto, readNota } = runtime;
   const { pages, add, again, stopWaiting, remove } = usePaperPages(
@@ -259,17 +286,26 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
   }, [add, offered, order.notaPhotos, order.receipts, removed]);
 
   const match = useMemo(
-    () => matchPages(order.lines, pages, order.supplierWords, picks),
-    [order.lines, pages, order.supplierWords, picks],
+    () => matchPages(order.lines, pages, order.supplierWords, picks, added),
+    [order.lines, pages, order.supplierWords, picks, added],
+  );
+  const goods = useMemo(
+    () => [
+      ...order.lines,
+      ...added
+        .filter((item) => item.byHand || match?.fills[item.id] !== undefined)
+        .map(unorderedLine),
+    ],
+    [order.lines, added, match],
   );
   const filled = useMemo(
-    () => filledBy(order.lines, match, start, typedNow(typedCounts, match)),
-    [order.lines, match, start, typedCounts],
+    () => filledBy(goods, match, start, typedNow(typedCounts, match)),
+    [goods, match, start, typedCounts],
   );
   const counts = { ...filled.counts, ...typedNow(typedCounts, match) };
   const prices = { ...filled.prices, ...typedNow(typedPrices, match) };
   const odd = useOddCostCheck(
-    order.lines.map((line) => ({
+    goods.map((line) => ({
       itemId: line.itemId,
       name: line.name,
       unitCost:
@@ -278,6 +314,9 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
           : null,
     })),
   );
+
+  const setCount = (itemId: string, value: number): void =>
+    setTypedCounts((now) => ({ ...now, [itemId]: { value, on: keysOn(match, itemId) } }));
 
   const take = (): void => {
     if (capturePhoto === undefined) return;
@@ -294,7 +333,7 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
     );
   };
 
-  const assign = (key: string, itemId: string | null): void => {
+  const assign = (key: string, itemId: string | null, settled = true): void => {
     if (match === null) return;
     const next = reassign(match, key, itemId);
     if (next === match) return;
@@ -305,20 +344,52 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
     for (const line of match.extra) off.delete(line.key);
     setConfirmed((now) => {
       const left = new Set([...now].filter((one) => !off.has(one)));
-      return itemId === null ? left.add(key) : left;
+      return itemId === null && settled ? left.add(key) : left;
     });
     setTypedCounts((now) => moveTyped(now, match, next, key));
     setTypedPrices((now) => moveTyped(now, match, next, key));
   };
 
-  const view = useMemo(
-    () => notaView(order.lines, pages, match, confirmed, filled.counts, typedCounts, slow),
-    [order.lines, pages, match, confirmed, filled.counts, typedCounts, slow],
-  );
+  const plain = usePlainItems(order.supplierId, match?.extra.map((line) => line.text) ?? []);
+  const view = useMemo(() => {
+    const seen = notaView(goods, pages, match, confirmed, filled.counts, typedCounts, slow);
+    return { ...seen, rows: seen.rows.map((row) => withOffer(row, plain, order.lines)) };
+  }, [goods, pages, match, confirmed, filled.counts, typedCounts, slow, plain, order.lines]);
+
+  const addGoods = (item: Goods, key: string | null = null): void => {
+    const ordered = order.lines.some((line) => line.itemId === item.id);
+    if (!ordered && goods.length >= MAX_ORDER_LINES) return;
+    if (!ordered) {
+      setAdded((now) => {
+        const had = now.find((one) => one.id === item.id);
+        return [
+          ...now.filter((one) => one !== had),
+          { id: item.id, name: item.name, byHand: key === null || had?.byHand === true },
+        ];
+      });
+    }
+    if (key !== null) return assign(key, item.id);
+    // One came, until the person says how many; a part already counted keeps its count.
+    if ((counts[item.id] ?? 0) === 0) setCount(item.id, 1);
+  };
+  const removeGoods = (itemId: string): void => {
+    const keys = keysOn(match, itemId);
+    setAdded((now) => now.filter((one) => one.id !== itemId));
+    setPicks((now) => [...now, ...keys.map((key): NotaPick => [key, null])]);
+    setConfirmed((now) => new Set([...now].filter((key) => !keys.includes(key))));
+    setTypedCounts((now) => without(now, itemId));
+    setTypedPrices((now) => without(now, itemId));
+  };
   // What saying a line is right settles: the line, and what its part comes to on it.
   const settles = (key: string): readonly string[] => {
     const led = Object.entries(match?.fills ?? {}).find(([, lines]) => lines[0]?.key === key);
     return led === undefined ? [key] : [key, partKey(...led)];
+  };
+
+  const unconfirm = (key: string): void => {
+    const back = settles(key);
+    setConfirmed((now) => new Set([...now].filter((one) => !back.includes(one))));
+    setPicks((now) => now.filter(([at, , kept]) => !(at === key && kept === true)));
   };
 
   const nota: NotaScan | null = offered
@@ -331,25 +402,32 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
         },
         again,
         stopWaiting,
-        assign,
+        assign: (key, itemId) => assign(key, itemId),
         confirm: (key) => {
           setConfirmed((now) => new Set([...now, ...settles(key)]));
           const row = view.rows.find((one) => one.key === key);
           if (row !== undefined) setPicks((now) => [...now, [key, row.itemId, true]]);
         },
-        unconfirm: (key) => {
-          const back = settles(key);
-          setConfirmed((now) => new Set([...now].filter((one) => !back.includes(one))));
-          setPicks((now) => now.filter(([at, , kept]) => !(at === key && kept === true)));
+        unconfirm,
+        undo: ({ key, itemId, confirmed: said, unordered }) => {
+          if (said) return () => unconfirm(key);
+          if (!unordered || itemId === null) return null;
+          const stays =
+            keysOn(match, itemId).length > 1 ||
+            added.some((one) => one.id === itemId && one.byHand);
+          return () => (stays ? assign(key, null, false) : removeGoods(itemId));
         },
       }
     : null;
 
   return {
     runner,
+    goods,
+    byHand: goods.filter((line) => isUnordered(line) && match?.fills[line.itemId] === undefined),
+    addGoods,
+    removeGoods,
     counts,
-    setCount: (itemId, value) =>
-      setTypedCounts((now) => ({ ...now, [itemId]: { value, on: keysOn(match, itemId) } })),
+    setCount,
     prices,
     setPrice: (itemId, value) =>
       setTypedPrices((now) => ({ ...now, [itemId]: { value, on: keysOn(match, itemId) } })),
@@ -365,10 +443,38 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
     odd,
     waiting: reading ? tp('purchasing.receive.nota.waiting') : null,
     save: () => {
-      if (odd.passes()) saveReceipt(counts, note, prices, wordsToKeep(match, confirmed, picks));
+      if (odd.passes())
+        saveReceipt(goods, counts, note, prices, wordsToKeep(match, confirmed, picks));
     },
     nota,
   };
+}
+
+/** An added part as a line of the order that asked for none of it. */
+const unorderedLine = (item: Goods): OrderLineRow => ({
+  itemId: item.id,
+  name: item.name,
+  qty: 0,
+  received: 0,
+  returned: 0,
+  inPack: null,
+  itemPack: null,
+});
+
+function without<T>(typed: TypedParts<T>, itemId: string): TypedParts<T> {
+  return Object.fromEntries(Object.entries(typed).filter(([id]) => id !== itemId));
+}
+
+/** A line on no part, with the part of Barang it plainly is; one that is on the order is picked there. */
+function withOffer(
+  row: NotaRow,
+  plain: ReadonlyMap<string, Goods>,
+  ordered: readonly Pick<OrderLineRow, 'itemId'>[],
+): NotaRow {
+  const offer = row.itemId === null ? plain.get(row.text) : undefined;
+  return offer === undefined || ordered.some((line) => line.itemId === offer.id)
+    ? row
+    : { ...row, offer };
 }
 
 /** The read pages matched as one nota, with the person's picks laid over; null before one is read. */
@@ -377,13 +483,17 @@ export function matchPages(
   pages: readonly Pick<PaperPage<ReadNotaRes>, 'mediaId' | 'result'>[],
   words: OrderDetailRow['supplierWords'],
   picks: readonly NotaPick[],
+  /** Parts added that were never ordered: a line is one of them only where a person put it there. */
+  added: readonly Goods[] = [],
 ): NotaMatch | null {
   if (pages.every((page) => page.result === null)) return null;
   const read = pages.map((page) => ({ ...(page.result ?? UNREAD), mediaId: page.mediaId }));
-  return picks.reduce(
-    (now, [key, itemId, kept]) => reassign(now, key, itemId, kept),
-    matchNota(lines, read, words),
-  );
+  const matched = matchNota(lines, read, words);
+  const names = new Map([...matched.names, ...added.map(({ id, name }) => [id, name] as const)]);
+  return picks.reduce<NotaMatch>((now, [key, itemId, kept]) => reassign(now, key, itemId, kept), {
+    ...matched,
+    names,
+  });
 }
 
 /**
@@ -570,7 +680,8 @@ export function notaView(
   const rows: NotaRow[] = every.map((fill, index) => {
     const itemId = onPart.get(fill.key) ?? null;
     const part = lines.find((line) => line.itemId === itemId);
-    const ordered = part === undefined ? null : stillToCome(part);
+    const unordered = part !== undefined && isUnordered(part);
+    const ordered = part === undefined || unordered ? null : stillToCome(part);
     const same = itemId === null ? [] : match!.fills[itemId]!;
     const leads = same[0]?.key === fill.key;
     const { qty, pricesDiffer } = partOfLines(same.length === 0 ? [fill] : same);
@@ -600,11 +711,13 @@ export function notaView(
       itemId,
       partName: part?.name ?? null,
       ordered,
+      unordered,
       together: same.length > 1 ? same.map((one) => numberOf.get(one.key)!) : [],
       leads,
       over,
       confirmed: settled || partSettled,
       suggest: null,
+      offer: null,
       why,
       check: why.length > 0,
     };
@@ -616,6 +729,7 @@ export function notaView(
       : lines
           .filter(
             (line) =>
+              !isUnordered(line) &&
               match.fills[line.itemId] === undefined &&
               (stillToCome(line) > 0 || (now[line.itemId] ?? 0) > 0),
           )
@@ -805,6 +919,13 @@ export function notaFilterLabels(nota: Pick<NotaScan, 'rows' | 'missing' | 'summ
     all: tp('purchasing.receive.nota.filterAll', { count: nota.rows.length + nota.missing.length }),
     check: tp('purchasing.receive.nota.filterCheck', { count: nota.summary?.toCheck ?? 0 }),
   };
+}
+
+/** What adding a line's part says: the part it plainly is, or that one is still to be picked. */
+export function notaAddLabel(row: Pick<NotaRow, 'offer'>): string {
+  return row.offer === null
+    ? tp('purchasing.receive.add')
+    : tp('purchasing.receive.addNamed', { name: row.offer.name });
 }
 
 /** What "Sudah benar" settles on a marked row, said for its reason. */
