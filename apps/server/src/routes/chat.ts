@@ -9,9 +9,12 @@ import {
   CHAT_LEVEL_HEADER,
   CHAT_PRESENCE_HOLD_MS,
   zChatActiveRequest,
+  zChatDayQuery,
   zChatHistoryQuery,
   zChatPresenceRequest,
   zChatTypingRequest,
+  storeDayStart,
+  type ChatDayResponse,
   type ChatPresence,
   type ChatTold,
   type ChatOverseeResponse,
@@ -36,6 +39,7 @@ import {
 } from '../chat/presence.js';
 import { createReadWakes } from '../chat/read-wakes.js';
 import {
+  chatDay,
   chatDevices,
   chatHistory,
   chatPeople,
@@ -290,6 +294,18 @@ export function createChatRouter(deps: ServerDeps, board: ChatTypingBoard) {
           ...page,
           messages: readableAt(levelOf(c), page.messages),
         };
+        return c.json(body);
+      }),
+    )
+    .get('/conversations/:id/day', (c) =>
+      withIdentityErrors(c, async () => {
+        const id = zUuid.safeParse(c.req.param('id'));
+        const query = zChatDayQuery.safeParse(c.req.query());
+        if (!id.success || !query.success) throw new ApiError('VALIDATION_FAILED');
+        const body: ChatDayResponse | null = await withTenant(c, async (db) =>
+          chatDay(db, await actorOf(c, db), id.data, storeDayStart(query.data.day)),
+        );
+        if (body === null) throw new ApiError('NOT_FOUND');
         return c.json(body);
       }),
     )

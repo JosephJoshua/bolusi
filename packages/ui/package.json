@@ -13,6 +13,10 @@
       "types": "./dist/tokens.d.ts",
       "default": "./dist/tokens.js"
     },
+    "./person-photo": {
+      "types": "./dist/person-photo.d.ts",
+      "default": "./dist/person-photo.js"
+    },
     "./brand": {
       "types": "./dist/brand.d.ts",
       "default": "./dist/brand.js"

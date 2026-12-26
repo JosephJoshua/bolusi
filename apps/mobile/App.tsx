@@ -111,8 +111,11 @@ import {
   staffChatCardsOf,
   useLeftChat,
   LeftAsProvider,
+  PersonPhotos,
+  type PersonPhotoControls,
   type HeldRecords,
   type StaffChatCards,
+  type LocationAccess,
   type StaffChatFiles,
   type StaffChatPhotos,
   type ChatPhotoParts,
@@ -120,6 +123,8 @@ import {
   type VideoCapture,
   type VideoPlayback,
 } from '@bolusi/modules/screen-kit';
+import { PersonPhotoSheet } from './src/screens/PersonPhotoSheet.js';
+import type { PersonPhotoPicker } from './src/media/person-photo-picker.js';
 import { leaveStep, Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { renderZone } from './src/navigation/RootNavigator.js';
@@ -130,6 +135,8 @@ import {
   withRoute,
   type UserWorkspace,
 } from '@bolusi/device/state/user-workspaces';
+import { ShareInSheet } from './src/screens/chat/ShareInSheet.js';
+import type { SharedIn, ShareInPort, ShareKeeper } from './src/share-in/share-in.js';
 import { useHardwareBack } from './src/navigation/useHardwareBack.js';
 import {
   backTarget,
@@ -213,6 +220,7 @@ import type { CaptureSurface } from './src/media/CaptureHost.js';
 import { createAskPhotoReader } from '@bolusi/device/media/ask-photo';
 import type { SignatureSurface } from './src/media/SignatureHost.js';
 import { SignaturePadScreen } from './src/media/SignaturePadScreen.js';
+import { phoneHandoff, type SentFilesPlatform } from './src/media/sent-files.js';
 import type { VideoSurface } from './src/media/VideoHost.js';
 import { VideoScreen } from './src/media/VideoScreen.js';
 import type { ScanSurface } from './src/media/ScanHost.js';
@@ -577,6 +585,10 @@ export interface AppProps {
   readonly assistant?: AssistantControls | undefined;
   /** The signed-in person's chats; absent where the device cannot reach the staff chat. */
   readonly chat?: ChatController | undefined;
+  /** Colleagues' profile photos, for the avatars; absent, and in Latihan, they are initials. */
+  readonly personPhotos?: PersonPhotoControls | undefined;
+  /** This phone's camera and gallery for the person's own profile photo. */
+  readonly personPhotoPicker?: PersonPhotoPicker | undefined;
   /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
   readonly overview?: OverviewControls | undefined;
   /** The microphone for Tanya AI's questions asked out loud; absent where nothing can record. */
@@ -587,13 +599,18 @@ export interface AppProps {
   readonly pickQuestionFile?: ChatPhotoParts['pickFile'];
   /** Keeping and playing voice notes in the staff chat; absent where the device can do neither. */
   readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
-  /** Chat: choosing a PDF and handing one to the app that opens it; absent on a device without them. */
+  /** Chat: choosing a document or a saved video, and what the phone does with a sent file. */
   readonly chatFiles?:
-    | {
-        readonly pick: NonNullable<StaffChatFiles['pick']>;
-        readonly hand: (uri: string, name: string) => Promise<boolean>;
-      }
-    | undefined;
+    (Pick<StaffChatFiles, 'pick' | 'pickVideo'> & { readonly hand: SentFilesPlatform }) | undefined;
+  /** Chat: reads where the phone is, for "Kirim lokasi saya"; absent where it cannot. */
+  readonly chatLocation?: LocationAccess | undefined;
+  /** What another app shared in, waiting for the person signed in; null for nothing. */
+  readonly sharedIn?: SharedIn | null | undefined;
+  /** How it is read, and kept as theirs once they send it. */
+  readonly shareIn?:
+    { readonly port: ShareInPort; readonly keeper: ShareKeeper | undefined } | undefined;
+  /** It was sent, or let go. */
+  readonly onSharedInDone?: ((share: SharedIn) => void) | undefined;
   /** Chat: the video recorder and player; absent on a device without them. */
   readonly chatVideos?: { readonly record: VideoCapture; readonly play: VideoPlayback } | undefined;
   readonly locale: Locale;
@@ -643,7 +660,12 @@ export type ShownPage = ShellRoute | HomeTab;
 export default function App(props: AppProps): React.JSX.Element {
   return (
     <LeftAsProvider personId={props.session?.userId ?? null}>
-      <AppScreens {...props} />
+      <PersonPhotos
+        photos={props.personPhotos}
+        mayRemove={props.repair?.hasPermission(PLATFORM_PERMISSION.chatReadAll) === true}
+      >
+        <AppScreens {...props} />
+      </PersonPhotos>
     </LeftAsProvider>
   );
 }
@@ -675,6 +697,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
   const [switching, setSwitching] = useState(false);
   // The avatar's menu (switch user, settings), open over the home surface.
   const [accountMenu, setAccountMenu] = useState(false);
+  /** "Foto profil", opened from the account menu. */
+  const [ownPhoto, setOwnPhoto] = useState(false);
   // The search over every place shown here, opened from the header over the place in front.
   const [searching, setSearching] = useState(false);
   // What was searched, kept when a result opens so the next search starts on it. Back drops it, and
@@ -1475,7 +1499,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
   const chatPhotoSource = props.repair ?? props.notes;
   const chatPick = props.repair?.pickPhoto;
   const chatPickMany = props.repair?.pickPhotos;
-  const chatShare = props.repair?.sharePhoto;
   const chatPhotos = useMemo<StaffChatPhotos | undefined>(
     () =>
       chatPhotoSource === undefined
@@ -1485,9 +1508,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
             pick: chatPick,
             pickMany: chatPickMany,
             load: chatPhotoSource.loadThumbnail,
-            share: chatShare,
           },
-    [chatPhotoSource, chatPick, chatPickMany, chatShare],
+    [chatPhotoSource, chatPick, chatPickMany],
   );
   // And in a question to Tanya AI, sent as a small copy; the file stays on this phone.
   const base64Of = props.fileBase64;
@@ -1530,17 +1552,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
         ? undefined
         : {
             pick: chatFileParts.pick,
-            open: async (file) => {
-              const here = await chatPhotoSource.loadThumbnail({
-                kind: 'signed',
-                mediaId: file.mediaId,
-                sha256: file.sha256,
-                mime: file.mime,
-              });
-              if (here.kind === 'unavailable') return 'unavailable';
-              if (here.kind !== 'ready') return 'failed';
-              return (await chatFileParts.hand(here.uri, file.name)) ? 'opened' : 'failed';
-            },
+            pickVideo: chatFileParts.pickVideo,
+            handoff: phoneHandoff(chatPhotoSource.loadThumbnail, chatFileParts.hand),
           },
     [chatPhotoSource, chatFileParts],
   );
@@ -1724,6 +1737,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
     return () => clearTimeout(timer);
   }, [capturing, landing]);
   const onPushRouteTaken = useLatestCallback(() => props.onPushRouteTaken?.());
+  // Something shared in is asked about over whatever is open, which stays as it was under it.
+  const shareInParts = props.shareIn;
+  const sharedIn =
+    inShell && !capturing && shareInParts !== undefined ? (props.sharedIn ?? null) : null;
   useEffect(() => {
     if (!inShell) {
       // Never the next person's: a store still opening when the phone locked opens nothing.
@@ -4469,6 +4486,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                               voices={chatVoices}
                                               videos={chatVideos}
                                               files={chatFiles}
+                                              location={props.chatLocation}
                                               cards={chatCards}
                                               canAnnounce={
                                                 props.practice === undefined &&
@@ -4574,7 +4592,9 @@ function AppScreens(props: AppProps): React.JSX.Element {
       {currentUser === null ||
       zone.kind !== 'shell' ||
       zone.route !== 'home' ||
-      accountMenu ? null : showsClock && payRuntime !== null ? (
+      sharedIn !== null ||
+      accountMenu ||
+      ownPhoto ? null : showsClock && payRuntime !== null ? (
         <PayRuntimeProvider runtime={payRuntime}>
           <ClockAsk
             key={currentUser.id}
@@ -4616,6 +4636,17 @@ function AppScreens(props: AppProps): React.JSX.Element {
                   else leaveHome(() => setSwitching(true));
                 }}
                 testID="account-menu-switch-user"
+              />
+            )}
+            {props.personPhotos === undefined || props.personPhotoPicker === undefined ? null : (
+              <ListRow
+                leading={<Icon name="camera" size={size.iconInline} color={color.text} />}
+                primaryText={t('auth.profilePhoto.title')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  setOwnPhoto(true);
+                }}
+                testID="account-menu-photo"
               />
             )}
             {showsClock ? (
@@ -4678,10 +4709,43 @@ function AppScreens(props: AppProps): React.JSX.Element {
           </Rows>
         </Sheet>
       ) : null}
+      {sharedIn !== null && shareInParts !== undefined && currentUser !== null ? (
+        <ShareInSheet
+          key={sharedIn.id}
+          share={sharedIn}
+          port={shareInParts.port}
+          chat={props.chat}
+          keeper={shareInParts.keeper}
+          now={props.clock ?? systemClock.now}
+          onSent={(conversationId) => {
+            props.onSharedInDone?.(sharedIn);
+            leaveUncovered(() =>
+              setTapped({
+                request: { route: 'home', chatConversationId: conversationId },
+                storeId: undefined,
+              }),
+            );
+          }}
+          onClose={() => props.onSharedInDone?.(sharedIn)}
+        />
+      ) : null}
+      {ownPhoto &&
+      currentUser !== null &&
+      zone.kind === 'shell' &&
+      props.personPhotoPicker !== undefined ? (
+        <PersonPhotoSheet
+          userId={currentUser.id}
+          initials={currentUser.initials}
+          picker={props.personPhotoPicker}
+          onClose={() => setOwnPhoto(false)}
+        />
+      ) : null}
       {props.onAnswerNotifications != null &&
+      sharedIn === null &&
       zone.kind === 'shell' &&
       zone.route !== 'deviceSetup' &&
       !accountMenu &&
+      !ownPhoto &&
       modal === null ? (
         // On the work screen, after unlock, with the reason before the OS asks (never at boot).
         <ConfirmSheet

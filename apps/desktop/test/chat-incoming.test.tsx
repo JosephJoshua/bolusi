@@ -61,6 +61,7 @@ const file = (name: string, type: string): File => new File(['x'], name, { type 
 const picture = (n = 1): File => file(`${String(n)}.png`, 'image/png');
 const pictures = (n: number): File[] => Array.from({ length: n }, (_, at) => picture(at));
 const PDF = file('nota.pdf', 'application/pdf');
+const CLIP = file('rusak.mp4', 'video/mp4');
 const kept = {
   kind: 'file',
   mediaId: 'pdf',
@@ -158,14 +159,14 @@ describe('photos brought into a message', () => {
     expect([now().photos.length, now().photoFailed, now().photosComing]).toEqual([2, true, false]);
   });
 
-  it('are the only thing taken, but for one PDF alone', async () => {
-    const excel = file('stok.xlsx', 'application/vnd.ms-excel');
+  it('are taken beside nothing else: a document or a video goes alone', async () => {
+    const program = file('hadiah.apk', 'application/vnd.android.package-archive');
     const { now, bring } = room();
-    await bring(excel);
+    await bring(program);
     expect([now().photoNote, now().photos.length]).toEqual(['notPhoto', 0]);
     await bring(PDF);
     expect([now().photoNote, now().file]).toEqual([null, kept]);
-    // Beside a PDF nothing else goes.
+    // Beside a document nothing else goes.
     await bring(picture());
     expect([now().photoNote, now().photos.length, now().bringing]).toEqual([
       'blocked',
@@ -177,11 +178,25 @@ describe('photos brought into a message', () => {
     expect([mixed.now().photos.length, mixed.now().file, mixed.now().photoNote]).toEqual([
       1,
       null,
-      'onePdf',
+      'oneFile',
     ]);
     const two = room();
     await two.bring(PDF, PDF);
-    expect([two.now().file, two.now().photoNote]).toEqual([null, 'onePdf']);
+    expect([two.now().file, two.now().photoNote]).toEqual([null, 'oneFile']);
+    const clip = {
+      kind: 'video',
+      mediaId: 'clip',
+      sha256: 'c'.repeat(64),
+      mime: 'video/mp4',
+      sizeBytes: 1,
+      durationMs: 9_000,
+    } as const;
+    const film = room({ keepVideo: () => Promise.resolve(clip) });
+    await film.bring(CLIP);
+    expect([film.now().video, film.now().photoNote]).toEqual([clip, null]);
+    const long = room({ keepVideo: () => Promise.resolve('videoTooLong') });
+    await long.bring(CLIP);
+    expect([long.now().video, long.now().fileTrouble]).toEqual([null, 'videoTooLong']);
   });
 
   it('are not put into an earlier message being changed', async () => {
@@ -237,7 +252,9 @@ describe('the open conversation on the PC', () => {
     const room = page();
     const lines = screen.getByTestId(`${T}.lines`);
     fireEvent.dragOver(lines, { dataTransfer: data([picture()]) });
-    expect(screen.getByTestId(`${T}.drop`).textContent).toBe('Lepaskan foto atau PDF di sini');
+    expect(screen.getByTestId(`${T}.drop`).textContent).toBe(
+      'Lepaskan foto, video, atau dokumen di sini',
+    );
     // Text dragged over it is none of its business.
     fireEvent.dragLeave(room, { relatedTarget: document.body });
     expect(screen.queryByTestId(`${T}.drop`)).toBeNull();

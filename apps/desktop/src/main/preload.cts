@@ -65,6 +65,11 @@ const bridge: DesktopBridge = {
     get: () => electron.ipcRenderer.invoke('startup:get'),
     set: (open) => electron.ipcRenderer.invoke('startup:set', open),
   },
+  sentFiles: {
+    open: (name, bytes) => electron.ipcRenderer.invoke('sent-files:open', name, bytes),
+    saveAs: (name, bytes) => electron.ipcRenderer.invoke('sent-files:save', name, bytes),
+    clear: () => electron.ipcRenderer.invoke('sent-files:clear'),
+  },
   core: {
     connect: () => electron.ipcRenderer.send('core:connect'),
   },

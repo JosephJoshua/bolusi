@@ -159,6 +159,7 @@ function fakeMediaClient(
     importVideo: () => Promise.reject(new Error('not used')),
     importAudio: () => Promise.reject(new Error('not used')),
     keepVoice: () => Promise.reject(new Error('not used')),
+    keepSavedVideo: () => Promise.reject(new Error('not used')),
     keepPickedDocument: () => Promise.reject(new Error('not used')),
     keepDocument: () => Promise.reject(new Error('not used')),
     hasLocal: () => Promise.resolve(true),

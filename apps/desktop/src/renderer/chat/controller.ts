@@ -10,6 +10,7 @@ import {
 import type { ChatAnswer, ChatTransport } from '@bolusi/device/bootstrap/chat-transport';
 import { packChatState, unpackChatState, type ChatKept } from '@bolusi/device/models/chat/pack';
 import type {
+  ChatDayResponse,
   ChatHistoryResponse,
   ChatOverseeResponse,
   ChatOverseenHistoryResponse,
@@ -61,6 +62,15 @@ export function createWindowChat(client: CoreClient, userId: string): ChatContro
     search: (request) =>
       answered(
         client.call<ChatAnswer<ChatSearchResponse> | undefined>('chat.search', userId, request),
+      ),
+    day: (conversationId, day) =>
+      answered(
+        client.call<ChatAnswer<ChatDayResponse> | undefined>(
+          'chat.day',
+          userId,
+          conversationId,
+          day,
+        ),
       ),
     people: () =>
       answered(client.call<ChatAnswer<ChatPeopleResponse> | undefined>('chat.people', userId)),

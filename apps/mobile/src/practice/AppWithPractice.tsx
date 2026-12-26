@@ -44,11 +44,13 @@ export function AppWithPractice({
 }): React.JSX.Element {
   const [practising, setPractising] = useState<Practising | null>(null);
   const signedIn = props.locked ? null : (props.session?.userId ?? null);
-  // A lock, someone else signing in, or a tapped notification (it is about the real store) ends it.
+  // A lock, someone else signing in, or a tapped notification or something shared in (both are
+  // about the real store) ends it.
   const goesOn =
     practising !== null &&
     practising.userId === signedIn &&
-    (props.pushRoute === null || props.pushRoute === undefined);
+    (props.pushRoute === null || props.pushRoute === undefined) &&
+    (props.sharedIn === null || props.sharedIn === undefined);
   useEffect(() => {
     if (!goesOn) setPractising(null);
   }, [goesOn]);

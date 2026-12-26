@@ -4,6 +4,7 @@
  *
  * Drives the real `Root` with the real repair runtime over the live shell's database.
  */
+import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 import { AUTH_PERMISSION } from '@bolusi/core';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PAY_PERMISSION } from '@bolusi/modules/pay';
@@ -275,6 +276,7 @@ test('the phone falls silent at the lock, and may sound again once someone is in
     state: () => ({ uri: null, playing: false, progress: 0, ended: false }),
     subscribe: () => () => undefined,
     hush,
+    quietFor: (recorder: VoiceRecorder) => recorder,
   };
   const { shown } = await lockedAfter(async (open) => {
     (open as MountedRoot).rerenderRoot({ voiceDeck });

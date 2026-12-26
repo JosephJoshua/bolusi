@@ -2037,8 +2037,8 @@ Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
 
 - **Who talks:** every store has its own conversation for the people who work there
   now, with nobody creating or maintaining it. Any two people can chat one to one,
-  across stores. Anyone can create a group and add people; only its admin renames
-  it or removes someone, and when the admin leaves the longest-standing member
+  across stores. Anyone can create a group and add people; only an admin renames
+  it or removes someone, and when the last admin leaves the longest-standing member
   takes over. Outsiders (a supplier, a courier) who can only chat are not built:
   Joseph set them aside on 2026-12-18, so Chat is for staff and owners only.
 - **One device, both jobs:** a person's own phone carries their normal work and
@@ -2056,18 +2056,26 @@ Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
   "Pesan dihapus" and the server keeps the original for the owner. Messages are
   kept forever.
 - **What can be sent:** text, voice notes (plain audio, no AI), photos, short
-  videos, PDF files, and any record as a card (servisan, barang, pelanggan,
-  penjualan, tagihan, kiriman). A card shows each reader only what their role may
+  videos, documents, the place one is at, and any record as a card (servisan, barang,
+  pelanggan, penjualan, tagihan, kiriman). A card shows each reader only what their role may
   see. No calls, no polls.
 - **Links and numbers (2026-12-26):** a web address in a message opens in the browser and an
   Indonesian mobile number offers WhatsApp, a call (phone only) and copying. Only http and https
   open, always at the address shown, and nothing is fetched for a preview. Amounts, IMEIs, record
   numbers and bank accounts are left alone.
 - **Several photos at once (2026-12-26):** up to 10 are chosen together, or pasted or dropped into
-  the chat on the PC and web, where a PDF can be dropped too.
+  the chat on the PC and web, where a video or a document can be dropped too.
 - **Second part (agreed 2026-12-26):** sending on, pinned messages, marking unread, more
   reactions, the "Pesan baru" line, a notice to people added to a group, "Info pesan", typing and
   last seen. The rules are below.
+- **Files, shares and places (agreed 2026-12-26):** sharing into Bolusi from another app, saved
+  videos, Office files, "Buka", "Simpan" and "Bagikan" on every file, and sending one's place. The
+  rules are below.
+- **Voice, photos and people (agreed 2026-12-26):** hearing voice notes faster or at the ear,
+  hearing one before it is sent, a chat's photos and files together, several group admins and
+  profile photos. The rules are below.
+- **Many chats, long history (2026-12-26):** a chat kept at the top, only the unread chats,
+  several messages at once, starred messages and a day to go to. The rules are below.
 - **Work on top:** an announcement lists who has read it ("Sudah dibaca", small and
   inline), and any message can become a task for someone.
 - **Offline:** messages written offline wait with a clear mark and send on their
@@ -2092,12 +2100,44 @@ A photo sent in a chat rides the media upload like every other photo, and the
 server lets a person open it only while they may read its message: a member of the
 conversation, the message not deleted, the file uploaded by the device that sent it.
 
+Documents (2026-12-26) are PDF, Excel (xlsx, xls), Word (docx, doc), PowerPoint (pptx), CSV and
+text, 16 MB at most and one to a message. Never a program, a web page, an SVG, an archive, an
+Office file with macros or one whose password hides whether it has them, a Word file from before
+Word 97, or an old PowerPoint file (ppt), whose macros cannot be told from its slides. The device reads the file itself before it keeps one and the server reads
+it again: a file that is not what its name says is refused. A video already on the phone or the PC
+may be sent up to 60 seconds and 48 MB; Bolusi does not trim one, only the iPhone's own picker does.
+
+"Simpan" and "Bagikan" stand under each video and document and in the photo viewer once the photo is
+there. On the phone a tap on the document's card opens it; the PC has a "Buka" beside "Simpan"
+(2026-12-26). The file is fetched as the person who asks and checked against its message, so whoever may not read the
+message gets nothing. On a phone "Simpan" puts photos and videos in the gallery and documents in
+Unduhan (Android) or Files (iPhone); before Android 10 it opens the share sheet. The PC opens the
+file in its own program or asks where to save it, and has no "Bagikan". What is saved or opened
+elsewhere is outside Bolusi from then on. Bolusi's own copy of an opened file goes as the person
+locks or leaves (on the PC once its program closes it), and of a saved one at once. On the PC such a
+file carries Windows' mark of a file from the internet, so Office opens it for reading only; without
+that mark it is not opened. A file opens only when it is the one its message names, by its type,
+size and content.
+
+Pictures, videos, documents and words can be shared into Bolusi on a phone. After the PIN the person
+chooses up to 5 chats, may add words, and sends: photos in one message, each other file in its own,
+10 files at most and 144 MB together. A text or CSV file goes as a file, never as its address in
+words. An iPhone's clip is written anew as MP4, or refused. What cannot go is named with its reason. Until "Kirim" nothing is kept in Bolusi;
+the copies are deleted once it is sent or closed, after 15 minutes behind the lock, and when the
+app starts again. Opening Bolusi from Recents does not offer a share again, and an update waits while
+one is there. A share is for whoever unlocks next and nobody after them.
+
+"Kirim lokasi saya" (phones only) reads the place once, shows how sure it is and sends it when pressed;
+it is never followed. The message is a card with "Buka di Maps", and no map is fetched. The server
+refuses impossible coordinates. An app from before this reads the place as
+a Maps address, and a new kind of document as its name.
+
 Search (Joseph 2026-12-17: fuzzy, covers photos, videos and the rest, and never
 loses a message). One field finds conversations by name and every message the
 person may read. The server searches its whole history, since a device holds only
 the newest messages: each typed word may be part of a word, in either spelling, or
 carry a slip, and a find can also be asked for by what it carries (photo, video,
-voice note, PDF, servisan or barang). File names and record numbers are searched
+voice note, document, servisan or barang). File names and record numbers are searched
 too. Finds come newest first, page by page to the end, with the found words in
 bold, and a find opens its conversation at that message. With no connection the
 device searches what it holds and says so. A conversation has its own search, which
@@ -2107,7 +2147,7 @@ person's own phone, on a shared device only while they stay signed in) and are
 emptied after asking.
 
 "Teruskan" sends a message on to up to 5 chats the person can write in, offline too. The server
-takes its words, files and card from the original, so nobody can put words in it; it is marked
+takes its words, files, place and card from the original, so nobody can put words in it; it is marked
 "Diteruskan", never says whose it was and cannot be edited. Only someone who may read the original now can send it
 on, not once it is deleted, and what was sent on before stays. A card still needs the sender's own
 permission to read the record. Answers, names, tasks and announcements do not go along.
@@ -2119,6 +2159,28 @@ A person can mark a chat unread for themselves. It follows them to every device,
 Chat place unless the chat is muted, never takes back a read tick, and goes when they open the
 chat. People added to a group find it marked so, and are notified once ("Anda ditambahkan ke grup",
 with its name on their own phone only).
+
+A person keeps up to 3 chats at the top of their own list ("Taruh di atas" in a chat's menu); the
+server refuses a 4th. "Belum dibaca" beside the search narrows the list to the chats with something
+unread, one marked by hand too. It and a search never narrow the list together, "Lihat semua chat"
+under the list and the phone's back undo it, and on the PC a chat opened from it stays listed while
+it is open.
+
+"Beri bintang" keeps a message findable for the person alone, on every device of theirs; nobody
+else is told. "Berbintang" beside the search lists them newest first, in all chats or in one, and
+opens each at its message. A message that is deleted, or in a chat the person has left, leaves the
+list.
+
+Several messages of one chat are chosen by a long press and then a tap on each (on the PC "Pilih
+beberapa pesan" behind "Lainnya" in a message's menu), 20 at most. A tap on a message still opens its menu. Together
+they are sent on in their order to up to 5 chats, copied, starred, or deleted. What none of them
+allows is not offered; copying says how many had no words, and deleting asks first and says how
+many are other people's and stay. Back, or Escape, ends the choosing before it leaves the chat.
+Every step is judged message by message, by the device and again by the server.
+
+In the search of one chat "Lihat pesan pada tanggal…" opens the chat at the first message of that day, by the
+stores' clock, or of the next day that has one, and says so. The device answers for the days it
+holds; an older one is asked of the server and needs a connection.
 
 "Info pesan" shows the writer of a message in a group or a store's chat who has read it and who has
 not. Someone who came later is in neither list. For a store's chat that is known from this part on:
@@ -2179,7 +2241,7 @@ have"). They reach the others in the chat on their own phones, browsers and the 
 signed in on, and open that chat.
 
 - **On someone's own phone** they show who wrote, the chat's name and the words (cut at 180
-  characters), or "Foto", "Pesan suara", "Video", a file's name, a card's kind and number; a
+  characters), or "Foto", "Pesan suara", "Video", a file's name, "Lokasi", a card's kind and number; a
   customer's card says only "Pelanggan". Each chat keeps one notification that holds its newest.
   Many messages at once are combined, because Google passes on only 20 to a phone in a burst and
   then one every 3 minutes: a chat notifies at once, then at most every 30 seconds with the newest,
@@ -2212,6 +2274,26 @@ signed in on, and open that chat.
   person signs in on a shared phone. An iPhone takes away one read elsewhere or deleted when Bolusi
   is next opened. Nothing new is sent to a blocked phone; what already stood on its screen
   goes when Bolusi next starts there with a connection.
+
+Voice, photos and people (2026-12-26):
+
+- A voice note plays at 1x, 1,5x or 2x, which the device remembers for every note, and a tap or a
+  drag on its bar goes to another part. On the phone "Dengar di telinga" plays it from the
+  earpiece, and the note says so while it does; the choice ends when the phone locks. Holding the phone to the ear does not switch by
+  itself.
+- A recording is sent with one tap as before. "Dengar dulu" stops it instead, to be heard and then
+  sent or thrown away; until it is sent it is on this device alone.
+- "Foto, video, dan file" in a chat's info shows its photos and videos by month, its files and its
+  links, read from the server page by page. A tap opens the chat at that message. A one-to-one
+  chat has an info page too: the person's role and store, mute, and what the chat holds.
+- A group can have several admins. An admin names another or takes it back, also their own; the
+  server refuses to take it from the last one. A quiet line in the group says each change.
+- A person sets or removes their own profile photo from their account menu ("Foto profil"), cut to
+  a small square. Everyone who works in the business sees it on avatars, nobody else; initials show
+  where there is none, and on the sign-in screen. An owner may remove one of the people of their
+  stores (Tim, Karyawan), and only the main owner another owner's. The photo is not the
+  attendance photo, is kept apart from uploaded media, and is never sent to an AI. A device keeps
+  a small sealed copy and drops it once the photo is removed.
 
 An announcement is a message sent as one from the adding menu, in a store's chat or
 a group, never one to one. Only a role with "Kirim pengumuman di Chat" may send it

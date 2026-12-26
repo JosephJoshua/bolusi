@@ -3,7 +3,7 @@
 // Said on the screen, one at a time, until the person has read it. A refused message in a chat they
 // see says so on its own line (view.ts).
 import { t } from '@bolusi/i18n';
-import type { ChatChange, ChatRefusal } from '@bolusi/schemas';
+import { CHAT_TOPS_MAX, type ChatChange, type ChatRefusal } from '@bolusi/schemas';
 
 import type { ChatState } from './state.js';
 import { conversationsOf, heldMessage } from './view.js';
@@ -77,6 +77,7 @@ function noticeOf(
                 message.media.some((item) => item.kind === 'video'),
                 file?.kind === 'file' ? file.name : null,
                 message.card,
+                message.location !== null,
               );
       const what =
         change.type === 'message.edit'
@@ -111,6 +112,14 @@ function noticeOf(
               title: titleOf(change.conversationId),
             }),
       );
+    case 'members.admin':
+      return about(
+        change.conversationId,
+        t('auth.chat.notDone.admin', {
+          name: person(change.userId),
+          title: titleOf(change.conversationId),
+        }),
+      );
     case 'direct.open':
       return {
         conversationId: null,
@@ -126,6 +135,7 @@ function noticeOf(
         change.media.some((item) => item.kind === 'video'),
         file?.kind === 'file' ? file.name : null,
         change.card === null ? null : { ...change.card, storeId: null },
+        change.location !== null,
       );
       return {
         conversationId: change.conversationId,
@@ -147,10 +157,20 @@ function noticeOf(
           : goneText,
       );
     }
+    // Another device of the person's filled the last place meanwhile.
+    case 'top':
+      return {
+        conversationId: change.conversationId,
+        text: t('auth.chat.notDone.top', {
+          title: titleOf(change.conversationId),
+          count: CHAT_TOPS_MAX,
+        }),
+      };
     // Nobody needs to know these were refused: they leave the outbox by themselves (state.ts).
     case 'message.ack':
     case 'message.react':
     case 'message.pin':
+    case 'message.star':
     case 'unread':
     case 'task.done':
     case 'task.remove':
@@ -206,6 +226,7 @@ export function refusedNotices(
                       files.video !== null,
                       files.file?.name ?? null,
                       null,
+                      false,
                     ),
                   }),
             ]

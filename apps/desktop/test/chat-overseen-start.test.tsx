@@ -23,6 +23,7 @@ const message = (seq: number): ChatOverseenMessage => ({
   body: `Pesan ${seq}`,
   media: [],
   card: null,
+  location: null,
   event: null,
   reactions: [],
   mentions: [],

@@ -4,7 +4,13 @@
 // already resized the picture into the cache; a PNG stays a PNG so a logo keeps its transparency.
 // A recorded video clip enters the same way: the recorder has written it to the cache, and this keeps
 // it (sealed, hashed, queued) as it is. Nothing transcodes a clip.
-import { isCaptureRefused, type ClockPort, type IdSource, type LocationPort } from '@bolusi/core';
+import {
+  isCaptureRefused,
+  isDocumentContent,
+  type ClockPort,
+  type IdSource,
+  type LocationPort,
+} from '@bolusi/core';
 import {
   AUDIO_MAX_SIZE_BYTES,
   DOCUMENT_MAX_SIZE_BYTES,
@@ -133,9 +139,29 @@ export interface PickedDocument {
   readonly mime: DocumentMime;
 }
 
-export function importDocument<DB>(
+/** How much of a text is read to tell it is one: the server reads all of it. */
+const TEXT_READ_BYTES = 256 * 1024;
+
+/**
+ * Keeps a document, once its bytes say it is the kind its name does and holds no program. The
+ * server asks the same again; asked here first, the person hears it while they still have the file.
+ */
+export async function importDocument<DB>(
   deps: ImportDeps<DB>,
   picked: PickedDocument,
-): Promise<RecordingOutcome<DocumentRef>> {
+): Promise<RecordingOutcome<DocumentRef> | { kind: 'refused_content' }> {
+  const sizeBytes = await deps.files.sizeOf(picked.uri);
+  if (sizeBytes <= DOCUMENT_MAX_SIZE_BYTES) {
+    const words = picked.mime === 'text/plain' || picked.mime === 'text/csv';
+    const bytes = await deps.files.readChunk(
+      picked.uri,
+      0,
+      words ? Math.min(sizeBytes, TEXT_READ_BYTES) : sizeBytes,
+    );
+    if (!isDocumentContent(bytes, picked.mime)) {
+      await deps.files.deleteFile(picked.uri).catch(() => undefined);
+      return { kind: 'refused_content' };
+    }
+  }
   return importRecording<DB, DocumentRef>(deps, picked, 'document', DOCUMENT_MAX_SIZE_BYTES);
 }

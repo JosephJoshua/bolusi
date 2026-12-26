@@ -23,6 +23,7 @@ export {
   type MediaSurfacePort,
   type MediaSurfacing,
 } from './drain.js';
+export { isDocumentContent, type InflatePart } from './document.js';
 export {
   fetchAndVerifyMedia,
   type MediaFetchOutcome,

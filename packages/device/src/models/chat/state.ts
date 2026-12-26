@@ -12,6 +12,7 @@ import {
   CHAT_OPENING_PAGE,
   CHAT_RECENT_SEARCHES_MAX,
   CHAT_SEARCH_TEXT_MAX,
+  CHAT_SELECT_MAX,
   CHAT_NOTHING_STAGED,
   CHAT_WANT_MAX,
   directConversationId,
@@ -305,18 +306,20 @@ export function withChange(state: ChatState, change: ChatChange): ChatState {
     return state;
   }
   // A reaction replaces the person's earlier one to the same message that still waits, and a
-  // choice to mute or to mark unread their earlier one for the same conversation, and pinning a
-  // message or not their earlier choice for it: only the last one counts.
+  // choice to mute or to mark unread their earlier one for the same conversation, pinning or
+  // starring a message or not their earlier choice for it, and making someone an admin or not the
+  // earlier choice about them: only the last one counts. Keeping a chat at the top is not among
+  // them: whether there is room depends on what was let go before it.
   const outbox =
     change.type === 'message.react'
       ? state.outbox.filter(
           (item) =>
             item.change.type !== 'message.react' || item.change.messageId !== change.messageId,
         )
-      : change.type === 'message.pin'
+      : change.type === 'message.pin' || change.type === 'message.star'
         ? state.outbox.filter(
             (item) =>
-              item.change.type !== 'message.pin' || item.change.messageId !== change.messageId,
+              item.change.type !== change.type || item.change.messageId !== change.messageId,
           )
         : change.type === 'mute' || change.type === 'unread'
           ? state.outbox.filter(
@@ -324,7 +327,14 @@ export function withChange(state: ChatState, change: ChatChange): ChatState {
                 item.change.type !== change.type ||
                 item.change.conversationId !== change.conversationId,
             )
-          : state.outbox;
+          : change.type === 'members.admin'
+            ? state.outbox.filter(
+                (item) =>
+                  item.change.type !== 'members.admin' ||
+                  item.change.conversationId !== change.conversationId ||
+                  item.change.userId !== change.userId,
+              )
+            : state.outbox;
   return {
     ...state,
     outbox: [...outbox, { change, refused: null, title: titleOf(state, change) }],
@@ -353,34 +363,41 @@ export function withRead(
 }
 
 /**
- * A held message sent on to other conversations, one change each. The server takes what it carries
- * from the original itself; what is written here is what this device shows until then. Nothing for
- * a message that is not held, deleted, or a line the app wrote.
+ * Held messages sent on to other conversations, one change each, in each conversation in the order
+ * they were written. The server takes what they carry from the originals itself; what is written
+ * here is what this device shows until then. Nothing for a message that is not held, deleted, or a
+ * line the app wrote.
  */
 export function forwardsOf(
   state: ChatState,
-  messageId: string,
+  messageIds: readonly string[],
   conversationIds: readonly string[],
   newId: () => string,
   now: number,
 ): readonly Extract<ChatChange, { type: 'message.send' }>[] {
-  const original = [...state.messages.values()].flat().find(({ id }) => id === messageId);
-  if (original === undefined || original.deletedAt !== null || original.event !== null) return [];
-  const { card } = original;
-  return [...new Set(conversationIds)].slice(0, CHAT_FORWARD_MAX).map((conversationId) => ({
-    type: 'message.send',
-    changeId: newId(),
-    messageId: newId(),
-    conversationId,
-    body: original.body,
-    media: [...original.media],
-    card: card === null ? null : { kind: card.kind, id: card.id, title: card.title },
-    replyTo: null,
-    mentions: [],
-    announcement: false,
-    forwardOf: messageId,
-    sentAt: now,
-  }));
+  const asked = new Set(messageIds);
+  const originals = [...state.messages.values()]
+    .flat()
+    .filter(({ id, deletedAt, event }) => asked.has(id) && deletedAt === null && event === null)
+    .sort((a, b) => a.seq - b.seq)
+    .slice(0, CHAT_SELECT_MAX);
+  return [...new Set(conversationIds)].slice(0, CHAT_FORWARD_MAX).flatMap((conversationId) =>
+    originals.map(({ id, body, media, card, location }) => ({
+      type: 'message.send' as const,
+      changeId: newId(),
+      messageId: newId(),
+      conversationId,
+      body,
+      media: [...media],
+      card: card === null ? null : { kind: card.kind, id: card.id, title: card.title },
+      location,
+      replyTo: null,
+      mentions: [],
+      announcement: false,
+      forwardOf: id,
+      sentAt: now,
+    })),
+  );
 }
 
 /**
@@ -456,21 +473,24 @@ export function withSyncResponse(
   for (const item of state.outbox) {
     const answer = sent.has(item.change.changeId) ? result.get(item.change.changeId) : undefined;
     if (answer === undefined) outbox.push(item);
-    // A refused reaction, pin or step on a task already made (the message was deleted meanwhile) or mute, read
-    // or unread mark (the person left the conversation) needs nobody's attention: it goes.
-    // So does a delete of a message that is gone already.
+    // A refused reaction, pin, star or step on a task already made (the message was deleted
+    // meanwhile) or mute, read or unread mark (the person left the conversation) needs nobody's
+    // attention: it goes. So does a delete of a message that is gone already, and a chat to keep at
+    // the top the person left; one there was no room for is said.
     else if (
       answer.status === 'refused' &&
       !(
         item.change.type === 'message.delete' &&
         (answer.reason === 'deleted' || answer.reason === 'notFound')
       ) &&
+      !(item.change.type === 'top' && answer.reason !== 'notAllowed') &&
       item.change.type !== 'read' &&
       item.change.type !== 'message.react' &&
       item.change.type !== 'message.ack' &&
       item.change.type !== 'task.done' &&
       item.change.type !== 'task.remove' &&
       item.change.type !== 'message.pin' &&
+      item.change.type !== 'message.star' &&
       item.change.type !== 'unread' &&
       item.change.type !== 'mute'
     ) {

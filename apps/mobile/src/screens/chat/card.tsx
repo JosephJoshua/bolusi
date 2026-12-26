@@ -37,7 +37,7 @@ export function ChatCardRow({
   /** The store that keeps it, said where the person here can read nothing more of it. */
   readonly place?: string | null | undefined;
   readonly onLongPress?: (() => void) | undefined;
-  /** Above the field: it takes the room beside the remove button and no more. */
+  /** Above the field, inside the staged card, which has the frame. */
   readonly staged?: boolean | undefined;
   readonly testID: string;
 }): React.JSX.Element {
@@ -45,7 +45,7 @@ export function ChatCardRow({
   const kind = cardKindName(card.kind);
   const inside = (
     <>
-      <View style={styles.words}>
+      <View style={staged ? styles.wordsStaged : styles.words}>
         <View style={styles.kindRow}>
           <Icon name={CARD_ICON[card.kind]} size={size.iconInline} color={color.primary} />
           <Text style={styles.kind}>{kind}</Text>
@@ -108,9 +108,17 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     backgroundColor: color.surface,
   },
-  staged: { flex: 1, width: undefined, minWidth: 0 },
+  staged: {
+    flexShrink: 1,
+    width: undefined,
+    marginBottom: 0,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    borderWidth: 0,
+  },
   pressed: { opacity: 0.7 },
   words: { flex: 1 },
+  wordsStaged: { flexShrink: 1 },
   kindRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   kind: { ...type.caption, color: color.textMuted },
   title: { ...type.bodyBold, color: color.text },

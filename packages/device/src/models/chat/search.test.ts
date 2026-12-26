@@ -45,8 +45,10 @@ describe('the search of what the device holds', () => {
 
   it('finds by what a message carries, with or without words', () => {
     const files = heldFinds(state, { kinds: ['file'] });
-    expect(files).toHaveLength(1);
-    expect(files[0]?.media[0]?.kind).toBe('file');
+    expect(files).toHaveLength(2);
+    expect(files.every((m) => m.media[0]?.kind === 'file')).toBe(true);
+    // A sent place is found by the word for one, though nobody wrote it.
+    expect(heldFinds(state, { text: 'lokasi' }).some((m) => m.location !== null)).toBe(true);
     expect(heldFinds(state, { kinds: ['card'] }).every((m) => m.card !== null)).toBe(true);
     expect(heldFinds(state, { kinds: ['card'] }).length).toBeGreaterThan(1);
     expect(heldFinds(state, { kinds: ['image', 'audio'] }).length).toBeGreaterThan(1);

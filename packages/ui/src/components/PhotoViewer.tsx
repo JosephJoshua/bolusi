@@ -62,6 +62,8 @@ export interface PhotoViewerProps {
   readonly onClose: () => void;
   /** Absent ⇒ no share button (the platform cannot share). */
   readonly onShare?: ((index: number) => Promise<PhotoShareResult>) | undefined;
+  /** Under the photo on show: what else can be done with it. */
+  readonly footer?: ((index: number) => ReactNode) | undefined;
   readonly labels: PhotoViewerLabels;
   readonly testID?: string | undefined;
 }
@@ -117,6 +119,7 @@ export function PhotoViewer({
   renderImage,
   onClose,
   onShare,
+  footer,
   labels,
   testID = 'ui.photoViewer',
 }: PhotoViewerProps): React.JSX.Element {
@@ -240,6 +243,7 @@ export function PhotoViewer({
           </ScrollView>
         )}
       </View>
+      {footer?.(index)}
 
       {notice === null ? null : (
         <View

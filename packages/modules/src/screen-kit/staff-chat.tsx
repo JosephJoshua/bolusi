@@ -21,6 +21,7 @@ import {
   type ChatCardRef,
   type ChatSentCard,
   type ChatStaged,
+  type ChatLocation,
   type ChatPhoto,
   type ChatPresence,
   type ChatVideo,
@@ -31,6 +32,11 @@ import { useLive } from './charts.js';
 import type { SearchHit, SearchSource } from './everywhere.js';
 import type { CapturedMedia, CapturedVideo, PhotoCapture } from './media.js';
 import { recordPress, type RecordOpener } from './record-opener.js';
+import type {
+  StaffChatFileTrouble,
+  StaffChatHandoff,
+  StaffChatPickedVideo,
+} from './staff-chat-media.js';
 import {
   sortBrought,
   usePhotoIntake,
@@ -38,12 +44,9 @@ import {
   type PhotoKeeper,
   type StaffChatPhotoNote,
 } from './staff-chat-photos.js';
-import {
-  useThumbnailState,
-  type ThumbnailLoader,
-  type ThumbnailRef,
-  type ThumbnailState,
-} from './thumbnail.js';
+import { useThumbnailState, type ThumbnailLoader, type ThumbnailState } from './thumbnail.js';
+import { useHeldVoice, type HeldVoice, type VoiceOutcome } from './voice-held.js';
+import { nextVoiceRate, type VoiceRate, type VoiceTuning } from './voice-tuning.js';
 import { useVoice, type Voice, type VoiceClip, type VoiceRecorder } from './voice.js';
 
 /** Something that holds a state and says when it changed (the device's chat controller). */
@@ -69,6 +72,7 @@ export interface StaffChatRoomActions {
       readonly mentions?: readonly string[] | undefined;
       readonly announcement?: boolean | undefined;
       readonly messageId?: string | undefined;
+      readonly location?: ChatLocation | undefined;
     },
   ): string;
   edit(messageId: string, body: string): void;
@@ -151,8 +155,6 @@ export interface StaffChatPhotos {
   readonly keep?: ((picture: Blob) => Promise<CapturedMedia>) | undefined;
   /** A photo by what the message says of it, checked against that before it is shown. */
   readonly load: ThumbnailLoader;
-  /** Hands a photo to the device to keep or send on (the share sheet); absent where it cannot. */
-  readonly share?: ((photo: ThumbnailRef) => Promise<'done' | 'failed'>) | undefined;
 }
 
 /** What the device gives the chat for short videos; a part it lacks is absent and not offered. */
@@ -164,19 +166,21 @@ export interface StaffChatVideos {
 }
 
 /** What choosing a document came to: the kept document, or why there is none. */
-export type StaffChatPickedFile = ChatDocument | 'tooLarge' | 'notKept' | null;
+export type StaffChatPickedFile =
+  ChatDocument | 'tooLarge' | 'notKept' | 'notAllowed' | 'notWhole' | null;
 
-/** What the device gives the chat for documents (PDF); a part it lacks is absent and not offered. */
+/** What the device gives the chat for files already on it, and for the sent ones; a part it lacks is absent and not offered. */
 export interface StaffChatFiles {
-  /** Lets the person choose a PDF and keeps it for sending; null when they chose none. */
+  /** Lets the person choose a document and keeps it for sending; null when they chose none. */
   readonly pick?: (() => Promise<StaffChatPickedFile>) | undefined;
-  /** Keeps a dropped or pasted PDF as a chosen one is. */
+  /** Keeps a dropped or pasted document as a chosen one is. */
   readonly keep?: ((file: BroughtFile) => Promise<StaffChatPickedFile>) | undefined;
-  /**
-   * Hands a sent document on, once it is here and checked: `opened` when the app that opens a PDF
-   * took it (a phone), `saved` when it is in the person's downloads (the PC).
-   */
-  readonly open: (file: ChatDocument) => Promise<'opened' | 'saved' | 'unavailable' | 'failed'>;
+  /** Lets the person choose a clip already on the device and keeps it, or says why not. */
+  readonly pickVideo?: (() => Promise<StaffChatPickedVideo>) | undefined;
+  /** Keeps a dropped or pasted clip as a chosen one is. */
+  readonly keepVideo?: ((clip: BroughtFile) => Promise<StaffChatPickedVideo>) | undefined;
+  /** What opens, keeps and shares a sent photo, video or document here. */
+  readonly handoff?: StaffChatHandoff | undefined;
 }
 
 /**
@@ -275,34 +279,6 @@ export function useStaffChatCard(
   };
 }
 
-export type StaffChatFileStage = 'idle' | 'opening' | 'saved' | 'unavailable' | 'failed';
-
-/**
- * One sent document's press: it is fetched, checked and handed to the device only then. What went
- * wrong stays said until the next press.
- */
-export function useStaffChatFile(
-  open: StaffChatFiles['open'],
-  file: ChatDocument,
-): { readonly stage: StaffChatFileStage; readonly press: () => void } {
-  const [stage, setStage] = useState<StaffChatFileStage>('idle');
-  const busy = useRef(false);
-  const press = useCallback(() => {
-    if (busy.current) return;
-    busy.current = true;
-    setStage('opening');
-    open(file)
-      .then(
-        (outcome) => setStage(outcome === 'opened' ? 'idle' : outcome),
-        () => setStage('failed'),
-      )
-      .finally(() => {
-        busy.current = false;
-      });
-  }, [file, open]);
-  return { stage, press };
-}
-
 /** A recording kept on this device, ready to be sent. */
 export type StaffChatKeptVoice = Pick<ChatVoice, 'mediaId' | 'sha256' | 'mime' | 'sizeBytes'>;
 
@@ -323,21 +299,43 @@ export interface VoicePlayback {
   readonly playing: boolean;
   /** How far it has played, 0 to 1. */
   readonly progress: number;
-  readonly play: () => void;
+  /** From where it stopped, or from `from` (0 to 1), playing or not. */
+  readonly play: (from?: number) => void;
   readonly pause: () => void;
+  /** Stops it and lets its file go. */
+  readonly release?: (() => void) | undefined;
+  /** How fast notes play on this device, and a press on to the next speed. */
+  readonly speed?: { readonly rate: VoiceRate; readonly next: () => void } | undefined;
+  /** Whether notes play at the ear; absent where the device cannot. */
+  readonly ear?: { readonly on: boolean; readonly set: (on: boolean) => void } | undefined;
 }
 
-/** The player for one file; null while there is no file yet. */
-export type UseVoicePlayback = (uri: string | null) => VoicePlayback;
+/** The player for one file, and how long it is known to run; null while there is no file yet. */
+export type UseVoicePlayback = (uri: string | null, lengthMs?: number) => VoicePlayback;
+
+/** How a file is played; without it, at the ordinary speed on the speaker. */
+export interface VoicePlay {
+  readonly rate?: number;
+  readonly ear?: boolean;
+  /** Where to play from, 0 to 1; from where it stopped when left out. */
+  readonly from?: number | undefined;
+  /** How long the file runs, for one that does not say so itself. */
+  readonly lengthMs?: number | undefined;
+}
 
 /**
  * The platform's one sound player. One for the whole app, so two voice notes never talk over each
  * other and a long conversation does not hold a player for every note in it.
  */
 export interface VoiceDeck {
-  /** Plays this file from where it stopped (from the start once it has ended), in place of any other. */
-  play(uri: string): void;
+  /**
+   * Plays this file from where it stopped (from the start once it has ended), in place of any other.
+   * Asked again of the file that plays, it goes on as it is now asked to.
+   */
+  play(uri: string, how?: VoicePlay): void;
   pause(): void;
+  /** Stops, and lets go of what it holds of the file. */
+  release?(): void;
   /** The file it holds, whether it plays, and how far it is, 0 to 1. */
   state(): VoiceDeckState;
   subscribe(listener: () => void): () => void;
@@ -346,22 +344,51 @@ export interface VoiceDeck {
 /** A deck that can be hushed: what plays stops, and nothing starts until it is let go. */
 export interface HushableVoiceDeck extends VoiceDeck {
   readonly hush: (hushed: boolean) => void;
+  /**
+   * This recorder, before which the deck falls silent: what plays stops first, and nothing starts
+   * while it records, so no note is heard in the recording and none moves the phone's sound.
+   */
+  readonly quietFor: (recorder: VoiceRecorder) => VoiceRecorder;
 }
 
-/** The app's player, which it hushes while the screen is locked. */
+/** The app's player, which it hushes while the screen is locked and while someone records. */
 export function hushable(deck: VoiceDeck): HushableVoiceDeck {
   let silent = false;
+  let recording = false;
+  const over = (): void => {
+    recording = false;
+  };
   return {
-    play(uri) {
-      if (!silent) deck.play(uri);
+    play(uri, how) {
+      if (!silent && !recording) deck.play(uri, how);
     },
     pause: () => deck.pause(),
+    release: () => (deck.release ?? deck.pause)(),
     state: () => deck.state(),
     subscribe: (listener) => deck.subscribe(listener),
     hush(hushed) {
       silent = hushed;
       if (hushed) deck.pause();
     },
+    quietFor: (recorder) => ({
+      async start() {
+        recording = true;
+        deck.pause();
+        let started: Awaited<ReturnType<VoiceRecorder['start']>> = 'unavailable';
+        try {
+          started = await recorder.start();
+        } finally {
+          if (started !== 'recording') over();
+        }
+        return started;
+      },
+      stop: () => recorder.stop().finally(over),
+      cancel() {
+        recorder.cancel();
+        over();
+      },
+      level: () => recorder.level(),
+    }),
   };
 }
 
@@ -374,21 +401,58 @@ export interface VoiceDeckState {
 }
 
 /** Each voice note's own view of the one deck: it plays, or it is at rest. */
-export function voicePlaybackOf(deck: VoiceDeck): UseVoicePlayback {
-  return function useDeckPlayback(uri) {
+export function voicePlaybackOf(deck: VoiceDeck, tuning?: VoiceTuning): UseVoicePlayback {
+  const untuned = { rate: 1, ear: null } as const;
+  const noTuning = (): (() => void) => () => undefined;
+  const tuned = tuning?.state ?? ((): typeof untuned => untuned);
+  return function useDeckPlayback(uri, lengthMs) {
     const state = useSyncExternalStore(deck.subscribe, deck.state, deck.state);
+    const { rate, ear } = useSyncExternalStore(tuning?.subscribe ?? noTuning, tuned, tuned);
     const mine = uri !== null && state.uri === uri;
-    const play = useCallback(() => {
-      if (uri !== null) deck.play(uri);
-    }, [uri]);
+    const play = useCallback(
+      (from?: number) => {
+        if (uri === null) return;
+        const { rate: speed, ear: atEar } = tuned();
+        deck.play(uri, { rate: speed, ear: atEar === true, from, lengthMs });
+      },
+      [lengthMs, uri],
+    );
     const pause = useCallback(() => {
       if (deck.state().uri === uri) deck.pause();
     }, [uri]);
+    // What is changed while a note plays is heard at once.
+    const again = useCallback(() => {
+      const now = deck.state();
+      if (now.playing && now.uri === uri) play();
+    }, [play, uri]);
     return {
       playing: mine && state.playing,
       progress: mine ? state.progress : 0,
       play,
       pause,
+      release: useCallback(() => {
+        if (uri !== null && deck.state().uri === uri) (deck.release ?? deck.pause)();
+      }, [uri]),
+      speed:
+        tuning === undefined
+          ? undefined
+          : {
+              rate,
+              next: () => {
+                tuning.setRate(nextVoiceRate(rate));
+                again();
+              },
+            },
+      ear:
+        tuning === undefined || ear === null
+          ? undefined
+          : {
+              on: ear,
+              set: (on) => {
+                tuning.setEar(on);
+                again();
+              },
+            },
     };
   };
 }
@@ -407,11 +471,13 @@ export function createSilentVoiceDeck(lengthMs: number): VoiceDeck {
     timer = null;
   };
   return {
-    play(uri) {
+    play(uri, how) {
       halt();
-      put({ uri, playing: true, progress: state.uri === uri ? state.progress : 0, ended: false });
+      const progress = how?.from ?? (state.uri === uri ? state.progress : 0);
+      put({ uri, playing: true, progress, ended: false });
+      const step = (100 * (how?.rate ?? 1)) / (how?.lengthMs ?? lengthMs);
       timer = setInterval(() => {
-        const progress = state.progress + 100 / lengthMs;
+        const progress = state.progress + step;
         if (progress < 1) put({ ...state, progress });
         else {
           halt();
@@ -457,8 +523,14 @@ export function useStaffChatVoice(
   readonly stage: StaffChatVoiceStage;
   readonly progress: number;
   readonly press: () => void;
-} {
+  /** Goes to this place, 0 to 1: at once while it plays, else where the next play starts. */
+  readonly seek: (to: number) => void;
+} & Pick<VoicePlayback, 'speed' | 'ear'> {
   const [wanted, setWanted] = useState(false);
+  // The place chosen on the line while the note is still, until it plays from there.
+  const [place, setPlace] = useState<number | null>(null);
+  const placeRef = useRef(place);
+  placeRef.current = place;
   const state = useThumbnailState(
     load,
     wanted
@@ -466,10 +538,14 @@ export function useStaffChatVoice(
       : null,
   );
   const uri = wanted && state.kind === 'ready' ? state.uri : null;
-  const playback = usePlayback(uri);
+  const playback = usePlayback(uri, voice.durationMs);
+  const playFrom = playback.play;
+  const play = useCallback(() => {
+    playFrom(placeRef.current ?? undefined);
+    setPlace(null);
+  }, [playFrom]);
   // The press that asked for the file is a press on play: it starts once the file is here.
   const startWhenHere = useRef(false);
-  const play = playback.play;
   useEffect(() => {
     if (uri === null || !startWhenHere.current) return;
     startWhenHere.current = false;
@@ -494,8 +570,17 @@ export function useStaffChatVoice(
       return;
     }
     if (playback.playing) playback.pause();
-    else playback.play();
-  }, [failed, playback, uri]);
+    else play();
+  }, [failed, play, playback, uri]);
+  const seek = useCallback(
+    (to: number) => {
+      const at = Math.min(1, Math.max(0, to));
+      if (playback.playing) playFrom(at);
+      else setPlace(at);
+    },
+    [playFrom, playback.playing],
+  );
+  const progress = place ?? playback.progress;
 
   const stage: StaffChatVoiceStage = !wanted
     ? 'idle'
@@ -505,10 +590,10 @@ export function useStaffChatVoice(
         ? state.kind
         : playback.playing
           ? 'playing'
-          : playback.progress > 0
+          : progress > 0
             ? 'paused'
             : 'idle';
-  return { stage, progress: playback.progress, press };
+  return { stage, progress, press, seek, speed: playback.speed, ear: playback.ear };
 }
 
 /** One photo of a message, as far as it is on this device. */
@@ -556,8 +641,9 @@ export function useStaffChatPhotoStates(
   return photos.map((photo) => states[photo.mediaId] ?? { kind: 'loading' });
 }
 
-/** Where a photo for a message comes from: the camera, or a picture already on the device. */
-export type StaffChatPhotoSource = 'camera' | 'file' | 'video' | 'pdf' | 'card';
+/** Where something for a message comes from; `file` and `savedVideo` are already on the device. */
+export type StaffChatPhotoSource =
+  'camera' | 'file' | 'video' | 'savedVideo' | 'pdf' | 'card' | 'location';
 
 /** Someone who can be named in the open conversation. */
 export interface StaffChatNamed {
@@ -606,8 +692,8 @@ export interface StaffChatRoom {
   readonly video: ChatVideo | null;
   /** The document the next message goes out with; it then carries nothing else. */
   readonly file: ChatDocument | null;
-  /** The last document chosen was not taken: said under the field until the next try. */
-  readonly fileTrouble: 'tooLarge' | 'notKept' | null;
+  /** The last document or saved video chosen was not taken: said under the field until the next try. */
+  readonly fileTrouble: StaffChatFileTrouble | null;
   /** The record the next message goes out with as a card; it then carries nothing else. */
   readonly card: ChatSentCard | null;
   /** The person is choosing a record to send: the screen shows the search. */
@@ -615,6 +701,11 @@ export interface StaffChatRoom {
   readonly stageCard: (hit: SearchHit) => void;
   readonly closeCardPicker: () => void;
   readonly removeCard: () => void;
+  /** The person is about to send where they are: the screen shows the place and asks. */
+  readonly locating: boolean;
+  readonly closeLocation: () => void;
+  /** Sends the place at once, answering what they were answering; the words in the field stay. */
+  readonly sendLocation: (place: ChatLocation) => void;
   /**
    * The sources something can be added from now: none while rewriting, once the message is full or
    * holds a video; a video only while it holds no photo.
@@ -632,8 +723,14 @@ export interface StaffChatRoom {
   readonly bringing: 'open' | 'most' | 'blocked' | null;
   /** Takes in files dropped or pasted into the conversation. */
   readonly bring: (files: readonly BroughtFile[]) => void;
-  /** The voice note being recorded: its state, and start, finish (which sends it) and cancel. */
-  readonly voice: Voice<'sent' | 'notKept'>;
+  /**
+   * The voice note being recorded: its state, and start, finish (which sends it) and cancel. Busy
+   * too while a finished one is `held`.
+   */
+  readonly voice: Voice<VoiceOutcome>;
+  /** Finishes the recording to hear it first: it waits as `held`. */
+  readonly listenFirst: () => void;
+  readonly held: HeldVoice | null;
   /** The microphone is offered now: nothing is typed, staged or being rewritten. */
   readonly canRecord: boolean;
   readonly older: StaffChatOlder;
@@ -678,9 +775,12 @@ export function useStaffChatRoom({
   pickMany,
   keepPhoto,
   recordVideo,
+  pickVideo,
+  keepVideo,
   pickFile,
   keepFile,
   canCard = false,
+  canLocate = false,
   canAnnounce = false,
   voices,
   naming,
@@ -723,12 +823,17 @@ export function useStaffChatRoom({
   readonly keepPhoto?: StaffChatPhotos['keep'];
   /** The video recorder; absent where the device offers none. */
   readonly recordVideo?: StaffChatVideos['record'];
-  /** The device's file chooser for a PDF; absent where the device offers none. */
+  /** The device's chooser for a saved clip, and what keeps a dropped one. */
+  readonly pickVideo?: StaffChatFiles['pickVideo'];
+  readonly keepVideo?: StaffChatFiles['keepVideo'];
+  /** The device's file chooser for a document; absent where the device offers none. */
   readonly pickFile?: StaffChatFiles['pick'];
-  /** Keeps a dropped or pasted PDF; absent where nothing is dropped. */
+  /** Keeps a dropped or pasted document; absent where nothing is dropped. */
   readonly keepFile?: StaffChatFiles['keep'];
   /** A record can be found to send as a card. */
   readonly canCard?: boolean | undefined;
+  /** The device can say where it is. */
+  readonly canLocate?: boolean | undefined;
   /** The microphone and the device's store for a recording; absent where there is none. */
   readonly voices?: Pick<StaffChatVoices, 'recorder' | 'keep'> | undefined;
 }): StaffChatRoom {
@@ -755,8 +860,9 @@ export function useStaffChatRoom({
     [actions, conversationId, live],
   );
   const [older, setOlder] = useState<StaffChatOlder>('idle');
-  const [fileTrouble, setFileTrouble] = useState<'tooLarge' | 'notKept' | null>(null);
+  const [fileTrouble, setFileTrouble] = useState<StaffChatFileTrouble | null>(null);
   const [pickingCard, setPickingCard] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [photoNote, setPhotoNote] = useState<StaffChatPhotoNote | null>(filesGone ? 'gone' : null);
   const [tooLong, setTooLong] = useState(false);
@@ -814,11 +920,11 @@ export function useStaffChatRoom({
   const opened = useRef(false);
   useEffect(() => {
     // The search for a record to send stands over the conversation.
-    if (!seen || pickingCard) return;
+    if (!seen || pickingCard || locating) return;
     // A mark made while the conversation is open stays until it is opened again.
     if (unread > 0 || (marked && !opened.current)) actions.markRead(conversationId);
     opened.current = true;
-  }, [actions, conversationId, unread, marked, lastSeq, seen, pickingCard]);
+  }, [actions, conversationId, unread, marked, lastSeq, seen, pickingCard, locating]);
 
   // The field is kept at once when something is added to it or taken out, shortly after the last
   // letter, and on the way out.
@@ -943,8 +1049,10 @@ export function useStaffChatRoom({
           ...(capture === undefined ? [] : ['camera' as const]),
           ...(pick === undefined ? [] : ['file' as const]),
           ...(recordVideo === undefined || holdsPhotos ? [] : ['video' as const]),
+          ...(pickVideo === undefined || holdsPhotos ? [] : ['savedVideo' as const]),
           ...(pickFile === undefined || holdsPhotos ? [] : ['pdf' as const]),
           ...(!canCard || holdsPhotos ? [] : ['card' as const]),
+          ...(!canLocate || holdsPhotos ? [] : ['location' as const]),
         ];
   const stageFile = useCallback(
     (kept: Promise<StaffChatPickedFile>) => {
@@ -953,10 +1061,25 @@ export function useStaffChatRoom({
       return kept.then(
         (picked) => {
           if (picked === null) return;
-          if (picked === 'tooLarge' || picked === 'notKept') setFileTrouble(picked);
+          if (typeof picked === 'string') setFileTrouble(picked);
           else stage({ file: picked });
         },
         () => setFileTrouble('notKept'),
+      );
+    },
+    [stage],
+  );
+  const stageVideo = useCallback(
+    (kept: Promise<StaffChatPickedVideo>) => {
+      setPhotoFailed(false);
+      setFileTrouble(null);
+      return kept.then(
+        (picked) => {
+          if (picked === null) return;
+          if (typeof picked === 'string') setFileTrouble(picked);
+          else stage({ video: picked });
+        },
+        () => setFileTrouble('videoNotKept'),
       );
     },
     [stage],
@@ -968,9 +1091,18 @@ export function useStaffChatRoom({
         setPickingCard(true);
         return;
       }
+      if (source === 'location') {
+        setLocating(true);
+        return;
+      }
+      if (source === 'savedVideo') {
+        // A long clip takes a while to keep, and the message waits for it.
+        if (pickVideo !== undefined) waitFor(stageVideo(pickVideo()));
+        return;
+      }
       if (source === 'pdf') {
         if (pickFile === undefined) return;
-        void stageFile(pickFile());
+        waitFor(stageFile(pickFile()));
         return;
       }
       if (source === 'video') {
@@ -1013,7 +1145,20 @@ export function useStaffChatRoom({
         failed,
       );
     },
-    [capture, photosRoom, pick, pickFile, pickMany, recordVideo, stage, stageFile, takePhotos],
+    [
+      capture,
+      photosRoom,
+      pick,
+      pickFile,
+      pickMany,
+      pickVideo,
+      recordVideo,
+      stage,
+      stageFile,
+      stageVideo,
+      takePhotos,
+      waitFor,
+    ],
   );
   const removePhoto = useCallback(
     (mediaId: string) => {
@@ -1046,14 +1191,32 @@ export function useStaffChatRoom({
     },
     [actions, conversationId, keep, onSent],
   );
-  const voice = useVoice<'sent' | 'notKept'>({
-    recorder: keep === undefined ? undefined : voices?.recorder,
-    transcribe: sendVoice,
-    // `useVoice` hands on words; a sent note has none, and the empty text says it went.
-    textOf: (outcome) => (outcome === 'sent' ? '' : null),
-    onText: () => stage({ replying: null }),
+  const recorder = keep === undefined ? undefined : voices?.recorder;
+  const voiceSent = useCallback(() => stage({ replying: null }), [stage]);
+  const { held, hold, take } = useHeldVoice({ recorder, send: sendVoice, onSent: voiceSent });
+  const recording = useVoice<VoiceOutcome>({
+    recorder,
+    transcribe: take,
+    // `useVoice` hands on words: here, what became of the note.
+    textOf: (outcome) => (outcome === 'notKept' ? null : outcome),
+    onText: (outcome) => {
+      if (outcome === 'sent') voiceSent();
+    },
     limits: VOICE_LIMITS,
   });
+  const voice = {
+    ...recording,
+    busy: recording.busy || held !== null,
+    start: () => {
+      hold(false);
+      recording.start();
+    },
+  };
+  const finishRecording = recording.finish;
+  const listenFirst = useCallback(() => {
+    hold(true);
+    finishRecording();
+  }, [finishRecording, hold]);
   // The microphone stands where the send button does, so it is offered only with nothing to send.
   const canRecord =
     voice.available &&
@@ -1068,7 +1231,7 @@ export function useStaffChatRoom({
   const bringing =
     keepPhoto === undefined
       ? null
-      : noPhotos || voice.busy || pickingCard
+      : noPhotos || voice.busy || pickingCard || locating
         ? 'blocked'
         : full
           ? 'most'
@@ -1082,20 +1245,35 @@ export function useStaffChatRoom({
         setPhotoNote(bringing);
         return;
       }
-      const { pictures, pdfs, others } = sortBrought(files);
-      const [pdf, ...morePdfs] = pdfs;
+      const { pictures, videos, documents, others } = sortBrought(files);
+      // One video or one document to a message, by itself.
+      const [one, ...more] = [...videos, ...documents];
       const tooMany = !takePhotos(pictures.map((picture) => () => keepPhoto(picture)));
-      const alone = pdf !== undefined && morePdfs.length === 0 && !holdsPhotos;
+      const alone = more.length === 0 && !holdsPhotos;
+      const video = one !== undefined && videos.includes(one);
+      const keeper = video ? keepVideo : keepFile;
       if (tooMany) setPhotoNote('most');
-      else if (others > 0 || (pdf !== undefined && keepFile === undefined)) {
+      else if (others > 0 || (one !== undefined && keeper === undefined)) {
         setPhotoNote('notPhoto');
-      } else if (pdf !== undefined && (!alone || pictures.length > 0)) setPhotoNote('onePdf');
+      } else if (one !== undefined && (!alone || pictures.length > 0)) setPhotoNote('oneFile');
       else {
         setPhotoNote(null);
-        if (pdf !== undefined && keepFile !== undefined) waitFor(stageFile(keepFile(pdf)));
+        if (one === undefined) return;
+        if (video && keepVideo !== undefined) waitFor(stageVideo(keepVideo(one)));
+        else if (keepFile !== undefined) waitFor(stageFile(keepFile(one)));
       }
     },
-    [bringing, holdsPhotos, keepFile, keepPhoto, stageFile, takePhotos, waitFor],
+    [
+      bringing,
+      holdsPhotos,
+      keepFile,
+      keepPhoto,
+      keepVideo,
+      stageFile,
+      stageVideo,
+      takePhotos,
+      waitFor,
+    ],
   );
 
   const loadOlder = useCallback(() => {
@@ -1169,6 +1347,19 @@ export function useStaffChatRoom({
     ),
     closeCardPicker: useCallback(() => setPickingCard(false), []),
     removeCard: useCallback(() => stage({ card: null }), [stage]),
+    locating,
+    closeLocation: useCallback(() => setLocating(false), []),
+    sendLocation: useCallback(
+      (place: ChatLocation) => {
+        setLocating(false);
+        actions.send(conversationId, '', replyingRef.current?.messageId ?? null, [], null, {
+          location: place,
+        });
+        stage({ replying: null });
+        onSent?.();
+      },
+      [actions, conversationId, onSent, stage],
+    ),
     photoSources,
     addPhoto,
     removePhoto,
@@ -1178,6 +1369,8 @@ export function useStaffChatRoom({
     bringing,
     bring,
     voice,
+    listenFirst,
+    held,
     canRecord,
     older,
     loadOlder,

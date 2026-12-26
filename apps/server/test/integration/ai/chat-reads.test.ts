@@ -100,6 +100,7 @@ const say = (userId: string, conversationId: string, body: string) =>
     body,
     media: [],
     card: null,
+    location: null,
     replyTo: null,
     mentions: [],
     announcement: false,

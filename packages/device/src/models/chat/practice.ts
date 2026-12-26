@@ -16,7 +16,7 @@ import {
 } from '@bolusi/modules/repair/practice';
 
 import type { ChatController } from '../../bootstrap/chat.js';
-import { createDemoChatController } from './demo.js';
+import { createDemoChatController, DEMO_CHAT_PLACE } from './demo.js';
 import { emptyChatState, withChange, type ChatState } from './state.js';
 
 const MIN = 60_000;
@@ -82,6 +82,7 @@ function delivered(state: ChatState, change: ChatChange, now: number): ChatState
           media: change.media,
           arriving: [],
           card: null,
+          location: change.location,
           event: null,
           reactions: [],
           mentions: change.mentions,
@@ -163,6 +164,7 @@ export function createPracticeChat({
     authorId: string,
     ago: number,
     body: string,
+    more: Partial<ChatMessage> = {},
   ): ChatMessage => ({
     id: `01920000-0000-7000-8000-00000000c2${String(n).padStart(2, '0')}`,
     conversationId,
@@ -172,6 +174,7 @@ export function createPracticeChat({
     media: [],
     arriving: [],
     card: null,
+    location: null,
     event: null,
     reactions: [],
     mentions: [],
@@ -185,12 +188,14 @@ export function createPracticeChat({
     receivedAt: at - ago,
     editedAt: null,
     deletedAt: null,
+    ...more,
   });
   const conversation = (
     id: string,
     kind: ChatConversation['kind'],
     members: readonly string[],
     unread: number,
+    lastSeq = 1,
   ): ChatConversation => ({
     id,
     kind,
@@ -200,11 +205,11 @@ export function createPracticeChat({
     members: members.map((userId) => ({
       userId,
       admin: false,
-      readSeq: userId === PRACTICE_CHAT_ME ? 1 - unread : 1,
+      readSeq: userId === PRACTICE_CHAT_ME ? lastSeq - unread : lastSeq,
       startSeq: 0,
       active: true,
     })),
-    lastSeq: 1,
+    lastSeq,
     unread,
     muted: false,
     mentioned: 0,
@@ -213,7 +218,13 @@ export function createPracticeChat({
   });
   const conversations = [
     conversation(PRACTICE_CHAT_WITH, 'direct', [PRACTICE_CHAT_ME, PRACTICE_CHAT_MARIA], 1),
-    conversation(store, 'store', [PRACTICE_CHAT_ME, PRACTICE_CHAT_MARIA, PRACTICE_CHAT_OWNER], 0),
+    conversation(
+      store,
+      'store',
+      [PRACTICE_CHAT_ME, PRACTICE_CHAT_MARIA, PRACTICE_CHAT_OWNER],
+      0,
+      2,
+    ),
   ];
   const state: ChatState = {
     ...emptyChatState(PRACTICE_CHAT_ME),
@@ -236,7 +247,16 @@ export function createPracticeChat({
         PRACTICE_CHAT_WITH,
         [said(1, PRACTICE_CHAT_WITH, PRACTICE_CHAT_MARIA, 3 * MIN, 'Anda sudah sampai di toko?')],
       ],
-      [store, [said(2, store, PRACTICE_CHAT_OWNER, 40 * MIN, 'Selamat pagi. Selamat bekerja!')]],
+      [
+        store,
+        [
+          said(2, store, PRACTICE_CHAT_OWNER, 40 * MIN, 'Selamat pagi. Selamat bekerja!'),
+          said(3, store, PRACTICE_CHAT_OWNER, 38 * MIN, 'Kiriman hari ini dijemput di sini.', {
+            seq: 2,
+            location: DEMO_CHAT_PLACE,
+          }),
+        ],
+      ],
     ]),
   };
   const chat = createDemoChatController(state, now, (before, change) =>

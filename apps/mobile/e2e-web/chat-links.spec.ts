@@ -1,6 +1,6 @@
 /**
  * Web addresses and phone numbers in chat on the phone: marked in own and others' bubbles, an
- * address opens in the browser, a number asks what to do, and a long press is still the message's.
+ * address opens in the browser, a number asks what to do, and a long press still ticks the message.
  */
 import type { Page } from '@playwright/test';
 
@@ -52,13 +52,13 @@ test('an address opens, and a number offers WhatsApp, a call and copying', async
   await expect(page.getByTestId('chat-link-sheet')).toHaveCount(0);
   expect((await opened()).at(-1)).toBe('https://wa.me/6281234567890?text=');
 
-  // Held down, the message offers what it always does.
+  // Held down, the message is ticked as anywhere else on it.
   const box = (await number.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(700);
   await page.mouse.up();
-  await expect(page.getByTestId('chat-actions').first()).toBeVisible();
+  await expect(page.getByTestId('chat-select-bar').first()).toBeVisible();
   await expect(page.getByTestId('chat-link-sheet')).toHaveCount(0);
 });
 

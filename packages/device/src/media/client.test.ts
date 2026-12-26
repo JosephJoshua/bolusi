@@ -18,6 +18,7 @@
 // declarations and unexecuted.
 import { createUuidV7Generator } from '@bolusi/core';
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
+import { VIDEO_MAX_SIZE_BYTES } from '@bolusi/schemas';
 import { noblePort, nodeColumnAead } from '@bolusi/test-support';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -328,5 +329,34 @@ describe('capture → compress → queue → drain → the real MediaTransportPo
     // bonus; what must never happen is a caller believing uploads are queued in the background.
     const report = await buildRig().client.start();
     expect(report.background).toBeNull();
+  });
+});
+
+describe('a saved clip', () => {
+  const clip = { uri: '/cache/pick.mp4', mime: 'video/mp4', durationMs: 60_400 } as const;
+
+  test('is kept like a recorded one, no longer than a minute as its message says it', async () => {
+    const { client, fs } = buildRig();
+    const bytes = bytesOfLength(5_000);
+    fs.write(clip.uri, bytes);
+    expect(await client.keepSavedVideo(IDENTITY, clip)).toMatchObject({
+      sha256: sha256Hex(bytes),
+      mime: 'video/mp4',
+      sizeBytes: 5_000,
+      durationMs: 60_000,
+    });
+    expect(fs.files.has(clip.uri)).toBe(false);
+  });
+
+  test.each([
+    ['longer than a minute', { ...clip, durationMs: 61_000 }, 5_000, 'videoTooLong'],
+    ['too big', clip, VIDEO_MAX_SIZE_BYTES + 1, 'videoTooLarge'],
+    ['of no length anybody can read', { ...clip, durationMs: null }, 5_000, 'notVideo'],
+  ] as const)('%s is not kept, and its copy goes', async (_, one, size, why) => {
+    const { client, fs } = buildRig();
+    fs.write(one.uri, bytesOfLength(size));
+    expect(await client.keepSavedVideo(IDENTITY, one)).toBe(why);
+    expect(fs.files.has(one.uri)).toBe(false);
+    expect(fs.moves).toEqual([]);
   });
 });

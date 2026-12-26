@@ -5,6 +5,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { OFFICE_PARTS, oleOf, textBytes, xlsBook, zipOf } from '@bolusi/test-support';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import {
@@ -24,11 +25,13 @@ import {
   type ChatSearchResponse,
   type ChatChange,
   type ChatHistoryResponse,
+  type ChatLocation,
   type ChatOverseeResponse,
   type ChatOverseenHistoryResponse,
   type ChatPeopleResponse,
   type ChatPresence,
   type ChatSyncResponse,
+  type DocumentMime,
 } from '@bolusi/schemas';
 
 import { READ_WAKE_MS } from '../../src/chat/read-wakes.js';
@@ -151,6 +154,7 @@ function send(
   card: ChatSentCard | null = null,
   mentions: string[] = [],
   announcement = false,
+  location: ChatLocation | null = null,
 ): Draft {
   return {
     type: 'message.send',
@@ -159,6 +163,7 @@ function send(
     body,
     media,
     card,
+    location,
     replyTo: null,
     mentions,
     announcement,
@@ -174,9 +179,9 @@ async function photo(
   seed: string,
   /** What happens while the last of it is still on its way. */
   beforeLast: (file: ChatAttachment) => Promise<void> = () => Promise.resolve(),
+  mediaId = id(),
 ): Promise<ChatAttachment> {
   const bytes = buildImage(900, 'image/jpeg', seed);
-  const mediaId = id();
   const auth = `Bearer ${device.token}`;
   const init = {
     sizeBytes: bytes.length,
@@ -211,7 +216,11 @@ const statuses = (res: ChatSyncResponse) => res.results.map((r) => r.reason ?? r
 
 function get(seat: Seat, path: string) {
   return h.app.request(`http://srv.test/v1/chat${path}`, {
-    headers: { Authorization: `Bearer ${seat.token}`, ...seat.headers },
+    headers: {
+      Authorization: `Bearer ${seat.token}`,
+      [CHAT_LEVEL_HEADER]: String(CHAT_LEVEL),
+      ...seat.headers,
+    },
   });
 }
 
@@ -372,6 +381,67 @@ test('a group: anyone creates one, members add people, only an admin renames or 
     { type: 'group.rename', conversationId: room, title: 'Teknisi A' },
   ]);
   expect(statuses(heir)).toEqual(['ok']);
+});
+
+test('an admin names another and takes it back, and one always remains', async () => {
+  const { storeA, budi, ani, citra } = await setup();
+  const room = id();
+  const admin = (userId: string, on: boolean) =>
+    ({ type: 'members.admin', conversationId: room, userId, admin: on }) as const;
+  await sync(budi, [
+    { type: 'group.create', conversationId: room, title: 'Teknisi', memberIds: [ani.userId] },
+  ]);
+  const admins = async (seat = budi) =>
+    (await sync(seat, [], { want: [room] })).conversations
+      .find((one) => one.id === room)
+      ?.members.filter((one) => one.admin)
+      .map((one) => one.userId)
+      .sort();
+
+  // A plain member names nobody, themselves least; someone outside is refused, and so is naming one.
+  expect(statuses(await sync(ani, [admin(ani.userId, true)]))).toEqual(['notAllowed']);
+  expect(statuses(await sync(citra, [admin(citra.userId, true)]))).toEqual(['notMember']);
+  expect(statuses(await sync(budi, [admin(citra.userId, true)]))).toEqual(['unknownPerson']);
+  // The last admin stays one.
+  expect(statuses(await sync(budi, [admin(budi.userId, false)]))).toEqual(['notAllowed']);
+  expect(await admins()).toEqual([budi.userId]);
+
+  // Named once, however often it is sent; the other is told, and may now do the same.
+  expect(statuses(await sync(budi, [admin(ani.userId, true), admin(ani.userId, true)]))).toEqual([
+    'ok',
+    'ok',
+  ]);
+  const told = await sync(ani, [], { want: [room] });
+  const lines = (res: ChatSyncResponse) =>
+    res.messages.flatMap((one) => (one.event?.event === 'admin' ? [one.event] : []));
+  expect(lines(told)).toEqual([{ event: 'admin', userId: ani.userId, admin: true }]);
+  // An app that cannot read the line is not sent it, and still lists who runs the group.
+  const older = await sync(ani, [], { want: [room], level: 1 });
+  expect(lines(older)).toEqual([]);
+  expect(older.messages.length).toBe(told.messages.length - 1);
+  expect(await admins(ani)).toEqual([budi.userId, ani.userId].sort());
+
+  // Two admins taking it from each other at once: the server takes them one after the other.
+  const both = await Promise.all([
+    sync(ani, [admin(budi.userId, false)]),
+    sync(budi, [admin(ani.userId, false)]),
+  ]);
+  expect(both.flatMap(statuses).sort()).toEqual(['notAllowed', 'ok']);
+  expect(await admins()).toHaveLength(1);
+
+  // A one-to-one chat and a store's have no admins.
+  expect(
+    statuses(
+      await sync(budi, [
+        {
+          type: 'members.admin',
+          conversationId: storeConversationId(storeA),
+          userId: ani.userId,
+          admin: true,
+        },
+      ]),
+    ),
+  ).toEqual(['notAllowed']);
 });
 
 test('an edit keeps the earlier text, only its author edits, and only for a while', async () => {
@@ -1188,7 +1258,9 @@ test('a document is uploaded only as a PDF that begins as one, and a PDF only as
     voiceNote(budi, deviceA, seed, { mime, type }, head);
   expect((await as('a', 'application/pdf', 'image')).status).toBe(422);
   expect((await as('b', 'image/jpeg', 'document')).status).toBe(422);
-  expect((await as('c', 'application/msword', 'document')).status).toBe(422);
+  expect((await as('c', 'application/vnd.ms-excel.sheet.macroEnabled.12', 'document')).status).toBe(
+    422,
+  );
   // Declared a PDF, but the file's first bytes say otherwise: refused when the upload is closed.
   const bytes = buildImage(900, 'image/jpeg', 'not-a-pdf');
   const mediaId = id();
@@ -1208,6 +1280,220 @@ test('a document is uploaded only as a PDF that begins as one, and a PDF only as
   expect((await h.app.request(initReq(mediaId, init, auth))).status).toBe(200);
   expect((await h.app.request(chunkReq(mediaId, 0, bytes, auth))).status).toBe(200);
   expect((await h.app.request(completeReq(mediaId, auth))).status).toBe(422);
+});
+
+/** Uploads a document of a kind; the status says whether the server took what is in it. */
+async function sentDocument(
+  seat: Seat,
+  device: { deviceId: string; token: string },
+  mime: DocumentMime,
+  bytes: Uint8Array,
+  name: string,
+): Promise<{ status: number; file: ChatAttachment }> {
+  const mediaId = id();
+  const auth = `Bearer ${device.token}`;
+  const sha256 = sha256Hex(bytes);
+  const init = {
+    sizeBytes: bytes.length,
+    sha256,
+    mime,
+    type: 'document',
+    metadata: {
+      capturedAt: h.clock.now(),
+      location: null,
+      userId: seat.userId,
+      deviceId: device.deviceId,
+    },
+  };
+  expect((await h.app.request(initReq(mediaId, init, auth))).status).toBe(200);
+  expect((await h.app.request(chunkReq(mediaId, 0, bytes, auth))).status).toBe(200);
+  const { status } = await h.app.request(completeReq(mediaId, auth));
+  return { status, file: { kind: 'file', mediaId, sha256, mime, sizeBytes: bytes.length, name } };
+}
+
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+test('an Office file, a list and a note are stored only when their bytes are one, and hold no macros', async () => {
+  const { deviceA, budi } = await setup();
+  const as = async (mime: DocumentMime, bytes: Uint8Array) =>
+    (await sentDocument(budi, deviceA, mime, bytes, 'a')).status;
+  const xlsx = zipOf(OFFICE_PARTS.xlsx);
+  expect(await as(XLSX, xlsx)).toBe(200);
+  expect(await as(DOCX, zipOf(OFFICE_PARTS.docx))).toBe(200);
+  expect(await as(PPTX, zipOf(OFFICE_PARTS.pptx))).toBe(200);
+  expect(await as('application/vnd.ms-excel', oleOf(['Workbook']))).toBe(200);
+  expect(await as('application/msword', oleOf(['WordDocument']))).toBe(200);
+  expect(await as('text/csv', textBytes('nama;harga'))).toBe(200);
+  expect(await as('text/plain', textBytes('Kunci di laci.'))).toBe(200);
+
+  const macros = zipOf({ ...OFFICE_PARTS.xlsx, 'xl/vbaProject.bin': 'x' });
+  expect(await as(XLSX, macros)).toBe(422);
+  expect(await as(DOCX, xlsx)).toBe(422);
+  expect(await as(XLSX, zipOf({ 'AndroidManifest.xml': 'x' }))).toBe(422);
+  const macroSheet = oleOf([['Workbook', xlsBook(['sheet', 'macro'])]]);
+  expect(await as('application/vnd.ms-excel', macroSheet)).toBe(422);
+  expect(await as('application/msword', textBytes('MZ'))).toBe(422);
+  expect(await as('text/plain', textBytes('<html><script>'))).toBe(422);
+});
+
+test('a sent Excel file is named by the server, opened only by its readers, and forwarded and found by its name', async () => {
+  const { storeA, deviceA, budi, ani, citra } = await setup();
+  const room = directConversationId(budi.userId, ani.userId);
+  const { file } = await sentDocument(
+    budi,
+    deviceA,
+    XLSX,
+    zipOf(OFFICE_PARTS.xlsx),
+    'stok\u202e.exe',
+  );
+  const messageId = id();
+  await sync(budi, [
+    { type: 'direct.open', peerId: ani.userId },
+    send(room, '', messageId, [file]),
+  ]);
+  const hers = await sync(ani, [], { want: [room] });
+  expect(hers.messages.find((one) => one.id === messageId)?.media).toEqual([
+    { ...file, name: 'stok.exe.xlsx' },
+  ]);
+  expect((await open(ani, file.mediaId)).status).toBe(200);
+  expect((await open(citra, file.mediaId)).status).toBe(404);
+
+  // Sent on, it opens for whoever reads it there; and it is found by its name.
+  const store = storeConversationId(storeA);
+  const on = id();
+  await sync(ani, [{ ...send(store, 'x', on), forwardOf: messageId } as Draft]);
+  expect(await found(budi, { text: 'stok', conversationId: store })).toEqual(['stok.exe.xlsx']);
+
+  // An app from before these kinds is told the name in words, and is sent no file it cannot read.
+  const older = await sync(ani, [], { want: [room], level: 1 });
+  expect(older.messages.find((one) => one.id === messageId)).toMatchObject({
+    body: 'stok.exe.xlsx',
+    media: [],
+    arriving: [],
+  });
+  // What it was given in words is not written back as the person's own.
+  const edit = (body: string): Draft => ({ type: 'message.edit', messageId, body });
+  const words = async () =>
+    (await sync(ani, [], { want: [room] })).messages.find((one) => one.id === messageId)?.body;
+  await sync(budi, [edit('Stok baru\nstok.exe.xlsx')], { level: 1 });
+  expect(await words()).toBe('Stok baru');
+  await sync(budi, [edit('stok.exe.xlsx')], { level: 1 });
+  expect(await words()).toBe('');
+  await sync(budi, [edit('Stok baru\nstok.exe.xlsx')]);
+  expect(await words()).toBe('Stok baru\nstok.exe.xlsx');
+});
+
+test('a message that calls a file something it is not is refused, or opens for nobody', async () => {
+  const { deviceA, budi, citra } = await setup();
+  const room = directConversationId(budi.userId, citra.userId);
+  await sync(budi, [{ type: 'direct.open', peerId: citra.userId }]);
+  const shot = await photo(budi, deviceA, 'foto');
+  const asPdf = { ...shot, kind: 'file', mime: 'application/pdf', name: 'Nota.pdf' } as const;
+  const wrong: ChatAttachment[] = [
+    asPdf,
+    { ...shot, sha256: 'f'.repeat(64) },
+    { ...shot, sizeBytes: shot.sizeBytes + 1 },
+  ];
+  const answer = await sync(
+    budi,
+    wrong.map((item) => send(room, '', id(), [item])),
+  );
+  expect(statuses(answer)).toEqual(['notAllowed', 'notAllowed', 'notAllowed']);
+
+  // The message first, and its file after it.
+  const messageId = id();
+  const late = id();
+  await sync(budi, [send(room, '', messageId, [{ ...asPdf, mediaId: late }])]);
+  await photo(budi, deviceA, 'foto', undefined, late);
+  expect((await open(citra, late)).status).toBe(404);
+  const seen = await sync(citra, [], { want: [room] });
+  expect(seen.messages.find((one) => one.id === messageId)?.arriving).toEqual([late]);
+});
+
+test('a place goes alone in its message, to its readers only, and is gone once deleted', async () => {
+  const { p, storeA, deviceA, budi, ani, citra } = await setup();
+  const room = storeConversationId(storeA);
+  const place = { lat: -0.8761234, lng: 131.2478, accuracyMeters: 12.4 };
+  const at = (
+    body: string,
+    messageId = id(),
+    location: ChatLocation = place,
+    media: ChatAttachment[] = [],
+  ) => send(room, body, messageId, media, null, [], false, location);
+  const messageId = id();
+  const shot = await photo(budi, deviceA, 'foto');
+  expect(statuses(await sync(budi, [at('', messageId), at('', id(), place, [shot])]))).toEqual([
+    'ok',
+    'notAllowed',
+  ]);
+  const of = async (seat: Seat, level?: number) =>
+    (
+      await sync(seat, [], { want: [room], ...(level === undefined ? {} : { level }) })
+    ).messages.find((one) => one.id === messageId);
+  expect((await of(ani))?.location).toEqual(place);
+  expect(await of(citra)).toBeUndefined();
+  // An older app gets a link in words, which it opens as any link.
+  expect(await of(ani, 1)).toMatchObject({
+    body: 'https://www.google.com/maps/search/?api=1&query=-0.876123,131.247800',
+    location: null,
+  });
+
+  // A place off the earth is no place: the whole call is refused as unreadable.
+  for (const wrong of [
+    { ...place, lat: 91 },
+    { ...place, lng: -181 },
+    { ...place, accuracyMeters: -1 },
+  ]) {
+    const res = await h.app.request('http://srv.test/v1/chat/sync', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${budi.token}`,
+        'Content-Type': 'application/json',
+        ...budi.headers,
+      },
+      body: JSON.stringify({ cursor: 0, changes: [{ ...at('', id(), wrong), changeId: id() }] }),
+    });
+    expect(res.status).toBe(422);
+  }
+
+  // Answered, found and sent on, it is a place there too; the place comes from the original.
+  const direct = directConversationId(budi.userId, ani.userId);
+  const answer = id();
+  const on = id();
+  await sync(ani, [
+    { ...send(room, 'Saya ke sana', answer), replyTo: messageId } as Draft,
+    { type: 'direct.open', peerId: budi.userId },
+    { ...send(direct, 'x', on), forwardOf: messageId, location: { ...place, lat: 1 } } as Draft,
+  ]);
+  const after = await sync(budi, [], { want: [room, direct] });
+  expect(after.messages.find((one) => one.id === answer)?.quote).toMatchObject({
+    location: true,
+    body: '',
+  });
+  expect(after.messages.find((one) => one.id === on)).toMatchObject({
+    location: place,
+    forwarded: true,
+    body: '',
+  });
+  expect(await found(ani, { text: 'lokasi', conversationId: room })).toEqual([
+    'https://www.google.com/maps/search/?api=1&query=-0.876123,131.247800',
+  ]);
+
+  // Deleted, it is gone for the chat; an owner looking over the chats still reads what was sent.
+  await sync(budi, [{ type: 'message.delete', messageId }]);
+  expect((await of(ani))?.location).toBeNull();
+  expect(await found(ani, { text: 'lokasi', conversationId: room })).toEqual([]);
+  const owner: Seat = {
+    userId: p.ownerUserId,
+    token: deviceA.token,
+    headers: await asPerson(h, deviceA.token, p.ownerUserId),
+  };
+  const all = (await (
+    await get(owner, `/all/${room}/messages?before=999999`)
+  ).json()) as ChatOverseenHistoryResponse;
+  expect(all.messages.find((one) => one.id === messageId)?.location).toEqual(place);
 });
 
 /** A servisan of one store and an item of the business, as the server keeps them. */
@@ -1622,6 +1908,37 @@ async function search(seat: Seat, request: Partial<ChatSearchRequest>) {
 
 const found = async (seat: Seat, request: Partial<ChatSearchRequest>) =>
   (await search(seat, request)).messages.map((message) => message.body);
+
+test('what one chat holds is read a page at a time, by kind, by the people in it only', async () => {
+  const { deviceA, budi, ani, citra } = await setup();
+  const room = directConversationId(budi.userId, ani.userId);
+  const lines = [
+    send(room, 'Katalog: https://sumberjaya.example/a12'),
+    send(room, 'lihat tokopedia.com/xyz'),
+    send(room, 'Harga Rp 85.000.Baik'),
+    send(room, '', id(), [await photo(budi, deviceA, 'satu')]),
+    send(room, '', id(), [await photo(budi, deviceA, 'dua')]),
+  ];
+  await sync(budi, [{ type: 'direct.open', peerId: ani.userId }, ...lines]);
+  const links = { kinds: ['link' as const], conversationId: room };
+  expect(await found(ani, links)).toEqual([
+    'lihat tokopedia.com/xyz',
+    'Katalog: https://sumberjaya.example/a12',
+  ]);
+  const first = await search(ani, { kinds: ['image', 'video'], conversationId: room, limit: 1 });
+  expect(first).toMatchObject({ hasMore: true, messages: [{ media: [{ kind: 'image' }] }] });
+  const next = await search(ani, {
+    kinds: ['image', 'video'],
+    conversationId: room,
+    limit: 1,
+    before: first.messages[0]!.seq,
+  });
+  expect(next.hasMore).toBe(false);
+  expect(next.messages).toHaveLength(1);
+  // Whoever is not in it finds nothing of it, whatever they name.
+  expect(await found(citra, links)).toEqual([]);
+  expect(await found(citra, { kinds: ['image'], conversationId: room })).toEqual([]);
+});
 
 test('a search finds every message the person may read: with a slip, by what it carries, page by page', async () => {
   const { p, storeA, storeB, deviceA, budi, ani, citra } = await setup();

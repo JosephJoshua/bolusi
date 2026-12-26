@@ -94,6 +94,11 @@ export function eventText(
       return t('auth.chat.event.left', { name });
     case 'pinned':
       return t('auth.chat.event.pinned', { name });
+    case 'admin':
+      return t(event.admin ? 'auth.chat.event.madeAdmin' : 'auth.chat.event.unmadeAdmin', {
+        name,
+        person: nameOf(names, me, event.userId),
+      });
   }
 }
 
@@ -137,6 +142,7 @@ export function tickLabel(tick: ChatTick, line: ChatLine): string {
       line.video !== null,
       line.file === null ? null : t('auth.chat.file.name'),
       null,
+      false,
     ),
   });
 }
@@ -174,6 +180,17 @@ export function voiceLength(durationMs: number): string {
   return t('auth.chat.voice.minutesSeconds', { minutes, seconds: rest });
 }
 
+const VOICE_RATE = {
+  1: 'auth.chat.voice.rate1',
+  1.5: 'auth.chat.voice.rate15',
+  2: 'auth.chat.voice.rate2',
+} as const;
+
+/** "1,5x": how fast voice notes play. */
+export function voiceRate(rate: keyof typeof VOICE_RATE): string {
+  return t(VOICE_RATE[rate]);
+}
+
 /** What a card's record is, in a word: "Servisan", "Barang". */
 export function cardKindName(kind: ChatCardKind): string {
   return t(CARD_KIND_NAME[kind]);
@@ -196,6 +213,7 @@ export function saidOf(
   video: boolean,
   file: string | null,
   card: ChatCard | null,
+  place: boolean,
 ): string {
   if (voice) return t('auth.chat.voice.name');
   const text = body.replace(/\s+/g, ' ').trim();
@@ -203,6 +221,7 @@ export function saidOf(
   if (video) return t('auth.chat.video.name');
   if (file !== null) return file;
   if (card !== null) return `${cardKindName(card.kind)} ${card.title}`.trim();
+  if (place) return t('auth.chat.location.name');
   return photos > 0 ? photoWords(photos) : text;
 }
 
@@ -217,6 +236,7 @@ function lineText(line: ChatLine, me: string, names: ChatNames): string {
         line.video !== null,
         line.file?.name ?? null,
         line.card,
+        line.location !== null,
       );
 }
 
@@ -239,6 +259,8 @@ export interface ChatInboxEntry {
   /** "14.30", "Kemarin", "12/12/2026"; empty for a conversation nobody wrote in yet. */
   readonly time: string;
   readonly unread: number;
+  /** The person keeps it at the top of the list. */
+  readonly top: boolean;
   /** The person muted it. */
   readonly muted: boolean;
   /** An unseen message here names the person. */
@@ -258,6 +280,7 @@ function draftText(state: ChatState, conversationId: string, now: number): strin
     staged.video !== null,
     staged.file?.name ?? null,
     staged.card === null ? null : { ...staged.card, storeId: null },
+    false,
   );
   return said === '' ? null : said;
 }
@@ -296,6 +319,7 @@ export function inboxEntries(
       tickLabel: last === null || last.tick === null ? null : tickLabel(last.tick, last),
       time: last === null ? '' : listTime(last.arrivedAt, now),
       unread,
+      top: conversation.top === true,
       muted: conversation.muted,
       mentioned: mentioned > 0,
       marked: marked && unread === 0,
@@ -416,7 +440,17 @@ export function readerNames(state: ChatState, line: ChatLine, names: ChatNames):
 function quoteText(quote: ChatQuote): string {
   return quote.deleted
     ? t('auth.chat.deleted')
-    : drawnText(saidOf(quote.body, quote.photos, quote.voice, quote.video, quote.file, quote.card));
+    : drawnText(
+        saidOf(
+          quote.body,
+          quote.photos,
+          quote.voice,
+          quote.video,
+          quote.file,
+          quote.card,
+          quote.location,
+        ),
+      );
 }
 
 /** One message kept at the top of a conversation, in words. */
@@ -462,6 +496,19 @@ export function forwardTargets(
   );
 }
 
+/** The titles of the chats chosen to send to, also of those a search has out of sight. */
+export function chosenTitles(
+  state: ChatState,
+  names: ChatNames,
+  chosen: ReadonlySet<string>,
+  now: number,
+): string {
+  return forwardTargets(state, names, '', now)
+    .filter((target) => chosen.has(target.id))
+    .map((target) => target.title)
+    .join(', ');
+}
+
 /** The first of a person's names: the line about who types is short. */
 const firstNameOf = (names: ChatNames, userId: string): string =>
   names.person(userId)?.trim().split(/\s+/)[0] ?? '…';
@@ -499,8 +546,12 @@ export function presenceText(
   if (presence.peer === null) return null;
   return presence.peer.online
     ? t('auth.chat.presence.online')
-    : t('auth.chat.presence.last', { when: formatDayTimeInText(presence.peer.seenAt, now) });
+    : t('auth.chat.presence.last', { when: seenText(presence.peer.seenAt, now) });
 }
+
+/** Short enough for the bar of a small phone: of today only the time. */
+const seenText = (at: number, now: number): string =>
+  storeDayOf(at) === storeDayOf(now) ? formatTime(at) : formatDayTimeInText(at, now);
 
 /** Plain words cut at what can be pressed. An address is drawn as typed, never with other dashes. */
 function linkedParts(words: string): readonly ChatBodyPart[] {
@@ -605,6 +656,7 @@ export function conversationEntries(
               line.video !== null,
               line.file?.name ?? null,
               line.card,
+              line.location !== null,
             ),
           ),
       cardPlace:

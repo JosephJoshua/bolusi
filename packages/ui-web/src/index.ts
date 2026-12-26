@@ -158,6 +158,7 @@ export {
 } from './components/Shell.js';
 export { Spinner } from './components/Spinner.js';
 export { Skeleton, StatePanel } from './components/States.js';
+export { ScrollRow } from './components/ScrollRow.js';
 export { Tabs, type TabItem } from './components/Tabs.js';
 export { Timeline, type TimelineEntry } from './components/Timeline.js';
 export { Tooltip, TooltipProvider } from './components/Tooltip.js';

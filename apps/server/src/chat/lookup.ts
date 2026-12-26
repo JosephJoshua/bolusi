@@ -111,6 +111,8 @@ export interface FoundMessage {
   readonly photos: readonly string[];
   readonly media: readonly ChatAttachment[];
   readonly card: ChatCard | null;
+  /** It says where its writer was; the place itself is not read here. */
+  readonly place: boolean;
   readonly task: ChatTask | null;
   readonly announcement: boolean;
 }
@@ -293,6 +295,7 @@ export async function findMessages(
         photos: photos.get(message.id) ?? [],
         media: message.media,
         card: message.card,
+        place: message.location !== null,
         task: message.task,
         announcement: message.announcement,
       };

@@ -3,9 +3,10 @@
 // a lock or a blocked PC can never leave someone's work on screen.
 import {
   createSilentVoiceDeck,
-  hushable,
+  createVoiceTuning,
   LeftAsProvider,
   SignInAgainContext,
+  useOnLeave,
   voicePlaybackOf,
   useStaffChatActive,
   type StaffChatFiles,
@@ -15,6 +16,7 @@ import {
   type StoreVisits,
   type VisitOutcome,
   type VisitStore,
+  PersonPhotos,
 } from '@bolusi/modules/screen-kit';
 import {
   derivePinAuthState,
@@ -24,6 +26,7 @@ import {
   type HeldPhone,
   type BusinessStores,
   type StaffDirectory,
+  PLATFORM_PERMISSION,
 } from '@bolusi/core';
 import { noteSignIn } from '@bolusi/modules/pay/desktop';
 import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
@@ -58,7 +61,13 @@ import {
   createDemoAssistantControls,
   createDemoVoiceRecorder,
 } from '@bolusi/device/models/assistant/demo';
-import { createDemoChatController, demoChatState } from '@bolusi/device/models/chat/demo';
+import {
+  createDemoChatController,
+  DEMO_CHAT_ANI,
+  DEMO_CHAT_JOSEPH,
+  demoChatState,
+} from '@bolusi/device/models/chat/demo';
+import { createDemoPersonPhotos } from '@bolusi/device/models/person-photos-demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
@@ -82,14 +91,7 @@ import {
 } from '@bolusi/modules/sales/desktop';
 import { dataArriving, dataStalled } from '@bolusi/device/models/sync-status/model';
 import { storeKindOf } from '@bolusi/device/models/staff/stores';
-import {
-  Button,
-  createDomVoiceDeck,
-  PortalHost,
-  setDataArriving,
-  Spinner,
-  StatePanel,
-} from '@bolusi/ui-web';
+import { Button, PortalHost, setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
 import { CircleAlert, Lock, LogOut, RefreshCw, Users } from 'lucide-react';
 import {
   Activity,
@@ -128,7 +130,9 @@ import { printersBridge } from './print.js';
 import type { SettingsAccess } from './settings/access.js';
 import { createWindowChat } from './chat/controller.js';
 import { useWindowInFront } from './chat/presence.js';
-import { createWindowChatFiles } from './chat/files.js';
+import { documentMimeOf } from '@bolusi/schemas';
+import { createWindowPersonPhotos } from './person-photos.js';
+import { createWindowChatFiles, forgetOpenedFiles } from './chat/files.js';
 import { Counter, type CounterPerson } from './Counter.js';
 import { lessonVoice } from './lesson-recordings.js';
 import { PracticeCounter, useWindowDrafts } from './practice.js';
@@ -147,13 +151,22 @@ import { refuseStrayFiles } from './stray-files.js';
 import { SyncStatusButton } from './SyncStatus.js';
 import { useReportBusy } from './updates.js';
 import { useCore } from './use-core.js';
+import { WINDOW_VOICE_DECK } from './window-voice.js';
 
-/** The window's one player for voice notes. */
-const WINDOW_VOICE_DECK = hushable(createDomVoiceDeck());
-const WINDOW_VOICE_PLAYBACK = voicePlaybackOf(WINDOW_VOICE_DECK);
+/** How fast voice notes play on this PC or in this browser. */
+const VOICE_RATE_KEY = 'bolusi.chat.voiceRate';
+const VOICE_TUNING = createVoiceTuning({
+  store: {
+    read: () => window.localStorage.getItem(VOICE_RATE_KEY),
+    write: (value) => window.localStorage.setItem(VOICE_RATE_KEY, value),
+  },
+  ear: false,
+});
+const WINDOW_VOICE_PLAYBACK = voicePlaybackOf(WINDOW_VOICE_DECK, VOICE_TUNING);
 const LESSON_VOICE = lessonVoice(WINDOW_VOICE_DECK);
 
-/** The demo's documents: a made-up PDF chosen at once, and a save that writes nothing. */
+/** The demo's documents: a made-up PDF or clip chosen at once, and an open and a save that touch
+ * nothing. */
 const DEMO_CHAT_FILES: StaffChatFiles = {
   pick: () =>
     Promise.resolve({
@@ -170,12 +183,24 @@ const DEMO_CHAT_FILES: StaffChatFiles = {
       kind: 'file',
       mediaId: '01920000-0000-7000-8000-c00000000002',
       sha256: [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join(''),
-      mime: 'application/pdf',
+      mime: documentMimeOf(file.name, file.type) ?? 'text/plain',
       sizeBytes: file.size,
       name: file.name,
     };
   },
-  open: () => Promise.resolve('saved'),
+  pickVideo: () =>
+    Promise.resolve({
+      kind: 'video',
+      mediaId: '01920000-0000-7000-8000-c00000000003',
+      sha256: 'd'.repeat(64),
+      mime: 'video/mp4',
+      sizeBytes: 6_100_000,
+      durationMs: 24_000,
+    }),
+  handoff: {
+    steps: () => ['open', 'save'],
+    run: (step) => Promise.resolve(step === 'open' ? 'opened' : 'savedPlace'),
+  },
 };
 
 let demoVoices = 0;
@@ -194,7 +219,7 @@ const DEMO_CHAT_VOICES: Omit<StaffChatVoices, 'load'> = {
       mime: 'audio/webm',
       sizeBytes: 14_000,
     }),
-  usePlayback: voicePlaybackOf(createSilentVoiceDeck(7_000)),
+  usePlayback: voicePlaybackOf(createSilentVoiceDeck(7_000), VOICE_TUNING),
 };
 
 /** How often typing and clicking count as "still here" for the idle lock. */
@@ -418,6 +443,8 @@ function LiveApp({
     WINDOW_VOICE_DECK.hush(!inShell);
     return () => WINDOW_VOICE_DECK.hush(false);
   }, [inShell]);
+  // What they opened from a chat goes with them, too.
+  useOnLeave(inShell ? activeUserId : null, forgetOpenedFiles);
 
   const storeName = state.deviceInfo?.storeName ?? null;
   const users = session?.users ?? null;
@@ -693,6 +720,11 @@ function LiveCounter({
   const chat = useMemo(
     () => (holdsServerPages ? createWindowChat(client, userId) : undefined),
     [client, userId, holdsServerPages],
+  );
+  // Colleagues' profile photos, following the people of the chats.
+  const personPhotos = useMemo(
+    () => (chat === undefined ? undefined : createWindowPersonPhotos(client, userId, chat)),
+    [client, userId, chat],
   );
   // Voice notes: the core keeps a recording as this person; the window's one player plays them.
   const chatVoices = useMemo(
@@ -1009,94 +1041,102 @@ function LiveCounter({
 
   return (
     <SignInAgainContext.Provider value={signInAgain}>
-      <RepairRuntimeProvider runtime={runtime}>
-        <Counter
-          key={stores?.visiting?.id ?? 'home'}
-          stores={stores}
-          visitLanding={visitLanding}
-          onVisitLanding={setVisitLanding}
-          storeName={storeName}
-          storeKind={
-            stores?.visiting != null
-              ? storeKindOf(stores.visiting)
-              : (state.deviceInfo?.storeKind ?? 'store')
-          }
-          person={person}
-          onPractice={setPractising}
-          nameOf={nameOf}
-          inBrowser={web}
-          menuItems={[
-            // A personal browser has its one person: no one to switch to, and "Keluar" erases it.
-            ...(web
-              ? []
-              : [
-                  {
-                    key: 'switch',
-                    label: t('core.account.switchUser'),
-                    icon: Users,
-                    onSelect: onSwitch,
-                  },
-                ]),
-            {
-              key: 'lock',
-              label: t('auth.pc.lock'),
-              icon: Lock,
-              onSelect: () => void client.call('session.lock').catch(() => undefined),
-            },
-            ...(web
-              ? [
-                  {
-                    key: 'signOut',
-                    label: t('auth.web.signOut'),
-                    icon: LogOut,
-                    tone: 'danger' as const,
-                    onSelect: () => setSigningOut(true),
-                  },
-                ]
-              : []),
-          ]}
-          sync={
-            state.sync === null ? null : (
-              <SyncStatusButton
-                input={state.sync}
-                open={syncOpen}
-                onOpenChange={setSyncOpen}
-                onSyncNow={() => void client.call('sync.requestManual').catch(() => undefined)}
-                onMarkRejectedHandled={(opIds) =>
-                  void client.call('sync.markRejectedHandled', opIds).catch(() => undefined)
-                }
-                onReenrol={onReenrol}
-              />
-            )
-          }
-          onOpenSyncStatus={() => setSyncOpen(true)}
-          offline={state.sync?.isOffline === true}
-          lastSyncAt={lastSyncAt}
-          refused={state.sync?.rejected.length ?? 0}
-          settings={settings}
-          assistant={assistant}
-          overview={overview}
-          chat={chat}
-          chatVoices={chatVoices}
-          chatFiles={chatFiles}
-          restoredDraft={restoredDraft}
-          onDraftChange={onDraftChange}
-          salesKeeping={salesKeeping}
-          pushOpened={pushOpened}
-          onPushOpened={donePushOpened}
-          setupPending={state.setupFor === userId}
-          onSetupDone={() => void client.call('device.finishSetup').catch(() => undefined)}
-        />
-        {decision.prompt}
-        {web ? (
-          <SignOutDialog
-            open={signingOut}
-            unsent={(state.sync?.pendingOperationCount ?? 0) + (state.sync?.pendingMediaCount ?? 0)}
-            onSignOut={() => client.call<SignOutOutcome>('device.signOut', userId)}
-            onClose={() => setSigningOut(false)}
+      <PersonPhotos
+        photos={personPhotos}
+        mayRemove={runtime.hasPermission(PLATFORM_PERMISSION.chatReadAll)}
+      >
+        <RepairRuntimeProvider runtime={runtime}>
+          <Counter
+            key={stores?.visiting?.id ?? 'home'}
+            stores={stores}
+            visitLanding={visitLanding}
+            onVisitLanding={setVisitLanding}
+            storeName={storeName}
+            storeKind={
+              stores?.visiting != null
+                ? storeKindOf(stores.visiting)
+                : (state.deviceInfo?.storeKind ?? 'store')
+            }
+            person={person}
+            onPractice={setPractising}
+            nameOf={nameOf}
+            inBrowser={web}
+            menuItems={[
+              // A personal browser has its one person: no one to switch to, and "Keluar" erases it.
+              ...(web
+                ? []
+                : [
+                    {
+                      key: 'switch',
+                      label: t('core.account.switchUser'),
+                      icon: Users,
+                      onSelect: onSwitch,
+                    },
+                  ]),
+              {
+                key: 'lock',
+                label: t('auth.pc.lock'),
+                icon: Lock,
+                onSelect: () => void client.call('session.lock').catch(() => undefined),
+              },
+              ...(web
+                ? [
+                    {
+                      key: 'signOut',
+                      label: t('auth.web.signOut'),
+                      icon: LogOut,
+                      tone: 'danger' as const,
+                      onSelect: () => setSigningOut(true),
+                    },
+                  ]
+                : []),
+            ]}
+            sync={
+              state.sync === null ? null : (
+                <SyncStatusButton
+                  input={state.sync}
+                  open={syncOpen}
+                  onOpenChange={setSyncOpen}
+                  onSyncNow={() => void client.call('sync.requestManual').catch(() => undefined)}
+                  onMarkRejectedHandled={(opIds) =>
+                    void client.call('sync.markRejectedHandled', opIds).catch(() => undefined)
+                  }
+                  onReenrol={onReenrol}
+                />
+              )
+            }
+            onOpenSyncStatus={() => setSyncOpen(true)}
+            offline={state.sync?.isOffline === true}
+            lastSyncAt={lastSyncAt}
+            refused={state.sync?.rejected.length ?? 0}
+            settings={settings}
+            assistant={assistant}
+            overview={overview}
+            chat={chat}
+            chatVoices={chatVoices}
+            chatFiles={chatFiles}
+            photoCapture={personPhotos === undefined ? undefined : capture}
+            restoredDraft={restoredDraft}
+            onDraftChange={onDraftChange}
+            salesKeeping={salesKeeping}
+            pushOpened={pushOpened}
+            onPushOpened={donePushOpened}
+            setupPending={state.setupFor === userId}
+            onSetupDone={() => void client.call('device.finishSetup').catch(() => undefined)}
           />
-        ) : null}
-      </RepairRuntimeProvider>
+          {decision.prompt}
+          {web ? (
+            <SignOutDialog
+              open={signingOut}
+              unsent={
+                (state.sync?.pendingOperationCount ?? 0) + (state.sync?.pendingMediaCount ?? 0)
+              }
+              onSignOut={() => client.call<SignOutOutcome>('device.signOut', userId)}
+              onClose={() => setSigningOut(false)}
+            />
+          ) : null}
+        </RepairRuntimeProvider>
+      </PersonPhotos>
     </SignInAgainContext.Provider>
   );
 }
@@ -1350,6 +1390,16 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     () => createDemoChatController(demoChatState(Date.now()), () => Date.now()),
     [],
   );
+  const demoPhotos = useMemo(
+    () =>
+      createDemoPersonPhotos(person.userId, [
+        DEMO_CHAT_ANI,
+        DEMO_CHAT_JOSEPH,
+        'u-yosua',
+        'u-maria',
+      ]),
+    [person.userId],
+  );
   // The demo has no core to keep the language: it switches the window, until the next load.
   const [, setDemoLocale] = useState(getLocale);
   const settings = useMemo(
@@ -1385,55 +1435,60 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
   }
   return (
     <LeftAsProvider personId={person.userId}>
-      <RepairRuntimeProvider runtime={visit?.runtime ?? runtime}>
-        <Counter
-          key={`${person.userId}:${visit?.store.id ?? 'home'}`}
-          stores={stores}
-          visitLanding={visitLanding}
-          onVisitLanding={setVisitLanding}
-          storeName={DEMO_STORE.name}
-          storeKind={DEMO_STORE.kind}
-          person={shownAs}
-          nameOf={demoNameOf}
-          menuHeader={
-            <span className="text-small font-semibold text-text-muted">
-              {t('core.account.switchUser')}
-            </span>
-          }
-          menuItems={DEMO_PEOPLE.filter((other) => other.userId !== person.userId).map((other) => ({
-            key: other.userId,
-            label: other.name,
-            onSelect: () => {
-              setVisit(null);
-              setPerson(other);
-            },
-          }))}
-          {...drafts}
-          onPractice={setPractising}
-          pushOpened={pushOpened}
-          onPushOpened={donePushOpened}
-          settings={settings}
-          chat={demoChat}
-          chatVoices={DEMO_CHAT_VOICES}
-          chatFiles={DEMO_CHAT_FILES}
-          assistant={
-            person.role === 'counter' ||
-            person.role === 'technician' ||
-            person.role === 'accountant' ||
-            DEMO_AI_OFF
-              ? undefined
-              : demoAssistant
-          }
-          overview={
-            person.role === 'counter' || person.role === 'technician'
-              ? undefined
-              : person.role === 'accountant'
-                ? demoBooks
+      <PersonPhotos photos={demoPhotos} mayRemove={person.role === 'owner'}>
+        <RepairRuntimeProvider runtime={visit?.runtime ?? runtime}>
+          <Counter
+            key={`${person.userId}:${visit?.store.id ?? 'home'}`}
+            stores={stores}
+            visitLanding={visitLanding}
+            onVisitLanding={setVisitLanding}
+            storeName={DEMO_STORE.name}
+            storeKind={DEMO_STORE.kind}
+            person={shownAs}
+            nameOf={demoNameOf}
+            menuHeader={
+              <span className="text-small font-semibold text-text-muted">
+                {t('core.account.switchUser')}
+              </span>
+            }
+            menuItems={DEMO_PEOPLE.filter((other) => other.userId !== person.userId).map(
+              (other) => ({
+                key: other.userId,
+                label: other.name,
+                onSelect: () => {
+                  setVisit(null);
+                  setPerson(other);
+                },
+              }),
+            )}
+            {...drafts}
+            onPractice={setPractising}
+            pushOpened={pushOpened}
+            onPushOpened={donePushOpened}
+            settings={settings}
+            chat={demoChat}
+            chatVoices={DEMO_CHAT_VOICES}
+            chatFiles={DEMO_CHAT_FILES}
+            photoCapture={capture}
+            assistant={
+              person.role === 'counter' ||
+              person.role === 'technician' ||
+              person.role === 'accountant' ||
+              DEMO_AI_OFF
+                ? undefined
                 : demoAssistant
-          }
-        />
-        {decision.prompt}
-      </RepairRuntimeProvider>
+            }
+            overview={
+              person.role === 'counter' || person.role === 'technician'
+                ? undefined
+                : person.role === 'accountant'
+                  ? demoBooks
+                  : demoAssistant
+            }
+          />
+          {decision.prompt}
+        </RepairRuntimeProvider>
+      </PersonPhotos>
     </LeftAsProvider>
   );
 }

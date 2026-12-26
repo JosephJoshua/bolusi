@@ -46,6 +46,7 @@ export type {
   VideoMediaRef,
   VideoPlayback,
 } from './media.js';
+export { useOnLeave } from './use-on-leave.js';
 export { notHere, useLiveQuery, type LiveSource, type QueryState } from './live.js';
 export { PULL_LIMIT_MS, usePullToRefresh } from './pull-refresh.js';
 export { onPulled } from './pulled.js';
@@ -226,7 +227,6 @@ export {
   useStaffChatPhoto,
   useStaffChatPhotoStates,
   useStaffChatCard,
-  useStaffChatFile,
   useStaffChatVoice,
   voicePlaybackOf,
   createSilentVoiceDeck,
@@ -243,7 +243,6 @@ export {
   type StaffChatCardPlace,
   type StaffChatCards,
   type StaffChatFiles,
-  type StaffChatFileStage,
   type StaffChatPickedFile,
   type StaffChatVideos,
   type StaffChatVoices,
@@ -251,6 +250,7 @@ export {
   type UseVoicePlayback,
   type HushableVoiceDeck,
   type VoiceDeck,
+  type VoicePlay,
   type VoiceDeckState,
   type VoicePlayback,
   type StaffChatPicker,
@@ -276,13 +276,54 @@ export {
   type StaffChatTyping,
   type StaffChatTypingActions,
 } from './staff-chat-marks.js';
+export {
+  useStaffChatDay,
+  useStaffChatSelection,
+  useStaffChatUnread,
+  type StaffChatDay,
+  type StaffChatDayTrouble,
+  type StaffChatSelection,
+  type StaffChatUnread,
+} from './staff-chat-lists.js';
 export type { BroughtFile, PhotoKeeper, StaffChatPhotoNote } from './staff-chat-photos.js';
+export {
+  accuracyText,
+  documentKindName,
+  fileTroubleText,
+  HAND_LABEL,
+  useStaffChatHand,
+  useStaffChatPlace,
+  type StaffChatFileTrouble,
+  type StaffChatHand,
+  type StaffChatHanded,
+  type StaffChatHandoff,
+  type StaffChatHandStep,
+  type StaffChatPickedVideo,
+  type StaffChatPlace,
+  type StaffChatSentFile,
+  type StaffChatVideoTrouble,
+} from './staff-chat-media.js';
 export {
   CHAT_SEARCH_PAUSE_MS,
   useStaffChatSearch,
   type StaffChatSearch,
+  type StaffChatSearchAnswer,
   type StaffChatSearchStage,
 } from './staff-chat-search.js';
+export {
+  useStaffChatMedia,
+  type StaffChatMedia,
+  type StaffChatMediaStage,
+  type StaffChatMediaTab,
+  type StaffChatMediaVisit,
+} from './staff-chat-held.js';
+export {
+  PersonPhotos,
+  usePersonPhotoEdit,
+  type PersonPhotoControls,
+  type PersonPhotoEdit,
+  type PersonPhotoTaking,
+} from './person-photos.js';
 export {
   ARRIVED_MS,
   FOUND_MS,
@@ -292,6 +333,13 @@ export {
   type StaffChatOversightRoom,
   type StaffChatOversightStage,
 } from './staff-chat-oversight.js';
+export {
+  VOICE_RATES,
+  createVoiceTuning,
+  type VoiceRate,
+  type VoiceTuning,
+} from './voice-tuning.js';
+export { useHeldPlayback, type HeldVoice } from './voice-held.js';
 export {
   useVoice,
   useVoiceLevel,

@@ -10,6 +10,7 @@ import {
   CONVERSATION_COLUMNS,
   conversationRow,
   mediaOf,
+  locationOf,
   MESSAGE_COLUMNS,
   ownConversations,
   presentIn,
@@ -86,6 +87,7 @@ export async function chatNews(db: TenantDb, messageId: string): Promise<ChatNew
       else if (file !== undefined) body = file.name;
       // The card's public face: a customer's has no title, so it says "Pelanggan" and no more.
       else if (card !== undefined) body = `${say(CARD_NAMES[card.kind])} ${card.title}`.trim();
+      else if (locationOf(row) !== null) body = say('auth.chat.location.name');
       else if (photos > 0) {
         body =
           photos === 1

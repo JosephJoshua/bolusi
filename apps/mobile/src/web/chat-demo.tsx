@@ -3,9 +3,11 @@
  * written here stays waiting, as it would with no connection.
  */
 import {
+  DEMO_CHAT_ANI,
   DEMO_CHAT_CARDS,
   DEMO_CHAT_DIRECT,
   DEMO_CHAT_GROUP,
+  DEMO_CHAT_JOSEPH,
   DEMO_CHAT_LEFT,
   DEMO_CHAT_ME,
   DEMO_CHAT_STORE,
@@ -13,25 +15,34 @@ import {
   demoChatPhoto,
   demoChatState,
 } from '@bolusi/device/models/chat/demo';
+import type { ChatState } from '@bolusi/device/models/chat/state';
 import { t } from '@bolusi/i18n';
 import { demoMedia, demoVideo, placeholderUri } from '@bolusi/modules/repair/demo';
 import { createDemoVoiceRecorder } from '@bolusi/device/models/assistant/demo';
 import {
+  PersonPhotos,
   createSilentVoiceDeck,
+  createVoiceTuning,
   voicePlaybackOf,
+  type PersonPhotoControls,
   type SearchHit,
+  type LocationAccess,
   type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
   type ChatPhotoParts,
 } from '@bolusi/modules/screen-kit';
+import { createDemoPersonPhotos } from '@bolusi/device/models/person-photos-demo';
 import { createAskPhotoReader } from '@bolusi/device/media/ask-photo';
 import { AvatarButton } from '@bolusi/ui';
 import { useState } from 'react';
 
 import { ChatHome, type ChatView } from '../screens/chat/ChatHome.js';
+import { ShareInSheet } from '../screens/chat/ShareInSheet.js';
+import type { SharedIn, ShareKeeper, ShareReader } from '../share-in/share-in.js';
 import { copyText } from '../screens/chat/copy-text.js';
+import type { PersonPhotoPicker } from '../media/person-photo-picker.js';
 import type { ChatVoices } from '../screens/chat/voice.js';
 
 /** 14.30 at the stores (WIT) on 16 December 2026. */
@@ -48,6 +59,13 @@ const VIEWS = {
   pick: { kind: 'pick' },
   'new-group': { kind: 'group' },
   info: { kind: 'info', id: DEMO_CHAT_GROUP },
+  shared: { kind: 'inbox' },
+  'shared-refused': { kind: 'inbox' },
+  // Something of it goes and something does not; and one that is never done being read.
+  'shared-some': { kind: 'inbox' },
+  'shared-loading': { kind: 'inbox' },
+  // More messages than can be ticked together.
+  many: { kind: 'room', id: DEMO_CHAT_GROUP },
 } as const satisfies Record<string, ChatView>;
 
 export type ChatDemoState = keyof typeof VIEWS;
@@ -72,7 +90,6 @@ export const DEMO_CHAT_PHOTOS: StaffChatPhotos = {
         ? { kind: 'unavailable' }
         : { kind: 'ready', uri: placeholderUri(ref.mediaId) },
     ),
-  share: () => Promise.resolve('done'),
 };
 
 /** A picture as a JPEG in base64, as reading a photo's file gives it. */
@@ -87,6 +104,31 @@ export async function demoJpeg(uri: string): Promise<string> {
   const data = canvas.toDataURL('image/jpeg', 0.8);
   return data.slice(data.indexOf(',') + 1);
 }
+
+/** What the harness's address asks of a stand-in (`?place=denied`), null when nothing. */
+const demoAsked = (what: string): string | null =>
+  typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(what);
+
+/**
+ * Profile photos in the demo: a few colleagues have one, the rest are initials. With
+ * `?photo=offline` a new one does not reach the server.
+ */
+export const demoPersonPhotos = (userId: string): PersonPhotoControls => {
+  const photos = createDemoPersonPhotos(userId, [
+    DEMO_CHAT_ANI,
+    DEMO_CHAT_JOSEPH,
+    'u-siti',
+    'u-maria',
+  ]);
+  return demoAsked('photo') === 'offline'
+    ? { ...photos, setOwn: () => Promise.resolve('offline') }
+    : photos;
+};
+/** A camera that is blocked, and a gallery that hands over a made-up picture at once. */
+export const DEMO_PHOTO_PICKER: PersonPhotoPicker = {
+  camera: () => Promise.resolve('noCamera'),
+  gallery: async () => ({ jpeg: await demoJpeg(placeholderUri('own-photo')) }),
+};
 
 /** A supplier's nota, as the demo's camera sees it for Tanya AI. */
 const NOTA_LINES = [
@@ -132,7 +174,11 @@ export const DEMO_CHAT_VIDEOS: StaffChatVideos = {
   play: () => undefined,
 };
 
-/** A file chooser that hands over a made-up PDF at once, and an opener that opens nothing. */
+/**
+ * Choosers that hand over a made-up PDF or clip at once; opening, saving and sharing touch nothing.
+ * `?hand=failed`, `noApp` or `denied` is how each of those ends, and `?video=long` a clip that is
+ * too long.
+ */
 export const DEMO_CHAT_FILES: StaffChatFiles = {
   pick: () => {
     const { mediaId, sha256 } = demoMedia();
@@ -145,7 +191,34 @@ export const DEMO_CHAT_FILES: StaffChatFiles = {
       name: 'Nota supplier 14 Desember.pdf',
     });
   },
-  open: () => Promise.resolve('opened'),
+  pickVideo: () => {
+    if (demoAsked('video') === 'long') return Promise.resolve('videoTooLong');
+    const { mediaId, sha256 } = demoMedia();
+    return Promise.resolve({
+      kind: 'video',
+      mediaId,
+      sha256,
+      mime: 'video/mp4',
+      sizeBytes: 6_100_000,
+      durationMs: 24_000,
+    });
+  },
+  handoff: {
+    steps: () => ['open', 'save', 'share'],
+    run: (step, file) => {
+      const ends = demoAsked('hand');
+      if (ends === 'failed' || ends === 'noApp' || ends === 'denied') return Promise.resolve(ends);
+      return Promise.resolve(
+        step === 'open'
+          ? 'opened'
+          : step === 'share'
+            ? 'shared'
+            : file.kind === 'file'
+              ? 'savedDownloads'
+              : 'savedGallery',
+      );
+    },
+  },
 };
 
 const DEMO_CARD_HITS: readonly SearchHit[] = [
@@ -224,6 +297,90 @@ export const DEMO_CHAT_CARD_KIT: StaffChatCards = {
   },
 };
 
+/**
+ * Where the harness phone is: in the store's street, unless the address says otherwise
+ * (`?place=rough`, `denied`, `off`, `none`, or `finding`, which never ends).
+ */
+export const DEMO_CHAT_LOCATION: LocationAccess = {
+  ask: () => {
+    const asked = demoPlace();
+    return Promise.resolve(asked === 'denied' || asked === 'off' ? asked : 'granted');
+  },
+  fix: () => {
+    const asked = demoPlace();
+    if (asked === 'finding') return new Promise(() => undefined);
+    return Promise.resolve(
+      asked === 'none'
+        ? null
+        : { lat: -0.86291, lng: 134.06401, accuracyMeters: asked === 'rough' ? 640 : 12 },
+    );
+  },
+};
+const demoPlace = (): string | null => demoAsked('place');
+
+/** What another app shared in: a photo, a clip and a workbook with words, or things that do not go. */
+const DEMO_SHARED: Partial<Record<ChatDemoState, SharedIn>> = {
+  shared: {
+    id: 'demo-shared',
+    text: 'https://contoh.id/harga-lcd',
+    pieces: [
+      { uri: 'demo:foto', name: 'IMG_2041.jpg', mime: 'image/jpeg' },
+      { uri: 'demo:foto-2', name: 'IMG_2042.jpg', mime: 'image/jpeg' },
+      { uri: 'demo:video', name: 'VID_2043.mp4', mime: 'video/mp4' },
+      { uri: 'demo:excel', name: 'Daftar harga LCD Desember.xlsx', mime: null },
+    ],
+    unread: [],
+    tooBig: [],
+    leftOut: false,
+  },
+  'shared-refused': {
+    id: 'demo-refused',
+    text: '',
+    pieces: [
+      { uri: 'demo:apk', name: 'aplikasi.apk', mime: 'application/vnd.android.package-archive' },
+      { uri: 'demo:long', name: 'Rekaman toko.mp4', mime: 'video/mp4' },
+    ],
+    unread: [],
+    tooBig: [],
+    leftOut: false,
+  },
+  'shared-some': {
+    id: 'demo-some',
+    text: '',
+    pieces: [
+      { uri: 'demo:excel', name: 'Daftar harga LCD Desember.xlsx', mime: null },
+      { uri: 'demo:long', name: 'Rekaman toko.mp4', mime: 'video/mp4' },
+    ],
+    unread: [],
+    tooBig: [],
+    leftOut: false,
+  },
+  'shared-loading': {
+    id: 'demo-loading',
+    text: '',
+    pieces: [{ uri: 'demo:slow', name: 'VID_2043.mp4', mime: 'video/mp4' }],
+    unread: [],
+    tooBig: [],
+    leftOut: false,
+  },
+};
+const DEMO_SHARE_PORT: ShareReader = {
+  sizeOf: (uri) => (uri === 'demo:slow' ? new Promise(() => undefined) : Promise.resolve(84_000)),
+  lengthOf: (uri) => Promise.resolve(uri === 'demo:long' ? 192_000 : 24_000),
+  playable: (uri) => Promise.resolve(uri),
+};
+const DEMO_SHARE_KEEPER: ShareKeeper = {
+  photo: () => Promise.resolve({ kind: 'image', ...demoMedia() }),
+  video: ({ durationMs }) => {
+    const { mediaId, sha256, sizeBytes } = demoMedia();
+    return Promise.resolve({ mediaId, sha256, sizeBytes, mime: 'video/mp4', durationMs });
+  },
+  file: ({ mime }) => {
+    const { mediaId, sha256, sizeBytes } = demoMedia();
+    return Promise.resolve({ mediaId, sha256, sizeBytes, mime });
+  },
+};
+
 const demoRecorder = createDemoVoiceRecorder();
 
 /** A microphone that hears a made-up voice, and a player that only counts the seconds. */
@@ -234,7 +391,7 @@ export const DEMO_CHAT_VOICES: ChatVoices = {
     return Promise.resolve({ mediaId, sha256, mime: 'audio/webm', sizeBytes: 14_000 });
   },
   load: (ref) => Promise.resolve({ kind: 'ready', uri: `demo-voice:${ref.mediaId}` }),
-  usePlayback: voicePlaybackOf(createSilentVoiceDeck(7_000)),
+  usePlayback: voicePlaybackOf(createSilentVoiceDeck(7_000), createVoiceTuning({ ear: true })),
 };
 
 /** The same chats under the whole app's tabs. */
@@ -242,33 +399,77 @@ export function createDemoShellChat(): ReturnType<typeof createDemoChatControlle
   return createDemoChatController(demoChatState(NOW), () => NOW);
 }
 
+/** The group with its last messages said over again under other ids, all of them read. */
+function manyMessages(state: ChatState): ChatState {
+  const held = state.messages.get(DEMO_CHAT_GROUP) ?? [];
+  const last = held[held.length - 1];
+  if (last === undefined) return state;
+  const more = Array.from({ length: 24 }, (_, at) => ({
+    ...last,
+    id: `018f0000-0000-7000-8000-0000000090${String(at + 10)}`,
+    seq: last.seq + at + 1,
+    sentAt: last.sentAt + at * 60_000,
+    body: `Kiriman nomor ${String(at + 1)} sudah sampai.`,
+    media: [],
+    file: null,
+    forwarded: false,
+  }));
+  return { ...state, messages: new Map(state.messages).set(DEMO_CHAT_GROUP, [...held, ...more]) };
+}
+
 export function ChatDemo({ state }: { readonly state: ChatDemoState }): React.JSX.Element {
   const [controller] = useState(() =>
-    createDemoChatController(demoChatState(NOW, state === 'empty' ? 'none' : 'some'), () => NOW),
+    createDemoChatController(
+      state === 'many'
+        ? manyMessages(demoChatState(NOW))
+        : demoChatState(NOW, state === 'empty' ? 'none' : 'some'),
+      () => NOW,
+    ),
   );
+  const [shared, setShared] = useState(DEMO_SHARED[state] ?? null);
+  const [opened, setOpened] = useState<{ conversationId: string; nonce: number } | null>(null);
+  const [photos] = useState(() => demoPersonPhotos(DEMO_CHAT_ME));
   return (
-    <ChatHome
-      controller={controller}
-      now={() => NOW}
-      offline={state === 'offline'}
-      syncChip={null}
-      avatar={
-        <AvatarButton
-          userId={DEMO_CHAT_ME}
-          initials="BS"
-          accessibilityLabel={t('core.account.menu')}
-          onPress={() => undefined}
+    <PersonPhotos photos={photos} mayRemove={false}>
+      <ChatHome
+        controller={controller}
+        now={() => NOW}
+        offline={state === 'offline'}
+        syncChip={null}
+        avatar={
+          <AvatarButton
+            userId={DEMO_CHAT_ME}
+            initials="BS"
+            accessibilityLabel={t('core.account.menu')}
+            onPress={() => undefined}
+          />
+        }
+        copyText={copyText}
+        photos={DEMO_CHAT_PHOTOS}
+        voices={DEMO_CHAT_VOICES}
+        videos={DEMO_CHAT_VIDEOS}
+        files={DEMO_CHAT_FILES}
+        cards={DEMO_CHAT_CARD_KIT}
+        canAnnounce
+        canOversee
+        location={DEMO_CHAT_LOCATION}
+        open={opened}
+        initialView={VIEWS[state]}
+      />
+      {shared === null ? null : (
+        <ShareInSheet
+          share={shared}
+          port={DEMO_SHARE_PORT}
+          chat={controller}
+          keeper={DEMO_SHARE_KEEPER}
+          now={() => NOW}
+          onSent={(conversationId) => {
+            setShared(null);
+            setOpened({ conversationId, nonce: 1 });
+          }}
+          onClose={() => setShared(null)}
         />
-      }
-      copyText={copyText}
-      photos={DEMO_CHAT_PHOTOS}
-      voices={DEMO_CHAT_VOICES}
-      videos={DEMO_CHAT_VIDEOS}
-      files={DEMO_CHAT_FILES}
-      cards={DEMO_CHAT_CARD_KIT}
-      canAnnounce
-      canOversee
-      initialView={VIEWS[state]}
-    />
+      )}
+    </PersonPhotos>
   );
 }

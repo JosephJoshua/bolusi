@@ -1,7 +1,7 @@
 // The microphone open, then its recording being dealt with: drawn in place of a message field. A
 // red dot whose halo grows with the voice, the time so far, a way out, and a button that is done
 // with the recording. While the recording is dealt with, only the way out.
-import { Check, X, type LucideIcon } from 'lucide-react';
+import { Check, Trash2, X, type LucideIcon } from 'lucide-react';
 
 import { Button } from './Button.js';
 import { Spinner } from './Spinner.js';
@@ -16,7 +16,15 @@ export interface VoiceBarProps {
   readonly title: string;
   /** A quieter line under the title while recording. */
   readonly hint?: string | undefined;
-  readonly cancel: { readonly label: string; readonly onClick: () => void };
+  /** A quieter way to be done with the recording (hear it before it goes). */
+  readonly aside?:
+    { readonly label: string; readonly onClick: () => void; readonly icon: LucideIcon } | undefined;
+  readonly cancel: {
+    readonly label: string;
+    readonly onClick: () => void;
+    /** It throws the recording away for good, and looks it. */
+    readonly discards?: boolean | undefined;
+  };
   readonly done: {
     readonly label: string;
     readonly onClick: () => void;
@@ -31,6 +39,7 @@ export function VoiceBar({
   state,
   title,
   hint,
+  aside,
   cancel,
   done,
   testId = 'voiceBar',
@@ -61,12 +70,22 @@ export function VoiceBar({
       </div>
       <Button
         type="button"
-        variant="secondary"
-        icon={X}
+        variant={cancel.discards === true ? 'dangerText' : 'secondary'}
+        icon={cancel.discards === true ? Trash2 : X}
         label={cancel.label}
         onClick={cancel.onClick}
         data-testid={`${testId}Cancel`}
       />
+      {recording && aside !== undefined ? (
+        <Button
+          type="button"
+          variant="secondary"
+          icon={aside.icon}
+          label={aside.label}
+          onClick={aside.onClick}
+          data-testid={`${testId}Aside`}
+        />
+      ) : null}
       {recording ? (
         <Button
           type="button"

@@ -38,6 +38,7 @@ function say(
     body,
     media: [],
     card: null,
+    location: null,
     event: null,
     reactions: [],
     mentions: [],

@@ -98,3 +98,12 @@ export {
   type Chaos07Op,
   type Chaos07SubCase,
 } from './fixtures/chaos-07.js';
+export {
+  bigOle,
+  docWords,
+  OFFICE_PARTS,
+  oleOf,
+  textBytes,
+  xlsBook,
+  zipOf,
+} from './office-files.js';

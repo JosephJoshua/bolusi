@@ -2107,6 +2107,7 @@
       "userCreated": "Karyawan ditambahkan",
       "userUpdated": "Data karyawan diubah",
       "userDeactivated": "Karyawan dinonaktifkan",
+      "userPhotoRemoved": "Foto profil karyawan dihapus",
       "userReactivated": "Karyawan diaktifkan lagi",
       "pinVerifierReplaced": "PIN karyawan diatur",
       "approvalPinSet": "PIN persetujuan diatur",
@@ -2240,6 +2241,8 @@
       "added": "{name} menambahkan {people}",
       "removed": "{name} mengeluarkan {person}",
       "left": "{name} keluar dari grup",
+      "madeAdmin": "{name} menjadikan {person} admin",
+      "unmadeAdmin": "{name} mencabut {person} sebagai admin",
       "pinned": "{name} menyematkan pesan"
     },
     "day": {
@@ -2278,6 +2281,7 @@
       "rename": "Gagal disimpan: nama grup “{title}”.",
       "add": "Gagal menambahkan {names} ke “{title}”.",
       "remove": "Gagal mengeluarkan {name} dari “{title}”.",
+      "admin": "Gagal mengubah {name} sebagai admin di “{title}”.",
       "leave": "Gagal keluar dari “{title}”.",
       "open": "Gagal dibuka: chat dengan {name}.",
       "send": "Gagal dikirim: pesan “{text}”. Anda bukan anggota “{title}”.",
@@ -2288,7 +2292,8 @@
       "closed": "Anda sudah bukan anggota “{title}”.",
       "closedPlain": "Anda sudah bukan anggota salah satu chat.",
       "closedDraft": "Belum terkirim: “{text}”.",
-      "closedFiles": "{what} yang belum terkirim sudah dihapus."
+      "closedFiles": "{what} yang belum terkirim sudah dihapus.",
+      "top": "Gagal menaruh “{title}” di atas. Paling banyak {count} chat."
     },
     "waitingNote": "{count} pesan menunggu internet",
     "older": "Lihat pesan sebelumnya",
@@ -2315,7 +2320,7 @@
       "forgetTitle": "Hapus pencarian terakhir?",
       "forgetBody": "Chat dan pesan Anda tidak ikut terhapus.",
       "inChat": "Cari di chat ini",
-      "inChatHint": "Ketik kata untuk mencari pesan di chat ini.",
+      "inChatHint": "Ketik kata yang dicari, atau pilih tanggal pesannya.",
       "scope": "Hanya di {title}",
       "scopeClear": "Semua chat"
     },
@@ -2357,6 +2362,23 @@
       "more": "Reaksi lain",
       "less": "Kembali"
     },
+    "kept": {
+      "more": "Lihat yang lebih lama",
+      "info": "Info chat",
+      "open": "Foto, video, dan file",
+      "tab": {
+        "media": "Foto dan video",
+        "file": "File",
+        "link": "Link"
+      },
+      "none": {
+        "media": "Belum ada foto atau video",
+        "file": "Belum ada file",
+        "link": "Belum ada link"
+      },
+      "failed": "Gagal dimuat",
+      "failedHint": "Coba lagi nanti."
+    },
     "newest": "Ke pesan terbaru",
     "quoteOpen": "Lihat pesan yang dibalas",
     "action": {
@@ -2368,7 +2390,10 @@
       "forward": "Teruskan",
       "pin": "Sematkan",
       "unpin": "Lepas sematan",
-      "info": "Info pesan"
+      "info": "Info pesan",
+      "select": "Pilih beberapa pesan",
+      "star": "Beri bintang",
+      "unstar": "Hapus bintang"
     },
     "replyingTo": "Membalas {name}",
     "editing": "Mengubah pesan",
@@ -2395,9 +2420,14 @@
       "create": "Buat grup",
       "needName": "Tulis nama grup dulu.",
       "needPeople": "Pilih minimal satu orang.",
+      "role": "Jabatan",
+      "place": "Toko",
       "info": "Info grup",
       "rename": "Ganti nama",
       "add": "Tambah anggota",
+      "makeAdmin": "Jadikan admin",
+      "takeAdmin": "Cabut sebagai admin",
+      "memberMore": "Pilihan untuk {name}",
       "admin": "Admin",
       "remove": "Keluarkan",
       "leave": "Keluar dari grup",
@@ -2435,13 +2465,14 @@
       "gallery": "Pilih foto dari galeri",
       "computer": "Pilih foto dari komputer",
       "most": "Maksimal {count} foto dalam satu pesan. Sisanya tidak ditambahkan.",
-      "notPhoto": "Hanya foto JPG, PNG atau WebP dan dokumen PDF yang bisa ditambahkan.",
-      "onePdf": "Dokumen PDF dikirim satu per satu, tanpa foto.",
+      "notPhoto": "Hanya foto, video, dan dokumen (PDF, Excel, Word, PowerPoint, CSV, teks) yang bisa ditambahkan.",
+      "oneFile": "Video dan dokumen dikirim satu per satu, tanpa foto.",
       "blocked": "Foto belum bisa ditambahkan ke pesan ini.",
       "full": "Sudah {count} foto. Hapus satu dulu.",
-      "drop": "Lepaskan foto atau PDF di sini",
+      "drop": "Lepaskan foto, video, atau dokumen di sini",
       "atMost": "{count} foto (maksimal)",
-      "gone": "Foto atau file yang menunggu sudah terhapus. Tambahkan lagi."
+      "gone": "Foto atau file yang menunggu sudah terhapus. Tambahkan lagi.",
+      "choose": "Pilih foto"
     },
     "voice": {
       "name": "Pesan suara",
@@ -2455,6 +2486,13 @@
       "noMic": "Mikrofon tidak ditemukan.",
       "tooShort": "Rekaman terlalu singkat. Coba lagi.",
       "tooLong": "Rekaman terlalu panjang.",
+      "speed": "Kecepatan {rate}",
+      "ear": "Dengar di telinga",
+      "seek": "Bagian pesan suara",
+      "listen": "Dengar dulu",
+      "rate1": "1x",
+      "rate15": "1,5x",
+      "rate2": "2x",
       "notKept": "Rekaman gagal disimpan. Coba lagi.",
       "unavailable": "Pesan suara belum masuk",
       "mismatch": "Pesan suara rusak",
@@ -2465,8 +2503,10 @@
         "title": "Hapus rekaman ini?",
         "body": "Pesan suara belum dikirim.",
         "confirm": "Hapus rekaman",
-        "keep": "Lanjutkan merekam"
-      }
+        "keep": "Jangan hapus"
+      },
+      "heard": "Sudah didengar",
+      "atEar": "Diputar di telinga"
     },
     "video": {
       "name": "Video",
@@ -2475,7 +2515,14 @@
       "hint": "Maksimal 1 menit.",
       "add": "Tambah foto atau video",
       "remove": "Hapus video",
-      "failed": "Foto atau video gagal ditambahkan. Coba lagi."
+      "failed": "Foto atau video gagal ditambahkan. Coba lagi.",
+      "gallery": "Pilih video dari galeri",
+      "computer": "Pilih video dari komputer",
+      "tooLong": "Video terlalu panjang. Maksimal 1 menit.",
+      "tooLarge": "Video terlalu besar. Maksimal 48 MB.",
+      "notVideo": "Hanya video MP4 yang bisa dikirim.",
+      "notPc": "Hanya video MP4 atau WebM yang bisa dikirim.",
+      "choose": "Pilih video"
     },
     "card": {
       "ticket": "Servisan",
@@ -2493,18 +2540,21 @@
     },
     "file": {
       "name": "Dokumen",
-      "pick": "Pilih dokumen PDF",
-      "open": "Buka dokumen",
+      "pick": "Pilih dokumen",
       "remove": "Hapus dokumen",
       "add": "Tambahkan ke pesan",
-      "kind": "Dokumen PDF",
+      "kind": {
+        "pdf": "PDF",
+        "sheet": "Excel",
+        "words": "Word",
+        "slides": "PowerPoint",
+        "text": "Teks",
+        "csv": "CSV"
+      },
       "tooLarge": "Dokumen terlalu besar. Maksimal 16 MB.",
       "notKept": "Dokumen gagal ditambahkan. Coba lagi.",
-      "unavailable": "Dokumen belum masuk. Coba lagi nanti.",
-      "failed": "Dokumen gagal dibuka.",
-      "opening": "Membuka dokumen",
-      "save": "Simpan dokumen",
-      "saved": "Disimpan di Unduhan."
+      "notAllowed": "Jenis file ini tidak bisa dikirim. Pilih PDF, Excel, Word, PowerPoint (pptx), CSV, atau teks.",
+      "notWhole": "File ini rusak, menggunakan kata sandi, atau berisi makro, jadi tidak bisa dikirim."
     },
     "all": {
       "open": "Semua percakapan",
@@ -2585,7 +2635,7 @@
       "typingTwo": "{name} dan {other} mengetik…",
       "typingMany": "{count} orang mengetik…",
       "online": "Sedang aktif",
-      "last": "Terakhir aktif {when}"
+      "last": "Aktif {when}"
     },
     "newLine": "Pesan baru",
     "forward": {
@@ -2596,6 +2646,7 @@
       "need": "Pilih minimal satu chat.",
       "room": "Maksimal {count} chat.",
       "search": "Cari chat",
+      "chosen": "Dipilih: {names}",
       "empty": "Tidak ada chat yang cocok.",
       "done": "Pesan diteruskan."
     },
@@ -2620,6 +2671,128 @@
       "everyone": "Semua sudah membaca"
     },
     "rowMore": "Pilihan chat",
-    "tooLong": "Maksimal {count} huruf dalam satu pesan. Sisanya tidak ikut."
+    "tooLong": "Maksimal {count} huruf dalam satu pesan. Sisanya tidak ikut.",
+    "location": {
+      "name": "Lokasi",
+      "send": "Kirim lokasi saya",
+      "title": "Kirim lokasi Anda?",
+      "body": "Hanya tempat Anda sekarang yang dikirim. Lokasi Anda tidak diikuti.",
+      "finding": "Mencari lokasi Anda",
+      "accuracy": "Selisih sekitar {metres} meter",
+      "accuracyKm": "Selisih sekitar {km} kilometer",
+      "wide": "Lokasi ini kurang tepat. Coba lagi di luar ruangan.",
+      "submit": "Kirim lokasi",
+      "again": "Cari ulang",
+      "denied": "Izinkan lokasi untuk Bolusi di Pengaturan HP, lalu coba lagi.",
+      "off": "Lokasi di HP ini mati. Nyalakan, lalu coba lagi.",
+      "none": "Lokasi tidak ditemukan. Coba lagi di luar ruangan.",
+      "open": "Buka di Maps",
+      "failed": "Maps gagal dibuka."
+    },
+    "media": {
+      "open": "Buka",
+      "save": "Simpan",
+      "share": "Bagikan",
+      "savedGallery": "Disimpan di galeri.",
+      "savedDownloads": "Disimpan di Unduhan.",
+      "savedPlace": "File disimpan.",
+      "unavailable": "File belum masuk. Coba lagi nanti.",
+      "noApp": "Tidak ada aplikasi yang bisa membuka file ini.",
+      "openFailed": "File gagal dibuka. Coba lagi.",
+      "saveFailed": "File gagal disimpan. Coba lagi.",
+      "saveDenied": "Izinkan Bolusi menyimpan ke galeri di Pengaturan HP, lalu coba lagi.",
+      "saveDeniedFile": "Izinkan Bolusi menyimpan ke Unduhan di Pengaturan HP, lalu coba lagi.",
+      "shareFailed": "File gagal dibagikan. Coba lagi."
+    },
+    "shareIn": {
+      "title": "Kirim ke chat",
+      "words": "Tambah pesan",
+      "submit": "Kirim",
+      "count": "Kirim ({count})",
+      "reading": "Menyiapkan kiriman",
+      "photos": "{count} foto",
+      "nothing": "Tidak ada yang bisa dikirim.",
+      "refusedType": "{name} tidak bisa dikirim. Jenis file ini tidak didukung.",
+      "refusedTypePlain": "File ini tidak bisa dikirim. Jenisnya tidak didukung.",
+      "refusedSize": "{name} terlalu besar. Maksimal {size} MB.",
+      "refusedLong": "{name} terlalu panjang. Maksimal 1 menit.",
+      "refusedFormat": "Format video {name} tidak bisa dikirim. Pilih videonya langsung dari chat.",
+      "refusedTotal": "{name} tidak ikut. Maksimal {size} MB sekali kirim.",
+      "refusedMany": "Maksimal {count} file sekali kirim. Sisanya tidak ikut.",
+      "refusedUnread": "{name} gagal dibaca. Bagikan lagi.",
+      "noChat": "Chat tidak tersedia untuk Anda di HP ini.",
+      "keepFailed": "Gagal menyiapkan kiriman. Coba lagi.",
+      "videos": "{count} video",
+      "files": "{count} file"
+    },
+    "top": {
+      "on": "Taruh di atas",
+      "off": "Lepas dari atas",
+      "mark": "Di paling atas",
+      "full": "Sudah ada {count} chat di atas. Lepas salah satu dulu."
+    },
+    "star": {
+      "title": "Pesan berbintang",
+      "chip": "Berbintang",
+      "mark": "Berbintang",
+      "none": "Belum ada pesan berbintang",
+      "noneHint": "Buka menu pesan, lalu pilih bintang.",
+      "given": "{count} pesan diberi bintang.",
+      "taken": "Bintang {count} pesan dihapus."
+    },
+    "onlyUnread": {
+      "chip": "Belum dibaca",
+      "none": "Semua chat sudah dibaca",
+      "all": "Lihat semua chat"
+    },
+    "select": {
+      "count": "{count} dipilih",
+      "leave": "Selesai",
+      "many": "{count} pesan",
+      "full": "Paling banyak {count} pesan sekaligus.",
+      "copied": "{count} pesan disalin.",
+      "copiedSome": "{count} pesan disalin. {skipped} pesan tanpa tulisan tidak ikut.",
+      "forwarded": "{count} pesan diteruskan.",
+      "deleteTitle": "Hapus {count} pesan?",
+      "deleteSome": "{count} pesan orang lain tidak ikut terhapus.",
+      "delete": "Hapus",
+      "more": "Lainnya",
+      "star": "Bintang"
+    },
+    "date": {
+      "none": "Sejak {day} tidak ada pesan.",
+      "later": "{asked} tidak ada pesan. Ini pesan {day}.",
+      "offline": "Tidak ada internet. Hubungkan dulu untuk melihat pesan lama.",
+      "failed": "Pesan gagal dibuka. Coba lagi.",
+      "noneToday": "Hari ini belum ada pesan.",
+      "open": "Lihat pesan pada tanggal…"
+    }
+  },
+  "profilePhoto": {
+    "title": "Foto profil",
+    "hint": "Rekan kerja melihat foto ini di chat dan di Tim.",
+    "camera": "Ambil foto",
+    "gallery": "Pilih dari galeri",
+    "file": "Pilih dari komputer",
+    "remove": "Hapus foto",
+    "removeOf": "Hapus foto profil",
+    "removeConfirm": {
+      "title": "Hapus foto profil {name}?",
+      "body": "Inisial namanya muncul lagi. {name} bisa memasang foto baru.",
+      "confirm": "Hapus foto"
+    },
+    "crop": {
+      "title": "Atur foto",
+      "hint": "Geser foto untuk memilih bagian yang tampak.",
+      "zoom": "Perbesar",
+      "save": "Gunakan foto"
+    },
+    "problem": {
+      "offline": "Tidak ada internet. Foto belum berubah.",
+      "refused": "Anda tidak bisa mengubah foto ini.",
+      "failed": "Foto belum berubah. Coba lagi.",
+      "camera": "Kamera belum diizinkan. Buka pengaturan HP untuk mengizinkannya.",
+      "unreadable": "Foto ini tidak bisa dibuka. Pilih foto lain."
+    }
   }
 }

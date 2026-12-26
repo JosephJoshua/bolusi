@@ -27,6 +27,7 @@ const sent = (messageId: string, body = draft.text): ChatState =>
       body,
       media: [],
       card: null,
+      location: null,
       replyTo: null,
       mentions: [],
       announcement: false,

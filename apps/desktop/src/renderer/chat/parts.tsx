@@ -7,11 +7,10 @@ import {
   useStaffChatPhoto,
   useStaffChatPhotoStates,
   useStaffChatCard,
-  useStaffChatFile,
-  useStaffChatVoice,
+  documentKindName,
+  useStaffChatHand,
   type StaffChatCards,
-  type StaffChatFiles,
-  type StaffChatVoices,
+  type StaffChatHandoff,
   type ThumbnailLoader,
 } from '@bolusi/modules/screen-kit';
 import type {
@@ -19,9 +18,8 @@ import type {
   ChatDocument,
   ChatPhoto as ChatAttachment,
   ChatVideo,
-  ChatVoice,
 } from '@bolusi/schemas';
-import { Avatar, PhotoFace, PhotoViewer, Spinner, type PhotoLabels } from '@bolusi/ui-web';
+import { Avatar, PhotoFace, PhotoViewer, type PhotoLabels } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
   Check,
@@ -29,11 +27,8 @@ import {
   ChevronRight,
   CircleAlert,
   Clock,
-  Download,
-  FileText,
   Lock,
   Package,
-  Pause,
   Play,
   ReceiptText,
   ShoppingBag,
@@ -45,6 +40,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
+import { DocumentGlyph, HandRow } from './hand.js';
 
 const photoLabels = (): PhotoLabels => ({
   unavailable: t('auth.chat.photo.unavailable'),
@@ -54,7 +50,8 @@ const photoLabels = (): PhotoLabels => ({
 const positionOf = (index: number, total: number): string =>
   t('auth.chat.photo.position', { index, total });
 
-function PhotoOf({
+/** One photo of a message, as far as this PC has it. */
+export function PhotoOf({
   photo,
   load,
   alt,
@@ -154,15 +151,19 @@ export function StagedPhoto({
 export function MessageVideo({
   video,
   onPlay,
+  handoff,
   testId,
 }: {
   readonly video: ChatVideo;
+  /** What else this PC can do with the clip; absent for the staged one. */
+  readonly handoff?: StaffChatHandoff | undefined;
   readonly onPlay?: (() => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   const disc =
     'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-text-muted bg-surface text-primary';
-  return (
+  const hand = useStaffChatHand(handoff, video);
+  const row = (
     <span className="flex min-w-60 items-center gap-3" data-testid={testId}>
       {onPlay === undefined ? (
         <span className={disc}>
@@ -190,12 +191,17 @@ export function MessageVideo({
       </span>
     </span>
   );
+  return handoff === undefined ? (
+    row
+  ) : (
+    <span className="flex flex-col">
+      {row}
+      <HandRow hand={hand} testId={testId} />
+    </span>
+  );
 }
 
-const fileDisc =
-  'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-text-muted bg-surface text-primary';
-
-/** The document staged above the field: its name and size, nothing to press. */
+/** A document's icon, name, kind and size: as staged above the field, and at the top of its bubble. */
 export function StagedFile({
   file,
   testId,
@@ -206,70 +212,33 @@ export function StagedFile({
   return (
     <span className="flex max-w-md min-w-0 items-center gap-3" data-testid={testId}>
       <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-surface text-primary">
-        <FileText size={16} aria-hidden />
+        <DocumentGlyph mime={file.mime} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-body font-semibold break-words text-text">{file.name}</span>
         <span className="text-body text-text">
-          {t('auth.chat.file.kind')} · {fileSize(file.sizeBytes)}
+          {documentKindName(file.mime)} · {fileSize(file.sizeBytes)}
         </span>
       </span>
     </span>
   );
 }
 
-/**
- * A sent document (a PDF), drawn as a voice note and a video are: one round button, the file's
- * name and its size. Pressing the button fetches it, checks it and saves it in this PC's
- * downloads; the line under the name then says what the press came to.
- */
+/** A sent document, and what this PC can do with it: each press fetches it and checks it first. */
 export function MessageFile({
   file,
-  open,
+  handoff,
   testId,
 }: {
   readonly file: ChatDocument;
-  readonly open: StaffChatFiles['open'];
+  readonly handoff: StaffChatHandoff;
   readonly testId: string;
 }): React.JSX.Element {
-  const opener = useStaffChatFile(open, file);
+  const hand = useStaffChatHand(handoff, file);
   return (
-    <span className="flex max-w-md min-w-60 items-center gap-3" data-testid={testId}>
-      <button
-        type="button"
-        aria-label={t('auth.chat.file.save')}
-        aria-busy={opener.stage === 'opening'}
-        onClick={opener.press}
-        className={clsx(
-          fileDisc,
-          'cursor-pointer transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-        )}
-        data-testid={`${testId}.save`}
-      >
-        {opener.stage === 'opening' ? (
-          <Spinner size={16} />
-        ) : opener.stage === 'saved' ? (
-          <Check size={16} aria-hidden />
-        ) : (
-          <Download size={16} aria-hidden />
-        )}
-      </button>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-body font-semibold break-words text-text">{file.name}</span>
-        <span className="text-body" role="status" data-testid={`${testId}.state`}>
-          {opener.stage === 'saved' ? (
-            <span className="text-text">{t('auth.chat.file.saved')}</span>
-          ) : opener.stage === 'unavailable' ? (
-            <span className="text-danger">{t('auth.chat.file.unavailable')}</span>
-          ) : opener.stage === 'failed' ? (
-            <span className="text-danger">{t('auth.chat.file.failed')}</span>
-          ) : (
-            <span className="text-text">
-              {t('auth.chat.file.kind')} · {fileSize(file.sizeBytes)}
-            </span>
-          )}
-        </span>
-      </span>
+    <span className="flex min-w-60 flex-col" data-testid={testId}>
+      <StagedFile file={file} testId={`${testId}.about`} />
+      <HandRow hand={hand} testId={testId} />
     </span>
   );
 }
@@ -366,20 +335,30 @@ export function MessagePhotoViewer({
   index,
   load,
   title,
+  handoff,
   onIndexChange,
   onClose,
 }: {
   readonly photos: readonly ChatAttachment[];
   readonly index: number;
   readonly load: ThumbnailLoader;
+  /** What this PC can do with the photo on show. */
+  readonly handoff?: StaffChatHandoff | undefined;
   /** Whose message they are from. */
   readonly title: string;
   readonly onIndexChange: (index: number) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const states = useStaffChatPhotoStates(load, photos);
+  const hand = useStaffChatHand(handoff, photos[index] ?? null);
   return (
     <PhotoViewer
+      // A photo that has not come yet has nothing to open or save.
+      actions={
+        states[index]?.kind === 'ready' ? (
+          <HandRow hand={hand} onDark testId="desktop.chat.viewer" />
+        ) : undefined
+      }
       photos={photos.map((photo, at) => ({
         key: photo.mediaId,
         caption: title,
@@ -420,70 +399,6 @@ export function ChatFaceMark({
       className="inline-flex shrink-0 items-center justify-center rounded-full bg-info-bg text-primary"
     >
       <Mark size={size === 40 ? 20 : 16} />
-    </span>
-  );
-}
-
-/**
- * A voice note in its bubble: one round button that plays or pauses it, a line that fills as it
- * plays, and its length. The file is fetched and checked only once the person asks to hear it.
- */
-export function MessageVoice({
-  voice,
-  voices,
-  testId,
-}: {
-  readonly voice: ChatVoice;
-  readonly voices: Pick<StaffChatVoices, 'load' | 'usePlayback'>;
-  readonly testId: string;
-}): React.JSX.Element {
-  const player = useStaffChatVoice(voices.load, voice, voices.usePlayback);
-  const playing = player.stage === 'playing';
-  const failed = player.stage === 'unavailable' || player.stage === 'mismatch';
-  return (
-    <span className="flex w-60 items-center gap-3" data-testid={testId} data-stage={player.stage}>
-      <button
-        type="button"
-        aria-label={t(playing ? 'auth.chat.voice.pause' : 'auth.chat.voice.play')}
-        aria-busy={player.stage === 'loading'}
-        onClick={player.press}
-        className={clsx(
-          'inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border bg-surface text-primary transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-          playing ? 'border-2 border-primary' : 'border-text-muted',
-        )}
-        data-testid={`${testId}.${playing ? 'pause' : 'play'}`}
-      >
-        {player.stage === 'loading' ? (
-          <Spinner size={16} />
-        ) : playing ? (
-          <Pause size={16} fill="currentColor" aria-hidden />
-        ) : (
-          <Play size={16} fill="currentColor" aria-hidden />
-        )}
-      </button>
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="relative mr-1.5 flex h-3 items-center">
-          <span className="h-1 flex-1 overflow-hidden rounded-full bg-text-muted">
-            <span
-              className="block h-1 bg-primary"
-              style={{ width: `${String(Math.round(player.progress * 100))}%` }}
-            />
-          </span>
-          {playing || player.progress > 0 ? (
-            <span
-              className="absolute -ml-1.5 size-3 rounded-full bg-primary"
-              style={{ left: `${String(Math.round(player.progress * 100))}%` }}
-            />
-          ) : null}
-        </span>
-        <span className={clsx('text-body', failed ? 'text-danger' : 'text-text')}>
-          {player.stage === 'unavailable'
-            ? t('auth.chat.voice.unavailable')
-            : player.stage === 'mismatch'
-              ? t('auth.chat.voice.mismatch')
-              : voiceLength(playing ? player.progress * voice.durationMs : voice.durationMs)}
-        </span>
-      </span>
     </span>
   );
 }

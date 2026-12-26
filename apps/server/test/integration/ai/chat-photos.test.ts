@@ -121,6 +121,7 @@ async function send(
         },
       ],
       card: null,
+      location: null,
       replyTo: null,
       mentions: [],
       announcement: false,

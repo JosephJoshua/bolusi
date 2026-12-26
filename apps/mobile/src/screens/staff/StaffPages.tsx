@@ -36,6 +36,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useLatestCallback } from '../../hooks/useLatestCallback.js';
+import { RemovePhotoRow } from '../PersonPhotoSheet.js';
 import { PinPerson } from '../pin/PinEntry.js';
 import { roleLabel } from '../switcher/UserRow.js';
 import { initialsOf, SWITCHER_SEARCH_MIN } from '@bolusi/device/models/switcher/model';
@@ -458,6 +459,12 @@ export function PersonForm({
               </View>
             )}
             <HistoryRow record={{ id: editing.id, name: editing.name }} testID="staff-history" />
+            <RemovePhotoRow
+              userId={editing.id}
+              name={editing.name}
+              disabled={busy}
+              onSheet={setSheet}
+            />
             {/* Destructive, so set apart at the end and confirmed (design guide §2). */}
             <View style={[styles.edge, styles.danger]}>
               <TextButton

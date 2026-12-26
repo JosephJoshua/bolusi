@@ -105,6 +105,10 @@ import {
 } from '@bolusi/device/bootstrap/assistant';
 import type { ChatCache } from '@bolusi/device/bootstrap/chat';
 import { createChatCache } from '@bolusi/device/bootstrap/chat-cache';
+import {
+  createPersonPhotoStore,
+  type PersonPhotoStore,
+} from '@bolusi/device/bootstrap/person-photos';
 import { createChatTransport, type ChatTransport } from '@bolusi/device/bootstrap/chat-transport';
 import {
   packChatState,
@@ -132,6 +136,7 @@ import type { AppStatePort, NetInfoPort } from '@bolusi/device/bootstrap/trigger
 import {
   createMediaClient,
   type DocumentKeeping,
+  type VideoKeeping,
   type KeptVoice,
   type MediaClient,
   type VoiceClipBytes,
@@ -973,6 +978,17 @@ export function createCoreHost(deps: CoreHostDeps) {
     return chatTransport(userId);
   }
 
+  /** Profile photos as the person signed in now. */
+  function personPhotosFor(userId: string): PersonPhotoStore {
+    actingSession(session, userId);
+    if (app === null) throw new DomainError('NOT_AUTHENTICATED');
+    return createPersonPhotoStore(
+      { baseUrl: deps.apiBaseUrl, deviceToken: loadDeviceToken, personSession, ...fetchOptions },
+      userId,
+      app.db.db,
+    );
+  }
+
   /**
    * Where the person's chats are kept between runs. A shared PC keeps only what waits to be sent;
    * a browser that is one person's own keeps their conversations too, sealed.
@@ -1790,7 +1806,18 @@ export function createCoreHost(deps: CoreHostDeps) {
       chatFor(userId).history(conversationId, before, limit),
     'chat.versions': (userId: string, messageId: string) => chatFor(userId).versions(messageId),
     'chat.search': (userId: string, request: ChatSearchAsk) => chatFor(userId).search(request),
+    'chat.day': (userId: string, conversationId: string, day: string) =>
+      chatFor(userId).day(conversationId, day),
     'chat.people': (userId: string) => chatFor(userId).people(),
+    // ── Profile photos (kept small and sealed on this PC; set and removed as the person) ───────
+    'people.photosKept': (userId: string) => personPhotosFor(userId).kept(),
+    'people.photo': (userId: string, personId: string, version: string) =>
+      personPhotosFor(userId).photo(personId, version),
+    'people.keepOnly': (userId: string, personIds: readonly string[]) =>
+      personPhotosFor(userId).keepOnly(personIds),
+    'people.setPhoto': (userId: string, jpeg: string) => personPhotosFor(userId).setOwn(jpeg),
+    'people.removePhoto': (userId: string, personId: string) =>
+      personPhotosFor(userId).remove(personId),
     'chat.oversee': (userId: string) => chatFor(userId).oversee(),
     'chat.overseeHistory': (
       userId: string,
@@ -1818,7 +1845,18 @@ export function createCoreHost(deps: CoreHostDeps) {
       const { identity, client } = captureFor(userId);
       return client.keepVoice(identity, clip);
     },
-    // A chosen PDF is kept the same way; the window learns why when it is not.
+    // A clip already on this PC, its length as the window's player read it.
+    async 'chat.keepVideo'(
+      userId: string,
+      clip: { bytes: Uint8Array; mime: VideoMime; durationMs: number | null },
+    ): Promise<VideoKeeping> {
+      const { identity, client } = captureFor(userId);
+      if (!isVideoMime(clip.mime)) return 'notVideo';
+      if (clip.bytes.length > VIDEO_MAX_SIZE_BYTES) return 'videoTooLarge';
+      const uri = mediaFiles.writeToCache(clip.bytes, newId(), MEDIA_EXTENSION[clip.mime]);
+      return client.keepSavedVideo(identity, { uri, mime: clip.mime, durationMs: clip.durationMs });
+    },
+    // A chosen document is kept the same way; the window learns why when it is not.
     'chat.keepDocument': (userId: string, file: VoiceClipBytes): Promise<DocumentKeeping> => {
       const { identity, client } = captureFor(userId);
       return client.keepDocument(identity, file);

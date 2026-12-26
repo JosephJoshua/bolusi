@@ -191,7 +191,6 @@ import {
   OverflowText,
   Sidebar,
   SidebarToggle,
-  useWebVoiceRecorder,
   type MenuItem,
   ForgottenWhenHidden,
 } from '@bolusi/ui-web';
@@ -213,6 +212,7 @@ import {
   Tags,
   Users,
   UsersRound,
+  Camera,
   UserCheck,
   Wallet,
   Wrench,
@@ -249,7 +249,8 @@ import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
 import { pickQuestionFile } from './assistant/QuestionFiles.js';
-import { askPhotoReader } from './capture.js';
+import { askPhotoReader, type PcCapture } from './capture.js';
+import { PersonPhotoDialog } from './PersonPhotoDialog.js';
 import { AssistantPage, type DraftCards } from './assistant/AssistantPage.js';
 import { BackBar } from './BackBar.js';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
@@ -259,6 +260,7 @@ import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { newGroups, unreadMessages, unreadTotal } from '@bolusi/device/models/chat/view';
 import { BrowserAlertsOffer } from './browser-push.js';
 import { useWindowAlerts } from './window-alerts.js';
+import { useWindowVoiceRecorder } from './window-voice.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
 import { AheadPage } from './assistant/AheadPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
@@ -471,6 +473,8 @@ interface CounterProps {
   readonly chatVoices?: Omit<StaffChatVoices, 'load'> | undefined;
   /** Choosing a PDF for the chat and saving a sent one; absent where this window cannot. */
   readonly chatFiles?: StaffChatFiles | undefined;
+  /** The camera for the person's own profile photo; absent where photos cannot be set. */
+  readonly photoCapture?: Pick<PcCapture, 'photo'> | undefined;
   /** Whether the chat's person may announce, where the chat is not this session's (the demo). */
   readonly chatAnnounces?: boolean | undefined;
   /** Whether the chat's person reads every conversation, where the chat is not this session's. */
@@ -583,6 +587,7 @@ function CounterPages({
   chat,
   chatVoices,
   chatFiles,
+  photoCapture,
   chatAnnounces,
   chatOversees,
   onPractice,
@@ -667,7 +672,7 @@ function CounterPages({
       },
     };
   }, [repair]);
-  const windowRecorder = useWebVoiceRecorder();
+  const windowRecorder = useWindowVoiceRecorder();
   const chatVoiceKit = useMemo<StaffChatVoices | undefined>(
     () =>
       chatVoices === undefined
@@ -856,6 +861,7 @@ function CounterPages({
   // Absen for whoever works at this store.
   const showsClock = pay !== null && opensClock(pay) && !visiting;
   const [clockOpen, setClockOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const showsAttendance = shows(placesShown, 'team', 'attendance');
   const sellTrail = [{ key: 'sell', label: tsales('sales.sell.title') }];
   // Settings asks before it is left with unsaved changes.
@@ -1144,13 +1150,25 @@ function CounterPages({
     );
   const personMenu: readonly MenuItem[] = [
     ...menuItems.filter((item) => item.tone !== 'danger').map(leaving),
+    ...(photoCapture === undefined
+      ? []
+      : [
+          {
+            key: 'photo',
+            label: t('auth.profilePhoto.title'),
+            icon: Camera,
+            separated: true,
+            onSelect: () => setPhotoOpen(true),
+            testId: 'desktop.person.photo',
+          },
+        ]),
     ...(showsClock
       ? [
           {
             key: 'clock',
             label: tpay('pay.clock.title'),
             icon: UserCheck,
-            separated: true,
+            separated: photoCapture === undefined,
             onSelect: () => setClockOpen(true),
             testId: 'desktop.person.clock',
           },
@@ -1162,7 +1180,7 @@ function CounterPages({
             key: 'ownPay',
             label: tpay('pay.own.title'),
             icon: Wallet,
-            separated: !showsClock,
+            separated: !showsClock && photoCapture === undefined,
             onSelect: () => setOwnPayOpen(true),
           },
         ]
@@ -1174,7 +1192,7 @@ function CounterPages({
             key: 'practice',
             label: tn('repair.practice.title'),
             icon: GraduationCap,
-            separated: !showsOwnPay && !showsClock,
+            separated: !showsOwnPay && !showsClock && photoCapture === undefined,
             onSelect: () => leave(openPractice),
           },
         ]),
@@ -1182,7 +1200,8 @@ function CounterPages({
       key: 'settings',
       label: t('core.settings.title'),
       icon: Settings,
-      separated: onPractice === undefined && !showsOwnPay && !showsClock,
+      separated:
+        onPractice === undefined && !showsOwnPay && !showsClock && photoCapture === undefined,
       onSelect: () => go({ kind: 'settings' }),
     },
     ...menuItems
@@ -2544,6 +2563,13 @@ function CounterPages({
             <OwnPayDialog now={Date.now} onClose={() => setOwnPayOpen(false)} />
           </ForgottenWhenHidden>
         </PayRuntimeProvider>
+      ) : null}
+      {photoOpen && photoCapture !== undefined ? (
+        <PersonPhotoDialog
+          person={person}
+          capture={photoCapture}
+          onClose={() => setPhotoOpen(false)}
+        />
       ) : null}
       {clockOpen && showsClock && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>

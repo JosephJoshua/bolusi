@@ -310,7 +310,7 @@ export function createMediaRouter(deps: ServerDeps) {
 
           // Media-code semantic checks (NOT VALIDATION_FAILED): allowlist + size cap (api/03 §3.1).
           if (!isAllowedMime(body.mime)) return renderMediaError(c, 'MIME_UNSUPPORTED');
-          // A clip is only ever a `video` item, a voice note an `audio` item and a PDF a `document`
+          // A clip is only ever a `video` item, a voice note an `audio` item and a file a `document`
           // item, and none of those types holds anything else.
           const video = isVideoMime(body.mime);
           const audio = isAudioMime(body.mime);

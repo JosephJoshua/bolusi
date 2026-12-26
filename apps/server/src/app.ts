@@ -32,6 +32,7 @@ import { createAuthRouter } from './routes/auth.js';
 import { createCatalogRouter } from './routes/catalog.js';
 import { createTypingBoard } from './chat/presence.js';
 import { createChatRouter } from './routes/chat.js';
+import { createPeopleRouter } from './routes/people.js';
 import { createDevicesRouter } from './routes/devices.js';
 import { createHandoffPageRouter, createHandoffRouter } from './routes/handoff.js';
 import { createMediaRouter } from './routes/media.js';
@@ -281,6 +282,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/whatsapp', createWhatsAppRouter(deps))
       .route('/v1/pay', createPayRouter(deps))
       .route('/v1/chat', createChatRouter(deps, typingBoard))
+      .route('/v1/people', createPeopleRouter(deps))
       // The store phone's page: no device token (the pairing key is its credential), so outside /v1.
       .route('/h', createHandoffPageRouter(deps))
       // Phones check for an over-the-air update before they hold a token, so also outside /v1.
