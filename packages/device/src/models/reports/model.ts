@@ -14,6 +14,7 @@ import {
   storeDayOf,
 } from '@bolusi/schemas';
 import type {
+  TaxPayment,
   TaxSettings,
   JournalEntry,
   MonthAction,
@@ -297,6 +298,8 @@ export interface ReportTaxModel {
   readonly canChange: boolean;
   /** "Perorangan · Bukan PKP"; null while off. */
   readonly summary: string | null;
+  /** The finished months' PPh final and whether each is paid, the earliest first. */
+  readonly payments: readonly TaxPayment[];
 }
 
 /** "Perorangan · Bukan PKP". */
@@ -650,6 +653,7 @@ export function reportModel(res: ReportRes): ReportModel {
             settings: res.tax.settings,
             canChange: res.tax.canChange,
             summary: res.tax.settings === null ? null : taxSummary(res.tax.settings),
+            payments: res.tax.payments,
           },
     journalHint: res.readsJournal === true ? journalHint(res) : null,
     journal: res.journal === undefined ? null : journalBook(res, res.journal),

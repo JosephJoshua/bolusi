@@ -23,6 +23,7 @@ export const FORECAST_OUTS = [
   'thr',
   'recurring',
   'loan',
+  'tax',
   'outside',
   'stock',
   'costs',
@@ -30,11 +31,11 @@ export const FORECAST_OUTS = [
 ] as const;
 export type ForecastOut = (typeof FORECAST_OUTS)[number];
 
-/** Something known to be paid: a supplier's bill, pay, THR, a Biaya rutin, a loan's instalment, or an outside
+/** Something known to be paid: a supplier's bill, pay, THR, a Biaya rutin, a loan's instalment, PPh final, or an outside
  * technician. */
 export interface KnownOut {
   readonly id: string;
-  readonly kind: 'bill' | 'salary' | 'thr' | 'recurring' | 'loan' | 'outside';
+  readonly kind: 'bill' | 'salary' | 'thr' | 'recurring' | 'loan' | 'tax' | 'outside';
   /** The store day it is due, `2026-12-31`; before today it should have been paid already. */
   readonly dueOn: string;
   readonly amount: number;
@@ -175,6 +176,7 @@ const NO_OUTS: Readonly<Record<ForecastOut, number>> = {
   thr: 0,
   recurring: 0,
   loan: 0,
+  tax: 0,
   outside: 0,
   stock: 0,
   costs: 0,

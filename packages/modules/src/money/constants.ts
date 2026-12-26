@@ -418,6 +418,8 @@ export const SYSTEM_ACCOUNT = {
   loanPayable: 'loan_payable',
   /** Interest paid on loans. */
   interest: 'interest',
+  /** PPh final paid (books.ts). */
+  incomeTax: 'income_tax',
   /** What the business held and owed when Bolusi started: the other side of an opening entry. */
   openingBalance: 'opening_balance',
 } as const;

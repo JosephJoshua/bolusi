@@ -65,7 +65,7 @@ export { customersInDebt, customersOwing };
 /** The months closed, oldest first, as the month rule takes them. */
 const monthsOf = (closes: readonly MonthClose[]) => closes.map((close) => close.month);
 import { stockReport } from './stock.js';
-import { keepsAllBooks, taxReport, taxSettings } from './tax.js';
+import { keepsAllBooks, taxPayments, taxReport, taxSettings } from './tax.js';
 import {
   DAY_MS,
   byStore,
@@ -754,16 +754,30 @@ export async function runReport(
     ...(req.report === 'accountant' ? await journalPart(db, scope, req.journal === true) : {}),
     ...(req.report === 'tax'
       ? {
-          tax: {
-            settings: await taxSettings(db),
-            canChange: await keepsAllBooks(readable, all),
-          },
+          tax: await taxPart(db, all, readable, now.to, today),
         }
       : {}),
     // A closed month keeps only these reports, so only they say whether it is closed.
     ...(month === null || req.open !== undefined || !isFrozen(req.report)
       ? {}
       : { month: await monthState(db, month, closes, firstOpen, today, readable, all) }),
+  };
+}
+
+/** Pajak beside its table: the settings, and the finished months to pay for whoever keeps the books. */
+async function taxPart(
+  db: TenantDb,
+  all: readonly string[],
+  readable: (permission: string) => Promise<readonly string[]>,
+  to: string,
+  today: string,
+): Promise<NonNullable<ReportRes['tax']>> {
+  const canChange = await keepsAllBooks(readable, all);
+  const payments = canChange ? await taxPayments(db, all, to) : [];
+  return {
+    settings: await taxSettings(db),
+    canChange,
+    payments: payments.filter(({ month }) => month < today.slice(0, 7)),
   };
 }
 

@@ -3,7 +3,7 @@
  * written there a second time (money/demo-rules.ts). Each step here is done in both, by the same
  * person: they refuse for the same reason, or both let it through and the drawer moves the same.
  */
-import { addStoreDays, storeDayOf, storeMonth } from '@bolusi/schemas';
+import { addStoreDays, monthAfter, storeDayOf, storeMonth } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { moneyModule } from '../src/index.js';
@@ -751,6 +751,30 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     });
     return w.money('owner').run('voidBookEntry', { entryId: id, reason: 'x' });
   },
+  'PPh final paid twice for one month': async (w) => {
+    const pay = () =>
+      w.money('owner').run('recordBookEntry', {
+        entry: {
+          kind: 'tax_paid',
+          taxMonth: storeMonth(w.now()),
+          amount: 50_000,
+          source: w.bank,
+        },
+      });
+    const { id } = await pay();
+    await w.money('owner').run('voidBookEntry', { entryId: id, reason: 'x' });
+    await pay();
+    return pay();
+  },
+  'PPh final paid for a month still to come': (w) =>
+    w.money('owner').run('recordBookEntry', {
+      entry: {
+        kind: 'tax_paid',
+        taxMonth: monthAfter(storeMonth(w.now())),
+        amount: 50_000,
+        source: w.bank,
+      },
+    }),
   'a loan instalment set, on a loan cancelled': async (w) => {
     const { id } = await w.money('owner').run('recordBookEntry', {
       entry: { kind: 'loan_received', name: 'KUR', amount: 1_000_000, source: w.bank },

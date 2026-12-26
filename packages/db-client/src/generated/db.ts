@@ -576,6 +576,7 @@ export interface MoneyOwnerEntries {
   name: string | null;
   recordedAt: number | null;
   storeId: string;
+  taxMonth: string | null;
   tenantId: string;
   toAccount: string | null;
   voidedAt: number | null;

@@ -411,6 +411,15 @@ const STEPS: Steps<TwinStore> = {
         source: `account:${s['bank'].accountId}`,
       },
     }),
+  'PPh paid': (w, s) =>
+    owner(w).run('recordBookEntry', {
+      entry: {
+        kind: 'tax_paid',
+        taxMonth: storeMonth(w.now()),
+        amount: 125_000,
+        source: `account:${s['bank'].accountId}`,
+      },
+    }),
   'equipment cancelled': (w, s) =>
     owner(w).run('voidBookEntry', { entryId: s['equipment'].id, reason: 'Salah' }),
   'bank taken off': (w, s) =>

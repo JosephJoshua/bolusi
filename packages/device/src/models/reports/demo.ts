@@ -5,8 +5,10 @@ import {
   REPORT_MAX_RECORDS,
   monthAfter,
   paysFinal,
+  pphDueOn,
   PPH_FINAL_PERMILLE,
   PPH_FREE_OMZET,
+  type TaxPayment,
   type TaxSettings,
   monthRule,
   monthEnd,
@@ -1639,7 +1641,7 @@ function taxReport(
     beforeTo: compared.to,
     stores: [...STORES].sort((a, b) => a.name.localeCompare(b.name)),
     today,
-    tax: { settings, canChange: true },
+    tax: { settings, canChange: true, payments: [] },
   };
   if (settings === null) return { ...base, tables: [] };
   const year = Number(range.to.slice(0, 4));
@@ -1667,8 +1669,16 @@ function taxReport(
   });
   const figure = (id: 'omzet' | 'taxable' | 'pph') =>
     ({ id, unit: 'rupiah', compares: false }) as const;
+  // Every finished month to pay: the practice store's own book says which are (money/demo.ts).
+  const payments = rows.flatMap((one): TaxPayment[] => {
+    const amount = Number(one.values[2] ?? 0);
+    return amount > 0 && one.key < today.slice(0, 7)
+      ? [{ month: one.key, amount, dueOn: pphDueOn(one.key), paid: null }]
+      : [];
+  });
   return {
     ...base,
+    tax: { ...base.tax, payments },
     tables: [
       {
         id: 'tax',

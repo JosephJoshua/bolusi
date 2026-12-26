@@ -138,7 +138,9 @@
     "lateDrawer": "Uang laci dicatat pada hari uangnya berpindah.",
     "monthClosed": "Bulan itu sudah ditutup di Laporan, atau belum menggunakan Bolusi. Pilih tanggal lain, atau buka lagi bulannya.",
     "beforeLoan": "Tanggal bayar tidak boleh sebelum pinjaman diterima.",
-    "costMonths": "Bulan mulainya terlalu jauh dari hari bayar."
+    "costMonths": "Bulan mulainya terlalu jauh dari hari bayar.",
+    "taxPaid": "PPh bulan ini sudah dicatat dibayar. Batalkan yang lama dulu.",
+    "taxMonthAhead": "Bulan ini belum tiba. Cek tanggal perangkat."
   },
   "method": {
     "cash": "Tunai",
@@ -857,14 +859,16 @@
     "stock": "Selisih stok",
     "cash": "Selisih kas",
     "depreciation": "Penyusutan peralatan",
-    "interest": "Bunga pinjaman"
+    "interest": "Bunga pinjaman",
+    "tax": "PPh final"
   },
   "book": {
     "kind": {
       "equipmentBought": "Beli peralatan",
       "loanReceived": "Pinjaman masuk",
       "loanPaid": "Bayar pinjaman",
-      "openingBalance": "Saldo awal rekening"
+      "openingBalance": "Saldo awal rekening",
+      "taxPaid": "Bayar PPh final"
     },
     "title": "Peralatan dan pinjaman",
     "summary": "Nilai peralatan, sisa pinjaman, saldo awal rekening",
@@ -898,7 +902,8 @@
       "equipment": "Tambah peralatan",
       "loan": "Tambah pinjaman",
       "payment": "Bayar {name}",
-      "bank": "Saldo awal rekening"
+      "bank": "Saldo awal rekening",
+      "tax": "PPh final {month}"
     },
     "problem": {
       "name": "Isi nama.",
@@ -916,7 +921,8 @@
       "loan": "Jumlah pinjaman",
       "principal": "Pokok",
       "interest": "Bunga",
-      "bank": "Saldo sebelum menggunakan Bolusi"
+      "bank": "Saldo sebelum menggunakan Bolusi",
+      "tax": "Jumlah yang disetor"
     },
     "name": {
       "equipment": "Nama peralatan",
@@ -953,19 +959,22 @@
       "equipment": "Simpan peralatan",
       "loan": "Simpan pinjaman",
       "payment": "Catat pembayaran",
-      "bank": "Simpan saldo awal"
+      "bank": "Simpan saldo awal",
+      "tax": "Catat pembayaran"
     },
     "saved": {
       "equipment": "Peralatan disimpan.",
       "loan": "Pinjaman disimpan.",
       "payment": "Pembayaran dicatat.",
-      "bank": "Saldo awal disimpan."
+      "bank": "Saldo awal disimpan.",
+      "tax": "Pembayaran PPh dicatat."
     },
     "voidKind": {
       "equipment": "Batalkan peralatan",
       "loan": "Batalkan pinjaman",
       "payment": "Batalkan pembayaran",
-      "bank": "Batalkan saldo awal"
+      "bank": "Batalkan saldo awal",
+      "tax": "Batalkan pembayaran PPh"
     },
     "allBanks": "Semua rekening bank sudah punya saldo awal.",
     "due": {
@@ -986,6 +995,16 @@
       "lateFact": "Terlambat sejak",
       "next": "Cicilan {amount} jatuh tempo {date}",
       "late": "Cicilan {amount} lewat jatuh tempo {date}"
+    },
+    "tax": {
+      "title": "Pembayaran PPh final",
+      "pay": "Sudah dibayar",
+      "cancel": "Batalkan",
+      "due": "Batas setor {date}",
+      "late": "Lewat batas {date}",
+      "paid": "Dibayar {date}",
+      "counted": "Dihitung Bolusi {amount}",
+      "more": "Tampilkan {count} bulan lainnya"
     }
   },
   "recurring": {
@@ -1045,7 +1064,8 @@
       "thr": "Termasuk THR {amount} {day}.",
       "recurring": "Termasuk {name} {amount} {day}.",
       "loan": "Termasuk cicilan {name} {amount} {day}.",
-      "outside": "Termasuk servis luar {name} {amount} {day}."
+      "outside": "Termasuk servis luar {name} {amount} {day}.",
+      "tax": "Termasuk PPh final {amount} {day}."
     },
     "most": "Maksimal {amount} agar tetap aman.",
     "orderMost": "Pesan maksimal {amount} agar tetap aman.",

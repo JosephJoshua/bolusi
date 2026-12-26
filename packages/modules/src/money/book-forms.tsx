@@ -1,7 +1,7 @@
 // "Peralatan dan pinjaman": the owners' guided entries (books.ts) as the phone and the PC show them,
 // the same lists and forms on both. Each app only draws them.
 import { formatDay, formatDayInText, formatMoney } from '@bolusi/i18n';
-import { storeDayOf } from '@bolusi/schemas';
+import { storeDayOf, type TaxPayment } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { dayStart } from '../screen-kit/days.js';
@@ -11,6 +11,7 @@ import type { BookEntryRow } from './book-entries.js';
 import { lateNote } from './kas.js';
 import { BOOK_OPENING, BOOK_OWNER, MAX_LIFE_MONTHS, wornDown, type BookKind } from './books.js';
 import { MAX_REASON, paymentAccountIdOf, paymentAccountRef } from './constants.js';
+import { monthText } from './cost-months-text.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { useLateDay, type LateDayField } from './late-day.js';
 import { nextInstallment, type Installment, type LoanDue } from './loan-due.js';
@@ -56,6 +57,8 @@ const SECTION_OF: Readonly<Record<BookKind, BookSectionId | null>> = {
   loan_received: 'loans',
   loan_paid: null,
   opening_balance: 'banks',
+  // Listed with its month on Laporan, Pajak (tax-payments.tsx).
+  tax_paid: null,
 };
 
 /** Where an entry's money came from, in words. */
@@ -253,6 +256,7 @@ const VOID_LABEL: Readonly<Record<BookKind, MoneyKey>> = {
   loan_received: 'money.book.voidKind.loan',
   loan_paid: 'money.book.voidKind.payment',
   opening_balance: 'money.book.voidKind.bank',
+  tax_paid: 'money.book.voidKind.tax',
 };
 
 /** Where money for an entry can come from: a bank account, the owner, or before Bolusi. */
@@ -263,6 +267,7 @@ const SOURCES: Readonly<Record<BookKind, readonly BookSourceKind[]>> = {
   loan_received: ['bank', BOOK_OPENING],
   loan_paid: ['bank', BOOK_OWNER],
   opening_balance: ['bank'],
+  tax_paid: ['bank', BOOK_OWNER],
 };
 
 const SOURCE_LABEL: Readonly<Record<typeof BOOK_OWNER | typeof BOOK_OPENING, MoneyKey>> = {
@@ -321,6 +326,7 @@ const SAVE: Readonly<Record<BookKind, MoneyKey>> = {
   loan_received: 'money.book.save.loan',
   loan_paid: 'money.book.save.payment',
   opening_balance: 'money.book.save.bank',
+  tax_paid: 'money.book.save.tax',
 };
 
 const SAVED: Readonly<Record<BookKind, MoneyKey>> = {
@@ -328,6 +334,7 @@ const SAVED: Readonly<Record<BookKind, MoneyKey>> = {
   loan_received: 'money.book.saved.loan',
   loan_paid: 'money.book.saved.payment',
   opening_balance: 'money.book.saved.bank',
+  tax_paid: 'money.book.saved.tax',
 };
 
 const TITLE: Readonly<Record<BookKind, MoneyKey>> = {
@@ -335,6 +342,7 @@ const TITLE: Readonly<Record<BookKind, MoneyKey>> = {
   loan_received: 'money.book.form.loan',
   loan_paid: 'money.book.form.payment',
   opening_balance: 'money.book.form.bank',
+  tax_paid: 'money.book.form.tax',
 };
 
 /**
@@ -344,8 +352,10 @@ const TITLE: Readonly<Record<BookKind, MoneyKey>> = {
 export function useBookForm(
   kind: BookKind,
   books: Books,
-  loan?: BookEntryRow | undefined,
+  /** What it is for: the loan a payment is on, or a month's PPh final. */
+  about: { readonly loan?: BookEntryRow | undefined; readonly tax?: TaxPayment | undefined } = {},
 ): BookForm {
+  const { loan, tax } = about;
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const banks =
@@ -358,7 +368,9 @@ export function useBookForm(
       : [{ value: source, label: tm(SOURCE_LABEL[source]) }],
   );
   const [name, setName] = useState('');
-  const [amount, setAmount] = useState('');
+  // What Bolusi counts for the month, which the owner may correct to what they paid.
+  const counted = tax === undefined || tax.amount === 0 ? '' : String(tax.amount);
+  const [amount, setAmount] = useState(counted);
   const [interest, setInterest] = useState('');
   const [months, setMonths] = useState('');
   // One choice is no choice; with several, the owner picks.
@@ -410,6 +422,8 @@ export function useBookForm(
         return tm(before ? 'money.book.amount.loanOwed' : 'money.book.amount.loan');
       case 'loan_paid':
         return tm('money.book.amount.principal');
+      case 'tax_paid':
+        return tm('money.book.amount.tax');
       default:
         return tm('money.book.amount.bank');
     }
@@ -441,6 +455,7 @@ export function useBookForm(
       source: source!,
       ...(kind === 'equipment_bought' ? { lifeMonths: typedMonths } : {}),
       ...(kind === 'loan_paid' ? { loanId: loan!.id, interest: typedInterest } : {}),
+      ...(kind === 'tax_paid' ? { taxMonth: tax!.month } : {}),
       ...(dated ? { on: late.on } : {}),
     };
     void runner
@@ -456,7 +471,10 @@ export function useBookForm(
   };
 
   return {
-    title: tm(TITLE[kind], { name: loan?.name ?? '' }),
+    title: tm(TITLE[kind], {
+      name: loan?.name ?? '',
+      month: tax === undefined ? '' : monthText(tax.month),
+    }),
     runner,
     named,
     name,
@@ -493,7 +511,7 @@ export function useBookForm(
     saveLabel: tm(SAVE[kind]),
     dirty:
       name !== '' ||
-      amount !== '' ||
+      amount !== counted ||
       interest !== '' ||
       due.dirty ||
       months !== '' ||

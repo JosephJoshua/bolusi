@@ -600,6 +600,7 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   loan_received: 'money.book.kind.loanReceived',
   loan_paid: 'money.book.kind.loanPaid',
   opening_balance: 'money.book.kind.openingBalance',
+  tax_paid: 'money.book.kind.taxPaid',
   [BANK_FEE_KIND]: 'money.fee.title',
   bank_moved: 'money.moveKind.fromBank',
   bank_charged: 'money.moveKind.bankCharge',

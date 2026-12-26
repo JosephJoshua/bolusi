@@ -1050,6 +1050,7 @@ export interface MoneyOwnerEntries {
   name: string | null;
   recordedAt: Int8 | null;
   storeId: string;
+  taxMonth: string | null;
   tenantId: string;
   toAccount: string | null;
   voidedAt: Int8 | null;

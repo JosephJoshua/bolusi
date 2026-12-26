@@ -150,6 +150,8 @@ export const MONEY_REFUSALS = defineRefusals(
     'loanNotFound',
     'aboveLoan',
     'openingRecorded',
+    'taxPaid',
+    'taxMonthAhead',
     // A record entered late (late.ts).
     'lateDay',
     'costMonths',
@@ -3548,6 +3550,33 @@ export const bookRecordedRule: Rule = async (op, ctx) => {
       throw refuse('aboveLoan', {
         code: 'VALIDATION_FAILED',
         details: { field: 'amount', issue: 'more than is still owed on the loan' },
+      });
+    }
+  }
+  if (payload.taxMonth !== undefined) {
+    if (payload.taxMonth > storeDayOf(op.timestamp).slice(0, 7)) {
+      throw refuse('taxMonthAhead', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'taxMonth', issue: 'a month still to come' },
+      });
+    }
+    // The business is one taxpayer, so a month paid at any of its stores is paid.
+    const paid = await db
+      .selectFrom('moneyOwnerEntries')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('kind', '=', 'tax_paid')
+      .where('taxMonth', '=', payload.taxMonth)
+      .where('voidedBy', 'is', null)
+      .executeTakeFirst();
+    if (paid !== undefined) {
+      throw refuse('taxPaid', {
+        code: 'INVALID_TRANSITION',
+        details: {
+          field: 'taxMonth',
+          issue: 'this month is already paid',
+          month: payload.taxMonth,
+        },
       });
     }
   }

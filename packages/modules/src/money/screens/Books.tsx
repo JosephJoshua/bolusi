@@ -5,6 +5,7 @@
  * shared with the PC (book-forms.tsx).
  */
 import { t } from '@bolusi/i18n';
+import type { TaxPayment } from '@bolusi/schemas';
 import {
   EmptyState,
   Fact,
@@ -165,7 +166,7 @@ export function BooksSurface({
     const entry = entryOf(view.id);
     if (entry !== undefined) {
       return (
-        <VoidStep
+        <BookVoidStep
           chrome={chrome}
           entry={entry}
           onDone={done(entry.kind === 'loan_paid' ? view.back : { kind: 'list' })}
@@ -385,11 +386,12 @@ function BookDetail({
   );
 }
 
-function BookFormStep({
+export function BookFormStep({
   chrome,
   kind,
   books,
   loan,
+  tax,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -397,12 +399,14 @@ function BookFormStep({
   readonly chrome: ScreenChrome;
   readonly kind: BookKind;
   readonly books: NonNullable<ReturnType<typeof useBooks>>;
-  readonly loan: BookEntryRow | undefined;
+  readonly loan?: BookEntryRow | undefined;
+  /** The month a tax payment is for, with what Bolusi counts. */
+  readonly tax?: TaxPayment | undefined;
   readonly onDone: (notice: string) => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard: (guard: DiscardGuard | null) => void;
 }): React.JSX.Element {
-  const form = useBookForm(kind, books, loan);
+  const form = useBookForm(kind, books, { loan, tax });
   const testID = 'money.bookForm';
   const discard = useDiscardConfirm({
     dirty: form.dirty,
@@ -613,7 +617,7 @@ function LoanDueStep({
   );
 }
 
-function VoidStep({
+export function BookVoidStep({
   chrome,
   entry,
   onDone,

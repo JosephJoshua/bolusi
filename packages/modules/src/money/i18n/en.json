@@ -138,7 +138,9 @@
     "lateDrawer": "Drawer cash is recorded on the day it moves.",
     "monthClosed": "That month is closed in Reports, or was before Bolusi. Pick another date, or open the month again.",
     "beforeLoan": "A payment can’t be dated before the loan.",
-    "costMonths": "The first month is too far from the day it was paid."
+    "costMonths": "The first month is too far from the day it was paid.",
+    "taxPaid": "This month’s PPh is already recorded as paid. Cancel the old one first.",
+    "taxMonthAhead": "This month has not come yet. Check the device’s date."
   },
   "method": {
     "cash": "Cash",
@@ -857,14 +859,16 @@
     "stock": "Stock difference",
     "cash": "Cash difference",
     "depreciation": "Equipment depreciation",
-    "interest": "Loan interest"
+    "interest": "Loan interest",
+    "tax": "Final income tax (PPh)"
   },
   "book": {
     "kind": {
       "equipmentBought": "Equipment bought",
       "loanReceived": "Loan received",
       "loanPaid": "Loan payment",
-      "openingBalance": "Starting bank balance"
+      "openingBalance": "Starting bank balance",
+      "taxPaid": "Final income tax (PPh) paid"
     },
     "title": "Equipment and loans",
     "summary": "Equipment value, loans left, starting bank balances",
@@ -898,7 +902,8 @@
       "equipment": "Add equipment",
       "loan": "Add loan",
       "payment": "Pay {name}",
-      "bank": "Starting bank balance"
+      "bank": "Starting bank balance",
+      "tax": "PPh final for {month}"
     },
     "problem": {
       "name": "Enter a name.",
@@ -916,7 +921,8 @@
       "loan": "Loan amount",
       "principal": "Principal",
       "interest": "Interest",
-      "bank": "Balance before using Bolusi"
+      "bank": "Balance before using Bolusi",
+      "tax": "Amount paid"
     },
     "name": {
       "equipment": "Equipment name",
@@ -953,19 +959,22 @@
       "equipment": "Save equipment",
       "loan": "Save loan",
       "payment": "Record payment",
-      "bank": "Save starting balance"
+      "bank": "Save starting balance",
+      "tax": "Record payment"
     },
     "saved": {
       "equipment": "Equipment saved.",
       "loan": "Loan saved.",
       "payment": "Payment recorded.",
-      "bank": "Starting balance saved."
+      "bank": "Starting balance saved.",
+      "tax": "PPh payment recorded."
     },
     "voidKind": {
       "equipment": "Cancel equipment",
       "loan": "Cancel loan",
       "payment": "Cancel payment",
-      "bank": "Cancel starting balance"
+      "bank": "Cancel starting balance",
+      "tax": "Cancel PPh payment"
     },
     "allBanks": "Every bank account already has an opening balance.",
     "due": {
@@ -986,6 +995,16 @@
       "lateFact": "Late since",
       "next": "Instalment {amount} due {date}",
       "late": "Instalment {amount} overdue since {date}"
+    },
+    "tax": {
+      "title": "PPh final payments",
+      "pay": "Mark as paid",
+      "cancel": "Cancel",
+      "due": "Due {date}",
+      "late": "Was due {date}",
+      "paid": "Paid {date}",
+      "counted": "Bolusi counted {amount}",
+      "more": "{count, plural, one {Show # more month} other {Show # more months}}"
     }
   },
   "recurring": {
@@ -1045,7 +1064,8 @@
       "thr": "Already counted: THR of {amount} {day}.",
       "recurring": "Already counted: {name} of {amount} {day}.",
       "loan": "Already counted: the {name} instalment of {amount} {day}.",
-      "outside": "Already counted: outside repair by {name}, {amount} {day}."
+      "outside": "Already counted: outside repair by {name}, {amount} {day}.",
+      "tax": "Already counted: final income tax (PPh) of {amount} {day}."
     },
     "most": "To stay safe, take out at most {amount}.",
     "orderMost": "To stay safe, order at most {amount}.",

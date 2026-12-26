@@ -82,7 +82,7 @@ import {
   bankMovedPayload,
   bankMovedPayloadV1,
 } from './bank-moves.js';
-import { bookRecordedPayload, bookRecordedPayloadV1 } from './books.js';
+import { bookRecordedPayload, bookRecordedPayloadV1, bookRecordedPayloadV2 } from './books.js';
 import { zCostMonths } from './cost-months.js';
 import { zLateDay } from './late.js';
 import { loanDueSetApplier, loanDueSetPayload } from './loan-due.js';
@@ -627,9 +627,9 @@ export function createMoneyOperations(
   }
   return {
     [MONEY_OP.bookRecorded]: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: bookRecordedPayload,
-      payloadByVersion: { 1: bookRecordedPayloadV1 },
+      payloadByVersion: { 1: bookRecordedPayloadV1, 2: bookRecordedPayloadV2 },
       reversal: 'Cancelled by money.book_voided.',
       apply: bookRecordedApplier,
       rule: bookRecordedRule,

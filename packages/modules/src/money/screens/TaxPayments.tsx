@@ -1,0 +1,167 @@
+/**
+ * "Pembayaran PPh final" over Pajak's table on the phone: each finished month's tax, paid or by
+ * when, with "Sudah dibayar" on the ones to pay; and the step a press opens, over the owners'
+ * book's own forms (tax-payments.tsx, Books.tsx).
+ */
+import type { TaxPayment } from '@bolusi/schemas';
+import {
+  Button,
+  Rows,
+  Text,
+  TextButton,
+  color,
+  numeric,
+  space,
+  type,
+  useViewport,
+} from '@bolusi/ui';
+import { useCallback, useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
+import type { ScreenChrome } from '../../screen-kit/screens/views.js';
+
+import { useBooks } from '../book-forms.js';
+import { tm } from '../i18n.js';
+import { useTaxPayments, type TaxPaymentOpen } from '../tax-payments.js';
+
+import { BookFormStep, BookVoidStep } from './Books.js';
+
+const TEST_ID = 'money.taxPayments';
+/** Past this font scale a month's button moves under its text. */
+const STACK_SCALE = 1.15;
+
+export function TaxPaymentList({
+  payments,
+  now,
+  onOpen,
+}: {
+  readonly payments: readonly TaxPayment[];
+  readonly now: () => number;
+  readonly onOpen: (open: TaxPaymentOpen) => void;
+}): React.JSX.Element | null {
+  const { books, rows, more } = useTaxPayments(payments, now());
+  const stacked = useViewport().textScale > STACK_SCALE;
+  if (rows.length === 0) return null;
+  return (
+    <View style={styles.list} testID={TEST_ID}>
+      <Text style={styles.title} accessibilityRole="header">
+        {tm('money.book.tax.title')}
+      </Text>
+      <Rows>
+        {rows.map((row) => (
+          <View
+            key={row.payment.month}
+            style={[styles.row, stacked && styles.stacked]}
+            testID={`${TEST_ID}.${row.payment.month}`}
+          >
+            <View style={stacked ? null : styles.about}>
+              <Text style={styles.month}>{row.month}</Text>
+              <Text style={styles.amount}>{row.amount}</Text>
+              <Text style={[styles.status, row.state === 'late' && styles.late]}>{row.status}</Text>
+            </View>
+            {row.state !== 'paid' ? (
+              <Button
+                label={tm('money.book.tax.pay')}
+                variant="secondary"
+                disabled={books === null}
+                onPress={() => onOpen({ kind: 'pay', payment: row.payment })}
+                fill={stacked}
+                testID={`${TEST_ID}.${row.payment.month}.pay`}
+              />
+            ) : row.entry === null ? null : (
+              <TextButton
+                label={tm('money.book.tax.cancel')}
+                tone="danger"
+                edge={stacked ? 'start' : 'end'}
+                onPress={() => onOpen({ kind: 'cancel', entry: row.entry! })}
+                testID={`${TEST_ID}.${row.payment.month}.cancel`}
+              />
+            )}
+          </View>
+        ))}
+      </Rows>
+      {more === null ? null : (
+        <TextButton
+          label={more.label}
+          edge="start"
+          onPress={more.show}
+          testID={`${TEST_ID}.more`}
+        />
+      )}
+    </View>
+  );
+}
+
+export interface TaxPaymentSurfaceProps {
+  readonly chrome: ScreenChrome;
+  readonly open: TaxPaymentOpen;
+  readonly onClose: () => void;
+  readonly onRegisterStepBack?: ((back: StepBack | null) => void) | undefined;
+  readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
+}
+
+/** The step over Pajak: a month's payment to record, or one to cancel; it closes back there. */
+export function TaxPaymentSurface({
+  chrome,
+  open,
+  onClose,
+  onRegisterStepBack,
+  onRegisterDiscardGuard,
+}: TaxPaymentSurfaceProps): React.JSX.Element | null {
+  const books = useBooks();
+  const { say } = useDoneNote();
+  const guardRef = useRef<DiscardGuard | null>(null);
+  const registerGuard = useCallback(
+    (guard: DiscardGuard | null): void => {
+      guardRef.current = guard;
+      onRegisterDiscardGuard?.(guard);
+    },
+    [onRegisterDiscardGuard],
+  );
+  useEffect(() => {
+    onRegisterStepBack?.(() => {
+      const guard = guardRef.current;
+      if (guard === null) onClose();
+      else guard(onClose);
+      return true;
+    });
+    return () => onRegisterStepBack?.(null);
+  }, [onClose, onRegisterStepBack]);
+  const done = (saved: string): void => {
+    say(saved);
+    onClose();
+  };
+  if (open.kind === 'cancel') {
+    return <BookVoidStep chrome={chrome} entry={open.entry} onDone={done} onCancel={onClose} />;
+  }
+  if (books === null) return null;
+  return (
+    <BookFormStep
+      chrome={chrome}
+      kind="tax_paid"
+      books={books}
+      tax={open.payment}
+      onDone={done}
+      onCancel={onClose}
+      onRegisterDiscardGuard={registerGuard}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { gap: space.md },
+  title: { ...type.heading, color: color.text },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.md,
+  },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
+  about: { flex: 1 },
+  month: { ...type.body, fontWeight: '600', color: color.text },
+  amount: { ...type.body, ...numeric, color: color.text },
+  status: { ...type.bodySm, color: color.textMuted },
+  late: { color: color.danger },
+});

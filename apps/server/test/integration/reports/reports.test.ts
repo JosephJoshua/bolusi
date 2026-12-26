@@ -3386,7 +3386,13 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
   const book = async (
     at: number,
     kind: string,
-    fields: { account: string; amount: number; name?: string; lifeMonths?: number },
+    fields: {
+      account: string;
+      amount: number;
+      name?: string;
+      lifeMonths?: number;
+      taxMonth?: string;
+    },
     lines: readonly (readonly [string, number, number])[],
     loanId: string | null = null,
   ) => {
@@ -3456,6 +3462,10 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
     ],
     loan,
   );
+  await book(NOV15, 'tax_paid', { account: bank, amount: 40_000, taxMonth: '2026-10' }, [
+    ['income_tax', 40_000, 0],
+    [bank, 0, 40_000],
+  ]);
   const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA };
   /** 30 days of 36 average months, from a cost of 3.600.000. */
   const month = 98_565;
@@ -3467,23 +3477,26 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
   const lineOf = (term: string) => lines!.rows.find((row) => row.term === term)?.values[0];
   near(lineOf('line.depreciation'), -month);
   expect(lineOf('line.interest')).toBe(-50_000);
+  expect(lineOf('line.tax')).toBe(-40_000);
   // Each figure opens what it counts: the equipment by name, the interest by its loan.
-  const drill = async (row: string) =>
+  const drillRows = async (row: string) =>
     (
       await report(p.ownerUserId, {
         report: 'profit',
         ...november,
         open: { table: 'profit', column: 'amount', row },
       })
-    ).body.tables[0]!.rows.map((one) => one.label);
+    ).body.tables[0]!.rows;
+  const drill = async (row: string) => (await drillRows(row)).map((one) => one.label);
   expect(await drill('depreciation')).toStrictEqual(['Mesin solder']);
   expect(await drill('interest')).toStrictEqual(['KUR BRI']);
+  expect((await drillRows('tax')).map((one) => one.term)).toStrictEqual(['line.tax']);
 
   const balance = await report(p.ownerUserId, { report: 'balance', ...november });
   const [assets, debts] = balance.body.tables;
   const termOf = (table: typeof assets, term: string) =>
     table!.rows.find((row) => row.term === term)?.values[0];
-  expect(termOf(assets, 'asset.money')).toBe(10_000_000 - 3_600_000 - 550_000);
+  expect(termOf(assets, 'asset.money')).toBe(10_000_000 - 3_600_000 - 550_000 - 40_000);
   // Bought 15 Oct: worn down until the end of November, about a month and a half.
   const worn = Math.round(
     (3_600_000 * (Date.UTC(2026, 10, 30, 15) - OCT15)) / (36 * 2_629_746_000),
@@ -3497,6 +3510,7 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
     ['flow.opening', 6_400_000, 0],
     ['flow.equipment', 0, -3_600_000],
     ['flow.loans', -550_000, 0],
+    ['flow.tax', -40_000, 0],
     ['flow.started', 0, 10_000_000],
   ]);
 
@@ -3748,10 +3762,10 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
   // Off by default: nothing counted, and the owner may turn it on.
   const off = await report(p.ownerUserId, year);
   expect(off.body.tables).toEqual([]);
-  expect(off.body.tax).toEqual({ settings: null, canChange: true });
+  expect(off.body.tax).toEqual({ settings: null, canChange: true, payments: [] });
   // A Manajer does not keep every store's books.
   expect(await set(manager, { form: 'person', pkp: false })).toBe(403);
-  expect((await report(manager, year)).body.tax?.canChange).toBe(false);
+  expect((await report(manager, year)).body.tax).toMatchObject({ canChange: false, payments: [] });
 
   // Signed in with the PIN this shared device checks is no proof: the app asks for the approval PIN.
   expect(await set(p.ownerUserId, { form: 'person', pkp: false }, false)).toBe(403);
@@ -3765,6 +3779,29 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
     ['2026-02', 300_000_000, 100_000_000, 500_000],
   ]);
   expect(table!.total!.values).toEqual([600_000_000, 100_000_000, 500_000]);
+  // February is to be paid by 15 March, January owes nothing; paid at either store, it is paid.
+  const february = { month: '2026-02', amount: 500_000, dueOn: '2026-03-15' };
+  expect(person.body.tax?.payments).toEqual([{ ...february, paid: null }]);
+  const paidAt = Date.UTC(2026, 2, 2, 2);
+  const payment = uuidv7(paidAt);
+  await h.idb.db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      id: payment,
+      tenantId: p.tenantId,
+      storeId: storeB,
+      kind: 'tax_paid',
+      account: 'owner_capital',
+      amount: '490000',
+      taxMonth: '2026-02',
+      createdBy: p.ownerUserId,
+      createdAt: String(paidAt),
+    })
+    .execute();
+  const paid = { id: payment, amount: 490_000, on: '2026-03-02' };
+  expect((await report(p.ownerUserId, year)).body.tax?.payments).toEqual([{ ...february, paid }]);
+  // The Manajer reads neither the amounts nor what was paid.
+  expect((await report(manager, year)).body.tax?.payments).toEqual([]);
 
   // A CV whose PPh final ended in 2025 pays the general rate: its omzet only.
   expect(await set(p.ownerUserId, { form: 'cv', pkp: false, finalUntil: 2025 })).toBe(200);

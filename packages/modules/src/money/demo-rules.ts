@@ -788,6 +788,13 @@ function recordBookEntry(book: DemoBook, input: Input): void {
     if (typed['on'] != null && String(typed['on']) < taken) throw refuse('beforeLoan');
     if (Number(typed['amount']) > book.owedOn(loanId)) throw refuse('aboveLoan');
   }
+  const taxMonth = typed['taxMonth'];
+  if (taxMonth !== undefined) {
+    if (String(taxMonth) > storeDayOf(book.now).slice(0, 7)) throw refuse('taxMonthAhead');
+    if (standing.some((row) => row.taxMonth === taxMonth)) {
+      throw MONEY_REFUSALS.refuse('taxPaid', { code: 'INVALID_TRANSITION' });
+    }
+  }
   if (
     typed['kind'] === 'opening_balance' &&
     standing.some((row) => row.kind === 'opening_balance' && row.account === account)

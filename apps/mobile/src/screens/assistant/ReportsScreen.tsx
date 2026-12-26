@@ -84,6 +84,8 @@ import {
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { TaxPaymentList, type TaxPaymentOpen } from '@bolusi/modules/money/screens';
+
 import { useStoreChoice } from './store-choice.js';
 
 export interface ReportsScreenProps {
@@ -96,6 +98,8 @@ export interface ReportsScreenProps {
   readonly report: ReportId;
   /** The table of that report it was opened for, shown before the others. */
   readonly lead?: string | undefined;
+  /** Opens the step that records or cancels a month's PPh payment; it needs the Kas runtime. */
+  readonly onTaxPayment?: ((open: TaxPaymentOpen) => void) | undefined;
 }
 
 export function ReportsScreen({
@@ -105,6 +109,7 @@ export function ReportsScreen({
   sections,
   report: shownReport,
   lead,
+  onTaxPayment,
 }: ReportsScreenProps): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
   const report = useReport<ReportModel, ReportId, ChartsFailure>(
@@ -285,6 +290,11 @@ export function ReportsScreen({
         )}
         {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
         {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
+        {shown?.tax == null ||
+        shown.tax.payments.length === 0 ||
+        onTaxPayment === undefined ? null : (
+          <TaxPaymentList payments={shown.tax.payments} now={Date.now} onOpen={onTaxPayment} />
+        )}
         {shown === null ? (
           report.state.kind === 'loading' ? (
             <LoadingState variant="skeleton" testID="reports-loading" />

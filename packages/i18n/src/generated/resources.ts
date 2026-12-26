@@ -1750,6 +1750,7 @@ const source = {
           stock: 'belanja barang',
           costs: 'biaya harian',
           owner: 'ambilan pemilik',
+          tax: 'PPh final',
         },
         steps: 'Yang bisa Anda lakukan',
         closes: 'Cukup untuk menutup kekurangan',
@@ -1834,6 +1835,7 @@ const source = {
         closesSafe: 'Cukup untuk mencapai batas aman',
         openAt: 'Lihat di {store}',
         loan: 'Cicilan pinjaman',
+        tax: 'PPh final',
       },
       reports: {
         title: 'Laporan',
@@ -2082,6 +2084,7 @@ const source = {
             loans: 'Pinjaman dan bunga',
             started: 'Saldo awal rekening',
             correction: 'Koreksi bulan lalu',
+            tax: 'Pajak dibayar',
           },
           asset: {
             money: 'Uang di laci dan rekening',
@@ -2125,6 +2128,7 @@ const source = {
             depreciation: 'Penyusutan peralatan',
             interest: 'Bunga pinjaman',
             correction: 'Koreksi bulan lalu',
+            tax: 'PPh final',
           },
           method: { cash: 'Tunai', qris: 'QRIS', edc: 'EDC', transfer: 'Transfer' },
           age: {
@@ -3071,6 +3075,11 @@ const source = {
       ahead: {
         title: 'Uang diperkirakan kurang',
         body: 'Uang mungkin kurang dalam 30 hari ke depan. Ketuk untuk melihat saran.',
+      },
+      tax: {
+        title: 'PPh final belum dibayar',
+        soonBody: 'Batas setor PPh bulan lalu tanggal 15. Ketuk untuk melihat jumlahnya.',
+        todayBody: 'Hari ini batas setor PPh bulan lalu. Ketuk untuk melihat jumlahnya.',
       },
       messages: {
         title: 'Batas biaya WhatsApp otomatis',
@@ -4891,6 +4900,7 @@ export const resources = {
             stock: 'buying stock',
             costs: 'daily costs',
             owner: 'money taken by the owner',
+            tax: 'final income tax (PPh)',
           },
           steps: 'What you can do',
           closes: 'Covers what is missing',
@@ -4977,6 +4987,7 @@ export const resources = {
           closesSafe: 'Enough to reach the safe limit',
           openAt: 'See at {store}',
           loan: 'Loan instalment',
+          tax: 'Final income tax (PPh)',
         },
         reports: {
           title: 'Reports',
@@ -5226,6 +5237,7 @@ export const resources = {
               loans: 'Loans and interest',
               started: 'Starting bank balances entered',
               correction: 'Correction to closed months',
+              tax: 'Tax paid',
             },
             asset: {
               money: 'Money in drawers and accounts',
@@ -5269,6 +5281,7 @@ export const resources = {
               depreciation: 'Equipment depreciation',
               interest: 'Loan interest',
               correction: 'Correction to closed months',
+              tax: 'Final income tax (PPh)',
             },
             method: { cash: 'Cash', qris: 'QRIS', edc: 'EDC', transfer: 'Transfer' },
             age: {
@@ -6222,6 +6235,11 @@ export const resources = {
         ahead: {
           title: 'Money may run short',
           body: 'There may not be enough money in the next 30 days. Tap to see what you can do.',
+        },
+        tax: {
+          title: 'Final income tax (PPh) not paid yet',
+          soonBody: 'Last month’s PPh is due on the 15th. Tap to see the amount.',
+          todayBody: 'Last month’s PPh is due today. Tap to see the amount.',
         },
         messages: {
           title: 'Automatic WhatsApp cost limit',

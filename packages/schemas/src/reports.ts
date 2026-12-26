@@ -223,6 +223,7 @@ export const REPORT_TERMS = [
   'line.cash',
   'line.depreciation',
   'line.interest',
+  'line.tax',
   /** What changed in closed months after they were closed (Tutup bulan), in the first open one. */
   'line.correction',
   'netProfit',
@@ -271,6 +272,7 @@ export const REPORT_TERMS = [
   'flow.gudang',
   'flow.equipment',
   'flow.loans',
+  'flow.tax',
   'flow.cash',
   'flow.started',
   'flow.other',
@@ -463,6 +465,14 @@ export function monthEnd(month: string): string {
   return `${month}-${String(last).padStart(2, '0')}`;
 }
 
+/** The month before, "2027-01" → "2026-12". */
+export function monthBefore(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  return number === 1
+    ? `${String(year! - 1)}-12`
+    : `${String(year)}-${String(number! - 1).padStart(2, '0')}`;
+}
+
 /** The month after, "2026-12" → "2027-01". */
 export function monthAfter(month: string): string {
   const [year, number] = month.split('-').map(Number);
@@ -607,6 +617,21 @@ export function paysFinal(settings: TaxSettings, year: number): boolean {
   return settings.finalUntil !== undefined && year <= settings.finalUntil;
 }
 
+/** The day of the next month PPh final is due by. */
+const PPH_DUE_DAY = 15;
+
+/** The last day a month's PPh final can be paid on time. */
+export const pphDueOn = (month: string): string => `${monthAfter(month)}-${String(PPH_DUE_DAY)}`;
+
+/** A month's PPh final: what Bolusi counts, by when, and the payment recorded for it. */
+export const TaxPayment = z.object({
+  month: zMonth,
+  amount: z.number().int().min(0),
+  dueOn: zStoreDay,
+  paid: z.object({ id: z.string().uuid(), amount: z.number().int(), on: zStoreDay }).nullable(),
+});
+export type TaxPayment = z.infer<typeof TaxPayment>;
+
 /** One entry of the jurnal: its lines' debits and credits are equal. */
 export const JournalEntry = z.object({
   day: zStoreDay,
@@ -664,7 +689,14 @@ export const ReportRes = z.object({
   readsJournal: z.boolean().optional(),
   journal: ReportJournal.optional(),
   /** Pajak: the business's tax settings (null while off), and whether the person may change them. */
-  tax: z.object({ settings: TaxSettings.nullable(), canChange: z.boolean() }).optional(),
+  tax: z
+    .object({
+      settings: TaxSettings.nullable(),
+      canChange: z.boolean(),
+      /** The finished months' PPh final, for whoever keeps every store's books. */
+      payments: z.array(TaxPayment).default([]),
+    })
+    .optional(),
   /** A calendar month's books (Tutup bulan), for a period that is one whole month. */
   month: z
     .object({

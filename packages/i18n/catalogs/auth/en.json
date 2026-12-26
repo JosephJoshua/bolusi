@@ -1424,7 +1424,8 @@
       "outside": "outside repairs",
       "stock": "buying stock",
       "costs": "daily costs",
-      "owner": "money taken by the owner"
+      "owner": "money taken by the owner",
+      "tax": "final income tax (PPh)"
     },
     "steps": "What you can do",
     "closes": "Covers what is missing",
@@ -1513,7 +1514,8 @@
     },
     "closesSafe": "Enough to reach the safe limit",
     "openAt": "See at {store}",
-    "loan": "Loan instalment"
+    "loan": "Loan instalment",
+    "tax": "Final income tax (PPh)"
   },
   "reports": {
     "title": "Reports",
@@ -1753,7 +1755,8 @@
         "equipment": "Equipment bought",
         "loans": "Loans and interest",
         "started": "Starting bank balances entered",
-        "correction": "Correction to closed months"
+        "correction": "Correction to closed months",
+        "tax": "Tax paid"
       },
       "asset": {
         "money": "Money in drawers and accounts",
@@ -1801,7 +1804,8 @@
         "cash": "Cash differences",
         "depreciation": "Equipment depreciation",
         "interest": "Loan interest",
-        "correction": "Correction to closed months"
+        "correction": "Correction to closed months",
+        "tax": "Final income tax (PPh)"
       },
       "method": {
         "cash": "Cash",

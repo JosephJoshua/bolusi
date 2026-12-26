@@ -1881,6 +1881,13 @@ function journey(world: ChainWorld): OpSpec[] {
       },
     },
     {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x4bf),
+      schemaVersion: 3,
+      payload: { kind: 'tax_paid', taxMonth: '2023-01', amount: 540_000, source: 'owner' },
+    },
+    {
       type: 'money.book_voided',
       entityType: 'money_owner_entry',
       entityId: id(0x644),

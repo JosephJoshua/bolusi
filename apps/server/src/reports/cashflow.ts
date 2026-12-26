@@ -25,6 +25,7 @@ const FLOWS = [
   'flow.gudang',
   'flow.equipment',
   'flow.loans',
+  'flow.tax',
   'flow.cash',
   'flow.started',
   'flow.other',
@@ -52,6 +53,7 @@ const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
   [SYSTEM_ACCOUNT.equipment]: 'flow.equipment',
   [SYSTEM_ACCOUNT.loanPayable]: 'flow.loans',
   [SYSTEM_ACCOUNT.interest]: 'flow.loans',
+  [SYSTEM_ACCOUNT.incomeTax]: 'flow.tax',
   // A bank account's balance when Bolusi started, entered later: money already there.
   [SYSTEM_ACCOUNT.openingBalance]: 'flow.started',
 };

@@ -1424,7 +1424,8 @@
       "outside": "servis di luar",
       "stock": "belanja barang",
       "costs": "biaya harian",
-      "owner": "ambilan pemilik"
+      "owner": "ambilan pemilik",
+      "tax": "PPh final"
     },
     "steps": "Yang bisa Anda lakukan",
     "closes": "Cukup untuk menutup kekurangan",
@@ -1513,7 +1514,8 @@
     },
     "closesSafe": "Cukup untuk mencapai batas aman",
     "openAt": "Lihat di {store}",
-    "loan": "Cicilan pinjaman"
+    "loan": "Cicilan pinjaman",
+    "tax": "PPh final"
   },
   "reports": {
     "title": "Laporan",
@@ -1753,7 +1755,8 @@
         "equipment": "Beli peralatan",
         "loans": "Pinjaman dan bunga",
         "started": "Saldo awal rekening",
-        "correction": "Koreksi bulan lalu"
+        "correction": "Koreksi bulan lalu",
+        "tax": "Pajak dibayar"
       },
       "asset": {
         "money": "Uang di laci dan rekening",
@@ -1801,7 +1804,8 @@
         "cash": "Selisih kas",
         "depreciation": "Penyusutan peralatan",
         "interest": "Bunga pinjaman",
-        "correction": "Koreksi bulan lalu"
+        "correction": "Koreksi bulan lalu",
+        "tax": "PPh final"
       },
       "method": {
         "cash": "Tunai",
