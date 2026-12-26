@@ -19,6 +19,9 @@ import {
   useBookForm,
   useBooks,
   useBookVoid,
+  useLoanDueForm,
+  type Books,
+  type LoanDueFields,
 } from '../book-forms.js';
 import type { BookKind } from '../books.js';
 import { MAX_DOCUMENT_LABEL } from '../constants.js';
@@ -30,9 +33,8 @@ import { AmountField, MoneyDialog } from './parts.js';
 type Open =
   | { readonly kind: 'detail'; readonly id: string }
   | { readonly kind: 'form'; readonly entry: BookKind; readonly loanId?: string | undefined }
+  | { readonly kind: 'due'; readonly id: string }
   | { readonly kind: 'void'; readonly id: string };
-
-type Books = NonNullable<ReturnType<typeof useBooks>>;
 
 export function KasBooks({
   now = Date.now,
@@ -151,13 +153,20 @@ export function KasBooks({
             );
           }}
         />
-      ) : entryOf(open.id) === undefined ? null : (
+      ) : entryOf(open.id) === undefined ? null : open.kind === 'due' ? (
+        <LoanDueDialog
+          loan={entryOf(open.id)!}
+          onDone={done({ kind: 'detail', id: open.id })}
+          onClose={() => setOpen({ kind: 'detail', id: open.id })}
+        />
+      ) : (
         <DetailDialog
           entry={entryOf(open.id)!}
           books={books}
           now={now()}
           onClose={() => setOpen(null)}
           onPay={() => show({ kind: 'form', entry: 'loan_paid', loanId: open.id })}
+          onDue={() => show({ kind: 'due', id: open.id })}
           onVoid={(id) => show({ kind: 'void', id })}
         />
       )}
@@ -171,6 +180,7 @@ function DetailDialog({
   now,
   onClose,
   onPay,
+  onDue,
   onVoid,
 }: {
   readonly entry: BookEntryRow;
@@ -178,6 +188,7 @@ function DetailDialog({
   readonly now: number;
   readonly onClose: () => void;
   readonly onPay: () => void;
+  readonly onDue: () => void;
   readonly onVoid: (id: string) => void;
 }): React.JSX.Element {
   const runner = useActionRunner();
@@ -214,7 +225,7 @@ function DetailDialog({
         <span className="tabular text-title font-bold text-text">{headline.value}</span>
       </div>
       <FactGrid>
-        {bookFacts(entry, books.banks, now).map((fact, index) => (
+        {bookFacts(entry, books, now).map((fact, index) => (
           <Fact
             key={fact.label}
             label={fact.label}
@@ -223,6 +234,15 @@ function DetailDialog({
           />
         ))}
       </FactGrid>
+      {canPay ? (
+        <Button
+          label={tm(entry.due === null ? 'money.book.due.set' : 'money.book.due.change')}
+          variant="secondary"
+          className="mt-3 self-start"
+          onClick={onDue}
+          data-testid={`${testId}.due`}
+        />
+      ) : null}
       {loan ? (
         <Section title={tm('money.book.payments')} className="mt-4" testId={`${testId}.payments`}>
           {payments.length === 0 ? (
@@ -353,6 +373,7 @@ function BookFormDialog({
           testId={`${testId}.interest`}
         />
       )}
+      {form.due === null ? null : <LoanDueInputs due={form.due} optional testId={testId} />}
       {form.months === null ? null : (
         <TextField
           label={form.monthsLabel}
@@ -363,6 +384,78 @@ function BookFormDialog({
           data-testid={`${testId}.months`}
         />
       )}
+    </MoneyDialog>
+  );
+}
+
+/** The instalment's amount and the day it is due; `optional` says they may stay empty. */
+function LoanDueInputs({
+  due,
+  optional = false,
+  testId,
+}: {
+  readonly due: LoanDueFields;
+  readonly optional?: boolean;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <AmountField
+        label={tm(optional ? 'money.book.due.amountOptional' : 'money.book.due.amount')}
+        digits={due.amount}
+        onChange={due.setAmount}
+        error={due.amountError ?? undefined}
+        testId={`${testId}.installment`}
+      />
+      {optional && due.amount === '' ? null : (
+        <TextField
+          label={tm('money.book.due.day')}
+          placeholder={tm('money.book.due.dayExample')}
+          value={due.day}
+          onChange={(event) => due.setDay(event.target.value)}
+          inputMode="numeric"
+          autoComplete="off"
+          error={due.dayError ?? undefined}
+          data-testid={`${testId}.dueDay`}
+        />
+      )}
+    </>
+  );
+}
+
+function LoanDueDialog({
+  loan,
+  onDone,
+  onClose,
+}: {
+  readonly loan: BookEntryRow;
+  readonly onDone: (notice: string) => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const form = useLoanDueForm(loan);
+  const testId = 'money.desk.loanDue';
+  return (
+    <MoneyDialog
+      title={form.title}
+      runner={form.runner}
+      dirty={form.dirty}
+      onClose={onClose}
+      submitLabel={tm('money.book.due.save')}
+      onSubmit={() => form.save(onDone)}
+      {...(form.remove === null
+        ? {}
+        : {
+            remove: {
+              label: tm('money.book.due.remove'),
+              onClick: () => form.remove?.(onDone),
+              testId: `${testId}.remove`,
+            },
+          })}
+      size="sm"
+      testId={testId}
+    >
+      <p className="text-small text-text-muted">{tm('money.book.due.explain')}</p>
+      <LoanDueInputs due={form.due} testId={testId} />
     </MoneyDialog>
   );
 }

@@ -32,6 +32,7 @@ import {
   depositDocument,
   drawerAccountId,
   drawerRef,
+  goesThroughAccount,
   hasCategory,
   movesOut,
   type CashMoveKind,
@@ -558,7 +559,7 @@ export const moveCashInput = z
   .strict();
 
 /**
- * Cash out of or into the drawer, or a cost or other income through an account (an owner's).
+ * Cash out of or into the drawer, or an owner's move through a bank account (`goesThroughAccount`).
  * Nobody who sees the drawer takes out more than the book says is in it: the server records cash as it really moved (an offline device's moves may cross), so it
  * is stopped here. Someone counting blind is not checked (`cashMoveCheck`).
  */
@@ -572,9 +573,9 @@ export async function moveCashHandler(
     (permission) => ctx.colleagueHasPermission(ctx.userId, permission),
     (permission) => ctx.limitOf(permission),
   );
-  // A cost paid from a QRIS, EDC or bank account takes nothing out of a drawer.
+  // What goes through a bank account takes nothing out of a drawer.
   const throughAccount =
-    hasCategory(kind) &&
+    goesThroughAccount(kind) &&
     input.drawer !== CASH_ACCOUNT &&
     !(await ctx.query(drawersQuery, { includeInactive: true })).rows.some(
       (row) => row.ref === input.drawer,

@@ -40,6 +40,8 @@ import {
   useBookForm,
   useBooks,
   useBookVoid,
+  useLoanDueForm,
+  type LoanDueFields,
 } from '../book-forms.js';
 import type { BookKind } from '../books.js';
 import { MAX_DOCUMENT_LABEL } from '../constants.js';
@@ -53,6 +55,7 @@ type BooksView =
   | { readonly kind: 'list' }
   | { readonly kind: 'detail'; readonly id: string }
   | { readonly kind: 'form'; readonly entry: BookKind; readonly loanId?: string | undefined }
+  | { readonly kind: 'due'; readonly id: string }
   | { readonly kind: 'void'; readonly id: string; readonly back: BooksView };
 
 export interface BooksSurfaceProps {
@@ -86,9 +89,11 @@ export function BooksSurface({
   const parentOf = (current: BooksView): BooksView =>
     current.kind === 'void'
       ? current.back
-      : current.kind === 'form' && current.loanId !== undefined
-        ? { kind: 'detail', id: current.loanId }
-        : { kind: 'list' };
+      : current.kind === 'due'
+        ? { kind: 'detail', id: current.id }
+        : current.kind === 'form' && current.loanId !== undefined
+          ? { kind: 'detail', id: current.loanId }
+          : { kind: 'list' };
 
   const back = useCallback((): boolean => {
     if (view.kind === 'list') return false;
@@ -141,6 +146,20 @@ export function BooksSurface({
       />
     );
   }
+  if (view.kind === 'due') {
+    const loan = entryOf(view.id);
+    if (loan !== undefined) {
+      return (
+        <LoanDueStep
+          chrome={chrome}
+          loan={loan}
+          onDone={done(parentOf(view))}
+          onCancel={() => setView(parentOf(view))}
+          onRegisterDiscardGuard={registerGuard}
+        />
+      );
+    }
+  }
   if (view.kind === 'void') {
     const entry = entryOf(view.id);
     if (entry !== undefined) {
@@ -169,6 +188,10 @@ export function BooksSurface({
           onPay={() => {
             setNotice(null);
             setView({ kind: 'form', entry: 'loan_paid', loanId: entry.id });
+          }}
+          onDue={() => {
+            setNotice(null);
+            setView({ kind: 'due', id: entry.id });
           }}
           onVoid={(id) => {
             setNotice(null);
@@ -264,6 +287,7 @@ function BookDetail({
   onClearNotice,
   onBack,
   onPay,
+  onDue,
   onVoid,
 }: {
   readonly chrome: ScreenChrome;
@@ -274,6 +298,7 @@ function BookDetail({
   readonly onClearNotice: () => void;
   readonly onBack: () => void;
   readonly onPay: () => void;
+  readonly onDue: () => void;
   readonly onVoid: (id: string) => void;
 }): React.JSX.Element {
   const testID = 'money.bookDetail';
@@ -304,7 +329,7 @@ function BookDetail({
         <Text style={styles.headlineValue}>{headline.value}</Text>
       </View>
       <FactGrid>
-        {bookFacts(entry, books.banks, now).map((fact, index) => (
+        {bookFacts(entry, books, now).map((fact, index) => (
           <Fact
             key={fact.label}
             label={fact.label}
@@ -313,6 +338,16 @@ function BookDetail({
           />
         ))}
       </FactGrid>
+      {loan && (entry.owed ?? 0) > 0 ? (
+        <View style={styles.dueRow}>
+          <TextButton
+            label={tm(entry.due === null ? 'money.book.due.set' : 'money.book.due.change')}
+            edge="start"
+            onPress={onDue}
+            testID={`${testID}.due`}
+          />
+        </View>
+      ) : null}
       {loan ? (
         <Section title={tm('money.book.payments')} testID={`${testID}.payments`}>
           {live.length === 0 ? (
@@ -459,6 +494,7 @@ function BookFormStep({
             testID={`${testID}.interest`}
           />
         )}
+        {form.due === null ? null : <LoanDueInputs due={form.due} optional testID={testID} />}
         {form.months === null ? null : (
           <TextInput
             label={form.monthsLabel}
@@ -467,6 +503,97 @@ function BookFormStep({
             keyboardType="number-pad"
             errorMessage={form.monthsError ?? undefined}
             testID={`${testID}.months`}
+          />
+        )}
+      </View>
+    </FlowScreen>
+  );
+}
+
+/** The instalment's amount and the day it is due; `optional` says they may stay empty. */
+function LoanDueInputs({
+  due,
+  optional = false,
+  testID,
+}: {
+  readonly due: LoanDueFields;
+  readonly optional?: boolean;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <AmountField
+        label={tm(optional ? 'money.book.due.amountOptional' : 'money.book.due.amount')}
+        digits={due.amount}
+        onChange={due.setAmount}
+        errorMessage={due.amountError ?? undefined}
+        testID={`${testID}.installment`}
+      />
+      {optional && due.amount === '' ? null : (
+        <TextInput
+          label={tm('money.book.due.day')}
+          placeholder={tm('money.book.due.dayExample')}
+          value={due.day}
+          onChangeText={due.setDay}
+          keyboardType="number-pad"
+          errorMessage={due.dayError ?? undefined}
+          testID={`${testID}.dueDay`}
+        />
+      )}
+    </>
+  );
+}
+
+function LoanDueStep({
+  chrome,
+  loan,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly loan: BookEntryRow;
+  readonly onDone: (notice: string) => void;
+  readonly onCancel: () => void;
+  readonly onRegisterDiscardGuard: (guard: DiscardGuard | null) => void;
+}): React.JSX.Element {
+  const form = useLoanDueForm(loan);
+  const testID = 'money.loanDue';
+  const discard = useDiscardConfirm({
+    dirty: form.dirty,
+    copy: {
+      title: tm('money.discard.title'),
+      message: tm('money.discard.message'),
+      confirm: tm('money.discard.confirm'),
+      keep: tm('money.discard.keep'),
+    },
+    onRegisterDiscardGuard,
+    testID,
+  });
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={form.title}
+      dirty="asks"
+      onBack={() => discard.requestLeave(onCancel)}
+      overlay={discard.overlay}
+      primaryLabel={tm('money.book.due.save')}
+      onPrimary={() => form.save(onDone)}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <View style={styles.groups}>
+        <Text style={styles.empty}>{tm('money.book.due.explain')}</Text>
+        <LoanDueInputs due={form.due} testID={testID} />
+        {form.remove === null ? null : (
+          <TextButton
+            label={tm('money.book.due.remove')}
+            tone="danger"
+            edge="start"
+            onPress={() => form.remove?.(onDone)}
+            testID={`${testID}.remove`}
           />
         )}
       </View>
@@ -527,6 +654,7 @@ const styles = StyleSheet.create({
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   error: { ...type.caption, color: color.danger, marginTop: space.xs },
   body: { ...type.body, color: color.text },
+  dueRow: { marginTop: space.md, alignItems: 'flex-start' },
   voidRow: { marginTop: space['2xl'], alignItems: 'center' },
   headline: { marginBottom: space.lg },
   headlineLabel: { ...type.caption, color: color.textMuted },

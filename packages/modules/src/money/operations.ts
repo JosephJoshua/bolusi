@@ -80,6 +80,7 @@ import {
   bankMovedPayload,
 } from './bank-moves.js';
 import { bookRecordedPayload } from './books.js';
+import { loanDueSetApplier, loanDueSetPayload } from './loan-due.js';
 import {
   accountSavedRule,
   bookRecordedRule,
@@ -87,6 +88,7 @@ import {
   bankMoveVoidedRule,
   bankMovedRule,
   bookVoidedRule,
+  loanDueSetRule,
   categoriesChangedRule,
   centralAccountSavedRule,
   createMoneyRules,
@@ -591,6 +593,16 @@ export function createMoneyOperations(
       reversal: 'Not reversible: record the entry again if it was real.',
       apply: bookVoidedApplier,
       rule: bookVoidedRule,
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.recordAccountMoney,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+    },
+    [MONEY_OP.loanDueSet]: {
+      schemaVersion: 1,
+      payload: loanDueSetPayload,
+      reversal: 'Superseded by the next money.loan_due_set; none is asked for with a null one.',
+      apply: loanDueSetApplier,
+      rule: loanDueSetRule,
       permission: MONEY_PERMISSION.recordAccountMoney,
       read: MONEY_PERMISSION.recordAccountMoney,
       entityType: MONEY_OWNER_ENTRY_ENTITY,

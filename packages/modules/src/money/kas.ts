@@ -254,6 +254,13 @@ export const CASH_MOVE_LABEL: Readonly<Record<CashEntryKind, MoneyKey>> = {
   [FROM_BANK]: 'money.moveKind.fromBank',
 };
 
+/** A move's name; the owner's own money in or out of a bank account says whose it is, not a drawer's. */
+export function moveLabel(kind: CashEntryKind, throughBank: boolean): MoneyKey {
+  if (throughBank && kind === 'withdrawal') return 'money.moveKind.ownerOut';
+  if (throughBank && kind === 'float') return 'money.moveKind.ownerIn';
+  return CASH_MOVE_LABEL[kind];
+}
+
 /** The built-in categories' app names. */
 const BUILT_IN_CATEGORY_LABEL: Readonly<Record<string, MoneyKey>> = {
   rent: 'money.category.rent',
@@ -717,7 +724,7 @@ export function asReaderMaySee(
   });
 }
 
-/** A cost or other income through a bank account: `drawer` names that account, and no drawer moved. */
+/** A move through a bank account (`goesThroughAccount`): `drawer` names that account, and no drawer moved. */
 function missesDrawers(
   entry: Pick<MoneyEntryRow, 'kind' | 'drawer'>,
   drawers: readonly DrawerRow[],
@@ -757,7 +764,11 @@ export function historyLine(
   party: string | null = null,
 ): HistoryLine {
   // The drawer's own moves read as the board lists them; a transfer names both drawers below.
-  const move = drawerMove(entry, entry.drawer ?? CASH_ACCOUNT, categories);
+  const own = drawerMove(entry, entry.drawer ?? CASH_ACCOUNT, categories);
+  const move =
+    own !== null && entry.kind === 'cash_moved' && missesDrawers(entry, drawers)
+      ? { ...own, label: moveLabel(entry.subKind as CashEntryKind, true) }
+      : own;
   const voided = entry.voidedAt !== null;
   // A cancelled payment says so in its title, so its line gives just the reason.
   const voidedPayment = voided && entry.kind === 'payment_received';
@@ -785,7 +796,7 @@ export function historyLine(
       ? null
       : accountLabel(entry.account, accounts, drawers);
   // A move, count or settlement names its drawer where the store keeps more than one; a transfer
-  // names both. A cost or other income through a bank account always names it.
+  // names both. A move through a bank account always names it.
   const inDrawer =
     entry.drawer === null || (drawers.length < 2 && !missesDrawers(entry, drawers))
       ? null

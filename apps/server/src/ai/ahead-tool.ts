@@ -24,6 +24,7 @@ const COMING_WHAT = {
   salary: 'gaji',
   thr: 'THR',
   recurring: 'biaya rutin',
+  loan: 'cicilan pinjaman',
   outside: 'servis di luar',
 } as const;
 

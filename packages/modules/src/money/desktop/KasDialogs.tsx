@@ -24,7 +24,6 @@ import { drawerLabel, useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
 import {
-  CASH_MOVE_LABEL,
   COUNT_OUTCOME,
   OUTCOME_TONE,
   differenceLine,
@@ -267,7 +266,7 @@ export function MoveCashDialog({
   const move = useCashMove(onDone, prefill);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, submit } = move;
-  const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
+  const { targets, to, categories, category, setCategory, ask, blocked } = move;
   const testId = 'money.desk.move';
 
   // What the person checks leads, above the kinds and the long category list, so the amount and
@@ -363,7 +362,7 @@ export function MoveCashDialog({
         <span className="text-small font-semibold text-text">{tm('money.move.kind')}</span>
         <Segmented
           label={tm('money.move.kind')}
-          options={kinds.map((option) => ({ value: option, label: tm(CASH_MOVE_LABEL[option]) }))}
+          options={move.kindChoices}
           value={kind}
           onChange={setKind}
           testId={`${testId}.kind`}

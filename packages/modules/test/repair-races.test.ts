@@ -12,6 +12,7 @@ import {
   type RepairHarness,
 } from './support/repair-harness.js';
 import { runRaces, type RaceStep } from './support/races.js';
+import { refundedTwice } from './support/refunded-twice.js';
 
 const ticketOn = async (h: RepairHarness, ticketId: string): Promise<QueryRow> =>
   (await h.query('getTicket', { ticketId }, h.ownerId)).rows[0];
@@ -134,6 +135,7 @@ async function standing(h: RepairHarness, ticketId: string) {
     downPayment: ticket.downPayment as number | null,
     bill: (money?.charged ?? 0) - (money?.reduced ?? 0),
     paid: money?.paid ?? 0,
+    refundedTwice: await refundedTwice(h, money),
     balance: money?.balance ?? 0,
   };
 }
@@ -161,7 +163,7 @@ function wrongWith(s: Standing): string[] {
       ? `handed over for ${s.total}, billed ${s.bill}`
       : '',
     s.total !== s.lines ? `the price is ${s.total}, its lines ${s.lines}` : '',
-    s.paid < 0 ? 'more given back than came in' : '',
+    s.paid < 0 && !s.refundedTwice ? 'more given back than came in' : '',
     s.outcome !== 'cancelled' && s.fee !== null ? 'a cancel fee without a cancel' : '',
   ].filter((each) => each !== '');
 }

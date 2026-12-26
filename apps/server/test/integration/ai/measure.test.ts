@@ -2175,7 +2175,7 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
     expect(reply.status).toBe(200);
     return ((await reply.json()) as ReportRes).tables;
   };
-  const [business, waiting] = await report({});
+  const [business, costs, waiting] = await report({});
   expect(business!.rows.map((row) => [row.key, row.values[0]])).toStrictEqual([
     ['revenue', 950_000],
     ['sales', 70_000],
@@ -2187,6 +2187,8 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
     ['cash', -10_000],
   ]);
   expect(business!.total).toMatchObject({ term: 'netProfit', values: [260_000] });
+  // The store cost named no category.
+  expect(costs!.rows.map((row) => row.values)).toStrictEqual([[-100_000]]);
   expect(waiting!.rows.map((row) => [row.label, row.values])).toStrictEqual([
     ['Konektor cas Type-C', [1]],
   ]);

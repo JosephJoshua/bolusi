@@ -313,6 +313,98 @@ function storesTable({ stores, scale }: Counted): ReportTable {
   };
 }
 
+/** Biaya toko by category: the built-ins first, the business's own among them, "Lainnya" last. */
+const COST_CATEGORIES = [
+  ['rent', '', 40, 0],
+  ['utilities', '', 22, 38],
+  ['transport', '', 14, 22],
+  ['01920000-0000-7000-8000-0000000000c1', 'Kebersihan dan keamanan', 10, 18],
+  ['internet', '', 8, 14],
+  ['none', '', 6, 8],
+] as const;
+
+function costsTable(costs: ReportRow): ReportTable {
+  const now = split(
+    costs.values[0] ?? 0,
+    COST_CATEGORIES.map(([, , weight]) => weight),
+  );
+  const before = split(
+    costs.before[0] ?? 0,
+    COST_CATEGORIES.map(([, , , weight]) => weight),
+  );
+  return {
+    id: 'costs',
+    columns: [
+      { id: 'category', unit: 'text', compares: false },
+      { id: 'amount', unit: 'rupiah', compares: true },
+    ],
+    rows: COST_CATEGORIES.map(([key, label], at) =>
+      row(key, label, [now[at]!], [before[at]!], key === 'none' ? 'cost.other' : undefined),
+    ),
+    total: row('', 'Total', costs.values, costs.before, 'total'),
+    snapshot: false,
+  };
+}
+
+/** Untung per bulan: each month's Laba rugi beside the others, as the server sets them. */
+function monthsTables(
+  range: { readonly from: string; readonly to: string },
+  storeId: string | null,
+  today: string,
+  closed: readonly string[],
+): ReportTable[] {
+  const months: { readonly month: string; readonly table: ReportTable }[] = [];
+  for (
+    let month = range.from.slice(0, 7);
+    month <= range.to.slice(0, 7);
+    month = monthAfter(month)
+  ) {
+    const to = monthEnd(month) < range.to ? monthEnd(month) : range.to;
+    const res = demoReport('profit', { from: monthStart(month), to }, storeId, today, closed);
+    months.push({ month, table: res.tables.find((table) => table.id === 'profit')! });
+  }
+  const cell = (table: ReportTable, line: string) =>
+    table.rows.find((one) => one.key === line)?.values[0] ?? 0;
+  const rowOf = (key: string, term: ReportTerm, values: number[]) =>
+    row(
+      key,
+      '',
+      [...values, values.reduce((sum, value) => sum + value, 0)],
+      [...values, 0].map(() => null),
+      term,
+    );
+  return [
+    {
+      id: 'months',
+      columns: [
+        { id: 'line', unit: 'text', compares: false },
+        ...months.map(({ month }) => ({
+          id: 'month' as const,
+          unit: 'rupiah' as const,
+          compares: false,
+          month,
+        })),
+        { id: 'amount', unit: 'rupiah', compares: false },
+      ],
+      rows: ([...LINES, 'correction'] as const)
+        .map((line) =>
+          rowOf(
+            line,
+            `line.${line}`,
+            months.map(({ table }) => cell(table, line)),
+          ),
+        )
+        .filter((one) => one.values.some((value) => value !== 0)),
+      total: rowOf(
+        '',
+        'netProfit',
+        months.map(({ table }) => table.total?.values[0] ?? 0),
+      ),
+      snapshot: false,
+    },
+  ];
+}
+
 function profitTables({ stores, scale }: Counted): ReportTable[] {
   const rows = LINES.map((line) =>
     row(
@@ -336,6 +428,7 @@ function profitTables({ stores, scale }: Counted): ReportTable[] {
       total: row('', 'Total', [sum('values')], [sum('before')], 'netProfit'),
       snapshot: false,
     },
+    costsTable(rows.find((one) => one.key === 'costs')!),
     {
       id: 'unpriced',
       columns: [
@@ -1447,7 +1540,11 @@ export function demoReport(
   tax: TaxSettings | null = null,
 ): ReportRes {
   if (report === 'tax') return taxReport(range, today, tax);
-  return withMonth(countedReport(report, range, storeId, today), closed, scaleOf(range, storeId));
+  const res = countedReport(report, range, storeId, today);
+  if (report === 'months') {
+    return { ...res, tables: monthsTables(range, storeId, today, closed) };
+  }
+  return withMonth(res, closed, scaleOf(range, storeId));
 }
 
 /** A year back the stores took a little less: periods of an earlier year count 85%. */
@@ -1549,7 +1646,7 @@ function countedReport(
     stores,
     scale: (daysIn(range.from, range.to) / 30) * yearFactor(range.to, today),
   };
-  const tables: Record<Exclude<ReportId, 'tax'>, (counted: Counted) => ReportTable[]> = {
+  const tables: Record<Exclude<ReportId, 'tax' | 'months'>, (counted: Counted) => ReportTable[]> = {
     stores: (one) => [storesTable(one)],
     profit: profitTables,
     balance: balanceTables,
@@ -1570,7 +1667,7 @@ function countedReport(
     beforeTo: compared.to,
     stores: [...stores].sort((a, b) => a.name.localeCompare(b.name)),
     today,
-    tables: report === 'tax' ? [] : tables[report](counted),
+    tables: report === 'tax' || report === 'months' ? [] : tables[report](counted),
   };
 }
 
@@ -1842,7 +1939,7 @@ export function demoRecords(
         rows = [{ ...late, values: [start - 3 * 86_400_000, cell] }];
         break;
       }
-      if (open.table === 'profit') {
+      if (open.table === 'profit' || open.table === 'costs') {
         // The records add up to the line they open, as the server's do.
         columns.push({ id: 'amount', unit: 'rupiah', compares: false });
         rows = split(cell, [45, 30, 25]).map((value, i) =>

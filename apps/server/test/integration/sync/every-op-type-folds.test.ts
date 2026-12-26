@@ -1851,6 +1851,12 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { kind: 'loan_received', name: 'KUR BRI', amount: 20_000_000, source: 'opening' },
     },
     {
+      type: 'money.loan_due_set',
+      entityType: 'money_owner_entry',
+      entityId: id(0x642),
+      payload: { due: { day: 5, installment: 1_150_000 } },
+    },
+    {
       type: 'money.book_recorded',
       entityType: 'money_owner_entry',
       entityId: id(0x643),

@@ -10,6 +10,8 @@ import { zStoreDay } from './ai.js';
 export const REPORTS = [
   'stores',
   'profit',
+  /** Laba rugi of a year, each month a column. */
+  'months',
   'balance',
   'cashflow',
   'accountant',
@@ -131,6 +133,9 @@ export const REPORT_TABLES = [
   'stockCard',
   'slowItems',
   'profit',
+  /** Biaya toko by category, keyed by the category's id. */
+  'costs',
+  'months',
   'unpriced',
   'assets',
   'debts',
@@ -221,6 +226,10 @@ export const REPORT_TERMS = [
   /** What changed in closed months after they were closed (Tutup bulan), in the first open one. */
   'line.correction',
   'netProfit',
+  /** Store costs filed under no category, or not a cost someone recorded (a kasbon written off). */
+  'cost.other',
+  /** The same with pay in it, for someone who does not see pay apart. */
+  'cost.otherAndPay',
   'asset.money',
   'asset.receivable',
   'asset.advances',
@@ -374,6 +383,7 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   stockLosses: ['stockLoss'],
   stockCard: ['cameIn', 'wentOut', 'recounted'],
   profit: ['amount'],
+  costs: ['amount'],
 };
 
 /** Whether a table's figure opens its records. */
@@ -507,6 +517,8 @@ export const ReportColumn = z.object({
   unit: z.enum(REPORT_UNITS),
   /** Whether the period before is counted beside it. */
   compares: z.boolean(),
+  /** The month a column counts, where each month is a column (`months`): it names the heading. */
+  month: zMonth.optional(),
 });
 export type ReportColumn = z.infer<typeof ReportColumn>;
 

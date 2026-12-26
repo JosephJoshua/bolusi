@@ -52,6 +52,7 @@ import {
   drawerUntouched,
   openingParts,
   otherPaymentsOf,
+  otherRefundsOf,
   paymentAwaitsOwner,
   type PaymentAwaiting,
   drawerTotal,
@@ -1370,7 +1371,7 @@ async function moneyEntriesHandler(
       ]),
     );
   }
-  // A cost or other income through a QRIS, EDC or bank account is the owners' own business: it
+  // A move through a bank account (`goesThroughAccount`) is the owners' own business: it
   // stays with those who may record one.
   if (!qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney)) {
     query = query.where((eb) =>
@@ -1756,13 +1757,16 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
 
 // ── paidTwice (what a flagged payment may repeat) ─────────────────────────────────────────────
 
-/** A payment two devices may both have recorded, and the others it may be the same money as. */
+/** A payment or refund two devices may both have recorded, and the others it may be the same money as. */
 export interface PaidTwice {
   readonly entryId: string;
   readonly others: readonly string[];
 }
 
-/** Which of these flagged payments still may be recorded twice (rules.ts `otherPaymentsOf`). */
+/**
+ * Which of these flagged records still may be recorded twice (rules.ts `otherPaymentsOf`, and
+ * `otherRefundsOf` for a refund).
+ */
 export const paidTwiceQuery = {
   name: 'paidTwice',
   permission: MONEY_PERMISSION.read,
@@ -1773,7 +1777,10 @@ export const paidTwiceQuery = {
   ): Promise<QueryPage<PaidTwice>> => {
     const rows: PaidTwice[] = [];
     for (const entryId of input.entryIds) {
-      const others = await otherPaymentsOf(qctx.db, storeOf(qctx), entryId);
+      const others = [
+        ...(await otherPaymentsOf(qctx.db, storeOf(qctx), entryId)),
+        ...(await otherRefundsOf(qctx.db, storeOf(qctx), entryId)),
+      ];
       if (others.length > 0) rows.push({ entryId, others });
     }
     return { rows, nextCursor: null };

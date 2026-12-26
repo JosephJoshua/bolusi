@@ -2,6 +2,7 @@
 // each figure in words beside the period before, and each table as an Excel sheet. The periods a
 // report offers, counted in store days. NODE-SAFE.
 import { formatDayTime, formatMoney, formatNumber, t, type TranslationKey } from '@bolusi/i18n';
+import { builtInCategoryName } from '@bolusi/modules/money';
 import { builtInLabel } from '@bolusi/modules/repair';
 import {
   drillable,
@@ -29,19 +30,24 @@ import { aiDayName, aiMonthName } from '../ai-limits/model.js';
 const REPORT_PRESETS = ['thisMonth', 'lastMonth', 'last7', 'thisYear', 'lastYear'] as const;
 export type ReportPreset = (typeof REPORT_PRESETS)[number];
 
+/** Whether a report counts a year, its months apart: Pajak, and Untung per bulan. */
+export function reportByYear(report: ReportId): boolean {
+  return report === 'tax' || report === 'months';
+}
+
 /**
  * The quick periods a report offers. Neraca saldo closes books by month or year, never by a week,
- * and Pajak by year alone; both offer the whole of last year, which is filed early in this one.
+ * and Pajak and Untung per bulan by year alone; they offer the whole of last year, which is filed early in this one.
  */
 export function reportPeriods(report: ReportId): readonly ReportPreset[] {
-  if (report === 'tax') return ['thisYear', 'lastYear'];
+  if (reportByYear(report)) return ['thisYear', 'lastYear'];
   if (report === 'accountant') return ['thisMonth', 'lastMonth', 'thisYear', 'lastYear'];
   return ['thisMonth', 'lastMonth', 'last7', 'thisYear'];
 }
 
 /**
  * The period a report shows, given the one the person picked: that one, unless the report does not
- * offer it. Pajak counts whole years, so it shows the year the picked period ends in.
+ * offer it. A report by year shows the year the picked period ends in.
  */
 export function reportPeriodFor(
   report: ReportId,
@@ -49,7 +55,7 @@ export function reportPeriodFor(
   today: string = storeDayOf(Date.now()),
 ): string {
   const asked = reportPeriodOf(period);
-  if (report === 'tax') {
+  if (reportByYear(report)) {
     return reportRange(asked, today).to.slice(0, 4) === today.slice(0, 4) ? 'thisYear' : 'lastYear';
   }
   const offered =
@@ -59,9 +65,9 @@ export function reportPeriodFor(
   return offered ? period : 'thisMonth';
 }
 
-/** Whether a report counts any days picked: the books close by month or year (Neraca saldo, Pajak). */
+/** Whether a report counts any days picked: the books close by month or year. */
 export function reportTakesDays(report: ReportId): boolean {
-  return report !== 'accountant' && report !== 'tax';
+  return report !== 'accountant' && !reportByYear(report);
 }
 
 /** A period as asked: a quick choice, a whole calendar month (`YYYY-MM`), or any store days. */
@@ -90,8 +96,8 @@ export function reportPeriodOf(key: string): ReportPeriod {
   return { kind: 'preset', preset: preset ?? 'thisMonth' };
 }
 
-/** Pajak's periods by their year: this one so far, and the whole of last year. */
-export function taxYears(
+/** A report by year's periods by their year: this one so far, and the whole of last year. */
+export function reportYears(
   today: string,
 ): readonly { readonly key: ReportPreset; readonly label: string }[] {
   return reportPeriods('tax').map((key) => ({
@@ -194,6 +200,8 @@ export interface ReportRowModel {
 }
 
 export interface ReportColumnModel {
+  /** Names the column in its table: a month's own, else its id. */
+  readonly key: string;
   readonly id: ReportColumnId;
   readonly header: string;
   readonly unit: ReportUnit;
@@ -322,6 +330,7 @@ const EXPLAINED: Partial<Record<ReportTableId, TranslationKey>> = {
   profit: 'auth.reports.explain.profit',
   methods: 'auth.reports.explain.methods',
   cashflow: 'auth.reports.explain.cashflow',
+  months: 'auth.reports.explain.months',
   returnTypes: 'auth.reports.explain.returnTypes',
   returnParts: 'auth.reports.explain.returnParts',
   returnSuppliers: 'auth.reports.explain.returnSuppliers',
@@ -472,6 +481,9 @@ function rowLabel(table: ReportTableId, row: ReportRow): string {
   }
   if (table === 'tax' && row.label === '') return aiMonthName(row.key);
   if (table === 'hours') return hourLabel(row.key);
+  if (table === 'costs' && row.label === '') {
+    return builtInCategoryName('expense', row.key) ?? row.key;
+  }
   if (table === 'returnTechnicians') {
     const type = row.key.slice(row.key.indexOf('|') + 1);
     return `${row.label} · ${row.detail ?? builtInLabel('repairTypes', type) ?? type}`;
@@ -517,13 +529,16 @@ function rowModel(
             });
       return {
         value,
-        // An account sits on one side: the other is left blank, as an accountant writes it.
+        // An account sits on one side, and a month without a line has none of it: left blank.
         text:
-          table === 'trial' && value === 0
+          (table === 'trial' || table === 'months') && value === 0
             ? ''
-            : OFF_COLUMNS.has(column.id) && value !== null
-              ? differenceText(value)
-              : reportValueText(column.unit, value),
+            : table === 'months' && value !== null
+              ? // Twelve columns fit without "Rp" in each: the note says it once.
+                (value < 0 ? '\u2212' : '') + formatNumber(Math.abs(value))
+              : OFF_COLUMNS.has(column.id) && value !== null
+                ? differenceText(value)
+                : reportValueText(column.unit, value),
         change: change?.full ?? null,
         changeShort: change?.short ?? null,
         fell: change !== null && (value ?? 0) < (before ?? 0),
@@ -571,7 +586,7 @@ export function reportModel(res: ReportRes): ReportModel {
         : reportRangeText(res.from, res.to),
     // Pajak sets each month beside nothing but the year so far; Neraca saldo has no earlier column.
     compared:
-      res.report === 'tax' || res.report === 'accountant'
+      reportByYear(res.report) || res.report === 'accountant'
         ? ''
         : t('auth.reports.compared', {
             range: standing
@@ -581,8 +596,13 @@ export function reportModel(res: ReportRes): ReportModel {
     stores: res.stores,
     tables: res.tables.map((table) => {
       const [label, ...figures] = table.columns.map((column) => ({
+        key: column.month ?? column.id,
         id: column.id,
-        header: t(`auth.reports.column.${column.id}`),
+        header:
+          column.month === undefined
+            ? t(`auth.reports.column.${column.id}`)
+            : // One year: its months read by their names alone.
+              aiMonthName(column.month).replace(/ \d{4}$/, ''),
         unit: column.unit,
         opens: drillable(table.id, column.id),
       }));
@@ -593,7 +613,7 @@ export function reportModel(res: ReportRes): ReportModel {
           table.snapshot && !standing ? t('auth.reports.asOf', { day: aiDayName(res.to) }) : null,
         label: label!,
         columns: figures,
-        rows: table.rows.map((row) => rowModel(table.id, row, table.columns)),
+        rows: linesOf(table).map((row) => rowModel(table.id, row, table.columns)),
         total: table.total === null ? null : rowModel(table.id, table.total, table.columns),
         note:
           [
@@ -625,6 +645,13 @@ export function reportModel(res: ReportRes): ReportModel {
             summary: res.tax.settings === null ? null : taxSummary(res.tax.settings),
           },
   };
+}
+
+/** Its lines; of a year of months, only those that had anything in them. */
+function linesOf(table: ReportRes['tables'][number]): ReportRes['tables'][number]['rows'] {
+  return table.id === 'months'
+    ? table.rows.filter((row) => row.values.some((value) => value !== null && value !== 0))
+    : table.rows;
 }
 
 /** The hour with the most sales, so an owner sees when the counter needs another pair of hands. */
@@ -765,5 +792,6 @@ export function reportOpenOf(figure: ReportFigure): {
 export function reportFigureTitle(figure: ReportFigure): string {
   // Laba rugi's lines name their figure themselves ("Modal sparepart").
   if (figure.table.id === 'profit') return figure.row.label;
+  if (figure.table.id === 'costs') return figure.total ? figure.table.title : figure.row.label;
   return figure.total ? figure.column.header : `${figure.column.header} · ${figure.row.label}`;
 }

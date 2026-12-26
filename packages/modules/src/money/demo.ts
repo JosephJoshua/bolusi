@@ -87,6 +87,7 @@ import {
   restartsRecurring,
   type RecurringSettled,
 } from './recurring-machine.js';
+import type { LoanDue } from './loan-due.js';
 import { PAYOUT_BOOK_OPS } from './payout-book.js';
 import { dueMonths, type RecurringCost } from './recurring.js';
 import type {
@@ -352,6 +353,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     lifeMonths: null,
     loanId: null,
     owed: null,
+    due: null,
+    dueFrom: null,
     createdAt: now - 3 * MONTH,
     createdBy: 'u-andi',
     voidedAt: null,
@@ -383,6 +386,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       name: 'KUR BRI',
       amount: 25_000_000,
       owed: 22_500_000,
+      due: { day: 5, installment: 1_250_000 },
+      dueFrom: storeDayOf(now - 4 * MONTH),
       createdAt: now - 4 * MONTH,
     }),
     book({
@@ -815,6 +820,20 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     const same = others.filter((e) => e.amount === own.amount);
     if (same.length > 0) return same.map((e) => e.id);
     return money.charged > 0 ? others.map((e) => e.id) : [];
+  };
+
+  /** As `otherRefundsOf`. */
+  const otherRefunds = (entryId: string): readonly string[] => {
+    const own = byId(entryId);
+    const moved = (e: DemoEntry) =>
+      e.kind === 'refund_paid' && e.account !== SYSTEM_ACCOUNT.exchangedSale;
+    if (own === undefined || !moved(own) || own.documentId === null) return [];
+    const others = entries
+      .filter((e) => moved(e) && e.documentId === own.documentId && e.id !== own.id)
+      .sort((a, b) => (earlier(a, b) ? 1 : -1));
+    const same = others.filter((e) => e.amount === own.amount);
+    if (same.length > 0) return same.map((e) => e.id);
+    return (documentMoney(own.documentId)?.balance ?? 0) > 0 ? others.map((e) => e.id) : [];
   };
 
   /** Payments out of a deposit, by entry id: whose deposit paid. */
@@ -1362,7 +1381,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'paidTwice':
           return page(
             (input['entryIds'] as readonly string[]).flatMap((entryId) => {
-              const others = otherPayments(entryId);
+              const others = [...otherPayments(entryId), ...otherRefunds(entryId)];
               return others.length === 0 ? [] : [{ entryId, others }];
             }),
           );
@@ -1661,12 +1680,27 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               interest: Number(typed['interest'] ?? 0),
               lifeMonths: (typed['lifeMonths'] as number | undefined) ?? null,
               loanId,
+              due: (input['due'] as LoanDue | null | undefined) ?? null,
+              dueFrom: input['due'] == null ? null : storeDayOf(clock.now()),
               createdAt: clock.tick(),
               createdBy: options.actor(),
             }),
           );
           notify();
           return Promise.resolve({ id });
+        }
+        case 'setLoanDue': {
+          const at = books.findIndex((row) => row.id === input['loanId']);
+          const due = input['due'] as LoanDue | null;
+          if (at >= 0) {
+            books[at] = {
+              ...books[at]!,
+              due,
+              dueFrom: due === null ? null : (books[at]!.dueFrom ?? storeDayOf(clock.now())),
+            };
+          }
+          notify();
+          return Promise.resolve(null);
         }
         case 'voidBookEntry': {
           const at = books.findIndex((row) => row.id === input['entryId']);
