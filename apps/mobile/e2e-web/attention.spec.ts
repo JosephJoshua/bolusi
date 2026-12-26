@@ -707,3 +707,42 @@ test('an owner sees a part that keeps coming back faulty and opens the report be
   await expect(page.getByTestId('attention')).toHaveCount(0);
   await shoot(page, 'phone-often-faulty-report');
 });
+
+test('an owner searches Perlu dicek, and ticks records to mark them checked together', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await open(page, 'owner');
+  const search = page.getByTestId('attention.search.field');
+  await search.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-search');
+  await search.fill('xiomi redmi');
+  await expect(page.getByTestId('attention.band.waiting')).toHaveCount(0);
+  await expect(page.locator('[data-testid^="attention.loweredCount."]').first()).toBeVisible();
+  await shoot(page, 'phone-search-found');
+  await search.fill('zzqqxx');
+  await expect(page.getByTestId('attention.noMatches')).toBeVisible();
+  await shoot(page, 'phone-search-none');
+  await search.fill('');
+
+  await readKind(page, 'clock', 'Absen perlu dicek');
+  const rows = page.getByTestId(/^attention\.clockFar\.[^.]+$/);
+  await expect(rows).toHaveCount(2);
+  await rows.first().scrollIntoViewIfNeeded();
+  const first = (await rows.first().boundingBox())!;
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  const bar = page.getByTestId('attention.bulk');
+  await expect(bar).toContainText('1 dipilih');
+  await shoot(page, 'phone-ticking');
+  await rows.nth(1).click();
+  await expect(bar).toContainText('2 dipilih');
+  await page.getByTestId('attention.bulk.check').click();
+  await expect(page.getByTestId('attention.clockFars.checkAllAsk')).toBeVisible();
+  await shoot(page, 'phone-ticked-ask');
+  await page.getByTestId('attention.clockFars.checkAllAsk.confirm').click();
+  await expect(rows).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+});

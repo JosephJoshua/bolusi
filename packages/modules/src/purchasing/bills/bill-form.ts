@@ -12,7 +12,12 @@ import {
   MAX_UNIT_PRICE,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import type { OrderDetailRow, OrderFilter, ReceiptCostRow } from '../queries.js';
+import {
+  orderGoods,
+  type OrderDetailRow,
+  type OrderFilter,
+  type ReceiptCostRow,
+} from '../queries.js';
 import type { ItemPack } from '../../inventory/item-pack.js';
 import { billLineCheck, billTotal, type BillDetailRow, type BillLineRow } from './queries.js';
 
@@ -142,7 +147,8 @@ export function dueOnOf(draft: BillDraft, now: number): number | null {
 }
 
 /**
- * A bill opened against an order: its supplier, and each part at what arrived, or was ordered. A
+ * A bill opened against an order: its supplier, and each part at what arrived, or was ordered, the
+ * parts that came without being ordered too. A
  * part every delivery priced alike at receiving starts at that price; any other starts empty. Pieces
  * another bill of the order counts are left out, so a second nota does not bill them again.
  */
@@ -161,11 +167,15 @@ export function billDraftFromOrder(
   };
   const unbilled = (line: OrderDetailRow['lines'][number], pieces: number): number =>
     Math.max(0, pieces - (billed?.get(line.itemId) ?? 0));
+  // What came over the order and went back again is not the store's to pay.
+  const kept = (line: OrderDetailRow['lines'][number]): number =>
+    line.received - Math.min(line.returned, Math.max(0, line.received - line.qty));
   const arrived = (line: OrderDetailRow['lines'][number]): number =>
-    unbilled(line, line.received > 0 ? line.received : line.qty);
+    unbilled(line, line.received > 0 ? kept(line) : line.qty);
   // Everything that arrived is billed: a nota for what is still to come starts at that.
-  const early = !order.lines.some((line) => arrived(line) > 0);
-  const lines = order.lines.flatMap((line) => {
+  const goods = orderGoods(order);
+  const early = !goods.some((line) => arrived(line) > 0);
+  const lines = goods.flatMap((line) => {
     const pieces = early ? unbilled(line, line.qty) : arrived(line);
     if (pieces === 0) return [];
     const current = packs.get(line.itemId) ?? null;
@@ -443,7 +453,7 @@ export function billLineHint(
   line: Pick<BillLineRow, 'pieces' | 'ordered' | 'received' | 'billedElsewhere'>,
 ): string | null {
   const check = billLineCheck(line);
-  if (check === null) return null;
+  if (check === null || check.kind === 'extra') return null;
   return check.kind === 'notOrdered'
     ? tp('purchasing.bill.notOrdered')
     : tp('purchasing.bill.notArrived', { count: check.count });
@@ -454,7 +464,9 @@ export function billCheckKey(
   lines: readonly Pick<BillLineRow, 'pieces' | 'ordered' | 'received' | 'billedElsewhere'>[],
 ): PurchasingKey | null {
   const kinds = new Set(
-    lines.map((line) => billLineCheck(line)?.kind).filter((k) => k !== undefined),
+    lines
+      .map((line) => billLineCheck(line)?.kind)
+      .filter((kind) => kind === 'notOrdered' || kind === 'notArrived'),
   );
   if (kinds.size === 0) return null;
   if (kinds.size > 1) return 'purchasing.bill.checkBoth';

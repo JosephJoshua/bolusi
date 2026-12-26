@@ -19,6 +19,7 @@ const PICK_LIMIT = 8;
 export function PartSearch({
   picked,
   label,
+  start = '',
   onPick,
   withRusak = false,
   from,
@@ -30,6 +31,8 @@ export function PartSearch({
   readonly picked: ReadonlySet<string>;
   /** The field's label ("Tambah barang"). */
   readonly label: string;
+  /** What the search opens on, such as a supplier's own words for the part. */
+  readonly start?: string | undefined;
   readonly onPick: (item: ItemRow) => void;
   /** Also shows the pieces kept in Rusak, for tasks that can take them (a supplier return). */
   readonly withRusak?: boolean | undefined;
@@ -45,7 +48,7 @@ export function PartSearch({
   readonly testId: string;
 }): React.JSX.Element {
   const inventory = useInventoryRuntime();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(start);
   const [reloadNonce, setReloadNonce] = useState(0);
   const typed = text.trim();
   const settled = useSettledValue(typed);

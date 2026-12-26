@@ -21,6 +21,7 @@ import {
   orderWordLearnedApplier,
   customerBonLimitSetApplier,
   customerCategorySetApplier,
+  openingAnsweredApplier,
   openingBonRecordedApplier,
   openingBonVoidedApplier,
   quoteWrittenApplier,
@@ -63,6 +64,7 @@ import {
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
   SALES_CASH_ROUNDING_ENTITY,
+  SALES_OPENING_ANSWER_ENTITY,
   CASH_ROUNDING_STEPS,
   MAX_CASH_ROUNDING,
   type CashRoundingStep,
@@ -86,7 +88,7 @@ import {
   warrantyClaimedRule,
   warrantyClaimWhole,
   warrantySetRule,
-  cashRoundingSetRule,
+  ownStoreRule,
   orderWordLearnedRule,
   saleCancelWhole,
   saleSoldWhole,
@@ -161,6 +163,10 @@ export type OpeningBonRecordedPayload = z.infer<typeof openingBonRecordedPayload
 export const openingBonVoidedPayload = z
   .object({ reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON) })
   .strict();
+
+/** `none`: nothing was owed before Bolusi; false takes that answer back. */
+export const openingAnsweredPayload = z.object({ none: z.boolean() }).strict();
+export type OpeningAnsweredPayload = z.infer<typeof openingAnsweredPayload>;
 
 /** Null gives the customer their category's limit again. */
 export const customerBonLimitSetPayload = z.object({ bonLimit: zBonLimit.nullable() }).strict();
@@ -633,6 +639,18 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     entityType: SALES_OPENING_BON_ENTITY,
     places: SALE_PLACES,
   },
+  [SALES_OP.openingAnswered]: {
+    schemaVersion: 1,
+    payload: openingAnsweredPayload,
+    reversal: 'Reversed by answering the other way.',
+    apply: openingAnsweredApplier,
+    rule: ownStoreRule,
+    // Whoever writes those debts down says there are none.
+    permission: MONEY_PERMISSION.recordAccountMoney,
+    read: P.read,
+    entityType: SALES_OPENING_ANSWER_ENTITY,
+    places: SALE_PLACES,
+  },
   [SALES_OP.pricesSet]: {
     schemaVersion: 1,
     payload: pricesSetPayload,
@@ -796,7 +814,7 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     payload: cashRoundingSetPayload,
     reversal: 'Reversed by setting the earlier step again.',
     apply: cashRoundingSetApplier,
-    rule: cashRoundingSetRule,
+    rule: ownStoreRule,
     // The store's own setting, beside what it charges apart from the list.
     permission: P.setStorePrices,
     read: P.read,

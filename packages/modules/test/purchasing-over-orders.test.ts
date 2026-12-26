@@ -156,9 +156,10 @@ test('what came after a cancel is all over', () => {
     status: 'cancelled',
     cancelledAt: 10,
     lines: [{ itemId: 'lcd', name: 'LCD', qty: 5, received: 3, returned: 0 }],
+    unordered: [],
     receipts: [receipt('late', 11, 2), receipt('early', 5, 1)],
   } as unknown as OrderDetailRow;
   expect([...overByDelivery(order, new Set(['late']))]).toEqual([
-    ['late', [{ name: 'LCD', ordered: 5, received: 3, extra: 2 }]],
+    ['late', [{ name: 'LCD', ordered: 5, received: 3, extra: 2, returned: 0 }]],
   ]);
 });

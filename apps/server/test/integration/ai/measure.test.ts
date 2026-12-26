@@ -1737,6 +1737,29 @@ test('Beranda counts every card it may in one call, with the same weekday last w
   // Monday last week, and a Sunday that is no part of either day.
   await payment(p.tenantId, storeA, manager, NOV30 - 7 * DAY, 200_000);
   await payment(p.tenantId, storeA, manager, NOV30 - DAY, 999_000);
+  // Money given back in both stores; a cancelled refund and what went into Titipan are no money out.
+  const refund = (storeId: string, amount: number, over: Record<string, unknown> = {}) =>
+    h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id: uuidv7(NOV30),
+        tenantId: p.tenantId,
+        storeId,
+        kind: 'refund_paid',
+        amount: String(amount),
+        createdAt: String(NOV30),
+        createdBy: manager,
+        ...over,
+      })
+      .execute();
+  await refund(storeA, 40_000);
+  await refund(storeB, 5_000);
+  await refund(storeA, 7_000, {
+    voidedAt: String(NOV30),
+    voidedBy: manager,
+    voidReason: 'Salah catat',
+  });
+  await refund(storeA, 9_000, { account: 'customer_deposits' });
   await ticket(p.tenantId, storeA, manager, NOV30);
   await ticket(p.tenantId, storeA, manager, NOV30 - DAY, { returnedAt: NOV30 });
   const overview = async (userId: string, token: string, body: Record<string, unknown>) => {
@@ -1769,6 +1792,7 @@ test('Beranda counts every card it may in one call, with the same weekday last w
   const payments = today.body.cards[0]!;
   expect(payments.current).toMatchObject({ by: 'store', total: 350_000 });
   expect(payments.previous).toMatchObject({ from: '2026-11-23', to: '2026-11-23', total: 200_000 });
+  expect(payments.aside).toMatchObject({ measure: 'money.refunds', total: 45_000 });
   const received = today.body.cards.find((card) => card.id === 'received')!;
   expect(received.current.total).toBe(1);
   expect(received.aside).toMatchObject({ measure: 'repair.returned', total: 1 });
@@ -1783,6 +1807,7 @@ test('Beranda counts every card it may in one call, with the same weekday last w
   const managerToday = await overview(manager, device.token, { period: 'today' });
   expect(managerToday.body.cards.map((card) => card.id)).not.toContain('owed');
   expect(managerToday.body.cards[0]!.current.total).toBe(300_000);
+  expect(managerToday.body.cards[0]!.aside).toMatchObject({ total: 40_000 });
   // Without a limit to cancel payments they count the drawer blind: no Kas card says its figure.
   expect(managerToday.body.cards.map((card) => card.id)).not.toContain('cash');
   await setRefundLimit(

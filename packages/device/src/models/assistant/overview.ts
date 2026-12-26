@@ -25,7 +25,7 @@ export interface OverviewCardModel {
    * sehari penuh: Rp 1.200.000"; null when nothing is compared.
    */
   readonly comparison: string | null;
-  /** "2 diambil", "Rp 400.000 lewat jatuh tempo": a second figure, warning when it needs action. */
+  /** "2 diambil", "Rp 150.000 dikembalikan", "Rp 400.000 lewat jatuh tempo": a second figure, warning when it needs action. */
   readonly aside: { readonly text: string; readonly warning: boolean } | null;
   /** Under a day chart: what the blue and the grey are. */
   readonly legend: { readonly value: string; readonly compare: string } | null;
@@ -270,6 +270,14 @@ function asideOf(card: OverviewCard): OverviewCardModel['aside'] {
       : {
           text: t('auth.overview.overdue', { amount: formatMoney(card.aside.total) }),
           warning: true,
+        };
+  }
+  if (card.id === 'payments') {
+    return card.aside.total === 0
+      ? null
+      : {
+          text: t('auth.overview.refunded', { amount: formatMoney(card.aside.total) }),
+          warning: false,
         };
   }
   if (card.id === 'open' || card.id === 'used') {

@@ -4,7 +4,7 @@
 // on it, and an import of the lot from one sheet (opening-sheet.ts). Every entry goes through the
 // modules' own owner-only commands, so the server judges it as if typed. The apps only draw this.
 import { errorCodeOrUnexpected, normalizeText, refusalKeyOf } from '@bolusi/core';
-import { formatDayInText, formatMoney, translateFailure } from '@bolusi/i18n';
+import { formatDayInText, formatDayTimeInText, formatMoney, translateFailure } from '@bolusi/i18n';
 import { STORE_UTC_OFFSET_MS } from '@bolusi/schemas';
 import { useRef, useState } from 'react';
 
@@ -15,7 +15,7 @@ import { PAY_PERMISSION } from '../pay/constants.js';
 import type { OpeningKasbonRow } from '../pay/queries.js';
 import type { PayPerson } from '../pay/runtime.js';
 import { payCancelAllowed } from '../pay/machine.js';
-import type { OpeningCustomerRow, SaleCustomerRow } from '../sales/queries.js';
+import type { OpeningAnswerRow, OpeningCustomerRow, SaleCustomerRow } from '../sales/queries.js';
 import {
   useActionRunner,
   useLiveQuery,
@@ -106,10 +106,63 @@ async function readOpenings(rt: RepairRuntime): Promise<OpeningData> {
   return { bills, customers, kasbons };
 }
 
-/** Whether an owner already wrote down something the store owed or was owed before Bolusi. */
-export async function hasOpenings(rt: RepairRuntime): Promise<boolean> {
+/** Whether something the store owed or was owed before Bolusi is written down and stands. */
+async function hasOpenings(rt: RepairRuntime): Promise<boolean> {
   const entries = entriesOf(await readOpenings(rt));
   return OPENING_KINDS.some((kind) => entries[kind].some((entry) => entry.state !== 'cancelled'));
+}
+
+/** The owner's standing "Tidak ada", or null while nobody said so. */
+async function readNoOpenings(rt: RepairRuntime): Promise<OpeningAnswerRow | null> {
+  if (rt.sales === undefined) return null;
+  const answer = (await rt.sales.query('openingAnswer', {})).rows[0]!;
+  return answer.none ? answer : null;
+}
+
+/** Whether what came before Bolusi is settled: written down, or an owner said there was none. */
+export async function openingsAnswered(rt: RepairRuntime): Promise<boolean> {
+  return (await readNoOpenings(rt)) !== null || (await hasOpenings(rt));
+}
+
+/** "Tidak ada" on the page of what came before Bolusi, the same on the phone and the PC. */
+export interface OpeningAnswer {
+  readonly runner: ActionRunner;
+  /** Nothing is written down and nobody answered yet: the page asks. */
+  readonly asks: boolean;
+  /** "Dijawab Yosep Wanggai · 26 Des 09.00" while the answer stands and nothing is written down. */
+  readonly answeredBy: string | null;
+  /** Records the answer, or takes it back; the page itself then shows it. */
+  readonly answer: (none: boolean) => void;
+}
+
+export function useOpeningAnswer(): OpeningAnswer {
+  const repair = useRepairRuntime();
+  const runner = useActionRunner();
+  const read = useLiveQuery(
+    repair,
+    async (rt) => ({
+      standing: rt.sales === undefined || (await hasOpenings(rt)),
+      none: await readNoOpenings(rt),
+    }),
+    'openingAnswer',
+  );
+  const open = read.status === 'ready' && !read.data.standing ? read.data : null;
+  return {
+    runner,
+    asks: open !== null && open.none === null,
+    answeredBy:
+      open === null || open.none === null || open.none.at === null
+        ? null
+        : tn('repair.opening.answer.by', {
+            who: [
+              ...(open.none.by === null ? [] : [open.none.by]),
+              formatDayTimeInText(open.none.at, Date.now()),
+            ].join(' · '),
+          }),
+    answer: (none) => {
+      void runner.run(() => repair.sales!.run('answerOpening', { none }));
+    },
+  };
 }
 
 function entriesOf(data: OpeningData): Readonly<Record<OpeningKind, OpeningEntry[]>> {

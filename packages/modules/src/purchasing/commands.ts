@@ -458,7 +458,8 @@ export const receiveOrderInput = z
 
 /**
  * Record what arrived on a placed order: the receipt, and each part into this store's stock. More
- * than was ordered is allowed (the supplier sent extra); the order then reads "Diterima lebih".
+ * than was ordered is allowed (the supplier sent extra); the order then reads "Diterima lebih". So
+ * is a part that was never ordered, which the order lists apart (`OrderDetailRow.unordered`).
  */
 export async function receiveOrderHandler(
   input: z.output<typeof receiveOrderInput>,
@@ -479,8 +480,6 @@ export async function receiveOrderHandler(
   if (new Set(arrived.map((line) => line.itemId)).size !== arrived.length) {
     throw invalid('lines', 'a part twice');
   }
-  const onOrder = new Set(order.lines.map((line) => line.itemId));
-  if (arrived.some((line) => !onOrder.has(line.itemId))) throw invalid('lines', 'not on the order');
   const receiptId = ctx.newId();
   const source = { kind: 'purchase_receipt' as const, id: receiptId, label: order.orderNumber };
   // A part its bills already priced comes in at that price, unless one was typed here.

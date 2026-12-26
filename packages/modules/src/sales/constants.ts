@@ -43,6 +43,8 @@ export const SALES_CASH_ROUNDING_ENTITY = 'sales_cash_rounding' as const;
 export const SALES_ORDER_WORD_ENTITY = 'sales_order_word' as const;
 /** What a customer owed on bon from before Bolusi. Id = the bon id, which its money names. */
 export const SALES_OPENING_BON_ENTITY = 'sales_opening_bon' as const;
+/** Whether one store had debts from before Bolusi to write down. Id = the store id. */
+export const SALES_OPENING_ANSWER_ENTITY = 'sales_opening_answer' as const;
 /**
  * "Penawaran": goods priced for a named customer before they buy, the prices held until a date.
  * Id = the quote id: the cart it was written from, so a discount approved for it stays with it.
@@ -104,6 +106,7 @@ export const SALES_TABLE = {
   paketVersions: 'sales_paket_versions',
   salePakets: 'sales_sale_pakets',
   openingBons: 'sales_opening_bons',
+  openingAnswers: 'sales_opening_answers',
   quotes: 'sales_quotes',
   quoteLines: 'sales_quote_lines',
   orderLinks: 'sales_order_links',
@@ -185,6 +188,11 @@ export const SALES_OP = {
   openingBonRecorded: 'sales.opening_bon_recorded',
   /** An owner cancels a bon from before Bolusi entered by mistake, while nothing is paid on it. */
   openingBonVoided: 'sales.opening_bon_voided',
+  /**
+   * "Tidak ada": an owner says the store owed nothing and was owed nothing before Bolusi, or takes
+   * that back. It bars nothing: a debt found later is still written down.
+   */
+  openingAnswered: 'sales.opening_answered',
   /**
    * "Penawaran": goods priced for a named customer, the prices held until a date. Written once: a
    * change is the quote withdrawn and another written.

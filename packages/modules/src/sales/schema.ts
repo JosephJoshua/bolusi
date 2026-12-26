@@ -290,6 +290,17 @@ export interface SalesWarrantiesTable {
  * "Pembulatan tunai": the step one store rounds a sale paid all in cash to, every setting keyed by
  * its op, so a sale reads the step in force when it was made. None yet: the default step.
  */
+/** Each answer to whether the store had debts from before Bolusi; the latest one stands. */
+export interface SalesOpeningAnswersTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** 1: there were none. 0: that answer was taken back. */
+  none: number;
+  answeredBy: string;
+  answeredAt: number;
+}
+
 export interface SalesCashRoundingTable {
   id: string;
   tenantId: string;
@@ -467,6 +478,7 @@ export interface SalesDatabase {
   salesPaketVersions: SalesPaketVersionsTable;
   salesSalePakets: SalesSalePaketsTable;
   salesOpeningBons: SalesOpeningBonsTable;
+  salesOpeningAnswers: SalesOpeningAnswersTable;
   salesQuotes: SalesQuotesTable;
   salesOrderLinks: SalesOrderLinksTable;
   salesCustomerKtps: SalesCustomerKtpsTable;
