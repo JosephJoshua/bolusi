@@ -354,6 +354,89 @@ describe('a free repair', () => {
     expect(await location(h, ticketId)).toBe('returned');
   });
 
+  /** A phone repaired at Rp 0 (its software), with the list price and an owner's yes to letting it go free. */
+  async function approvedFree(harness: RepairHarness) {
+    const list = async (repairType: string, amount: number, id?: string) =>
+      (
+        (await harness.run(
+          'savePrices',
+          {
+            rows: [
+              {
+                ...(id === undefined ? {} : { priceId: id }),
+                repairType,
+                models: [{ brand: 'Samsung', model: 'Galaxy A14' }],
+                grade: null,
+                amount,
+              },
+            ],
+          },
+          harness.ownerId,
+        )) as { priceIds: string[] }
+      ).priceIds[0]!;
+    const free = () =>
+      repaired(harness, {
+        device: { brand: 'Samsung', model: 'Galaxy A14' },
+        repairTypes: ['software'],
+        quoteLines: [{ kind: 'labour', description: 'Cek dulu', amount: 0 }],
+      });
+    const software = await list('software', 200_000);
+    const ticketId = await free();
+    const { requestId } = (await harness.approvals(
+      'requestApproval',
+      { kind: 'repair.freeHandover', input: { ticketId }, reason: 'Pelanggan tetap' },
+      harness.cashierId,
+    )) as { requestId: string };
+    await harness.approvals('approveRequest', { requestId }, harness.storeOwnerId);
+    return { ticketId, software, list, free };
+  }
+
+  test('a free handover approved for one repair does not cover one added after', async () => {
+    h = await openRepairHarness(7254);
+    const { ticketId, list } = await approvedFree(h);
+    await list('waterDamage', 650_000);
+    await h.run(
+      'setRepairTypes',
+      { ticketId, repairTypes: ['software', 'waterDamage'] },
+      h.storeOwnerId,
+    );
+    await expectRefused(
+      h.run('returnDevice', handover(h, ticketId), h.cashierId),
+      'PERMISSION_DENIED',
+      'repair.refusal.freeHandoverOwnerOnly',
+    );
+    // Back to what was approved, it covers it again.
+    await h.run('setRepairTypes', { ticketId, repairTypes: ['software'] }, h.storeOwnerId);
+    await h.run('returnDevice', handover(h, ticketId), h.cashierId);
+    expect(await location(h, ticketId)).toBe('returned');
+  });
+
+  test('a price raised unheard does not undo an approved free handover', async () => {
+    h = await openRepairHarness(7255);
+    const { ticketId, software, list, free } = await approvedFree(h);
+    const heard = h.now();
+    const other = await free();
+    await list('software', 300_000, software);
+    await h.run('returnDevice', handover(h, other), h.ownerId);
+    // The same handover, of the approved servisan.
+    const op = {
+      ...(await h.ownOps()).filter((one) => one.type === 'repair.device_returned').at(-1)!,
+      entityId: ticketId,
+    };
+    const judged = (deviceSyncedAt: number) =>
+      h!
+        .checkRule(op, undefined, {
+          holdsPermission: () => Promise.resolve(false),
+          deviceSyncedAt,
+        })
+        .then(
+          () => 'accepted',
+          (e: unknown) => refusalKeyOf(e),
+        );
+    expect(await judged(heard)).toBe('accepted');
+    expect(await judged(h.now())).toBe('repair.refusal.freeHandoverOwnerOnly');
+  });
+
   test('a cancelled phone at no fee still goes home with the counter', async () => {
     h = await openRepairHarness(7252);
     const ticketId = await openTicket(h, {

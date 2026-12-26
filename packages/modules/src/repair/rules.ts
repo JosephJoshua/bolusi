@@ -14,6 +14,7 @@ import type { z } from 'zod';
 import {
   defineRefusals,
   isUnheard,
+  knownFrom,
   refuseUnlessUnheard,
   type DomainError,
   type OpRule,
@@ -2220,14 +2221,7 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
   if (
     freeHandoverNeedsOwner(ticket) &&
     !(await ctx.holdsPermission(op.userId, REPAIR_PERMISSION.warrantyException)) &&
-    // Or an owner's approved "Serah terima gratis", for the servisan as it stands now.
-    (await approvedPermit(ctx.db as unknown as Kysely<never>, {
-      tenantId: op.tenantId,
-      storeId: storeOf(op),
-      kind: REPAIR_APPROVAL_KIND.freeHandover,
-      targetId: op.entityId,
-      basis: (await ticketApprovalBasis(db, op)) ?? '',
-    })) === null
+    !(await freeHandoverPermitted(op, ctx))
   ) {
     throw refuse('freeHandoverOwnerOnly', {
       code: 'PERMISSION_DENIED',
@@ -2240,6 +2234,38 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
   // Before v3 there was no checklist to judge.
   if (op.schemaVersion >= 3) await requireHandoverChecks(db, op);
 };
+
+/**
+ * Whether an owner's approved "Serah terima gratis" lets this phone go: one for the servisan as it
+ * stands now, worth at least what the list asks for its repairs, so one approved before a repair was
+ * added or the phone changed no longer does. A list price the op's device had not heard of counts as
+ * it stood when it last knew.
+ */
+async function freeHandoverPermitted(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+): Promise<boolean> {
+  const permit = await approvedPermit(ctx.db as unknown as Kysely<never>, {
+    tenantId: op.tenantId,
+    storeId: storeOf(op),
+    kind: REPAIR_APPROVAL_KIND.freeHandover,
+    targetId: op.entityId,
+    basis: (await ticketApprovalBasis(ctx.db, op)) ?? '',
+  });
+  if (permit === null) return false;
+  if (permit >= ((await freeHandoverListPrice(ctx.db, op)) ?? 0)) return true;
+  const { device, types } = await listedRepairs(ctx.db, op);
+  const rows = await pricesForModels({ db: ctx.db, tenantId: op.tenantId, storeId: storeOf(op) }, [
+    device,
+  ]);
+  const since = await knownFrom(
+    op,
+    ctx,
+    [REPAIR_OP.priceSaved, REPAIR_OP.storePricesSet],
+    [storeOf(op), ...rows.map((row) => row.id)],
+  );
+  return permit >= (await listFloorAt(ctx.db, op, device, types, since));
+}
 
 /**
  * Lepas HP (owner decision 2026-12-01): an owner lets go of a finished phone nobody collected, once
@@ -3102,6 +3128,16 @@ export async function freeHandoverListPrice(db: Db, ref: TicketRef): Promise<num
   if (ticket === undefined || ticket.location !== 'in_store' || !freeHandoverNeedsOwner(ticket)) {
     return null;
   }
+  const { device, types } = await listedRepairs(db, ref);
+  if (types.length === 0) return 0;
+  const rows = await pricesForModels({ db, tenantId: ref.tenantId, storeId: storeOf(ref) }, [
+    device,
+  ]);
+  return types.reduce((sum, type) => sum + (floorRow(rows, type)?.amount ?? 0), 0);
+}
+
+/** The phone and repairs of a servisan, as the price list is read for them. */
+async function listedRepairs(db: Db, ref: TicketRef) {
   const row = await db
     .selectFrom('repairTickets')
     .select(['deviceBrand', 'deviceModel', 'repairTypesJson'])
@@ -3109,12 +3145,10 @@ export async function freeHandoverListPrice(db: Db, ref: TicketRef): Promise<num
     .where('tenantId', '=', ref.tenantId)
     .where('storeId', '=', storeOf(ref))
     .executeTakeFirstOrThrow();
-  const types = JSON.parse(row.repairTypesJson) as RecordedRepairType[];
-  if (types.length === 0) return 0;
-  const rows = await pricesForModels({ db, tenantId: ref.tenantId, storeId: storeOf(ref) }, [
-    { brand: row.deviceBrand, model: row.deviceModel },
-  ]);
-  return types.reduce((sum, type) => sum + (floorRow(rows, type)?.amount ?? 0), 0);
+  return {
+    device: { brand: row.deviceBrand, model: row.deviceModel },
+    types: JSON.parse(row.repairTypesJson) as RecordedRepairType[],
+  };
 }
 
 /** One franchise list, written to the tenant's single options record and meeting the list rules. */
