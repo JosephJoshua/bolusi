@@ -2459,6 +2459,7 @@ export interface SalesReturns {
   returnedBy: string;
   saleId: string;
   storeId: string;
+  swapSaving: string | null;
   tenantId: string;
 }
 

@@ -259,6 +259,8 @@ export interface SalesReturnsTable {
   exchangeSaleId: string | null;
   /** JSON of its pieces swapped for the same product (`zKeptPieces`), whose paket stays; else null. */
   kept: string | null;
+  /** JSON of the paket saving the new sale takes off itself (`zSwapSaving`); else null. */
+  swapSaving: string | null;
 }
 
 /** One item of a return: how many came back and whether they went to Rusak. */

@@ -191,12 +191,13 @@ export async function quoteTerms(
   const lines = (
     await db
       .selectFrom('salesQuoteLines')
-      .select(['itemId', 'qty', 'unitPrice'])
+      .select(['itemId', 'name', 'qty', 'unitPrice'])
       .where('quoteId', '=', quoteId)
       .where('tenantId', '=', tenantId)
       .execute()
   ).map((line) => ({
     itemId: line.itemId,
+    name: line.name,
     qty: Number(line.qty),
     unitPrice: Number(line.unitPrice),
   }));

@@ -41,6 +41,7 @@ import { learnedItems, orderWordKey } from './order-words.js';
 import { checkoutCartOf } from './applier.js';
 import { checkCategoryList, SALES_REFUSALS, staleCategories } from './rules.js';
 import {
+  paketApplied,
   paketSaving,
   paketsSaving,
   lentByQuote,
@@ -89,6 +90,8 @@ import {
   keptPieces,
   NO_SWAPS,
   returnAmount,
+  swapSaving,
+  type SwapSaving,
   type KeptPieces,
   type TakenLine,
   returnSplit,
@@ -965,7 +968,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const amount = returnAmount(sale, before, lines, roundingStep, sale.returnedAmount, kept);
     judgeSaleReturn(book, sale, amount, forGoods);
     if (!forGoods && amount > 0) deps.judgeReduction?.({ ...sale, total: amount });
-    return { sale, lines, amount, kept };
+    return { sale, lines, amount, kept, saving: swapSaving(sale, before, lines, kept) };
   };
   /** Pieces off a recorded sale, for a return or an exchange. */
   const takeBack = (
@@ -1030,11 +1033,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             unitPrice: pricesOf(itemId).find((one) => one.categoryId === buysAs)?.price ?? 0,
             productId: deps.productOf?.(itemId) ?? null,
           }));
-    const { sale: given, amount } = judgeBack(back, true, instead);
+    const { sale: given, amount, saving } = judgeBack(back, true, instead);
     const { refunds } = returnSplit(amount, Math.max(0, deps.owedOn?.(given.id) ?? 0));
     const sold = (await port.run('recordSale', {
       ...sale,
       swappedFor: { ...given, total: amount - Math.max(0, given.rounding) },
+      swapSaving: saving,
     })) as {
       saleId: string;
       saleNumber: string;
@@ -1957,15 +1961,22 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             items: [...(listed.find((one) => one.id === paket.paketId)?.items ?? [])],
           }));
         }
-        return (
-          (input['pakets'] as readonly { paketId: string; count: number }[] | undefined) ?? []
-        ).flatMap(({ paketId, count }) => {
-          const paket = listed.find((one) => one.id === paketId);
+        const asked =
+          (input['pakets'] as readonly { paketId: string; count: number }[] | undefined) ?? [];
+        const applied = asked.flatMap((one) => {
+          const { paketId, count } = one;
+          const paket = paketApplied(listed, one, unitPriceOf);
           const saving = paket === undefined ? null : paketSaving(paket, unitPriceOf);
           return paket === undefined || saving === null
             ? []
             : [{ paketId, name: paket.name, count, saving, items: [...paket.items] }];
         });
+        // What a swap into it carries of its paket's saving (rules.ts `requireSwapSaving`).
+        const carried = input['swapSaving'] as SwapSaving | null | undefined;
+        const from = (input['swappedFor'] as SaleRow | undefined)?.id;
+        return carried == null || from === undefined
+          ? applied
+          : [...applied, { paketId: from, count: 1, items: [], ...carried }];
       };
       const totalOf = (): number =>
         grossOf() - paketsSaving(paketsOf()) - (discountOf()?.amount ?? 0);

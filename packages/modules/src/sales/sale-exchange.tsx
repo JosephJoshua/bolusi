@@ -12,7 +12,7 @@ import { tsales } from './i18n.js';
 import { saleAllows, saleStage } from './machine.js';
 import type { CartExchange } from './sale.js';
 import type { SaleCustomerRow, SaleRef, SaleRow } from './queries.js';
-import { keptPieces, returnAmount, returnSplit, type TakenLine } from './returns.js';
+import { keptPieces, returnAmount, returnSplit, swapSaving, type TakenLine } from './returns.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 import { useMoneyBack } from './sale-cancel.js';
 import { usePiecesBack, type PiecesForm } from './sale-return.js';
@@ -92,14 +92,20 @@ export function exchangeWorth(
   owed: number,
   /** The goods picked instead of them so far. */
   taken: readonly TakenLine[] = [],
-): Pick<ExchangeDraft, 'credit' | 'offBon' | 'paketKept'> {
+): Pick<ExchangeDraft, 'credit' | 'offBon' | 'paketKept' | 'saving'> {
   const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
   const productOf = new Map([...sale.lines, ...taken].map((one) => [one.itemId, one.productId]));
   const kept = keptPieces(sale, lines, taken, (itemId) => productOf.get(itemId) ?? null);
   const amount = returnAmount(sale, before, lines, step, sale.returnedAmount, kept);
   const { refunds, reduces } = returnSplit(amount, owed);
   const broken = returnAmount(sale, before, lines, step, sale.returnedAmount);
-  return { credit: refunds, offBon: reduces, ...(amount > broken ? { paketKept: true } : {}) };
+  const saving = swapSaving(sale, before, lines, kept);
+  return {
+    credit: refunds,
+    offBon: reduces,
+    ...(amount > broken || saving !== null ? { paketKept: true } : {}),
+    ...(saving === null ? {} : { saving }),
+  };
 }
 
 /**
@@ -130,15 +136,25 @@ export function useExchangeNow(
   const credit = worth?.credit ?? 0;
   const offBon = worth?.offBon ?? 0;
   const paketKept = worth?.paketKept === true;
+  const carriedName = worth?.saving?.name;
+  const carried = worth?.saving?.saving ?? 0;
   return useMemo(
     () =>
       draft === null ||
       (draft.credit === credit &&
         draft.offBon === offBon &&
-        (draft.paketKept ?? false) === paketKept)
+        (draft.paketKept ?? false) === paketKept &&
+        draft.saving?.name === carriedName &&
+        (draft.saving?.saving ?? 0) === carried)
         ? draft
-        : { ...draft, credit, offBon, paketKept },
-    [draft, credit, offBon, paketKept],
+        : {
+            ...draft,
+            credit,
+            offBon,
+            paketKept,
+            saving: carriedName === undefined ? undefined : { name: carriedName, saving: carried },
+          },
+    [draft, credit, offBon, paketKept, carriedName, carried],
   );
 }
 

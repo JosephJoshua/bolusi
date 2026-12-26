@@ -956,7 +956,7 @@
     "send": "Send by WA",
     "new": "New sale",
     "holdsUntil": "Quoted prices hold until {date}.",
-    "overQuoted": "The quote covers only {count} {name}. For more, all of them are at the normal price.",
+    "overQuoted": "The quoted price is for {count} {name}. The rest are at today’s price.",
     "lapsed": "The quote has run out. Prices are back to normal.",
     "withdrawn": "The quote was withdrawn. Prices are back to normal.",
     "soldAlready": "The quote was already sold. Prices are back to normal.",

@@ -104,12 +104,13 @@ import {
   paketSaving,
   paketsSaving,
   lentByQuote,
+  paketApplied,
   withQuoted,
   zCartPakets,
   type Paket,
   type SalePaket,
 } from './paket.js';
-import { keptPieces, returnAmount, returnSplit } from './returns.js';
+import { keptPieces, returnAmount, returnSplit, swapSaving, type SwapSaving } from './returns.js';
 import { sameAsOpened, type OpenedTerms } from './checkout-opened.js';
 import { checkoutCartOf } from './applier.js';
 import { saleAllows, saleStage } from './machine.js';
@@ -698,19 +699,17 @@ async function pricePakets(
   ctx: CommandContext,
 ): Promise<SalePaket[]> {
   if (asked.length === 0) return [];
-  const listed = new Map(
-    withQuoted((await ctx.query(paketsQuery, { withArchived: false })).rows, quoted).map((row) => [
-      row.id,
-      row,
-    ]),
+  const listed: readonly Paket[] = withQuoted(
+    (await ctx.query(paketsQuery, { withArchived: false })).rows,
+    quoted,
   );
-  const pakets = asked.map(({ paketId, count }) => {
-    const paket = listed.get(paketId);
+  const priceOf = (itemId: string): number | null =>
+    lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
+  const pakets = asked.map((one) => {
+    const { paketId, count } = one;
+    const paket = paketApplied(listed, one, priceOf);
     if (paket === undefined) throw invalid('pakets', `paket ${paketId} not on the list`);
-    const saving = paketSaving(
-      paket,
-      (itemId) => lines.find((line) => line.itemId === itemId)?.unitPrice ?? null,
-    );
+    const saving = paketSaving(paket, priceOf);
     if (saving === null) throw invalid('pakets', `paket ${paketId} costs more than its items`);
     return { paket, count, saving };
   });
@@ -837,6 +836,8 @@ interface ExchangeCredit {
   readonly amount: number;
   readonly saleId: string;
   readonly reason: string;
+  /** What the new sale takes off itself so its swapped pieces keep their paket. */
+  readonly saving: SwapSaving | null;
 }
 
 async function ringUp(
@@ -846,12 +847,17 @@ async function ringUp(
 ) {
   requireStore(ctx, 'lines');
   const priced = await priceSale(input, ctx);
-  const { categoryId, lines, services, pakets, quoteId } = priced;
+  const { categoryId, lines, services, quoteId } = priced;
+  const carried = exchange?.saving ?? null;
+  const pakets =
+    exchange === null || carried === null
+      ? priced.pakets
+      : [...priced.pakets, { paketId: exchange.from.id, count: 1, ...carried }];
   // Rounding is for a sale paid here and now in cash: never one a QR or bon had a share of.
   if (input.rounding !== 0 && (input.checkoutId !== null || input.bon > 0)) {
     throw invalid('rounding', 'only a sale paid all in cash');
   }
-  const total = priced.total + input.rounding;
+  const total = priced.total - (carried?.saving ?? 0) + input.rounding;
   const checkout =
     input.checkoutId === null
       ? undefined
@@ -1228,6 +1234,7 @@ async function piecesBack(
     sale,
     amount,
     kept,
+    saving: swapSaving(sale, before, input.lines, kept),
     services: new Set(sale.lines.filter((line) => line.service).map((line) => line.itemId)),
     sink: { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber } as const,
     document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
@@ -1298,6 +1305,7 @@ export async function exchangeSaleHandler(
     sale: from,
     amount,
     kept,
+    saving,
     services,
     sink,
     document,
@@ -1310,7 +1318,13 @@ export async function exchangeSaleHandler(
   const money = (await ctx.query(documentMoneyQuery, { kind: SALES_DOCUMENT_KIND, id: from.id }))
     .rows[0]!;
   const { refunds } = returnSplit(amount, Math.max(0, money.balance));
-  const sold = await ringUp(input.sale, ctx, { from: document, amount: refunds, saleId, reason });
+  const sold = await ringUp(input.sale, ctx, {
+    from: document,
+    amount: refunds,
+    saleId,
+    reason,
+    saving,
+  });
   return {
     ops: [
       ctx.op({
@@ -1324,6 +1338,7 @@ export async function exchangeSaleHandler(
           amount,
           exchangeTo: saleId,
           ...(kept.length > 0 ? { kept } : {}),
+          ...(saving === null ? {} : { saving }),
         },
       }),
       ...(amount > 0 ? [exchangeChargeOp(ctx, document, amount, reason, saleId)] : []),

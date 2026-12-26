@@ -39,7 +39,7 @@ import {
   priceRulesSetApplier,
 } from './applier.js';
 import { MAX_KTP_NAME } from './ktp.js';
-import { zKeptPieces } from './returns.js';
+import { zKeptPieces, zSwapSaving } from './returns.js';
 import {
   MAX_DISCOUNT_REASON,
   MAX_DOWN_PAYMENTS,
@@ -468,6 +468,8 @@ export const saleExchangedPayload = saleReturnedPayload
     exchangeTo: zUuidV7,
     /** The pieces swapped for the same product at the same price, which keep their paket whole. */
     kept: zKeptPieces.optional(),
+    /** What of their paket's saving the new sale takes off itself (`swapSaving`). */
+    saving: zSwapSaving.optional(),
   })
   .strict();
 export type SaleExchangedPayload = z.infer<typeof saleExchangedPayload>;

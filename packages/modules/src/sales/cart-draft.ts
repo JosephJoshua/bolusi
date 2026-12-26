@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { RUSAK_CAUSES } from '../inventory/constants.js';
 import { MAX_DISCOUNT_REASON, MAX_SALE_LINES, MAX_SALE_QTY } from './constants.js';
+import { zSwapSaving } from './returns.js';
 
 /** How many carts a device may hold aside at once. */
 export const MAX_HELD_CARTS = 20;
@@ -50,6 +51,8 @@ const zExchange = z
     rounding: z.number().int().min(0).optional(),
     /** The goods picked instead keep the paket of those brought back, as the cart stands. */
     paketKept: z.boolean().optional(),
+    /** What of that paket's saving this cart takes off itself (`swapSaving`). */
+    saving: zSwapSaving.optional(),
   })
   .strict();
 export type ExchangeDraft = z.infer<typeof zExchange>;

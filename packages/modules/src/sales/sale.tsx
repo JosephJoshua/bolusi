@@ -549,14 +549,14 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     };
   });
 
-  // More of an item than quoted, at another price by now: said over the cart.
+  // More of an item than quoted, dearer by now: said over the cart.
   const overQuoted = (quoteNow ? quote.lines : []).find((asked) =>
     lines.some(
       (line) =>
         line.itemId === asked.itemId &&
         line.qty > asked.qty &&
         line.unitPrice !== null &&
-        line.unitPrice !== asked.unitPrice,
+        line.unitPrice > asked.unitPrice,
     ),
   );
 
@@ -569,15 +569,14 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     pricesRead && unpriced.length === 0
       ? lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
       : null;
-  const pakets =
+  const cartPakets =
     gross === null
       ? NO_SALE_PAKETS
       : (openedOn?.pakets ?? applyPakets(lines, withQuoted(paketList, lent?.pakets ?? [])));
-  const net = gross === null ? null : gross - paketsSaving(pakets);
   const exchange = useExchangeNow(
     exchangeKept,
     // Goods that make up a paket of their own save there, not in the one they replace a piece of.
-    pakets.length > 0
+    cartPakets.length > 0
       ? []
       : lines.flatMap(({ itemId, qty, unitPrice }) =>
           unitPrice === null
@@ -585,6 +584,12 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             : [{ itemId, qty, unitPrice, productId: read.get(itemId)?.productId ?? null }],
         ),
   );
+  // The pieces of a paket swapped for its other colours keep its saving on this sale.
+  const pakets =
+    gross === null || exchange?.saving === undefined
+      ? cartPakets
+      : [...cartPakets, { paketId: exchange.saleId, count: 1, ...exchange.saving }];
+  const net = gross === null ? null : gross - paketsSaving(pakets);
   const discount = useSaleDiscount({
     draft: discountDraft,
     onDraft: setDiscountDraft,
@@ -597,7 +602,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         : null,
   });
   const total = net === null ? null : net - discount.applied;
-  const paketsSent = pakets.map(({ paketId, count }) => ({ paketId, count }));
+  const paketsSent = cartPakets.map(({ paketId, count }) => ({ paketId, count }));
   const discountReady = ['none', 'own', 'approved', 'quoted'].includes(discount.status);
   const appliedDiscount =
     discount.applied > 0 ? { amount: discount.applied, reason: discountDraft.reason.trim() } : null;

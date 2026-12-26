@@ -375,7 +375,7 @@ export function useQuoteView(
 export function quoteCartLine(quote: {
   readonly detail: QuoteDetail | null;
   readonly holds: boolean;
-  /** An item the cart has more of than quoted, so at the list price now. */
+  /** An item the cart has more of than quoted: the rest is at the list price now. */
   readonly over: { readonly name: string; readonly qty: number } | null;
 }): { readonly message: string; readonly variant: 'info' | 'warning' } | null {
   const detail = quote.detail;

@@ -345,6 +345,7 @@ export const salesReturnsTable: ProjectionTableManifest = {
     returned_at: 'integer',
     exchange_sale_id: 'text',
     kept: 'text',
+    swapSaving: 'text',
   },
   primaryKey: ['id'],
   entityType: SALES_RETURN_ENTITY,
@@ -857,7 +858,7 @@ export const saleSettledApplier: Applier = async (db, op) => {
  */
 export const saleReturnedApplier: Applier = async (db, op) => {
   const payload = op.payload as unknown as SaleReturnedPayload &
-    Partial<Pick<SaleExchangedPayload, 'exchangeTo' | 'kept'>>;
+    Partial<Pick<SaleExchangedPayload, 'exchangeTo' | 'kept' | 'saving'>>;
   const store = storeOf(op);
   await db
     .insertInto('salesReturns')
@@ -872,6 +873,7 @@ export const saleReturnedApplier: Applier = async (db, op) => {
       returnedAt: op.timestamp,
       exchangeSaleId: payload.exchangeTo ?? null,
       kept: payload.kept === undefined ? null : canonicalJson(payload.kept),
+      swapSaving: payload.saving === undefined ? null : canonicalJson(payload.saving),
     })
     .execute();
   await db

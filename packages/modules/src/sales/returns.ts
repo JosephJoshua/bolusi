@@ -13,7 +13,9 @@
 //
 // A piece of a Paket swapped for another option of its product at the same price keeps the Paket
 // whole (Joseph 2026-12-26): it comes back at its own price, which the new piece costs, and the new
-// sale carries the saving. Bringing the new piece back then breaks the Paket like any other.
+// sale carries the saving. Bringing the new piece back then breaks the Paket like any other. Once
+// every piece of a sale is swapped, what it cost is less than its pieces at their own prices: the
+// new sale takes that rest of the saving off itself (`swapSaving`).
 //
 // Goods are never worth more than what is still billed for them: once an owner lowered or gave back
 // part of the sale, only the rest comes off, and pieces past that come back at nothing.
@@ -24,6 +26,7 @@ import type { ApprovalSubject } from '../approvals/kinds.js';
 
 import { cashRounding } from './cash-rounding.js';
 import { MAX_SALE_LINES, MAX_SALE_QTY } from './constants.js';
+import { MAX_PAKET_NAME } from './paket.js';
 
 export interface ReturnableLine {
   readonly itemId: string;
@@ -63,6 +66,16 @@ export interface SaleSwaps {
   /** The pakets of the sale its own pieces were swapped from, as long as they are whole there. */
   readonly carried: readonly (ReturnablePaket & { readonly name: string })[];
 }
+
+/** What a new sale takes off itself so the pieces swapped into it cost no more than before. */
+export const zSwapSaving = z
+  .object({
+    /** The pakets it is the saving of. */
+    name: z.string().trim().min(1).max(MAX_PAKET_NAME),
+    saving: z.number().int().min(1),
+  })
+  .strict();
+export type SwapSaving = z.infer<typeof zSwapSaving>;
 
 export const NO_SWAPS: SaleSwaps = { kept: [], carried: [] };
 
@@ -320,6 +333,35 @@ export function returnAmount(
       ? worthWithPakets(sale.lines, pakets, total, after, step, [...kept, ...keptNow], sale.total)
       : worth(sale.lines, sale.total, after, step);
   return Math.max(0, Math.min(target - refunded, sale.left));
+}
+
+/**
+ * The saving a sale cannot give back for its last pieces, swapped for the same product, as it was
+ * never charged there: the new sale takes it off instead. Null when nothing is left to carry.
+ */
+export function swapSaving(
+  sale: {
+    readonly total: number;
+    readonly lines: readonly ReturnableLine[];
+    readonly pakets: readonly (ReturnablePaket & { readonly name: string })[];
+    readonly swaps: SaleSwaps;
+  },
+  before: ReadonlyMap<string, number>,
+  lines: readonly { readonly itemId: string; readonly qty: number }[],
+  keptNow: readonly KeptPieces[],
+): SwapSaving | null {
+  if (keptNow.length === 0) return null;
+  const after = new Map(before);
+  for (const line of lines) after.set(line.itemId, (after.get(line.itemId) ?? 0) + line.qty);
+  if (sale.lines.some((line) => (after.get(line.itemId) ?? 0) < line.qty)) return null;
+  const { kept, carried } = sale.swaps;
+  const pakets = [...sale.pakets, ...carried].filter((paket) => paket.saving > 0);
+  const whole = wholePakets(sale.lines, pakets, goneFrom(after, [...kept, ...keptNow]));
+  const held = pakets.reduce((sum, paket, i) => sum + whole[i]! * paket.saving, 0);
+  const saving = held - carried.reduce((sum, paket) => sum + paket.count * paket.saving, 0);
+  if (saving <= 0) return null;
+  const names = new Set(pakets.filter((_, i) => whole[i]! > 0).map((paket) => paket.name));
+  return { name: [...names].join(', ').slice(0, MAX_PAKET_NAME).trim(), saving };
 }
 
 /**

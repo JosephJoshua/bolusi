@@ -142,6 +142,7 @@ function sell(
   options: {
     discount?: { amount: number; reason: string } | null;
     lines?: { itemId: string; qty: number }[];
+    pakets?: { paketId: string; count: number }[];
   } = {},
 ) {
   return h.sales(
@@ -153,6 +154,7 @@ function sell(
         { itemId: s.glass, qty: 10 },
       ],
       discount: options.discount ?? null,
+      pakets: options.pakets ?? [],
       payments: [{ account: 'cash', amount }],
       quoteId,
     },
@@ -586,7 +588,51 @@ describe('Penawaran', () => {
     expect(sold.total).toBe(440_000);
   });
 
-  test('more of an item than quoted is at the list, also through its paket', async () => {
+  test('buying more than quoted keeps the quoted price for the quoted pieces', async () => {
+    const h = await harness(312);
+    const s = await shop(h);
+    const { quoteId } = (await h.sales(
+      'writeQuote',
+      {
+        quoteId: ids(),
+        customerId: s.customerId,
+        lines: [{ itemId: s.glass, qty: 2 }],
+        validUntil: h.now() + DAY_MS,
+      },
+      h.cashierId,
+    )) as { quoteId: string };
+    const quoted = (await quote(h, quoteId)).lines[0]!.unitPrice;
+    const dearer = quoted + 5_000;
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    await setPrices(h, s.glass, s.reseller, dearer + 10_000, dearer);
+    h.advance(60 * 60 * 1000);
+    const buy = (count: number, amount: number) =>
+      sell(h, s, quoteId, amount, {
+        lines: [{ itemId: s.glass, qty: 5 }],
+        pakets: [{ paketId: s.glass, count }],
+      });
+    // Never for more pieces than were quoted.
+    await expectRefused(buy(3, 5 * dearer - 15_000), 'VALIDATION_FAILED');
+    const sold = await buy(2, 2 * quoted + 3 * dearer);
+    expect(sold.total).toBe(2 * quoted + 3 * dearer);
+    // The dear ones come back first, then the quoted ones.
+    const back = async (qty: number) =>
+      (
+        (await h.sales(
+          'returnSale',
+          {
+            saleId: sold.saleId,
+            reason: 'Kelebihan',
+            lines: [{ itemId: s.glass, qty, damaged: false }],
+          },
+          h.ownerId,
+        )) as { amount: number }
+      ).amount;
+    expect(await back(4)).toBe(3 * dearer + quoted);
+    expect(await back(1)).toBe(quoted);
+  });
+
+  test('a paket is lent only as often as it was quoted', async () => {
     const h = await harness(311);
     const s = await shop(h);
     const items = [

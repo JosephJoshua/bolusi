@@ -72,7 +72,7 @@ import {
 import { takenOffList } from '../inventory/rules.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { customersSharingPhone } from './deposit-document.js';
-import { returnAmount, sameProduct, withinReturnDays } from './returns.js';
+import { returnAmount, sameProduct, swapSaving, withinReturnDays, zSwapSaving } from './returns.js';
 import { returnDaysFrom, saleStandings, saleSwaps, stillBilled } from './sale-ledger.js';
 import { pricesSince, sellPrice } from './pricing.js';
 import {
@@ -753,7 +753,14 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   );
   // An op from before pakets carries none.
   const pakets = payload.pakets ?? [];
-  await requirePaketsHeld(db, op, payload.lines, pakets, since, quote?.pakets);
+  await requirePaketsHeld(
+    db,
+    op,
+    payload.lines,
+    await requireSwapSaving(db, op, pakets),
+    since,
+    quote?.pakets,
+  );
   const beforeRounding =
     payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
     paketsSaving(pakets) -
@@ -1296,6 +1303,38 @@ export const quoteDownPaidRule: Rule = async (op, { db }) => {
 };
 
 /**
+ * The pakets of a sale without the saving a swap into it carries ("Tukar barang"), which must be as
+ * the swap says it: its own rule worked it out (`requireReturnable`).
+ */
+async function requireSwapSaving(
+  db: Db,
+  op: Parameters<Rule>[0],
+  pakets: readonly SalePaket[],
+): Promise<readonly SalePaket[]> {
+  if (pakets.length === 0) return pakets;
+  const swap = await db
+    .selectFrom('salesReturns')
+    .select(['saleId', 'swapSaving'])
+    .where('exchangeSaleId', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('swapSaving', 'is not', null)
+    .executeTakeFirst();
+  if (swap === undefined) return pakets;
+  const { name, saving } = zSwapSaving.parse(JSON.parse(swap.swapSaving!));
+  const carried = pakets.find((one) => one.paketId === swap.saleId);
+  if (
+    carried !== undefined &&
+    (carried.count !== 1 || carried.name !== name || carried.saving !== saving)
+  ) {
+    throw refuse('wrongPaket', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'pakets', issue: 'not the saving its swap carries' },
+    });
+  }
+  return pakets.filter((one) => one !== carried);
+}
+
+/**
  * "Paket": each one the sale names stood on the list when it was made, under that name, its items
  * are in the sale as many times as it was applied, and it saved what its items came to at the
  * sale's prices less its price then. One a quote holds (`quoted`) is as it was quoted.
@@ -1331,6 +1370,7 @@ async function requirePaketsHeld(
     const fits = standing.find(
       (paket) =>
         paket.name === one.name &&
+        one.count <= (paket.max ?? one.count) &&
         paketSaving(paket, priceOf) === one.saving &&
         linesHoldPakets(lines, [{ items: paket.items, count: one.count }]),
     );
@@ -1831,6 +1871,7 @@ async function requireKeptBySwap(
     .selectFrom('salesSalePakets')
     .select('paketId')
     .where('saleId', '=', exchangeTo)
+    .where('paketId', '!=', saleId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
   if (wrong !== undefined || paket !== undefined) {
@@ -2020,22 +2061,28 @@ async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]):
   );
   const pakets = await salePaketsWithItems(db, op.tenantId, payload.saleId, sale.soldAt, lines);
   const kept = (op.payload as Partial<SaleExchangedPayload>).kept ?? [];
-  const amounts: number[] = [];
+  const saving = (op.payload as Partial<SaleExchangedPayload>).saving ?? null;
+  const worths: { readonly amount: number; readonly held: boolean }[] = [];
   for (const { left, pieces, amount: refunded, hidden } of standings) {
     const swaps = await saleSwaps(db, op.tenantId, payload.saleId, hidden);
     const now = { total: sale.total, left, lines, pakets, swaps };
+    const carried = swapSaving(now, pieces, payload.lines, kept);
+    const held = carried?.saving === saving?.saving && carried?.name === saving?.name;
     for (const step of steps) {
-      amounts.push(returnAmount(now, pieces, payload.lines, step, refunded, kept));
+      worths.push({ amount: returnAmount(now, pieces, payload.lines, step, refunded, kept), held });
     }
   }
-  const amount = amounts.includes(payload.amount) ? payload.amount : amounts[0]!;
-  if (payload.amount !== amount) {
+  if (!worths.some((one) => one.held && one.amount === payload.amount)) {
+    const { amount, held } = worths[0]!;
     throw refuse('wrongReturnAmount', {
       code: 'VALIDATION_FAILED',
-      details: { field: 'amount', issue: `expected ${amount}` },
+      details: {
+        field: held ? 'amount' : 'saving',
+        issue: `expected ${held ? String(amount) : 'the saving its swap carries'}`,
+      },
     });
   }
-  return amount;
+  return payload.amount;
 }
 
 /** "Retur barang": pieces back for money, by an owner or a Manajer within their refund limit. */

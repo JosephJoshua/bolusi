@@ -1,6 +1,7 @@
 // "Terima DP": which payments on a buyer's deposit ("Titipan") were left for which quote. Mirrors
 // client migration 146.
-// And on a swap ("Tukar barang"), which pieces were replaced by the same product: their paket stays.
+// And on a swap ("Tukar barang"), which pieces were replaced by the same product, so their paket
+// stays, and what of its saving the new sale takes off itself.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';
@@ -19,9 +20,11 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   );
   await secureTenantTable(db, 'sales_quote_down_payments');
   await sql`ALTER TABLE sales_returns ADD COLUMN kept text`.execute(db);
+  await sql`ALTER TABLE sales_returns ADD COLUMN swap_saving text`.execute(db);
 }
 
 export async function down(db: Kysely<unknown>): Promise<void> {
+  await sql`ALTER TABLE sales_returns DROP COLUMN swap_saving`.execute(db);
   await sql`ALTER TABLE sales_returns DROP COLUMN kept`.execute(db);
   await sql`DROP TABLE sales_quote_down_payments`.execute(db);
 }

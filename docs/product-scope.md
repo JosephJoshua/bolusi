@@ -1365,7 +1365,8 @@ checked by the server, and the whole sale works offline.
   with its pakets as quoted.
   A penawaran never changes (a new price means withdrawing it and writing another), is sold
   once, and holds no stock. Past its day, withdrawn or already sold, the cart is at the list
-  again. More of an item than it quoted is at the list too, all of it. Discounts below the customer's prices follow the discount rules, checked on the
+  again. Of an item the cart has more of than quoted, the quoted pieces keep their price and
+  the rest are at the list. Discounts below the customer's prices follow the discount rules, checked on the
   server.
 - **Selling by the box (Joseph 2026-12-26):** a cart line of an item with a Satuan beli may count
   in it ("Dus isi 12"), so ten boxes are typed as 10. Only the counting changes: price, stock, sale
@@ -1542,7 +1543,8 @@ Agreed with the owner on 2026-12-09.
   A Kasir may do it alone within the store's 7 days for returns when the new goods cost the
   same or more; when money goes back it needs the owner or a Manajer.
   A piece of a Paket swapped for another option of the same product at the same price keeps the
-  Paket's saving, so nothing is to pay (Joseph 2026-12-26). Any other swap loses it. The new piece
+  Paket's saving, so nothing is to pay (Joseph 2026-12-26), also when all of its pieces are
+  swapped. Any other swap loses it. The new piece
   then belongs to that Paket: brought back for money later, the saving comes off it.
 - **Gabungkan pelanggan yang sama** (2026-12-22): the owner and a Manajer may join two records of the
   same customer in Pelanggan. Nothing is deleted or rewritten: the other record is read under the

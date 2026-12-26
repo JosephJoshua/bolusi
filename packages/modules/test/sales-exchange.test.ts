@@ -820,6 +820,64 @@ describe('a paket piece swapped for another option of its product', () => {
     expect(await drawer()).toBe(350_000);
   });
 
+  test('swapping every piece still costs nothing, at once or one by one', async () => {
+    const s = await sold(7423);
+    const all = (from: string, ...items: string[]) => ({
+      ...back(from, items[0]!),
+      lines: items.map((itemId) => ({ itemId, qty: 1, damaged: false })),
+    });
+    const goods = (...items: string[]) => ({
+      lines: items.map((itemId) => ({ itemId, qty: 1 })),
+      payments: [],
+    });
+    // The LCD for the same LCD, the black glass for a white one: Rp 365.000 of goods for 350.000.
+    const both = await swap(all(s.sale.saleId, s.lcd, s.black), goods(s.lcd, s.white));
+    expect(both).toMatchObject({ total: 350_000, left: 0 });
+    // Again from there, now one by one.
+    const glass = await swap(back(both.saleId, s.white), goods(s.black));
+    expect(glass).toMatchObject({ total: 15_000, left: 0 });
+    const lcd = await swap(back(both.saleId, s.lcd), goods(s.lcd));
+    expect(lcd).toMatchObject({ total: 335_000, left: 0 });
+    expect(await drawer()).toBe(350_000);
+    for (const id of [s.sale.saleId, both.saleId, glass.saleId, lcd.saleId]) {
+      expect((await money(id)).balance).toBe(0);
+    }
+  });
+
+  test('the saving a new sale takes off is only what its swap carries', async () => {
+    const s = await sold(7424);
+    await swap(
+      {
+        ...back(s.sale.saleId, s.lcd),
+        lines: [s.lcd, s.black].map((itemId) => ({ itemId, qty: 1, damaged: false })),
+      },
+      { lines: [s.lcd, s.white].map((itemId) => ({ itemId, qty: 1 })), payments: [] },
+    );
+    const recorded = (await ops('sales.sale_recorded')).at(-1)!;
+    const payload = recorded.payload as {
+      total: number;
+      pakets: { paketId: string; name: string; count: number; saving: number }[];
+    };
+    expect(payload.pakets).toEqual([
+      { paketId: s.sale.saleId, name: 'Paket LCD', count: 1, saving: 15_000 },
+    ]);
+    const [exchanged] = await ops('sales.sale_exchanged');
+    expect(exchanged!.payload).toMatchObject({ saving: { name: 'Paket LCD', saving: 15_000 } });
+    // Another sale cannot take a saving no swap into it carries.
+    await expectRefused(
+      h.checkRule({
+        ...withPayload(recorded, {
+          saleNumber: (recorded.payload as { saleNumber: string }).saleNumber.replace(
+            /\d+$/,
+            '9998',
+          ),
+        }),
+        entityId: h.photo(9).mediaId,
+      } as SignedOperation),
+      'sales.refusal.wrongPaket',
+    );
+  });
+
   test('for another product the saving is lost, whatever the phone says', async () => {
     const s = await sold(7422);
     const other = await swap(back(s.sale.saleId, s.black), one(s.other, 15_000));

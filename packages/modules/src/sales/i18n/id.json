@@ -956,7 +956,7 @@
     "send": "Kirim ke WA",
     "new": "Penjualan baru",
     "holdsUntil": "Harga penawaran berlaku sampai {date}.",
-    "overQuoted": "Penawaran hanya untuk {count} {name}. Karena lebih, semuanya menggunakan harga biasa.",
+    "overQuoted": "Harga penawaran untuk {count} {name}. Sisanya menggunakan harga sekarang.",
     "lapsed": "Penawaran kedaluwarsa. Harga kembali normal.",
     "withdrawn": "Penawaran dibatalkan. Harga kembali normal.",
     "soldAlready": "Penawaran sudah terjual. Harga kembali normal.",
