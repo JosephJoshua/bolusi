@@ -7,6 +7,7 @@ import { addStoreDays, storeDayOf, storeMonth } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { moneyModule } from '../src/index.js';
+import { addMonths } from '../src/money/recurring-machine.js';
 import type { DemoRepairRole } from '../src/repair/demo.js';
 import { intake } from './support/repair-harness.js';
 import {
@@ -782,6 +783,20 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     move(w, 'owner', { kind: 'expense', amount: 15_000, drawer: w.bank, bankLine: 'BIAYA ADM' }),
   'a line of the bank’s file does not stand in for a receipt from the drawer': (w) =>
     move(w, 'owner', { kind: 'expense', amount: 15_000, bankLine: 'BIAYA ADM' }),
+  'rent paid from the drawer for months to come': (w) =>
+    move(w, 'owner', {
+      kind: 'expense',
+      amount: 12_000,
+      receipt: w.receipt(),
+      months: { from: addMonths(storeMonth(w.now()), 1), count: 12 },
+    }),
+  'months too far from the payment': (w) =>
+    move(w, 'owner', {
+      kind: 'expense',
+      amount: 12_000,
+      receipt: w.receipt(),
+      months: { from: addMonths(storeMonth(w.now()), 13), count: 3 },
+    }),
   'a drawer move entered late': (w) =>
     move(w, 'owner', { kind: 'float', amount: 10_000, on: storeDayOf(w.now() - 86_400_000) }),
   'a record from tomorrow': (w) =>

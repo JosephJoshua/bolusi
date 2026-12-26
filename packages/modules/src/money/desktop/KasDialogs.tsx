@@ -398,6 +398,42 @@ export function MoveCashDialog({
           {day}
         </div>
       )}
+      {move.months === null ? null : (
+        <div className="flex flex-col gap-2">
+          <span className="text-small font-semibold text-text">{tm('money.costMonths.label')}</span>
+          {move.months.lengths.length === 0 ? null : (
+            <Segmented
+              label={tm('money.costMonths.label')}
+              options={move.months.lengths}
+              value={move.months.length}
+              onChange={move.months.setLength}
+              testId={`${testId}.months`}
+            />
+          )}
+          {move.months.starts.length === 0 ? null : (
+            <>
+              <span className="text-small font-semibold text-text">
+                {tm('money.costMonths.start')}
+              </span>
+              <Segmented
+                label={tm('money.costMonths.start')}
+                options={move.months.starts}
+                value={move.months.start}
+                onChange={move.months.setStart}
+                testId={`${testId}.monthsFrom`}
+              />
+            </>
+          )}
+          {move.months.note === null ? null : (
+            <span
+              className="tabular text-small text-text-muted"
+              data-testid={`${testId}.monthsNote`}
+            >
+              {move.months.note}
+            </span>
+          )}
+        </div>
+      )}
       {categories.length === 0 ? null : (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.category')}</span>

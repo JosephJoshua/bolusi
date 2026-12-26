@@ -12,7 +12,7 @@ import { FEE_KINDS, feeStartDays } from './bank-fees.js';
 import type { BookEntryRow } from './book-entries.js';
 import { isBankMove } from './bank-moves.js';
 import { bookAccountOf } from './books.js';
-import { isLateDay } from './late.js';
+import { isLateDay, recordTimes } from './late.js';
 import { categoryListProblems, type MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
@@ -48,6 +48,7 @@ import type {
   MoneyEntryRow,
   PaymentAccountRow,
 } from './queries.js';
+import { startsInTime, type CostMonths } from './cost-months.js';
 import { recurringMonthStepRefusal, type RecurringMonthStage } from './recurring-machine.js';
 import {
   accountVisibleTo,
@@ -206,6 +207,9 @@ function moveCash(book: DemoBook, input: Input): void {
     if (input['on'] != null || input['bankLine'] != null) throw refuse('lateDrawer');
     requireDrawer(book, from);
   }
+  const months = input['months'] as CostMonths | null | undefined;
+  const paidAt = recordTimes(book.now, input['on'] as string | null | undefined).createdAt;
+  if (months != null && !startsInTime(months.from, paidAt)) throw refuse('costMonths');
   if (kind === 'income' && !book.holds(MONEY_PERMISSION.recordIncome)) {
     throw refuse('incomeNotAllowed');
   }

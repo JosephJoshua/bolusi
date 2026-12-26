@@ -1723,17 +1723,21 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         const amount = rnd.int(1, 8) * 5_000;
         if (costsToday + amount > 300_000 || cash < amount) return false;
         await asCashier();
+        // Some pay for months ahead: a cost of each, and until then the store's own.
+        const months =
+          rnd.int(0, 2) === 0 ? { from: witDay().slice(0, 7), count: rnd.pick([3, 6, 12]) } : null;
         const { entryId } = (await kasir('money')('moveCash', {
           kind: 'expense',
           amount,
           reason: 'Beli lakban dan tisu',
           account: null,
+          months,
           receipt: await photo(counter, (receipts += 1)),
         })) as { entryId: string };
         moves.push({ id: entryId, kind: 'expense', amount });
         costsToday += amount;
         cash -= amount;
-        note(`  cost ${amount}`);
+        note(`  cost ${amount}${months === null ? '' : ` for ${String(months.count)} months`}`);
         return true;
       },
     },

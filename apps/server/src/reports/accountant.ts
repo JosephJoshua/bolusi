@@ -151,6 +151,7 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
   lines.push(
     { key: 'receivable', label: '', term: 'acct.receivable', balance: asset('asset.receivable') },
     { key: 'advances', label: '', term: 'acct.advances', balance: asset('asset.advances') },
+    { key: 'prepaid', label: '', term: 'acct.prepaid', balance: asset('asset.prepaid') },
     { key: 'stock', label: '', term: 'acct.stock', balance: asset('asset.stock') },
     { key: 'rusak', label: '', term: 'acct.rusak', balance: asset('asset.rusak') },
     { key: 'returns', label: '', term: 'acct.returns', balance: asset('asset.returns') },

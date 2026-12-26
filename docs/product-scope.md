@@ -259,6 +259,13 @@ silent edits, and each one names who did it and what it was before.
   opens the cost form filled in; the receipt photo and the drawer limit apply as
   usual) or an owner skips it. A cancelled cost brings its month back. Nothing is
   ever recorded by itself.
+- **Costs for several months** (owner, 2026-12-26, "All eleven"): a Biaya rutin
+  is paid every 1, 3, 6 or 12 months, from a month the owner names. A store cost
+  may pay for 3, 6, 12 or 24 months, picked by whoever keeps the store's accounts,
+  and filled in for a Biaya rutin paid that way. The money leaves the drawer or
+  bank on the day it is paid; each month is charged an even share on its first day,
+  the months already begun with the payment. Until then it stands in Neraca as
+  "Biaya dibayar di muka". Cancelling the cost takes it out of every month.
 
 ## Printing repair slips (2026-10-26)
 

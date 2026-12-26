@@ -36,6 +36,8 @@ import { isOpenCheck, type NextCounter } from './count-checks.js';
 import type { PaymentInput } from './commands.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
+import type { CostMonths } from './cost-months.js';
+import { monthsText } from './cost-months-text.js';
 import { tm, type MoneyKey } from './i18n.js';
 import {
   type PaymentDeposit,
@@ -865,6 +867,9 @@ export function historyLine(
       ...(route === null ? [inDrawer, method] : [route]),
       move?.about ?? null,
       reasonText(entry.reason),
+      entry.months === null
+        ? null
+        : tm('money.costMonths.for', { months: monthsText(entry.months) }),
       voidedPayment
         ? entry.voidReason
         : voided
@@ -1557,6 +1562,8 @@ export interface CostPrefill {
   readonly entryId?: string | undefined;
   /** The month of a monthly cost ("Biaya rutin") it pays, opened from Perlu dicek; else absent. */
   readonly recurring?: { readonly id: string; readonly month: string } | null;
+  /** The months it pays for, when several (cost-months.ts). */
+  readonly months?: CostMonths | null;
   /** The outside technician's repair it pays, opened from Perlu dicek or its servisan. */
   readonly outsideJob?: string | null;
   /** Its receipt, already photographed. */

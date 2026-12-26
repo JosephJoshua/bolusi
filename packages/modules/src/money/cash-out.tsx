@@ -12,6 +12,7 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { CASH_ACCOUNT, isCashOut, MONEY_APPROVAL_KIND, MONEY_PERMISSION } from './constants.js';
+import { zCostMonths, type CostMonths } from './cost-months.js';
 import type { CashEntryKind, CashMoveKind } from './constants.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { CASH_MOVE_LABEL } from './kas.js';
@@ -87,6 +88,8 @@ export interface CashOutRequest {
   readonly recurring: { readonly id: string; readonly month: string } | null;
   /** The outside technician's repair it pays; null for none. */
   readonly outsideJob: string | null;
+  /** The months it pays for, when several. */
+  readonly months: CostMonths | null;
   readonly status: ApprovalRow['status'];
   readonly decidedByName: string | null;
   readonly requestedAt: number;
@@ -112,6 +115,7 @@ export function requestOf(row: ApprovalRow): CashOutRequest | null {
     category?: unknown;
     recurring?: unknown;
     outsideJob?: unknown;
+    months?: unknown;
   };
   if (
     typeof input.entryId !== 'string' ||
@@ -133,6 +137,7 @@ export function requestOf(row: ApprovalRow): CashOutRequest | null {
     category: typeof input.category === 'string' ? input.category : null,
     recurring: recurringOf(input.recurring),
     outsideJob: typeof input.outsideJob === 'string' ? input.outsideJob : null,
+    months: zCostMonths.safeParse(input.months).data ?? null,
     status: row.status,
     decidedByName: row.decidedByName,
     requestedAt: row.requestedAt,
@@ -196,6 +201,7 @@ export function cashOutRequest(
     readonly category: string | null;
     readonly recurring: { readonly id: string; readonly month: string } | null;
     readonly outsideJob: string | null;
+    readonly months: CostMonths | null;
     /** The id it is recorded under once approved; a new one when absent. */
     readonly entryId?: string | undefined;
   },
@@ -212,6 +218,7 @@ export function cashOutRequest(
       category: move.category,
       ...(move.recurring === null ? {} : { recurring: move.recurring }),
       ...(move.outsideJob === null ? {} : { outsideJob: move.outsideJob }),
+      ...(move.months === null ? {} : { months: move.months }),
     },
     reason: move.reason,
   };
@@ -248,6 +255,7 @@ export function useRecordCashOut() {
         receipt,
         recurring: request.kind === 'expense' ? request.recurring : null,
         outsideJob: request.kind === 'expense' ? request.outsideJob : null,
+        months: request.kind === 'expense' ? request.months : null,
       };
       // One Tanya AI filled in is asked for under its answer's id, so that is the draft it came from.
       return runtime.run(

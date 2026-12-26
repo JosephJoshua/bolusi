@@ -47,6 +47,7 @@ type SystemAccount = (typeof SYSTEM_ACCOUNT)[keyof typeof SYSTEM_ACCOUNT];
  */
 const ACCOUNT_OF = {
   [SYSTEM_ACCOUNT.staffAdvances]: 'acct.advances',
+  [SYSTEM_ACCOUNT.prepaidCosts]: 'acct.prepaid',
   [SYSTEM_ACCOUNT.equipment]: 'acct.equipment',
   [SYSTEM_ACCOUNT.loanPayable]: 'acct.loans',
   [SYSTEM_ACCOUNT.ownerCapital]: 'acct.capital',
@@ -94,6 +95,7 @@ const ORDER: readonly ReportTerm[] = [
   'acct.cash',
   'acct.customerNet',
   'acct.advances',
+  'acct.prepaid',
   'acct.shelf',
   'acct.returns',
   'acct.transit',
@@ -319,7 +321,11 @@ export async function journalOf(db: TenantDb, scope: ReportScope): Promise<Repor
     ])
     .where('l.storeId', 'in', ids)
     .where('l.at', '>=', String(fromMs))
-    .where('l.at', '<', String(before))
+    // The months a cost was paid for count to the end of the last day, as Laba rugi has them.
+    .where(
+      sql<boolean>`l.at < CASE WHEN e.cost_months > 1 THEN ${String(scope.now.beforeMs)}::bigint
+        ELSE ${String(before)}::bigint END`,
+    )
     .orderBy('l.at')
     .orderBy('l.entryId')
     .execute();

@@ -1607,6 +1607,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('money.desk.recurringForm')).toBeVisible();
     await check(`recurring-cost-form-${size}`);
     await page.keyboard.press('Escape');
+    // One paid once a year names the month it is next paid in.
+    await page.getByTestId('money.desk.recurring.row.rc-4').click();
+    await page.getByTestId('money.desk.recurringForm.nextMonth').scrollIntoViewIfNeeded();
+    await check(`recurring-cost-yearly-${size}`);
+    await page.keyboard.press('Escape');
     // This PC: the slip printer, then the receipt printer and its roll.
     await page.getByTestId('desktop.settings.nav.computer').click();
     await page.getByTestId('sales.desk.receiptPrinter').scrollIntoViewIfNeeded();

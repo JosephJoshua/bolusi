@@ -44,6 +44,8 @@ const LINE_OF_ACCOUNT = {
   [SYSTEM_ACCOUNT.otherIncome]: 'otherIncome',
   // Store costs, and kasbon an owner wrote off.
   [SYSTEM_ACCOUNT.expense]: 'costs',
+  // Becomes a cost month by month (cost-months.ts).
+  [SYSTEM_ACCOUNT.prepaidCosts]: null,
   // Pay and commission, with what was held back of them for kasbon, when paid.
   [SYSTEM_ACCOUNT.salaries]: 'salaries',
   [SYSTEM_ACCOUNT.cashOverShort]: 'cash',

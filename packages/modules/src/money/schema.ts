@@ -76,6 +76,9 @@ export interface MoneyEntriesTable {
   firstCounted: number | null;
   /** A cash count: what the drawer should have held as the counting device knew it; null before v4. */
   expectedSeen: number | null;
+  /** The months a store cost pays for, when several: the first (`2027-01`) and how many. */
+  costFrom: ColumnType<string | null, string | null | undefined, string | null>;
+  costMonths: ColumnType<number | null, number | null | undefined, number | null>;
 }
 
 /** The double-entry lines. Each entry's lines balance: total debit = total credit. */
@@ -90,7 +93,10 @@ export interface MoneyLinesTable {
   documentId: string | null;
   debit: number;
   credit: number;
-  /** The entry's time (for a void's reversing lines, the void's). */
+  /**
+   * The entry's time (for a payment's reversing lines, the void's), or the first of the later month
+   * a cost's share belongs to (cost-months.ts).
+   */
   at: number;
 }
 
@@ -155,6 +161,10 @@ export interface MoneyRecurringCostsTable {
   amount: number;
   /** The day of the month it is due, 1 to 28. */
   dueDay: number;
+  /** Months from one payment to the next: 1 for a monthly cost, 12 for rent paid a year ahead. */
+  everyMonths: ColumnType<number, number | undefined, number>;
+  /** A month it falls due in, `2027-01`, when not every month is one; else null. */
+  dueMonth: ColumnType<string | null, string | null | undefined, string | null>;
   /** 1 while it reminds, 0 once stopped. */
   active: number;
   createdAt: number;

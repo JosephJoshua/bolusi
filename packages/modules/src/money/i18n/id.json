@@ -137,7 +137,8 @@
     "lateDay": "Pilih tanggal dalam 3 bulan terakhir.",
     "lateDrawer": "Uang laci dicatat pada hari uangnya berpindah.",
     "monthClosed": "Bulan itu sudah ditutup di Laporan, atau belum menggunakan Bolusi. Pilih tanggal lain, atau buka lagi bulannya.",
-    "beforeLoan": "Tanggal bayar tidak boleh sebelum pinjaman diterima."
+    "beforeLoan": "Tanggal bayar tidak boleh sebelum pinjaman diterima.",
+    "costMonths": "Bulan mulainya terlalu jauh dari hari bayar."
   },
   "method": {
     "cash": "Tunai",
@@ -989,8 +990,8 @@
   },
   "recurring": {
     "title": "Biaya rutin",
-    "summary": "Sewa, listrik, dan biaya bulanan lain",
-    "intro": "Muncul tiap bulan di Perlu dicek sampai dicatat.",
+    "summary": "Sewa, listrik, dan biaya tetap lain",
+    "intro": "Muncul di Perlu dicek saat jatuh tempo, sampai dicatat.",
     "add": "Tambah biaya rutin",
     "new": "Biaya rutin baru",
     "empty": "Belum ada biaya rutin.",
@@ -999,7 +1000,7 @@
     "category": "Kategori",
     "amount": "Biaya biasanya",
     "amountHint": "Jumlah masih bisa diubah saat dicatat.",
-    "dueDay": "Tanggal bayar bulanan",
+    "dueDay": "Tanggal bayar",
     "fewer": "Tanggal sebelumnya",
     "more": "Tanggal berikutnya",
     "dueDayHint": "Tanggal 1 sampai 28.",
@@ -1021,23 +1022,13 @@
     "dueLabel": "Jatuh tempo",
     "reason": "{name} {month}",
     "record": "Catat",
-    "skip": "Lewati bulan ini",
+    "skip": "Lewati kali ini",
     "skipTitle": "Lewati {name} {month}?",
     "skipMessage": "Gunakan jika sudah dibayar di luar Bolusi. {name} {month} akan hilang dari Perlu dicek.",
-    "month": {
-      "jan": "Januari {year}",
-      "feb": "Februari {year}",
-      "mar": "Maret {year}",
-      "apr": "April {year}",
-      "may": "Mei {year}",
-      "jun": "Juni {year}",
-      "jul": "Juli {year}",
-      "aug": "Agustus {year}",
-      "sep": "September {year}",
-      "oct": "Oktober {year}",
-      "nov": "November {year}",
-      "dec": "Desember {year}"
-    }
+    "every": "Dibayar setiap",
+    "nextMonth": "Bulan bayar berikutnya",
+    "missingMonth": "Pilih bulan bayar berikutnya.",
+    "lineEvery": "{amount} · tiap {every}, berikutnya {date}"
   },
   "spend": {
     "empty": "Setelah ini, uang diperkirakan kurang {amount} {day}.",
@@ -1111,5 +1102,19 @@
   "late": {
     "day": "Tanggal",
     "recorded": "Dicatat {date}"
+  },
+  "costMonths": {
+    "label": "Untuk berapa lama?",
+    "start": "Mulai bulan",
+    "range": "{first} sampai {last}",
+    "for": "Untuk {months}",
+    "each": "{amount} per bulan, {months}",
+    "length": {
+      "m1": "1 bulan",
+      "m3": "3 bulan",
+      "m6": "6 bulan",
+      "m12": "1 tahun",
+      "m24": "2 tahun"
+    }
   }
 }

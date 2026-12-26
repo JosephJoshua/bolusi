@@ -508,6 +508,39 @@ export function MoveCashStep({
           {day}
         </View>
       )}
+      {move.months === null ? null : (
+        <View style={styles.gap}>
+          <Text style={styles.fieldLabel}>{tm('money.costMonths.label')}</Text>
+          {move.months.lengths.length === 0 ? null : (
+            <SegmentedControl
+              options={move.months.lengths}
+              value={move.months.length}
+              onChange={move.months.setLength}
+              layout="scroll"
+              size="compact"
+              testID={`${testID}.months`}
+            />
+          )}
+          {move.months.starts.length === 0 ? null : (
+            <View style={styles.gap}>
+              <Text style={styles.fieldLabel}>{tm('money.costMonths.start')}</Text>
+              <SegmentedControl
+                options={move.months.starts}
+                value={move.months.start}
+                onChange={move.months.setStart}
+                layout="scroll"
+                size="compact"
+                testID={`${testID}.monthsFrom`}
+              />
+            </View>
+          )}
+          {move.months.note === null ? null : (
+            <Text style={styles.throughNote} testID={`${testID}.monthsNote`}>
+              {move.months.note}
+            </Text>
+          )}
+        </View>
+      )}
       {categories.length === 0 ? null : (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>

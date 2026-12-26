@@ -266,6 +266,75 @@ test('the tabs a Manajer is not offered are the reports with nothing for them to
   }
 });
 
+test('rent paid for months ahead is a cost of each month, and until then the store’s own', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, line, report } = await setup();
+  const rent = uuidv7(NOV15);
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: rent,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      kind: 'cash_moved',
+      subKind: 'expense',
+      amount: '1200000',
+      reason: 'Sewa ruko',
+      drawer: 'cash',
+      costFrom: '2026-12',
+      costMonths: 12,
+      createdAt: String(NOV15),
+      createdBy: p.ownerUserId,
+    })
+    .execute();
+  const on = (account: string, at: number, debit: number, credit: number) =>
+    line(storeA, account, at, debit, credit, null, rent);
+  await on('prepaid_costs', NOV15, 1_200_000, 0);
+  await on('cash', NOV15, 0, 1_200_000);
+  for (let month = 0; month < 12; month += 1) {
+    const at = Date.parse('2026-12-01T00:00:00+09:00');
+    const first = new Date(at + 9 * HOUR);
+    const start = Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + month, 1) - 9 * HOUR;
+    await on('expense', start, 100_000, 0);
+    await on('prepaid_costs', start, 0, 100_000);
+  }
+  const read = async (id: string, from: string, to: string, open?: object) => {
+    const asked = {
+      report: id,
+      from,
+      to,
+      storeId: storeA,
+      ...(open === undefined ? {} : { open }),
+    };
+    const res = await report(p.ownerUserId, asked);
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+  const value = (tables: ReportRes['tables'], term: string) =>
+    tables.flatMap((table) => table.rows).find((row) => row.term === term)?.values[0] ?? 0;
+  for (const [from, to, cost, ahead, flow] of [
+    ['2026-11-01', '2026-11-30', 0, 1_200_000, -1_200_000],
+    ['2026-12-01', '2026-12-31', -100_000, 1_100_000, 0],
+    // Days still to come count the months that begin in them, in every report alike.
+    ['2026-11-01', '2027-02-28', -300_000, 900_000, -1_200_000],
+  ] as const) {
+    expect(value((await read('profit', from, to)).tables, 'line.costs'), to).toBe(cost);
+    expect(value((await read('balance', from, to)).tables, 'asset.prepaid'), to).toBe(ahead);
+    expect(value((await read('cashflow', from, to)).tables, 'flow.costs'), to).toBe(flow);
+    // `report` checks its jurnal against it.
+    const trial = (await read('accountant', from, to)).tables;
+    expect(value(trial, 'acct.prepaid'), to).toBe(ahead);
+    expect(value(trial, 'acct.unexplained'), to).toBe(0);
+  }
+  const opened = await read('profit', '2026-12-01', '2026-12-31', {
+    table: 'profit',
+    column: 'amount',
+    row: 'costs',
+  });
+  expect(JSON.stringify(opened)).toContain('Sewa ruko');
+  expect(JSON.stringify(opened)).toContain('-100000');
+});
+
 test('Perbandingan toko sets each store beside the period before; a Manajer sees no profit', async () => {
   const { p, storeA, storeB, manager, line, payment, report } = await setup();
   // Sorong Kota charged 1.000.000 in November and spent 200.000; 500.000 in October.

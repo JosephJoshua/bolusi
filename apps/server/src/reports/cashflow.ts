@@ -40,6 +40,8 @@ const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
   [SYSTEM_ACCOUNT.ownerCapital]: 'flow.ownerIn',
   [SYSTEM_ACCOUNT.ownerDraw]: 'flow.ownerOut',
   [SYSTEM_ACCOUNT.expense]: 'flow.costs',
+  // Rent paid months ahead left the drawer or bank once.
+  [SYSTEM_ACCOUNT.prepaidCosts]: 'flow.costs',
   [SYSTEM_ACCOUNT.bankFees]: 'flow.costs',
   [SYSTEM_ACCOUNT.salaries]: 'flow.salaries',
   [SYSTEM_ACCOUNT.staffAdvances]: 'flow.advances',
@@ -78,7 +80,7 @@ export interface DayFlow {
   readonly flow: Flow;
   readonly amount: number;
   /**
-   * Paid for a Biaya rutin, a loan's monthly instalment or an outside technician's repair, so known ahead rather than usual. A
+   * Paid for a Biaya rutin or several months at once, a loan's monthly instalment or an outside technician's repair, so known ahead rather than usual. A
    * repair another of these stores did is neither: what one paid, the other took in.
    */
   readonly known: boolean;
@@ -120,6 +122,7 @@ export async function dayFlows(
       'm.day',
       'c.other',
       sql<boolean>`EXISTS (SELECT 1 FROM money_recurring_settled s WHERE s.entry_id = m.entry_id)
+        OR EXISTS (SELECT 1 FROM money_entries e WHERE e.id = m.entry_id AND e.cost_months > 1)
         OR EXISTS (
           SELECT 1 FROM money_owner_entries p JOIN money_owner_entries l ON l.id = p.loan_id
           WHERE p.id = m.entry_id AND l.due_day IS NOT NULL)

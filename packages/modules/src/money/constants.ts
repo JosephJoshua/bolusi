@@ -393,6 +393,8 @@ export const SYSTEM_ACCOUNT = {
   ownerDraw: 'owner_draw',
   ownerCapital: 'owner_capital',
   expense: 'expense',
+  /** Store costs paid for months still to come (cost-months.ts). */
+  prepaidCosts: 'prepaid_costs',
   /** Kasbon out to staff, still owed back. */
   staffAdvances: 'staff_advances',
   /** Salaries and commission paid, with what was held back of them for kasbon. */

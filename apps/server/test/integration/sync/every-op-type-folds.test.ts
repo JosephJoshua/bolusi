@@ -2082,6 +2082,21 @@ function journey(world: ChainWorld): OpSpec[] {
     {
       type: 'money.recurring_cost_saved',
       entityType: 'money_recurring_cost',
+      entityId: id(0x4be),
+      payload: {
+        name: 'Sewa ruko',
+        category: null,
+        amount: 12_000_000,
+        dueDay: 1,
+        everyMonths: 12,
+        dueMonth: '2025-01',
+        active: true,
+      },
+      schemaVersion: 2,
+    },
+    {
+      type: 'money.recurring_cost_saved',
+      entityType: 'money_recurring_cost',
       entityId: id(0x410),
       payload: { name: 'Wifi', category: 'utilities', amount: 30_000, dueDay: 11, active: true },
     },

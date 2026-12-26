@@ -233,6 +233,8 @@ export const REPORT_TERMS = [
   'asset.money',
   'asset.receivable',
   'asset.advances',
+  /** Store costs paid for months still to come (rent a year ahead). */
+  'asset.prepaid',
   'asset.stock',
   /** Damaged parts set aside as Rusak: still worth their cost until written off or returned. */
   'asset.rusak',
@@ -287,6 +289,7 @@ export const REPORT_TERMS = [
   'acct.unexplained',
   'acct.receivable',
   'acct.advances',
+  'acct.prepaid',
   'acct.stock',
   'acct.rusak',
   'acct.returns',

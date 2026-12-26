@@ -360,7 +360,8 @@ stands, the deposit leaves Cocokkan mutasi and refuses a new tick or a cancel
 outside the cash-out day limit.
 
 A month of a monthly cost (Biaya rutin) is settled by the store cost recorded in the same
-command, at most one month ahead, or skipped by an owner. The server also flags for Perlu
+command, at most the next month it falls due in, or skipped by an owner. A cost paid
+every 3, 6 or 12 months falls due only in those months. The server also flags for Perlu
 dicek (`sync/money-conflicts.ts`): the second cost recorded for a month already paid, or
 skipped by someone else; a payment cancelled after it or its settlement was ticked
 `matched`; a count that shrinks an unsettled difference, also when the earlier count

@@ -70,6 +70,21 @@ async function ledgerAt(db: TenantDb, ids: readonly string[], moments: readonly 
 }
 
 /**
+ * What store costs paid for months not begun by the end of the last day shown (cost-months.ts), as
+ * Laba rugi counts the months of those days.
+ */
+async function prepaidAt(db: TenantDb, ids: readonly string[], beforeMs: number): Promise<number> {
+  const row = await db
+    .selectFrom('moneyLines')
+    .select(sql<string>`COALESCE(SUM(debit - credit), 0)`.as('balance'))
+    .where('storeId', 'in', [...ids])
+    .where('account', '=', SYSTEM_ACCOUNT.prepaidCosts)
+    .where('at', '<', String(beforeMs))
+    .executeTakeFirst();
+  return Number(row?.balance ?? 0);
+}
+
+/**
  * Customers' documents at each moment: what they still owe, what they paid ahead on a servisan or
  * sale (DP), and what they left as a deposit to buy from later (Titipan). One pass over the
  * documents serves every moment.
@@ -149,11 +164,14 @@ export async function standingsAt(
       0,
     );
     const gudang = await gudangBalances(db, ids, at);
+    const prepaid = await prepaidAt(db, ids, period.beforeMs);
     out.push({
       assets: new Map<ReportTerm, number>([
         ['asset.money', ledger.get('money') ?? 0],
         ['asset.receivable', owedBy.owed],
         ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
+        // Rent and other costs paid for months still to come.
+        ['asset.prepaid', prepaid],
         ['asset.stock', stock],
         ['asset.rusak', rusak],
         ['asset.returns', heldIn(entries, 'returns', at)],

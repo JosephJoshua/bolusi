@@ -1658,7 +1658,7 @@
       "overLimit": "Above the bon limit of {limit}"
     },
     "recurring": {
-      "title": "Monthly costs to record"
+      "title": "Regular costs to record"
     },
     "thr": {
       "title": "THR",
@@ -1706,7 +1706,7 @@
       "by": "Cancelled by"
     },
     "recurringTwice": {
-      "title": "Monthly cost recorded again",
+      "title": "Regular cost recorded again",
       "paid": "{name} already recorded this cost. If it was paid only once, cancel one.",
       "skipped": "{name} already skipped this month. Cancel it if it was not paid after all.",
       "other": "Other record",

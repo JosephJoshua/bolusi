@@ -507,6 +507,8 @@ export interface MoneyEntries {
   checkedAt: number | null;
   checkedBy: string | null;
   checkedOutcome: string | null;
+  costFrom: string | null;
+  costMonths: number | null;
   createdAt: number;
   createdBy: string;
   documentId: string | null;
@@ -600,6 +602,8 @@ export interface MoneyRecurringCosts {
   category: string | null;
   createdAt: number;
   dueDay: number;
+  dueMonth: string | null;
+  everyMonths: Generated<number>;
   id: string | null;
   name: string;
   storeId: string;

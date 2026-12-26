@@ -342,6 +342,7 @@ async function recurringToCome(
         kind: 'recurring',
         dueOn,
         amount: cost.amount,
+        months: cost.everyMonths,
         storeId,
         name: cost.name,
       });
@@ -577,7 +578,7 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
       }),
       settings,
       whole: scope.whole,
-      suggestedSafe: scope.whole ? suggestedSafe(forecast) : null,
+      suggestedSafe: scope.whole ? suggestedSafe(forecast, known) : null,
     },
   };
 }
