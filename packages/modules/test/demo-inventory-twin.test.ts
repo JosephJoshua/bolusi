@@ -11,6 +11,7 @@ import { inventoryModule } from '../src/index.js';
 import type { DemoRepairRole } from '../src/repair/demo.js';
 import {
   BRAND,
+  BROKEN_PHOTO,
   COLOUR,
   madeUpInventory,
   PARTS,
@@ -120,6 +121,7 @@ interface Arrival {
   readonly lines: readonly Fields[];
   readonly note: string | null;
   readonly voidReason: string | null;
+  readonly settlementId: string | null;
 }
 const road = (which: (w: World) => string) => async (w: World) => {
   const row = await transferOf(w, which(w));
@@ -129,13 +131,20 @@ const road = (which: (w: World) => string) => async (w: World) => {
     can: row.can,
     lines: row.lines.map((line: Fields) => without(line, 'itemId', 'name')),
     arrivals: (row.arrivals as Arrival[])
-      // The made-up store starts with one voided.
-      .filter((one) => one.voidReason !== 'Dicatat di Kiriman yang salah')
+      // The made-up store starts with one voided, and does what the server does for a decision.
+      .filter(
+        (one) => one.voidReason !== 'Dicatat di Kiriman yang salah' && one.settlementId === null,
+      )
       .map((one) => ({
         qty: one.lines.map((line) => line['qty']),
         note: one.note,
         voidReason: one.voidReason,
       })),
+    damages: row.damages.map((one: { lines: Fields[]; note: string | null; open: boolean }) => [
+      one.lines.map((line) => line['qty']),
+      one.note,
+      one.open,
+    ]),
     settlements: row.settlements.map((one: { lines: Fields[]; reason: string | null }) => ({
       lines: one.lines.map(({ outcome, qty }) => [outcome, qty]),
       reason: one.reason,
@@ -365,6 +374,32 @@ const onSent =
   (step: (w: World, transferId: string) => Promise<unknown>) =>
   async (w: World): Promise<unknown> =>
     step(w, (await send(w)).transferId);
+const receiveBroken = as('receiveTransfer', (w) => ({
+  transferId: w.incoming,
+  lines: [{ itemId: w.first, qty: 1 }],
+  broken: { lines: [{ itemId: w.first, qty: 1 }], photo: BROKEN_PHOTO, note: 'Retak' },
+}));
+const damageOf = async (w: World): Promise<string> =>
+  (await transferOf(w, w.incoming)).damages[0].id;
+const withdrawDamage = async (w: World, over: Fields = {}) =>
+  as('withdrawTransferDamage')(w, {
+    transferId: w.incoming,
+    fromStoreId: w.otherStoreId,
+    damageId: over['damageId'] ?? (await damageOf(w)),
+  });
+const decide = as('decideBroken', (w) => ({
+  transferId: w.broken.id,
+  toStoreId: w.otherStoreId,
+  note: 'Kurang rapi dibungkus',
+  lines: [{ itemId: w.broken.itemId, qty: 1, payer: 'sender' }],
+}));
+/** The two broken screens, back to the Gudang. */
+const sendRusak = as('sendTransfer', (w) => ({
+  toStoreId: w.gudangId,
+  note: null,
+  place: 'rusak',
+  lines: [{ itemId: w.screen, qty: 2 }],
+}));
 const cancel = as('cancelTransfer', (w) => ({ transferId: w.short.id, reason: 'Salah toko' }));
 const settle = as('settleTransfer', (w) => ({
   transferId: w.short.id,
@@ -566,6 +601,43 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     })),
   ),
   'items added in a run by the counter': over(addItems, {}, 'counter'),
+  'options added in a run with what they cost and their prices': async (w) => {
+    const priced = (value: string, price: number) => ({
+      ...oneOption(w.parts, value),
+      counted: 2,
+      unitCost: 21_000,
+      prices: [{ categoryId: w.tenantId, price }],
+    });
+    const { itemIds } = await addItems(w, {
+      items: [priced('Kuning', 61_000), priced('Abu', 61_000), priced('Emas', 75_000)],
+    });
+    const cost = await w.inventory('owner').query('itemCost', { itemId: itemIds[0] });
+    const { rows } = await w.sales('owner').query('itemPrices', { itemIds });
+    return told({
+      average: cost.rows[0].average,
+      prices: (rows as { prices: Fields[] }[]).map(({ prices: [umum] }) => [
+        umum!['price'],
+        umum!['listPrice'],
+        umum!['optionList'],
+      ]),
+    });
+  },
+  'items priced many at once, and those left without a price': async (w) => {
+    const { itemIds } = await addItems(w, { items: [{ name: 'Obeng A' }, { name: 'Obeng B' }] });
+    const unpriced = async () =>
+      (
+        (await w.inventory('owner').query('listItems', { filter: 'unpriced', text: '' })).rows as {
+          id: string;
+        }[]
+      )
+        .filter((row) => itemIds.includes(row.id))
+        .map((row) => itemIds.indexOf(row.id));
+    const before = await unpriced();
+    await w.sales('owner').run('setManyPrices', {
+      prices: [{ itemId: itemIds[0], categoryId: w.tenantId, price: 30_000 }],
+    });
+    return told({ before, after: await unpriced() });
+  },
   'options added to a product': then(over(addOptions), options),
   'an option added that is already there': over(addOptions, { options: [{ value: 'HITAM' }] }),
   'one option added twice': over(addOptions, { options: [{ value: 'Biru' }, { value: 'biru' }] }),
@@ -880,6 +952,63 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     return road(() => transferId)(w);
   }),
   'a Kiriman settled by a manager': over(settle, {}, 'manager'),
+  'some of a Kiriman reported broken': then(
+    over(receiveBroken),
+    road((w) => w.incoming),
+  ),
+  'all that came of a Kiriman reported broken': then(
+    over(receiveBroken, (w) => ({ lines: [{ itemId: w.first, qty: 0 }] })),
+    road((w) => w.incoming),
+  ),
+  'more reported broken than is still to come': over(receiveBroken, (w) => ({
+    broken: { lines: [{ itemId: w.first, qty: 3 }], photo: BROKEN_PHOTO, note: null },
+  })),
+  'broken pieces reported by the counter': over(receiveBroken, {}, 'counter'),
+  'a report of broken pieces taken back': then(
+    over(receiveBroken),
+    withdrawDamage,
+    road((w) => w.incoming),
+  ),
+  'a report of broken pieces taken back twice': async (w) => {
+    await receiveBroken(w);
+    const damageId = await damageOf(w);
+    await withdrawDamage(w, { damageId });
+    return withdrawDamage(w, { damageId });
+  },
+  'broken pieces this store pays for': then(
+    over(decide),
+    road((w) => w.broken.id),
+  ),
+  'broken pieces the other store pays for': then(
+    over(decide, (w) => ({
+      note: null,
+      lines: [{ itemId: w.broken.itemId, qty: 1, payer: 'receiver' }],
+    })),
+    road((w) => w.broken.id),
+  ),
+  'broken pieces decided twice': then(over(decide), over(decide)),
+  'more decided than was reported broken': over(decide, (w) => ({
+    lines: [{ itemId: w.broken.itemId, qty: 2, payer: 'sender' }],
+  })),
+  'broken pieces decided by a manager': over(decide, {}, 'manager'),
+  'broken pieces written off as missing': (w) =>
+    settle(w, {
+      transferId: w.broken.id,
+      lines: [{ itemId: w.broken.itemId, outcome: 'lost', qty: 1 }],
+    }),
+  'Rusak sent to a Gudang': async (w) => {
+    const { transferId } = await sendRusak(w);
+    return road(() => transferId)(w);
+  },
+  'more than Rusak holds sent to a Gudang': over(sendRusak, (w) => ({
+    lines: [{ itemId: w.screen, qty: 3 }],
+  })),
+  'Rusak sent to a shop': over(sendRusak, (w) => ({ toStoreId: w.otherStoreId })),
+  'a Kiriman of Rusak cancelled': async (w) => {
+    const { transferId } = await sendRusak(w);
+    await cancel(w, { transferId });
+    return road(() => transferId)(w);
+  },
   'a Kiriman tracked': over(track),
   'a Kiriman tracked to arrive before it was sent': over(track, (w) => ({
     expectedOn: storeDayBounds(w.now()).start - 30 * DAY,

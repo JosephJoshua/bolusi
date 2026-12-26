@@ -70,6 +70,16 @@ function settlementSource(outcome: Exclude<ReturnOutcome, 'credited'>): StockSou
     // A refusal brings back the very pieces, a replacement their like-for-like swap: either way at
     // what the pieces left at.
     systemCost: leftAt,
+    async voidedBy({ db, tenantId, storeId, sourceId }) {
+      const undone = await (db as Kysely<PurchasingDatabase>)
+        .selectFrom('purchasingReturnUndone')
+        .select('undoneBy')
+        .where('id', '=', sourceId)
+        .where('tenantId', '=', tenantId)
+        .where('storeId', '=', storeId)
+        .executeTakeFirst();
+      return undone?.undoneBy ?? null;
+    },
     async check(input) {
       const { op, sourceId, itemId, qty } = input;
       const db = input.db as Kysely<PurchasingDatabase>;

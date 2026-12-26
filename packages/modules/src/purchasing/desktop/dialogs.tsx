@@ -346,6 +346,7 @@ export interface ReceiveDialogProps {
 function receiveDialogHint(form: ReceiveForm, reviewing: boolean): string | null {
   if (form.waiting !== null) return form.waiting;
   if (form.total === 0) return tp('purchasing.receive.nothing');
+  if (form.odd.message !== null) return form.odd.message;
   if (!reviewing || form.nota === null) return null;
   const { summary } = form.nota;
   const left = [notaGap(summary), notaUnchecked(summary)].filter((one) => one !== null);
@@ -370,7 +371,10 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
       discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.receive.save')}
-      onSubmit={saving.go}
+      // A price far from the last one is asked about first, then a page received before.
+      onSubmit={() => {
+        if (form.odd.passes()) saving.go();
+      }}
       submitDisabled={form.total === 0 || form.waiting !== null}
       hint={receiveDialogHint(form, reviewing)}
       summary={

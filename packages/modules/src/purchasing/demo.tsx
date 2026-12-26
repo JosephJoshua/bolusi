@@ -376,6 +376,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     requireBill: (billId, supplierId) => requireOpenBill(billId, supplierId),
     creditWith: (supplierId) => balances().creditLeft.get(supplierId) ?? 0,
     moveStock: inventory.returnDemoStock,
+    undoStock: inventory.reverseDemoReturn,
+    held: inventory.demoHeld,
   });
 
   const claims = demoClaims({

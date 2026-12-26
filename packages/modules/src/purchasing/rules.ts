@@ -87,6 +87,10 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'creditVoided',
     'creditRefunded',
     'settlementNotCredit',
+    'answerNotFound',
+    'answerUndone',
+    'answerBackdated',
+    'answerIsCredit',
     // Sending a return and noting how it travels (returns/rules.ts, claims/operations.ts).
     'returnSendNotAllowed',
     'returnShippingPaid',

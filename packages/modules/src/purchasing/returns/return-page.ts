@@ -17,13 +17,21 @@ import { sendsReturns } from '../constants.js';
 import { tp } from '../i18n.js';
 import { returnAllows, returnStage } from './machine.js';
 import type { ReturnCreditRow, ReturnDetailRow, ReturnSettlementRow } from './queries.js';
-import { creditWho, lineSettled, OUTCOME_LABEL, PLACE_LABEL, returnChip } from './return-form.js';
+import {
+  creditWho,
+  lineSettled,
+  OUTCOME_LABEL,
+  PLACE_LABEL,
+  recordedAndUndone,
+  returnChip,
+} from './return-form.js';
 
 export type ReturnMove =
   | { readonly kind: 'settle' }
   | { readonly kind: 'message'; readonly shipping: ReturnShippingRow }
   | { readonly kind: 'shipping'; readonly shipping: ReturnShippingRow }
-  | { readonly kind: 'voidCredit'; readonly credit: ReturnCreditRow };
+  | { readonly kind: 'voidCredit'; readonly credit: ReturnCreditRow }
+  | { readonly kind: 'undoAnswer'; readonly answer: ReturnSettlementRow };
 
 export function returnPage(
   row: ReturnDetailRow,
@@ -46,7 +54,7 @@ export function returnPage(
   const settles =
     returnAllows(returnStage(row), 'settle') && who.hasPermission(INVENTORY_PERMISSION.returnParts);
   const sends = shipping !== null && sendsReturns(who);
-  const history = historyRows(row, credits);
+  const history = historyRows(row, credits, who.hasPermission(INVENTORY_PERMISSION.voidReceipt));
   return {
     title: row.supplierName,
     number: row.returnNumber,
@@ -169,16 +177,18 @@ function shippingBlock(shipping: ReturnShippingRow, editable: boolean): RecordBl
   };
 }
 
-/** What the supplier decided, newest first; a voided credit's result is gone, its note stays. */
+/** What the supplier decided, newest first, then what was undone, struck through. */
 function historyRows(
   row: ReturnDetailRow,
   credits: readonly ReturnCreditRow[],
+  undoes: boolean,
 ): readonly RecordRow<ReturnMove>[] {
   return [
     ...row.settlements.map((settlement) =>
       settlementRow(
         settlement,
         credits.find((credit) => credit.id === settlement.id && credit.voidedAt === null),
+        undoes,
       ),
     ),
     ...credits
@@ -194,12 +204,28 @@ function historyRows(
         amount: credit.amount,
         struck: true,
       })),
+    ...row.undone.map((answer) => ({
+      id: `undone.${answer.id}`,
+      title: tp('purchasing.return.undone', { outcome: tp(OUTCOME_LABEL[answer.outcome]) }),
+      detail: [
+        ...answer.lines.map((line) => `${line.name} (${String(line.qty)})`),
+        tp('purchasing.return.reasonLine', { reason: answer.reason }),
+        ...recordedAndUndone(
+          { name: answer.userName, at: answer.at },
+          { name: answer.undoneByName, at: answer.undoneAt },
+        ),
+      ].join('\n'),
+      warning: null,
+      amount: null,
+      struck: true,
+    })),
   ];
 }
 
 function settlementRow(
   settlement: ReturnSettlementRow,
   credit: ReturnCreditRow | undefined,
+  undoes: boolean,
 ): RecordRow<ReturnMove> {
   const at = formatDayTime(settlement.at);
   return {
@@ -224,6 +250,17 @@ function settlementRow(
     ].join('\n'),
     warning: null,
     amount: credit === undefined ? null : credit.amount,
+    ...(settlement.outcome !== 'credited' && undoes
+      ? {
+          action: {
+            id: `undo.${settlement.id}`,
+            label: tp('purchasing.return.undo'),
+            spoken: `${tp('purchasing.return.undo')}: ${tp(OUTCOME_LABEL[settlement.outcome])}, ${at}`,
+            danger: true,
+            move: { kind: 'undoAnswer', answer: settlement },
+          },
+        }
+      : {}),
     ...(credit === undefined
       ? {}
       : {

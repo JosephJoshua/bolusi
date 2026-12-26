@@ -420,6 +420,10 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
   await shoot(page, '08-nota-picked');
 
   await page.getByTestId('purchasing.receive.primary').last().click();
+  // A nota price far from the item's last one is asked about once.
+  await expect(page.getByTestId('purchasing.receive.asks').last()).toBeVisible();
+  await shoot(page, 'odd-price-asked');
+  await page.getByTestId('purchasing.receive.primary').last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Barang masuk ke stok.',
   );

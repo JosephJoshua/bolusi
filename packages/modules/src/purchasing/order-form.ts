@@ -462,7 +462,9 @@ export function receiptWhen(receipt: Pick<ReceiptRow, 'at'>): string {
 }
 
 /** What a delivery brought, as a choice of it names it under its time: "LCD Redmi Note 10 × 2". */
-export function receiptItemsLine(receipt: Pick<ReceiptRow, 'lines'>): string {
+export function receiptItemsLine(receipt: {
+  readonly lines: readonly { readonly name: string; readonly qty: number }[];
+}): string {
   return receipt.lines
     .map((line) => tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }))
     .join(', ');

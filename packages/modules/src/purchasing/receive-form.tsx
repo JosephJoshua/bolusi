@@ -12,6 +12,8 @@ import { formatMoney } from '@bolusi/i18n';
 import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useOddCostCheck, type OddCostCheck } from '../inventory/odd-cost-check.js';
+import { parseRupiah } from '../shared/rupiah.js';
 import { MAX_UNIT_COST } from '../inventory/constants.js';
 import {
   poorPhoto,
@@ -168,6 +170,8 @@ export interface ReceiveForm {
   readonly setNote: (note: string) => void;
   readonly total: number;
   readonly dirty: boolean;
+  /** Which prices stand far from the last ones. */
+  readonly odd: OddCostCheck;
   /**
    * Why it cannot be saved yet: a page still being read may list parts that would be received as 0.
    * Null when nothing is waited for.
@@ -264,6 +268,16 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
   );
   const counts = { ...filled.counts, ...typedNow(typedCounts, match) };
   const prices = { ...filled.prices, ...typedNow(typedPrices, match) };
+  const odd = useOddCostCheck(
+    order.lines.map((line) => ({
+      itemId: line.itemId,
+      name: line.name,
+      unitCost:
+        (counts[line.itemId] ?? 0) > 0
+          ? parseRupiah(prices[line.itemId] ?? '', MAX_UNIT_COST)
+          : null,
+    })),
+  );
 
   const take = (): void => {
     if (capturePhoto === undefined) return;
@@ -348,8 +362,11 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
       note !== '' ||
       pages.length > 0 ||
       Object.values(prices).some((digits) => digits !== ''),
+    odd,
     waiting: reading ? tp('purchasing.receive.nota.waiting') : null,
-    save: () => saveReceipt(counts, note, prices, wordsToKeep(match, confirmed, picks)),
+    save: () => {
+      if (odd.passes()) saveReceipt(counts, note, prices, wordsToKeep(match, confirmed, picks));
+    },
     nota,
   };
 }

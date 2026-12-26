@@ -3764,7 +3764,10 @@ export function demoRepairRuntime(
     statementFile: () => demoStatement(ledger as unknown as Pick<MoneyPort, 'query'>, HARNESS_NOW),
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
+    photoUri: placeholderUri,
     takePrices: (prices) => salesDemo?.takePrices(prices),
+    priceSet: (id, categoryId, own) => salesDemo?.priceSet(id, categoryId, own) ?? null,
+    priced: (itemId) => salesDemo?.priced(itemId) ?? true,
     waited: () => ({
       tickets: [...tickets]
         .filter((t) => t.location === 'in_store')

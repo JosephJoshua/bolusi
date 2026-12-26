@@ -19,12 +19,13 @@ import {
 import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
 
 import { MAX_SELL_PRICE } from '../constants.js';
+import { costWarning } from '../cost-warning.js';
 import { tsales } from '../i18n.js';
 import {
-  costWarning,
   fieldNote,
   PRICE_EDIT_LABEL,
   PRICE_EDIT_TITLE,
+  ofOption,
   priceEdits,
   priceNote,
   productPricesNote,
@@ -55,7 +56,7 @@ export function ItemPrices({
   onBack,
   testID,
 }: ItemPricesProps): React.JSX.Element {
-  const editors = priceEdits(useSalesRuntime(), forProduct);
+  const runtime = useSalesRuntime();
   const [retry, setRetry] = useState(0);
   const prices = useItemPrices(itemId, retry);
   const id = `${testID}.prices`;
@@ -67,38 +68,41 @@ export function ItemPrices({
         onRetry={() => setRetry((n) => n + 1)}
         testID={`${id}.query`}
       >
-        {(lines) => (
-          <View>
-            {forProduct ? (
-              <Text style={styles.note} testID={`${id}.forProduct`}>
-                {productPricesNote(lines)}
-              </Text>
-            ) : null}
-            {lines.map((line, index) => (
-              <PriceRow
-                key={line.categoryId}
-                line={line}
-                cost={cost}
-                first={index === 0}
-                testID={id}
-              />
-            ))}
-            {editors.length === 0 ? null : (
-              // Three never fit one phone row: stacked, so they do not wrap 2+1.
-              <View style={editors.length > 2 ? styles.actionsStacked : styles.actions}>
-                {editors.map((list) => (
-                  <TextButton
-                    key={list}
-                    label={tsales(PRICE_EDIT_LABEL[list])}
-                    edge="start"
-                    onPress={() => onEdit(list)}
-                    testID={`${id}.edit.${list}`}
-                  />
-                ))}
-              </View>
-            )}
-          </View>
-        )}
+        {(lines) => {
+          const editors = priceEdits(runtime, forProduct, lines);
+          return (
+            <View>
+              {forProduct ? (
+                <Text style={styles.note} testID={`${id}.forProduct`}>
+                  {productPricesNote(lines)}
+                </Text>
+              ) : null}
+              {lines.map((line, index) => (
+                <PriceRow
+                  key={line.categoryId}
+                  line={line}
+                  cost={cost}
+                  first={index === 0}
+                  testID={id}
+                />
+              ))}
+              {editors.length === 0 ? null : (
+                // Three never fit one phone row: stacked, so they do not wrap 2+1.
+                <View style={editors.length > 2 ? styles.actionsStacked : styles.actions}>
+                  {editors.map((list) => (
+                    <TextButton
+                      key={list}
+                      label={tsales(PRICE_EDIT_LABEL[list])}
+                      edge="start"
+                      onPress={() => onEdit(list)}
+                      testID={`${id}.edit.${list}`}
+                    />
+                  ))}
+                </View>
+              )}
+            </View>
+          );
+        }}
       </QueryView>
     </Section>
   );
@@ -264,15 +268,18 @@ function PriceForm({
       testID={testID}
     >
       <Text
-        style={forProduct || list === 'option' ? styles.itemOfProduct : styles.item}
+        style={forProduct || ofOption(list) ? styles.itemOfProduct : styles.item}
         testID={`${testID}.item`}
       >
         {itemName}
       </Text>
-      {forProduct || list === 'option' ? (
+      {forProduct || ofOption(list) ? (
         <Text style={styles.productNote} testID={`${testID}.forProduct`}>
-          {list === 'option'
-            ? tsales('sales.prices.optionOnly', { option: optionName ?? itemName })
+          {ofOption(list)
+            ? tsales(
+                list === 'option' ? 'sales.prices.optionOnly' : 'sales.prices.storeOptionOnly',
+                { option: optionName ?? itemName },
+              )
             : tsales('sales.prices.forProduct')}
         </Text>
       ) : null}

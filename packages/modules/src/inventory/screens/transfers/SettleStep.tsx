@@ -10,7 +10,7 @@ import { limitText } from '../../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti } from '../../i18n.js';
 import { useSettleTransfer } from '../../transfers/actions.js';
-import { settleLines, settleTitle } from '../../transfers/form.js';
+import { placeWord, settleLines, settleOpen, settleTitle } from '../../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../../transfers/operations.js';
 import type { TransferDetailRow } from '../../transfers/queries.js';
 import { overSettleCaption } from '../../transfers/view.js';
@@ -60,7 +60,7 @@ export function SettleStep({
     >
       <Rows>
         {settleLines(transfer).map((line) => {
-          const open = over ? -line.missing : line.missing;
+          const open = settleOpen(line);
           const back = counts.back[line.itemId] ?? 0;
           const lost = counts.lost[line.itemId] ?? 0;
           return (
@@ -83,14 +83,20 @@ export function SettleStep({
                   decreaseLabel={ti('inventory.stepper.decrease')}
                   increaseLabel={ti('inventory.stepper.increase')}
                   limitLabel={limitText}
-                  caption={overSettleCaption(line, counts.arrived[line.itemId] ?? 0)}
+                  caption={overSettleCaption(
+                    line,
+                    counts.arrived[line.itemId] ?? 0,
+                    transfer.place,
+                  )}
                   testID={`${testID}.line.${line.itemId}.arrived`}
                 />
               ) : (
                 // Two steppers are two questions: more room between them than inside one.
                 <View style={styles.steppers}>
                   <QuantityStepper
-                    label={ti('inventory.transfer.settle.back')}
+                    label={ti('inventory.transfer.settle.back', {
+                      place: placeWord(transfer.place),
+                    })}
                     value={back}
                     onChange={(qty) => set('back', line.itemId, qty)}
                     min={0}

@@ -2,7 +2,7 @@
 // return in full, and the next return number. What is still out is read from the settlements on
 // every read (state.ts); nothing on a return is rewritten. Parts and counts are read by whoever buys
 // for the store; credit amounts only with "Tagihan supplier" (`returnCredits`).
-import { sql, type ExpressionBuilder } from 'kysely';
+import { sql, type ExpressionBuilder, type Kysely } from 'kysely';
 import { z } from 'zod';
 
 import {
@@ -15,10 +15,12 @@ import {
 } from '@bolusi/core';
 
 import { deviceCode } from '../../shared/device-code.js';
+import { isReversible } from '../../inventory/rules.js';
+import type { InventoryDatabase } from '../../inventory/schema.js';
 import { userNames } from '../../shared/user-names.js';
 import { PURCHASING_PERMISSION, type ReturnOutcome } from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
-import { loadReturnState, type ReturnLineState } from './state.js';
+import { answerStock, loadReturnState, type ReturnLineState } from './state.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
 
@@ -43,11 +45,22 @@ export interface ReturnSettlementRow {
   readonly at: number;
   readonly userName: string | null;
   readonly note: string | null;
-  readonly lines: readonly {
-    readonly itemId: string;
-    readonly name: string;
-    readonly qty: number;
-  }[];
+  readonly lines: readonly ReturnAnswerLine[];
+  /** What it brought in is all still here, so it can be undone. Never true for a credited one. */
+  readonly reversible: boolean;
+}
+
+export interface ReturnAnswerLine {
+  readonly itemId: string;
+  readonly name: string;
+  readonly qty: number;
+}
+
+/** An answer an owner undid, kept in the return's history. */
+export interface UndoneAnswerRow extends Omit<ReturnSettlementRow, 'reversible'> {
+  readonly undoneAt: number;
+  readonly undoneByName: string | null;
+  readonly reason: string;
 }
 
 export interface ReturnDetailRow extends ReturnRow {
@@ -56,6 +69,8 @@ export interface ReturnDetailRow extends ReturnRow {
   readonly lines: readonly ReturnLineState[];
   /** Newest first. */
   readonly settlements: readonly ReturnSettlementRow[];
+  /** Newest first. */
+  readonly undone: readonly UndoneAnswerRow[];
 }
 
 function storeReturns(qctx: Qctx) {
@@ -198,21 +213,38 @@ export async function getReturnHandler(
     .orderBy('at', 'desc')
     .orderBy('id', 'desc')
     .execute();
+  const undone = await qctx.db
+    .selectFrom('purchasingReturnUndone')
+    .select(['id', 'outcome', 'note', 'settledBy', 'settledAt', 'undoneBy', 'undoneAt', 'reason'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('returnId', '=', raw.id)
+    .orderBy('undoneAt', 'desc')
+    .orderBy('id', 'desc')
+    .execute();
+  const answers = [...settlements, ...undone].map((answer) => answer.id);
   const settledLines =
-    settlements.length === 0
+    answers.length === 0
       ? []
       : await qctx.db
           .selectFrom('purchasingReturnSettlementLines')
           .select(['settlementId', 'itemId', 'qty'])
           .where('tenantId', '=', qctx.tenantId)
-          .where(
-            'settlementId',
-            'in',
-            settlements.map((settlement) => settlement.id),
-          )
+          .where('settlementId', 'in', answers)
           .execute();
-  const names = await userNames(qctx.db, [raw.sentBy, ...settlements.map((s) => s.userId)]);
+  const names = await userNames(qctx.db, [
+    raw.sentBy,
+    ...settlements.map((s) => s.userId),
+    ...undone.flatMap((s) => [s.settledBy, s.undoneBy]),
+  ]);
   const itemName = new Map(state.lines.map((line) => [line.itemId, line.name]));
+  const linesOf = (answerId: string): readonly ReturnAnswerLine[] =>
+    settledLines
+      .filter((line) => line.settlementId === answerId)
+      .map((line) => ({
+        itemId: line.itemId,
+        name: itemName.get(line.itemId) ?? '',
+        qty: Number(line.qty),
+      }));
   return {
     rows: [
       {
@@ -220,19 +252,37 @@ export async function getReturnHandler(
         sentBy: raw.sentBy,
         sentByName: names.get(raw.sentBy) ?? null,
         lines: state.lines,
-        settlements: settlements.map((settlement) => ({
-          id: settlement.id,
-          outcome: settlement.outcome as ReturnOutcome,
-          at: Number(settlement.at),
-          userName: names.get(settlement.userId) ?? null,
-          note: settlement.note,
-          lines: settledLines
-            .filter((line) => line.settlementId === settlement.id)
-            .map((line) => ({
-              itemId: line.itemId,
-              name: itemName.get(line.itemId) ?? '',
-              qty: Number(line.qty),
-            })),
+        settlements: await Promise.all(
+          settlements.map(async (settlement) => {
+            const outcome = settlement.outcome as ReturnOutcome;
+            const lines = linesOf(settlement.id);
+            return {
+              id: settlement.id,
+              outcome,
+              at: Number(settlement.at),
+              userName: names.get(settlement.userId) ?? null,
+              note: settlement.note,
+              lines,
+              reversible:
+                outcome !== 'credited' &&
+                (await isReversible(
+                  qctx.db as unknown as Kysely<InventoryDatabase>,
+                  { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+                  answerStock(outcome, lines, state.lines),
+                )),
+            };
+          }),
+        ),
+        undone: undone.map((answer) => ({
+          id: answer.id,
+          outcome: answer.outcome as ReturnOutcome,
+          at: Number(answer.settledAt),
+          userName: names.get(answer.settledBy) ?? null,
+          note: answer.note,
+          lines: linesOf(answer.id),
+          undoneAt: Number(answer.undoneAt),
+          undoneByName: names.get(answer.undoneBy) ?? null,
+          reason: answer.reason,
         })),
       },
     ],

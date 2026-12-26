@@ -199,3 +199,65 @@ describe('withTrailingRow', () => {
     expect(result[1]!.cells).toEqual({});
   });
 });
+
+describe('pasting into set rows by name', () => {
+  const PRICES = [
+    { id: 'name', label: 'Nama', readOnly: true },
+    { id: 'umum', label: 'Harga Umum', aliases: ['Umum'] },
+    { id: 'agen', label: 'Harga Agen', aliases: ['Agen'] },
+  ];
+  const rows = [
+    row({ name: 'LCD A03', umum: '1' }),
+    row({ name: 'Baterai A03' }),
+    row({ name: 'Kabel' }),
+    row({ name: 'Kabel' }),
+  ];
+  const paste = (block: string[][], selection = at(0, 0)) =>
+    pasteBlock({
+      rows,
+      columns: PRICES,
+      selection,
+      block,
+      match: { column: 'name', names: (r) => [r.cells['name'] ?? ''] },
+    })!;
+
+  it('puts each named line on its row, whatever the order, and says which names it left out', () => {
+    const result = paste([
+      ['Agen', 'Nama', 'Merek'],
+      ['20', 'baterai a03', 'x'],
+      ['10', 'LCD A03', 'x'],
+      ['5', 'Tidak ada', 'x'],
+      ['6', 'Kabel', 'x'],
+    ]);
+    expect(result.rows.map((r) => r.cells['agen'])).toEqual(['10', '20', undefined, undefined]);
+    expect(result.rows[0]!.cells).toEqual({ name: 'LCD A03', umum: '1', agen: '10' });
+    expect(result.ignored).toEqual(['Merek']);
+    // Two rows are called Kabel: neither is guessed at.
+    expect(result.unmatched).toEqual(['Tidak ada', 'Kabel']);
+  });
+
+  it('leaves out a name that came twice with different prices, and a blank changes nothing', () => {
+    const result = paste([
+      ['Nama', 'Umum', 'Agen'],
+      ['Baterai A03', '20', '15'],
+      ['LCD A03', '', '9'],
+      ['Baterai A03', '30', '15'],
+      ['LCD A03', '', '9'],
+    ]);
+    expect(result.repeated).toEqual(['Baterai A03']);
+    expect(result.rows.map((r) => r.cells['umum'])).toEqual(['1', undefined, undefined, undefined]);
+    expect(result.rows[0]!.cells['agen']).toBe('9');
+    expect(result.unmatched).toEqual([]);
+  });
+
+  it('matches without headings when the block starts on the names', () => {
+    const result = paste([['Baterai A03', '20']]);
+    expect(result.rows.map((r) => r.cells['umum'])).toEqual(['1', '20', undefined, undefined]);
+  });
+
+  it('pastes plain prices downward and adds no row past the last', () => {
+    const result = paste([['7'], ['8'], ['9']], at(2, 1));
+    expect(result.rows).toHaveLength(4);
+    expect(result.rows.map((r) => r.cells['umum'])).toEqual(['1', undefined, '7', '8']);
+  });
+});

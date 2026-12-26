@@ -130,6 +130,8 @@ import { repairStoreJobsMigration } from './134-repair-store-jobs.js';
 import { repairStoreJobOutcomesMigration } from './135-repair-store-job-outcomes.js';
 import { repairSeparatedCustomersMigration } from './136-repair-separated-customers.js';
 import { mediaReadingAskedMigration } from './137-media-reading-asked.js';
+import { purchasingReturnUndoneMigration } from './138-purchasing-return-undone.js';
+import { inventoryTransferDamageMigration } from './139-inventory-transfer-damage.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -264,6 +266,8 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   repairStoreJobOutcomesMigration,
   repairSeparatedCustomersMigration,
   mediaReadingAskedMigration,
+  purchasingReturnUndoneMigration,
+  inventoryTransferDamageMigration,
 ];
 
 export interface RunMigrationsOptions {

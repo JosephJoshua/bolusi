@@ -4,7 +4,11 @@
 import { initI18n } from '@bolusi/i18n';
 import idInventoryCatalog from '@bolusi/modules/inventory/i18n/id.json';
 import enInventoryCatalog from '@bolusi/modules/inventory/i18n/en.json';
-import { registerInventoryCatalog } from '@bolusi/modules/inventory/desktop';
+import {
+  InventoryRuntimeProvider,
+  registerInventoryCatalog,
+  type InventoryRuntime,
+} from '@bolusi/modules/inventory/desktop';
 import idPurchasingCatalog from '@bolusi/modules/purchasing/i18n/id.json';
 import enPurchasingCatalog from '@bolusi/modules/purchasing/i18n/en.json';
 import {
@@ -95,6 +99,8 @@ const nota = (...lines: (readonly [string, number, number])[]): ReadNotaRes => (
 function open(
   readings: readonly (ReadNotaRes | 'unavailable' | 'notYet' | Promise<ReadNotaRes>)[],
   order = ORDER,
+  /** What each part cost last. */
+  lastCosts: readonly { readonly itemId: string; readonly unitCost: number }[] = [],
 ) {
   const run = vi.fn((name: string, input: unknown) => {
     void input;
@@ -119,13 +125,20 @@ function open(
       return typeof reading === 'string' ? { kind: reading } : { kind: 'read', result: reading };
     },
   } as unknown as PurchasingRuntime;
+  const inventory = {
+    query: () => Promise.resolve({ rows: lastCosts, nextCursor: null }),
+    subscribe: () => () => undefined,
+    hasPermission: () => true,
+  } as unknown as InventoryRuntime;
   render(
     <TooltipProvider>
-      <PurchasingRuntimeProvider runtime={runtime}>
-        <LeftAsProvider personId="u">
-          <Reopened order={order} />
-        </LeftAsProvider>
-      </PurchasingRuntimeProvider>
+      <InventoryRuntimeProvider runtime={inventory}>
+        <PurchasingRuntimeProvider runtime={runtime}>
+          <LeftAsProvider personId="u">
+            <Reopened order={order} />
+          </LeftAsProvider>
+        </PurchasingRuntimeProvider>
+      </InventoryRuntimeProvider>
     </TooltipProvider>,
   );
   return async (): Promise<unknown> => {
@@ -257,6 +270,22 @@ it('asks before saving a page photographed twice, and saves a real repeat', asyn
   fireEvent.click(byTestId('purchasing.desk.receive.submit'));
   fireEvent.click(byTestId(`${NOTA}.repeatAsk.cancel`));
   expect(valueOf(`${NOTA}.row.1.qty`)).toBe('4');
+  fireEvent.click(byTestId('purchasing.desk.receive.submit'));
+  fireEvent.click(byTestId(`${NOTA}.repeatAsk.confirm`));
+  expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 4 }, { itemId: 'bat' }] });
+});
+
+it('asks about a price far from the last one before the page photographed twice, each once', async () => {
+  const twice = nota(['lcd samsung a14', 2, 20_000]);
+  const save = open([twice, twice], ORDER, [{ itemId: 'lcd', unitCost: 200_000 }]);
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.row.1`);
+  fireEvent.click(byTestId(`${NOTA}.add`));
+  await screen.findByTestId(`${NOTA}.repeat`);
+  await screen.findByTestId(`${NOTA}.row.1.odd`);
+  fireEvent.click(byTestId('purchasing.desk.receive.submit'));
+  expect(screen.queryByTestId(`${NOTA}.repeatAsk.confirm`)).toBeNull();
+  expect(byTestId('purchasing.desk.receive').textContent).toContain('Tekan lagi untuk menyimpan.');
   fireEvent.click(byTestId('purchasing.desk.receive.submit'));
   fireEvent.click(byTestId(`${NOTA}.repeatAsk.confirm`));
   expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 4 }, { itemId: 'bat' }] });

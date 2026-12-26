@@ -17,6 +17,7 @@ import {
 } from '../src/inventory/cost.js';
 import { landedCosts } from '../src/purchasing/bills/landed.js';
 import { inventoryOperations } from '../src/inventory/operations.js';
+import { costFar } from '../src/inventory/odd-cost.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '../src/role-abilities.js';
 import type { ItemCostRow } from '../src/inventory/queries.js';
 import type { ReceiptCostRow } from '../src/purchasing/queries.js';
@@ -323,6 +324,61 @@ describe('buy prices at receiving', () => {
     const declared = inventoryOperations({} as never, {} as never, {} as never, {} as never);
     expect(declared['inventory.stock_costed']!.read).toBe('inventory.read_cost');
     expect(declared['inventory.stock_received']!.read).toBe('inventory.read');
+  });
+
+  test('a price far from the last one is told apart, until it is put right', async () => {
+    const h = await harness(7313);
+    const { lcd, battery, orderId } = await placed(h);
+    const receive = (unitCost: number) =>
+      h.purchasing(
+        'receiveOrder',
+        { orderId, lines: [{ itemId: lcd, qty: 1, unitCost }] },
+        h.storeOwnerId,
+      );
+    const last = async (beforeMovementId: string | null = null) =>
+      (
+        await h.queryInventory(
+          'lastCosts',
+          { itemIds: [lcd, battery], beforeMovementId },
+          h.storeOwnerId,
+        )
+      ).rows;
+    expect(await last()).toEqual([]);
+    await receive(185_000);
+    expect(await last()).toEqual([{ itemId: lcd, unitCost: 185_000 }]);
+    await receive(1_850_000);
+    const [, wrong] = (await orderCosts(h, orderId)).sort((a, b) => a.unitCost! - b.unitCost!);
+    const odd = async () =>
+      (
+        await h.queryInventory(
+          'oddCosts',
+          { movementIds: (await orderCosts(h, orderId)).map((row) => row.movementId) },
+          h.storeOwnerId,
+        )
+      ).rows;
+    expect(await odd()).toEqual([
+      expect.objectContaining({
+        movementId: wrong!.movementId,
+        itemName: 'LCD Redmi Note 10 + frame',
+        qty: 1,
+        unitCost: 1_850_000,
+        lastCost: 185_000,
+      }),
+    ]);
+    // Correcting it, the price before it is the one to compare with, not its own.
+    expect(await last(wrong!.movementId)).toEqual([{ itemId: lcd, unitCost: 185_000 }]);
+    await h.runInventory(
+      'priceStock',
+      { movementId: wrong!.movementId, unitCost: 190_000 },
+      h.storeOwnerId,
+    );
+    expect(await odd()).toEqual([]);
+    expect([costFar(200, 100), costFar(199, 100), costFar(50, 100), costFar(51, 100)]).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
   });
 
   test('a fix replaces the price; a price on anything but a delivery is refused', async () => {
@@ -729,7 +785,7 @@ describe('Harga modal awal: the opening cost of stock that was counted, not boug
     });
   });
 
-  test('only someone who reads costs, only once, and only on a count', async () => {
+  test('only someone who reads costs, and only on a count of a part with no other cost', async () => {
     const h = await harness(7331);
     const itemId = await counted(h);
     await expectRefused(
@@ -737,11 +793,6 @@ describe('Harga modal awal: the opening cost of stock that was counted, not boug
       'PERMISSION_DENIED',
     );
     await h.runInventory('setOpeningCost', { itemId, unitCost: 150_000 }, h.ownerId);
-    // Once a cost exists, the command finds nothing to set and the rule refuses a forged one.
-    await expectRefused(
-      h.runInventory('setOpeningCost', { itemId, unitCost: 1 }, h.ownerId),
-      'VALIDATION_FAILED',
-    );
     const op = (await h.ownOps()).find((o) => o.type === 'inventory.opening_cost_set')!;
     const { lcd, orderId } = await placed(h);
     await h.purchasing(
@@ -760,6 +811,41 @@ describe('Harga modal awal: the opening cost of stock that was counted, not boug
       h.checkRule({ ...op, entityId: received, payload: { itemId: lcd, unitCost: 5 } }),
       'ENTITY_NOT_FOUND',
       'inventory.refusal.notCounted',
+    );
+  });
+
+  test('a mistyped one is corrected on its count, also after a priced delivery', async () => {
+    const h = await harness(7332);
+    const { lcd, orderId } = await placed(h);
+    await h.runInventory('setOpeningCost', { itemId: lcd, unitCost: 1_500_000 }, h.ownerId);
+    const { opening } = await cost(h, lcd);
+    expect(opening).toMatchObject({ unitCost: 1_500_000 });
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 3, unitCost: 190_000 }] },
+      h.storeOwnerId,
+    );
+    await expectRefused(
+      h.runInventory('setOpeningCost', { itemId: lcd, unitCost: 150_000 }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    await h.runInventory('setOpeningCost', { itemId: lcd, unitCost: 150_000 }, h.ownerId);
+    // (1 × 150.000 + 3 × 190.000) ÷ 4.
+    expect(await cost(h, lcd)).toMatchObject({
+      average: 180_000,
+      openingFrom: null,
+      opening: { movementId: opening!.movementId, unitCost: 150_000 },
+    });
+    // The server takes the correction, and still no first price on a later count.
+    const ops = await h.ownOps();
+    const fixed = ops.filter((o) => o.type === 'inventory.opening_cost_set').at(-1)!;
+    await expect(h.checkRule(fixed)).resolves.toBeUndefined();
+    await h.runInventory('countStock', { counts: [{ itemId: lcd, counted: 5 }] }, h.ownerId);
+    const later = (await h.ownOps()).filter((o) => o.type === 'inventory.stock_counted').at(-1)!;
+    await expectRefused(
+      h.checkRule({ ...fixed, entityId: later.entityId }),
+      'VALIDATION_FAILED',
+      'inventory.refusal.openingCostTaken',
     );
   });
 

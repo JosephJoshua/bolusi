@@ -321,13 +321,24 @@ export function outcomeHint(outcome: ReturnOutcome, lines: readonly ReturnLineSt
 
 /** Who recorded a voided credit and who voided it, each with when. */
 export function creditWho(credit: ReturnCreditRow): readonly string[] {
+  return recordedAndUndone(
+    { name: credit.createdByName, at: credit.createdAt },
+    { name: credit.voidedByName, at: credit.voidedAt ?? 0 },
+  );
+}
+
+/** Who recorded something on a return and who undid it, each with when. */
+export function recordedAndUndone(
+  recorded: { readonly name: string | null; readonly at: number },
+  undone: { readonly name: string | null; readonly at: number },
+): readonly string[] {
   const who = (
     key: 'purchasing.return.creditRecorded' | 'purchasing.return.creditVoidedBy',
     name: string | null,
     at: number,
   ) => (name === null ? formatDayTime(at) : tp(key, { name, date: formatDayTimeInText(at) }));
   return [
-    who('purchasing.return.creditRecorded', credit.createdByName, credit.createdAt),
-    who('purchasing.return.creditVoidedBy', credit.voidedByName, credit.voidedAt ?? 0),
+    who('purchasing.return.creditRecorded', recorded.name, recorded.at),
+    who('purchasing.return.creditVoidedBy', undone.name, undone.at),
   ];
 }

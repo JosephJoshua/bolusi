@@ -53,7 +53,8 @@ import { LabelDialog } from './LabelDialog.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
 import { WaitedItemSection } from './WaitedItem.js';
 import { SendDialog } from './transfer-dialogs.js';
-import { useArchiveMessage, type StockAsk } from '../elsewhere-view.js';
+import { useArchiveMessage, useSendRusak, type StockAsk } from '../elsewhere-view.js';
+import { sentNotice } from '../transfers/form.js';
 
 export interface PartPaneProps {
   readonly itemId: string;
@@ -76,7 +77,8 @@ type Task =
   | 'reorder'
   | 'pack'
   | 'consignment'
-  | 'opening'
+  /** Modal awal, over the one typed before; null for the first. */
+  | { readonly opening: number | null }
   | 'labels'
   | { readonly ask: StockAsk }
   | { readonly warranty: number | null }
@@ -125,6 +127,7 @@ export function PartPane({
     reloadNonce,
   );
   const archiveMessage = useArchiveMessage(part, task === 'archive');
+  const sendRusak = useSendRusak();
   const shown = done ?? notice;
 
   const setArchived = (row: ItemDetailRow, archived: boolean): void => {
@@ -352,9 +355,9 @@ export function PartPane({
         {seesCosts && !row.service ? (
           <PartCostSection
             itemId={row.id}
-            onSetOpening={() => {
+            onSetOpening={(opening) => {
               say(null);
-              setTask('opening');
+              setTask({ opening });
             }}
           />
         ) : null}
@@ -527,7 +530,8 @@ export function PartPane({
       ...(canCount && !row.archived && row.onHand > 0 ? (['toRusak'] as const) : []),
       ...(canRestore && row.rusak > 0 ? (['fromRusak'] as const) : []),
     ];
-    if (moves.length === 0) return null;
+    const back = sendRusak(row);
+    if (moves.length === 0 && back === null) return null;
     return (
       <div className="-ml-2 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
         {moves.map((move) => (
@@ -543,11 +547,36 @@ export function PartPane({
             data-testid={`inventory.desk.part.${move}`}
           />
         ))}
+        {back === null ? null : (
+          <Button
+            label={ti('inventory.transfer.rusak.action')}
+            variant="text"
+            onClick={() => {
+              say(null);
+              setTask({ ask: back });
+            }}
+            disabled={runner.busy}
+            data-testid="inventory.desk.part.sendRusak"
+          />
+        )}
       </div>
     );
   }
 
   function renderTask(row: ItemDetailRow): React.JSX.Element | null {
+    if (typeof task === 'object' && 'opening' in task) {
+      return (
+        <OpeningCostDialog
+          part={row}
+          saved={task.opening}
+          onClose={() => setTask('none')}
+          onDone={() => {
+            setTask('none');
+            setDone(ti('inventory.opening.done'));
+          }}
+        />
+      );
+    }
     if (typeof task === 'object' && 'warranty' in task) {
       return (
         <SupplierWarrantyDialog
@@ -565,12 +594,16 @@ export function PartPane({
     if (typeof task === 'object') {
       return (
         <SendDialog
-          mode="ask"
+          mode={task.ask.place === 'rusak' ? 'send' : 'ask'}
           start={task.ask}
           onClose={() => setTask('none')}
           onDone={() => {
             setTask('none');
-            setDone(ti('inventory.request.done.asked'));
+            setDone(
+              ti(
+                task.ask.place === 'rusak' ? sentNotice(task.ask) : 'inventory.request.done.asked',
+              ),
+            );
           }}
         />
       );
@@ -588,17 +621,6 @@ export function PartPane({
             onDone={() => {
               setTask('none');
               setDone(ti(`inventory.rusak.${task}.done`));
-            }}
-          />
-        );
-      case 'opening':
-        return (
-          <OpeningCostDialog
-            part={row}
-            onClose={() => setTask('none')}
-            onDone={() => {
-              setTask('none');
-              setDone(ti('inventory.opening.done'));
             }}
           />
         );

@@ -36,6 +36,8 @@ export interface PickPartStepProps {
   readonly onCancel: () => void;
   /** Also shows the pieces kept in Rusak, for steps that can take them (a supplier return). */
   readonly withRusak?: boolean | undefined;
+  /** Offers only the parts with pieces in Rusak, for sending broken parts back to a Gudang. */
+  readonly from?: 'rusak' | undefined;
   /** Offers to add what was searched for as a new item, for whoever may add one. */
   readonly onAddNew?: ((name: string) => void) | undefined;
   /**
@@ -53,6 +55,7 @@ export function PickPartStep({
   onPick,
   onCancel,
   withRusak = false,
+  from,
   onAddNew,
   owner = null,
   testID = 'inventory.pick',
@@ -72,10 +75,11 @@ export function PickPartStep({
           filter: 'active',
           stockOnly: true,
           owner,
+          inRusak: from === 'rusak',
           limit: PICK_LIMIT,
         })
       ).rows,
-    `pick:${searchText}:${owner ?? ''}:${String(reloadNonce)}`,
+    `pick:${searchText}:${owner ?? ''}:${from ?? ''}:${String(reloadNonce)}`,
   );
 
   /** A scanned code adds its part when it names exactly one; otherwise it is searched for. */
@@ -87,7 +91,8 @@ export function PickPartStep({
       .then((page) => page.rows)
       .catch(() => []);
     const only = found.length === 1 ? found[0] : undefined;
-    if (only !== undefined && !only.archived) onPick(only);
+    const offered = only !== undefined && !only.archived && (from !== 'rusak' || only.rusak > 0);
+    if (offered) onPick(only);
     else setText(code);
   };
 
@@ -128,7 +133,13 @@ export function PickPartStep({
         {(rows) =>
           rows.length === 0 ? (
             <Text style={[styles.muted, styles.empty]}>
-              {searchText === '' ? ti('inventory.pick.empty') : ti('inventory.pick.noMatches')}
+              {ti(
+                searchText !== ''
+                  ? 'inventory.pick.noMatches'
+                  : from === 'rusak'
+                    ? 'inventory.transfer.rusak.pick'
+                    : 'inventory.pick.empty',
+              )}
             </Text>
           ) : (
             <Rows style={[styles.choices, bleedMargins(bleed)]}>
@@ -137,7 +148,7 @@ export function PickPartStep({
                   key={row.id}
                   row={row}
                   note={picked.has(row.id) ? ti('inventory.pick.onList') : row.code}
-                  withRusak={withRusak}
+                  withRusak={withRusak || from === 'rusak'}
                   onPress={() => onPick(row)}
                   testID={`${testID}.choice.${row.id}`}
                 />

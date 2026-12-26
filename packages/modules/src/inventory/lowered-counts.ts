@@ -1,6 +1,7 @@
-// "Stok berkurang saat dihitung": the single counts that set a part's stock lower than recorded
-// (server sync/inventory-conflicts.ts). Each wrote parts off, so the business owner looks at it and
-// marks it checked. Shared by Perlu dicek on the phone and the PC.
+// The single counts the server flags: "Stok berkurang saat dihitung", which set a part's stock lower
+// than recorded, and "Jumlah hitung jauh lebih banyak", far above it
+// (server sync/inventory-conflicts.ts). The business owner looks at each and marks it
+// checked. Shared by Perlu dicek on the phone and the PC.
 import {
   PLATFORM_PERMISSION,
   mayCheckConflict,
@@ -8,11 +9,11 @@ import {
   type platformModule,
 } from '@bolusi/core';
 
-import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from './constants.js';
+import { INVENTORY_PERMISSION, type INVENTORY_CONFLICT_KEY } from './constants.js';
 import type { InventoryModule } from './manifest.js';
 import { MOVEMENTS_BY_ID_MAX, type NamedMovementRow } from './queries.js';
 
-export interface LoweredCount {
+export interface FlaggedCount {
   readonly conflictId: string;
   readonly movement: NamedMovementRow;
 }
@@ -21,10 +22,11 @@ export interface LoweredCount {
  * The flagged counts still to be checked, newest first, but for one this person made, which someone
  * else checks. Null for someone who cannot check them: their Perlu dicek leaves the section out.
  */
-export async function readLoweredCounts(
+export async function readFlaggedCounts(
   inventory: ModulePort<InventoryModule> | undefined,
   conflicts: ModulePort<typeof platformModule> | undefined,
-): Promise<readonly LoweredCount[] | null> {
+  conflictKey: typeof INVENTORY_CONFLICT_KEY.stockLowered | typeof INVENTORY_CONFLICT_KEY.oddCount,
+): Promise<readonly FlaggedCount[] | null> {
   if (
     inventory === undefined ||
     conflicts === undefined ||
@@ -35,7 +37,7 @@ export async function readLoweredCounts(
   }
   const flagged = (
     await conflicts.query('listConflicts', {
-      conflictKey: INVENTORY_CONFLICT_KEY.stockLowered,
+      conflictKey,
       status: 'surfaced',
       limit: MOVEMENTS_BY_ID_MAX,
     })

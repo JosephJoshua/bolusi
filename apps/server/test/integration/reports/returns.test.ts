@@ -67,6 +67,8 @@ async function shop() {
     at: number,
     use: readonly [string, string] | null,
     place = 'stock',
+    rusak: { readonly cause?: 'supplier' | 'store'; readonly fromPlace?: string } = {},
+    storeId = storeA,
   ) => {
     const id = uuidv7();
     await db
@@ -74,13 +76,15 @@ async function shop() {
       .values({
         id,
         tenantId,
-        storeId: storeA,
+        storeId,
         itemId,
         kind,
         qty,
         at: String(at),
         userId: by,
         place,
+        rusakCause: rusak.cause ?? null,
+        fromPlace: rusak.fromPlace ?? null,
         useKind: use?.[0] ?? null,
         useId: use?.[1] ?? null,
       })
@@ -226,8 +230,25 @@ async function shop() {
     });
     return { status: res.status, body: (await res.json()) as OftenFaultyRes };
   };
+  /** A servisan of this store repaired by store B, on a servisan of its own there. */
+  const repairedAtB = async (ticketId: string, at: number) => {
+    const taken = await ticket({ at, returnedAt: at, types: [LCD], storeId: storeB });
+    await db
+      .insertInto('repairStoreJobs')
+      .values({
+        id: uuidv7(),
+        tenantId,
+        storeId: storeA,
+        toStoreId: storeB,
+        ticketId,
+        takenTicketId: taken,
+      })
+      .execute();
+    return taken;
+  };
   return {
     tenantId,
+    repairedAtB,
     askFaulty,
     owner: by,
     manager,
@@ -295,8 +316,8 @@ test('counts why phones came back, and against which repairs, parts, suppliers a
     ['Ganti LCD', [1, 2, 500, 2, 0]],
     ['battery', [0, 1, 0, 1, 0]],
   ]);
-  expect(rowsOf(body, 'returnParts')).toStrictEqual([['LCD Samsung A55', [1, 3, 333]]]);
-  expect(rowsOf(body, 'returnSuppliers')).toStrictEqual([['Jaya Cell', [1, 3, 333]]]);
+  expect(rowsOf(body, 'returnParts')).toStrictEqual([['LCD Samsung A55', [1, 3, 333, 0]]]);
+  expect(rowsOf(body, 'returnSuppliers')).toStrictEqual([['Jaya Cell', [1, 3, 333, 0]]]);
   const technicians = body.tables.find((table) => table.id === 'returnTechnicians')!;
   expect(technicians.rows).toMatchObject([
     { key: `${s.yohanis}|lcd`, label: 'Yohanis', detail: 'Ganti LCD', values: [1, 2, 500] },
@@ -451,7 +472,7 @@ test('a part from stock of two suppliers names neither', async () => {
   const claim = await s.ticket({ at: nov(15), claimOf: first });
   await s.said(claim, 'marked_repaired', nov(16), 'part', { itemId: lcd, name: 'LCD' });
   const { body } = await s.ask(s.owner, NOVEMBER);
-  expect(rowsOf(body, 'returnSuppliers')).toStrictEqual([['supplierUnsure', [1, 1, 1000]]]);
+  expect(rowsOf(body, 'returnSuppliers')).toStrictEqual([['supplierUnsure', [1, 1, 1000, 0]]]);
 });
 
 test('an order form is told which part and supplier keep failing, and only who may order asks', async () => {
@@ -490,4 +511,98 @@ test('an order form is told which part and supplier keep failing, and only who m
   });
   // A Manajer does not order parts.
   expect((await s.askFaulty(s.manager)).status).toBe(403);
+});
+
+test('pieces dead before they served count too: on the shelf, on the bench or brought back', async () => {
+  const s = await shop();
+  const now = h.clock.now();
+  const ago = (days: number) => now - days * DAY;
+  const cable = await s.item('Kabel Type-C');
+  const good = await s.item('LCD A55 Original');
+  const jaya = await s.supplier('Jaya Cell');
+  const mitra = await s.supplier('Mitra');
+  await s.delivered(jaya, cable, 60, ago(80), 10_000);
+  await s.delivered(mitra, good, 20, ago(80), 200_000);
+  for (let n = 0; n < 10; n += 1) {
+    const id = await s.ticket({ at: ago(60), returnedAt: ago(59), types: [LCD] });
+    await s.move(good, 'taken', -1, ago(60), ['repair_ticket', id]);
+  }
+  const supplier = { cause: 'supplier' } as const;
+  const shelf = { ...supplier, fromPlace: 'stock' } as const;
+  // Two found dead on the shelf, one of which works after all, and one broken by the store.
+  await s.move(cable, 'moved', 2, ago(50), null, 'rusak', shelf);
+  await s.move(cable, 'moved', 1, ago(49), null, 'stock', { fromPlace: 'rusak' });
+  await s.move(cable, 'moved', 1, ago(48), null, 'rusak', { cause: 'store', fromPlace: 'stock' });
+  // One tried on a servisan and put straight into Rusak.
+  const bench = await s.ticket({ at: ago(40), types: [BATTERY] });
+  await s.move(cable, 'taken', -1, ago(40), ['repair_ticket', bench]);
+  await s.move(cable, 'put_back', 1, ago(39), ['repair_ticket', bench], 'rusak', supplier);
+  // Four sold, none back: two dead say nothing yet.
+  await s.move(cable, 'sold', -4, ago(38), ['sale', uuidv7()]);
+  expect((await s.askFaulty(s.owner)).body).toEqual({ days: 90, items: [], suppliers: [] });
+
+  // A buyer brings a dead one back.
+  const sale = uuidv7();
+  await s.move(cable, 'sold', -1, ago(30), ['sale', sale]);
+  await s.move(cable, 'sold', 1, ago(29), ['sale', sale], 'rusak', supplier);
+  // Three dead, and four that sold and stayed sold.
+  expect((await s.askFaulty(s.owner)).body).toEqual({
+    days: 90,
+    items: [{ id: cable, faulty: 3, used: 7 }],
+    suppliers: [{ id: jaya, faulty: 3, used: 7 }],
+  });
+
+  // Hundreds that sold well make three dead ones nothing unusual.
+  await s.move(cable, 'sold', -200, ago(20), ['sale', uuidv7()]);
+  expect((await s.askFaulty(s.owner)).body).toEqual({ days: 90, items: [], suppliers: [] });
+});
+
+test('a claim’s old part in Rusak is counted by its claim alone, and Kembali garansi shows the dead', async () => {
+  const s = await shop();
+  const lcd = await s.item('LCD Samsung A55');
+  const jaya = await s.supplier('Jaya Cell');
+  await s.delivered(jaya, lcd, 10, nov(1), 100_000);
+  const first = await s.ticket({ at: nov(2), returnedAt: nov(3), types: [LCD] });
+  await s.move(lcd, 'taken', -1, nov(2), ['repair_ticket', first]);
+  const claim = await s.ticket({ at: nov(9), claimOf: first });
+  await s.move(lcd, 'taken', -1, nov(10), ['repair_ticket', claim]);
+  await s.move(lcd, 'put_back', 1, nov(10), ['repair_ticket', claim], 'rusak', {
+    cause: 'supplier',
+  });
+  await s.said(claim, 'marked_repaired', nov(11), 'part', { itemId: lcd, name: 'LCD' });
+  await s.move(lcd, 'moved', 2, nov(12), null, 'rusak', { cause: 'supplier', fromPlace: 'stock' });
+  const { body } = await s.ask(s.owner, { ...NOVEMBER });
+  expect(rowsOf(body, 'returnParts')).toStrictEqual([['LCD Samsung A55', [1, 2, 500, 2]]]);
+  expect(rowsOf(body, 'returnSuppliers')).toStrictEqual([['Jaya Cell', [1, 2, 500, 2]]]);
+});
+
+test('a claim on a phone another own store repaired names the one part that store fitted', async () => {
+  const s = await shop();
+  const lcd = await s.item('LCD Samsung A55');
+  const battery = await s.item('Baterai A55');
+  const fitAtB = (itemId: string, ticketId: string, at: number) =>
+    s.move(itemId, 'taken', -1, at, ['repair_ticket', ticketId], 'stock', {}, s.storeB);
+  const first = await s.ticket({ at: nov(2), returnedAt: nov(4), types: [LCD] });
+  const taken = await s.repairedAtB(first, nov(3));
+  await fitAtB(lcd, taken, nov(3));
+  const claim = await s.ticket({ at: nov(9), claimOf: first });
+  await s.said(claim, 'marked_repaired', nov(10), 'part');
+  expect(rowsOf((await s.ask(s.owner, NOVEMBER)).body, 'returnParts')).toStrictEqual([
+    ['LCD Samsung A55', [1, 1, 1000, 0]],
+  ]);
+  // Two were fitted, so nobody can say which failed.
+  await fitAtB(battery, taken, nov(3));
+  expect(rowsOf((await s.ask(s.owner, NOVEMBER)).body, 'returnParts') ?? []).toStrictEqual([]);
+});
+
+test('a claim sent on to the store that repaired it counts there, once', async () => {
+  const s = await shop();
+  const lcd = await s.item('LCD Samsung A55');
+  const first = await s.ticket({ at: nov(2), returnedAt: nov(4), types: [LCD] });
+  const taken = await s.repairedAtB(first, nov(3));
+  await s.move(lcd, 'taken', -1, nov(3), ['repair_ticket', taken], 'stock', {}, s.storeB);
+  const claim = await s.ticket({ at: nov(9), claimOf: first });
+  await s.repairedAtB(claim, nov(9));
+  await s.said(claim, 'marked_repaired', nov(10), 'part');
+  expect(rowsOf((await s.ask(s.owner, NOVEMBER)).body, 'returnParts') ?? []).toStrictEqual([]);
 });

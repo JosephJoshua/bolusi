@@ -115,6 +115,7 @@ import {
   slowPartsQuery,
   waitedItemsQuery,
   itemsFittingQuery,
+  averageCostsQuery,
   itemCostQuery,
   useCostQuery,
   itemsInCategoryQuery,
@@ -125,6 +126,7 @@ import {
   receivedStockQuery,
   movementsByIdQuery,
 } from './queries.js';
+import { lastCostsQuery, oddCostsQuery } from './odd-cost.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
 import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
@@ -165,6 +167,8 @@ import {
 import {
   inventoryTransferArrivalLinesTable,
   inventoryTransferArrivalsTable,
+  inventoryTransferDamageLinesTable,
+  inventoryTransferDamagesTable,
   inventoryTransferLinesTable,
   inventoryTransferSettlementLinesTable,
   inventoryTransferSettlementsTable,
@@ -189,6 +193,12 @@ import {
   listTransfersQuery,
   nextTransferNumberQuery,
 } from './transfers/queries.js';
+import {
+  decideBrokenHandler,
+  decideBrokenInput,
+  withdrawTransferDamageHandler,
+  withdrawTransferDamageInput,
+} from './transfers/damage.js';
 import { flaggedTransferRecordsQuery } from './transfers/flags.js';
 
 export const INVENTORY_PERMISSIONS = {
@@ -263,7 +273,7 @@ export const INVENTORY_PERMISSIONS = {
     isDangerous: true,
     decision: true,
     description:
-      'Can void a received supplier delivery or Kiriman arrival, taking its parts back out of stock.',
+      "Can void a received supplier delivery or Kiriman arrival, or a supplier's answer to a return, taking its parts back out of stock.",
   },
   [INVENTORY_PERMISSION.returnParts]: {
     scope: 'store',
@@ -341,6 +351,8 @@ export function inventoryModuleManifest(
         [INVENTORY_TABLE.transferArrivalLines]: inventoryTransferArrivalLinesTable,
         [INVENTORY_TABLE.transferSettlements]: inventoryTransferSettlementsTable,
         [INVENTORY_TABLE.transferSettlementLines]: inventoryTransferSettlementLinesTable,
+        [INVENTORY_TABLE.transferDamages]: inventoryTransferDamagesTable,
+        [INVENTORY_TABLE.transferDamageLines]: inventoryTransferDamageLinesTable,
         [INVENTORY_TABLE.costs]: inventoryCostsTable,
         [INVENTORY_TABLE.opnames]: inventoryOpnamesTable,
         [INVENTORY_TABLE.opnameRecounts]: inventoryOpnameRecountsTable,
@@ -473,6 +485,16 @@ export function inventoryModuleManifest(
         input: settleTransferInput,
         handler: settleTransferHandler,
       },
+      decideBroken: {
+        permission: INVENTORY_PERMISSION.settleTransfer,
+        input: decideBrokenInput,
+        handler: decideBrokenHandler,
+      },
+      withdrawTransferDamage: {
+        permission: INVENTORY_PERMISSION.receive,
+        input: withdrawTransferDamageInput,
+        handler: withdrawTransferDamageHandler,
+      },
       trackTransfer: {
         permission: INVENTORY_PERMISSION.transfer,
         input: trackTransferInput,
@@ -598,6 +620,9 @@ export function inventoryModuleManifest(
       nextTransferNumber: nextTransferNumberQuery,
       receivedStock: receivedStockQuery,
       movementsById: movementsByIdQuery,
+      averageCosts: averageCostsQuery,
+      lastCosts: lastCostsQuery,
+      oddCosts: oddCostsQuery,
       itemCost: itemCostQuery,
       consignors: consignorsQuery(consignors),
       markups: markupsQuery,

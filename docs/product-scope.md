@@ -2073,7 +2073,7 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
   they alone brought it since the store last had none (a Kiriman carries this to the other store).
   Everything else is "Supplier tidak pasti".
 - **The alert:** a part or supplier with at least 3 faulty returns in 90 days, and at least twice the
-  usual for the same repair types, goes to Perlu dicek as "Sering kembali rusak", which opens the
+  usual for the same repair types, goes to Perlu dicek as "Sering rusak", which opens the
   report. The usual is never taken as less than 2%. A part is flagged before its supplier, and not
   again while the flag waits or for 30 days after. Whoever orders sees "Sering rusak: 5 dari 18
   dalam 90 hari" under that part or supplier, counted over every store. It never blocks an order,
@@ -2234,6 +2234,48 @@ Agreed with the owner on 2026-12-25 ("Yes, all three").
   their last pay as it does for someone deactivated, but expects neither attendance nor a month's pay
   for the time they work elsewhere. Their own phone gets nothing new from it. What they made there
   before leaving and synced later waits in Perlu dicek.
+
+## Barang, Belanja and Gudang: prices and losses (2026-12-25)
+
+The owner chose these six from the audit's list of what was missing.
+
+- **Many prices at once.** "Tambah banyak" also takes the buy price of the counted stock and a sell
+  price per price category. "Ubah harga" puts ticked items on one sheet (PC) or one step (phone);
+  a list pasted from Excel lands on the items it names. "Belum ada harga" lists items Umum cannot
+  buy, and "Isi harga" fills them in. The business's list is the main owner's; a store owner sets
+  the store's own, also for one option alone. Options of one product share a row, except one priced
+  apart. An option added to a product never changes the price of those it has. A price under cost, or
+  far from the one it replaces, is warned about, never refused. A name pasted more than once with
+  different prices is left out and said.
+- **A mistyped Modal awal can be corrected** by whoever reads costs, also after later deliveries:
+  the average is worked out again from that count on, as when a delivery's price is fixed. Once
+  pieces went to another store or back to a supplier it stays, since those left at a cost taken from
+  it. A correction far from the old price is flagged for the owner.
+- **"Diganti" or "Ditolak" recorded by mistake can be undone** by an owner, with a reason, while
+  the pieces it brought in are still in the store: they leave again, the return waits for the
+  supplier once more, and the undone answer stays in its history. A credit is still undone with
+  "Batalkan kredit".
+- **Dead pieces count in "Sering rusak".** Besides failed warranty repairs, pieces put into Rusak
+  as the supplier's fault count too: found dead on the shelf, tried on a servisan, or brought back
+  by a buyer. They are measured against everything fitted, sold or dead in 90 days. "Kembali
+  garansi" shows them as "Cacat dari supplier". When another own store did the repair, a claim's
+  failed part is the one that store fitted, if it fitted only one.
+- **A typed buy price far from the last one is asked about once.** At least twice, or at most half,
+  the item's last price in the store: receiving, pricing a delivery and a supplier bill say the last
+  price and save on a second press. The server flags it for the owner in Perlu dicek until it is
+  checked or put right, again when a checked price is changed, and flags a single count of 100 or more that is ten times what the store
+  held. Nothing is refused, and the first price or first count of an item is never asked about.
+- **Pieces that arrive broken in a Kiriman are reported, with a photo,** while receiving. They enter
+  nobody's stock until the sending store's owner decides, each time and per item, who pays (owner's
+  choice, 2026-12-25). The sending store: they come back into its Rusak and the receiving store
+  owes nothing for them. The receiving store: they come into its Rusak at harga kirim, and that
+  arrival cannot be voided there; its owner sees each one in Perlu dicek ("Rusak dari toko lain").
+  The report can be taken back until then. "Kiriman dengan barang rusak" in Perlu dicek lists what
+  waits.
+- **Broken parts go back to a Gudang as Rusak.** "Kirim yang rusak ke Gudang" on an item with Rusak sends them
+  by Kiriman, never more than Rusak holds and never to a shop. They come into the Gudang's Rusak,
+  what the store owes falls by what they cost the store, and the Gudang's owner sees each arrival in
+  Perlu dicek.
 
 ## Open product choices
 

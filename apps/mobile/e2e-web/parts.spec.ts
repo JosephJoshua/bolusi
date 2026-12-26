@@ -207,7 +207,8 @@ test('an owner gives counted stock with no buy price its opening cost', async ({
   await page.getByTestId('inventory.openingStep.amount.field').first().fill('150000');
   await page.getByTestId('inventory.openingStep.primary').last().click();
   await expect(average).toHaveText('Rp 150.000/pcs');
-  await expect(page.getByTestId('inventory.part.cost.setOpening')).toHaveCount(0);
+  // Typed wrong, it can be put right.
+  await expect(page.getByTestId('inventory.part.cost.setOpening')).toHaveText('Ubah modal awal');
   await average.scrollIntoViewIfNeeded();
   await shoot('opening-set');
 });
