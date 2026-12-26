@@ -7,7 +7,7 @@
 // THE ONE BEHAVIOUR THIS FILE EXISTS FOR: 304 is a SUCCESS. A steady-state device gets one every
 // cycle, and a producer that threw on it would live in permanent backoff (03 §10). That is asserted
 // here and falsified at the loop level (sync-client.test.ts).
-import { readMeta, readTenantId, SyncTransportError } from '@bolusi/core';
+import { deleteMeta, readMeta, readTenantId, SyncTransportError } from '@bolusi/core';
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -91,7 +91,7 @@ describe('the conditional GET /v1/devices/me/bundle (api/02-auth §5.2)', () => 
     expect(await readMeta(db.db, BUNDLE_ETAG_META_KEY)).toBe('etag-2');
 
     const [url, init] = doFetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('https://api.example.com/v1/devices/me/bundle');
+    expect(url).toBe('https://api.example.com/v1/devices/me/bundle?excused=1');
     expect(init.method).toBe('GET');
     expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer bdt_secret');
     // No stored ETag on a fresh device ⇒ no conditional header on the first fetch.
@@ -227,6 +227,27 @@ describe('the conditional GET /v1/devices/me/bundle (api/02-auth §5.2)', () => 
     ).rejects.toThrow();
     expect(onBundleChecked).toHaveBeenCalledTimes(2);
   });
+});
+
+test('a PIN the server refused is replaced by its own in the same refresh', async () => {
+  // Steady state: the server answers 304 to the stored ETag, and in full only without one.
+  const doFetch = vi.fn(async (_url: string, init: RequestInit) =>
+    (init.headers as Record<string, string>)['If-None-Match'] === undefined
+      ? jsonResponse(200, { bundle: BUNDLE, etag: 'etag-1', serverTime: 1 })
+      : new Response(null, { status: 304 }),
+  );
+  await producer(doFetch as unknown as typeof fetch).refresh();
+  const outcome = await createFetchBundleRefresh({
+    baseUrl: 'https://api.example.com',
+    deviceToken: () => Promise.resolve('bdt_secret'),
+    db,
+    // What `drainVerifiers` does for a refused PIN.
+    onBundleChecked: () => deleteMeta(db.db, BUNDLE_ETAG_META_KEY),
+    fetchImpl: doFetch as unknown as typeof fetch,
+  }).refresh();
+  expect(outcome).toBe('refreshed');
+  expect(doFetch).toHaveBeenCalledTimes(3);
+  expect(await readMeta(db.db, BUNDLE_ETAG_META_KEY)).toBe('etag-1');
 });
 
 test('two refreshes at once land in the order they were asked', async () => {

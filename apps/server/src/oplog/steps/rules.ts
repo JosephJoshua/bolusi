@@ -19,9 +19,11 @@ import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { allowanceWithDirectory, evaluateWithDirectory } from '../../auth/permissions.js';
+import { departuresOf, type Departure } from '../../identity/departures.js';
 import { firstOpenMonth, standingCloses } from '../../reports/months.js';
 import type { DeviceRecord, OpRegistry, Standing } from '../types.js';
 import { isDecisionPermission } from './decision.js';
+import { asTheyWere } from './departed.js';
 import type { AuthorLookup } from './permission.js';
 import { actingStoreOf, storeKindIn } from './scope.js';
 
@@ -163,6 +165,23 @@ async function knewWhenMade(
   return Math.min(knewUntil, madeAfter);
 }
 
+/**
+ * How `userId` stopped working at `storeId`, when `op`'s device had not read a list of staff without
+ * them when it made the op ({@link knewWhenMade} guards its stamp). Null while they work there.
+ */
+async function leftUnheard(
+  db: TenantDb,
+  op: SignedOperation,
+  storeId: string,
+  directoryHeardAt: number,
+  userId: string,
+): Promise<Departure | null> {
+  const last = (await departuresOf(db, userId, storeId)).at(-1);
+  if (last === undefined || last.returnedAt !== null) return null;
+  const knew = await knewWhenMade(db, op, storeId, directoryHeardAt);
+  return knew !== null && last.leftAt > knew ? last : null;
+}
+
 export async function checkRules(
   db: TenantDb,
   op: SignedOperation,
@@ -170,6 +189,8 @@ export async function checkRules(
     /** What the device knew up to when it pushed ({@link deviceKnewUntil}); null: never synced. */
     readonly knewUntil?: number | null;
     readonly lastPullCursor?: number;
+    /** Absent for the server's own ops, which hand nothing to anyone. */
+    readonly directoryHeardAt?: number;
   },
   registry: OpRegistry,
   lookup: AuthorLookup,
@@ -221,6 +242,24 @@ export async function checkRules(
             permissionId,
           }).allowed,
         );
+      },
+      heldUntilLeaving: async (userId, permissionId) => {
+        const heardAt = device.directoryHeardAt;
+        if (storeId === null || heardAt === undefined) return false;
+        const departure = await leftUnheard(db, op, storeId, heardAt, userId);
+        if (departure === null) return false;
+        const then = asTheyWere(db, op.tenantId, lookup, departure);
+        return evaluateWithDirectory(await then.directory(userId), {
+          userId,
+          tenantId: op.tenantId,
+          storeId,
+          permissionId,
+        }).allowed;
+      },
+      goneSince: async (userId, at) => {
+        if (storeId === null) return false;
+        const last = (await departuresOf(db, userId, storeId)).at(-1);
+        return last !== undefined && last.returnedAt === null && last.leftAt < at;
       },
       sha256: (data) => crypto.sha256(data),
       // The roles the user holds at this store by the server's directory; none for someone who

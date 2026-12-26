@@ -364,11 +364,7 @@ export function demoApprovalKinds(
       amount: () => 0,
       basis: (input) => {
         const clock = clockOf(input);
-        return clockCorrectionBasis(
-          clock,
-          facts.clocksOf(clock.userId),
-          facts.clocksAdded(clock.userId, clock.kind),
-        );
+        return clockCorrectionBasis(clock, facts.clocksAdded(clock.userId, clock.kind));
       },
       subject: (input) => {
         const clock = clockOf(input);

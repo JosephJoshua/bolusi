@@ -28,6 +28,7 @@ import {
   staffListState,
   staffPinActionKey,
   staffPinActions,
+  staffPinAlsoAtText,
 } from '@bolusi/device/models/pin/staff-pin.model';
 import { filterUsers, SWITCHER_SEARCH_MIN } from '@bolusi/device/models/switcher/model';
 import {
@@ -216,6 +217,7 @@ export function StaffPinsPanel({
         >
           {shown.map((user) => {
             const actions = staffPinActions(user, { canUnlock, canReset });
+            const alsoAt = staffPinAlsoAtText(user);
             return (
               <li
                 key={user.id}
@@ -256,6 +258,10 @@ export function StaffPinsPanel({
                     />
                   ) : null}
                 </div>
+                {alsoAt === null ? null : (
+                  // Under the name, past the picture.
+                  <p className="basis-full pl-13 text-small text-text-muted">{alsoAt}</p>
+                )}
               </li>
             );
           })}

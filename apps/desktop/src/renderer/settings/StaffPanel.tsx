@@ -43,6 +43,7 @@ import {
   placeNote,
   placesLeft,
   PROBLEM_KEY,
+  readOnlyText,
   staffChange,
   staffDraftProblem,
   staffListItems,
@@ -166,6 +167,7 @@ export function StaffPanel({
     step.kind === 'bring' ? elsewhere.find((one) => one.member.id === step.id)?.member : undefined;
   const editing = step.kind === 'edit' ? member(step.id) : brought;
   const inactive = step.kind === 'inactive' ? member(step.id) : undefined;
+  const readOnly = step.kind === 'readOnly' ? member(step.id) : undefined;
 
   return (
     <SettingsPanel
@@ -313,6 +315,10 @@ export function StaffPanel({
             finish(t('auth.staff.reactivated', { name: inactive.name }));
           }}
         />
+      )}
+
+      {readOnly === undefined ? null : (
+        <ReadOnlyDialog target={readOnly} onClose={() => finish(null)} />
       )}
 
       {pinFor === null || resetPin === undefined ? null : (
@@ -480,11 +486,6 @@ function PersonDialog({
   readonly webLogin?: WebLoginControls | undefined;
   readonly onWebLoginDone: (message: string) => void;
 }): React.JSX.Element {
-  const web = useStaffWebLogin({
-    member: editing,
-    controls: webLogin,
-    onDone: onWebLoginDone,
-  });
   const [draft, setDraft] = useState<StaffDraft>(() => ({
     name: editing?.name ?? '',
     roleIds: editing?.roleIds ?? [],
@@ -500,7 +501,9 @@ function PersonDialog({
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
-  const [ask, setAsk] = useState<'discard' | 'deactivate' | 'move' | null>(null);
+  const [ask, setAsk] = useState<'deactivate' | 'move' | null>(null);
+  /** Where the owner was going when unsaved changes had to ask first. */
+  const [leavingFor, setLeavingFor] = useState<{ readonly go: () => void } | null>(null);
   // The confirm says the consequence at once; devices still holding unsynced work lead it once
   // the server answered. No answer (offline) leaves the plain consequence: deactivating fails too.
   const [leaving, setLeaving] = useState<Leaving>(NOTHING_KNOWN);
@@ -552,11 +555,19 @@ function PersonDialog({
         ? chosen !== null || staffChange(editing, draft) !== null
         : change !== null;
 
-  const leave = (): void => {
+  /** Every way off this form that is not saving it: unsaved changes ask first. */
+  const leaveFor = (go: () => void): void => {
     if (busy) return;
-    if (dirty) setAsk('discard');
-    else onClose();
+    if (dirty) setLeavingFor({ go });
+    else go();
   };
+  const leave = (): void => leaveFor(onClose);
+  const web = useStaffWebLogin({
+    member: editing,
+    controls: webLogin,
+    leaveFor,
+    onDone: onWebLoginDone,
+  });
   // Who changed this person's record and when, for an owner; offered while nothing is unsaved.
   const openHistory = useRecordHistory();
   const offersHistory = editing !== null && openHistory !== null && !dirty;
@@ -636,7 +647,7 @@ function PersonDialog({
   return (
     <>
       <Dialog
-        open={ask === null && !web.open}
+        open={ask === null && leavingFor === null && !web.open}
         onRequestClose={leave}
         title={
           bringing && choice !== null
@@ -711,7 +722,7 @@ function PersonDialog({
           {onElsewhere === undefined ? null : (
             <button
               type="button"
-              onClick={onElsewhere}
+              onClick={() => leaveFor(onElsewhere)}
               disabled={busy}
               className="flex cursor-pointer items-center justify-between gap-3 rounded-sm border border-border px-3 py-2.5 text-left hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
               data-testid="desktop.staff.elsewhere"
@@ -783,9 +794,8 @@ function PersonDialog({
                 label={t('auth.staff.makePin')}
                 icon={KeyRound}
                 size="sm"
-                onClick={() => onMakePin(editing)}
-                // Making the PIN leaves this form; save or drop the changes first.
-                disabled={busy || dirty}
+                onClick={() => leaveFor(() => onMakePin(editing))}
+                disabled={busy}
                 data-testid="desktop.staff.edit.makePin"
               />
             </div>
@@ -799,15 +809,21 @@ function PersonDialog({
         </form>
       </Dialog>
       <ConfirmDialog
-        open={ask === 'discard'}
+        open={leavingFor !== null}
         title={t('auth.staff.discardTitle')}
         message={t('auth.staff.discardMessage')}
         confirmLabel={t('auth.staff.discard')}
         cancelLabel={t('auth.staff.keepEditing')}
         closeLabel={t('core.action.close')}
         destructive
-        onConfirm={onClose}
-        onCancel={() => setAsk(null)}
+        onConfirm={() => {
+          setLeavingFor(null);
+          // "Akses web" opens over this form, which then holds what is saved.
+          setDraft({ name: editing?.name ?? '', roleIds: editing?.roleIds ?? [] });
+          setChosen(null);
+          leavingFor?.go();
+        }}
+        onCancel={() => setLeavingFor(null)}
         testId="desktop.staff.discard"
       />
       <ConfirmDialog
@@ -1018,6 +1034,36 @@ function AddedDialog({
         <p className="text-body text-text-muted">
           {here ? t('auth.pc.settings.addedBody') : t('auth.pc.settings.notYetHere', { name })}
         </p>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Someone who works at other stores too, whom this owner cannot change: who can. */
+function ReadOnlyDialog({
+  target,
+  onClose,
+}: {
+  readonly target: StaffMember;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={target.name}
+      closeLabel={t('core.action.close')}
+      size="sm"
+      testId="desktop.staff.readOnly"
+      footer={<Button label={t('core.action.close')} onClick={onClose} />}
+    >
+      <div className="flex items-start gap-3">
+        <Avatar userId={target.id} name={target.name} size={40} />
+        <div className="flex min-w-0 flex-col items-start gap-1">
+          <p className="text-body font-semibold text-text">{roleText(target.roleKeys)}</p>
+          {target.active ? null : <Chip label={t('auth.staff.inactive')} icon={Lock} />}
+          <p className="text-body text-text-muted">{readOnlyText(target)}</p>
+        </div>
       </div>
     </Dialog>
   );

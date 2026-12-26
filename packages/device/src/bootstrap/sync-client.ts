@@ -26,6 +26,7 @@
 import {
   clearHeldText,
   HELD_TEXT_KEPT_MS,
+  deleteMeta,
   drainPendingVerifiers,
   mediaRefsInPayload,
   OP_SYNC_STATUS_TABLE,
@@ -60,7 +61,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { FirstSyncProgress } from '../models/sync-status/model.js';
 
 import type { Bootstrapped } from './bootstrap.js';
-import { createFetchBundleRefresh } from './bundle.js';
+import { BUNDLE_ETAG_META_KEY, createFetchBundleRefresh } from './bundle.js';
 import { createPhoneCatalogRefresher } from './phone-catalog.js';
 import { createFetchPinVerifierUpload } from './pin-verifier-transport.js';
 import {
@@ -704,7 +705,9 @@ export function createSyncClientForApp(
     ...createFetchPersonTransport(deviceLeg),
     // The same queue the bundle check sends: a send twice is one change on the server.
     sendPendingPins: async () => {
-      await drainPendingVerifiers(app.db.db, uploadPin);
+      await drainPendingVerifiers(app.db.db, uploadPin, () =>
+        deleteMeta(app.db.db, BUNDLE_ETAG_META_KEY),
+      );
     },
   });
   const phoneCatalog = createPhoneCatalogRefresher({

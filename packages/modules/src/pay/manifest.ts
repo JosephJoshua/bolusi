@@ -28,6 +28,7 @@ import {
   clocksByIdQuery,
   schedulesQuery,
   leaveUntilQuery,
+  personClocksQuery,
   unclosedDayQuery,
 } from './attendance-queries.js';
 import {
@@ -297,6 +298,7 @@ export const payModuleManifest = {
     attendance: attendanceQuery,
     clocksById: clocksByIdQuery,
     schedules: schedulesQuery,
+    personClocks: personClocksQuery,
     unclosedDay: unclosedDayQuery,
     leaveUntil: leaveUntilQuery,
   },

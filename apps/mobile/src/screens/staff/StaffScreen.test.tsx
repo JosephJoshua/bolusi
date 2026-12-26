@@ -141,6 +141,30 @@ describe('the list', () => {
     expect(isUnwired(screen.get(`staff-member-${BUDI.id}`))).toBe(false);
   });
 
+  test('someone who works at another store too is only looked at, and the page says who can', async () => {
+    const both = person('u-both', 'Rina', {
+      elsewhere: { stores: ['Toko Dua'], managers: ['u-two'] },
+    });
+    const { screen, press } = setup({}, [ME, both]);
+    await flush();
+    press('staff-member-u-both');
+    expect(screen.query('staff-edit-form')).toBeNull();
+    expect(textsIn(screen.get('staff-read-only-page'))).toContain(
+      t('auth.staff.alsoAt', { name: 'Rina', stores: 'Toko Dua' }),
+    );
+
+    // An owner of both stores, and the main owner, change them as anyone else.
+    for (const actor of [
+      { userId: 'u-two', tenantAdmin: false },
+      { userId: ME.id, tenantAdmin: true },
+    ]) {
+      const theirs = setup({ actor }, [ME, both]);
+      await flush();
+      theirs.press('staff-member-u-both');
+      expect(theirs.screen.query('staff-edit-form')).not.toBeNull();
+    }
+  });
+
   test('a main owner can open another owner, still not themselves', async () => {
     const { screen } = setup({ actor: { userId: ME.id, tenantAdmin: true } });
     await flush();
@@ -445,6 +469,58 @@ describe('an active person', () => {
     press(`staff-member-${NOPIN.id}`);
     press('staff-edit-make-pin');
     expect(props.onMakePin).toHaveBeenCalledExactlyOnceWith(NOPIN.id);
+  });
+});
+
+describe('leaving the form for another page with changes not saved', () => {
+  const web = {
+    read: () => Promise.resolve(null),
+    set: () => Promise.resolve(),
+    clear: () => Promise.resolve(),
+  };
+
+  test('“Buat PIN” asks first: staying keeps what was typed, leaving goes there', async () => {
+    const { screen, press, type, props } = setup();
+    await flush();
+    press(`staff-member-${NOPIN.id}`);
+    type('staff-edit-form-name.field', 'Dewi Baru');
+    press('staff-edit-make-pin');
+    expect(props.onMakePin).not.toHaveBeenCalled();
+    press('staff-edit-form-discard.cancel');
+    expect(screen.get('staff-edit-form-name.field').props['value']).toBe('Dewi Baru');
+    press('staff-edit-make-pin');
+    press('staff-edit-form-discard.confirm');
+    expect(props.onMakePin).toHaveBeenCalledWith(NOPIN.id);
+  });
+
+  test('“Akses web” asks first after a change of role', async () => {
+    const { screen, press } = setup({ webLogin: web });
+    await flush();
+    press(`staff-member-${BUDI.id}`);
+    await flush();
+    press('staff-edit-form-role-technician');
+    press('staff-edit-web');
+    expect(screen.query('staff-edit-form')).not.toBeNull();
+    press('staff-edit-form-discard.confirm');
+    expect(screen.query('staff-edit-form')).toBeNull();
+  });
+
+  test('“Sudah bekerja di toko lain?” asks first once a name is typed', async () => {
+    const stores = [
+      { id: 's-1', name: 'Toko Satu' },
+      { id: 's-2', name: 'Toko Dua' },
+    ];
+    const people = [{ id: 'u-far', name: 'Melki', roleIds: ['r-tech'], storeIds: ['s-2'] }];
+    const { screen, press, type } = setup({
+      workplaces: () => Promise.resolve({ homeStoreId: 's-1', stores, people }),
+    });
+    await flush();
+    press('staff-add');
+    type('staff-add-form-name.field', 'Yuli');
+    press('staff-elsewhere');
+    expect(screen.query('staff-add-form')).not.toBeNull();
+    press('staff-add-form-discard.confirm');
+    expect(screen.query('staff-elsewhere-u-far')).not.toBeNull();
   });
 });
 

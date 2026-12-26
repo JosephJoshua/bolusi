@@ -42,15 +42,19 @@ import {
   type PayAccountChoice,
   percentFault,
   percentTyped,
+  statementFor,
   usePersonName,
   type PayUndo,
   type StoreRates,
 } from '../forms.js';
+import { cutAboveSalary } from '../approval-copy.js';
 import { usePayRuntime } from '../runtime.js';
 import {
   adjustCopy,
   holidayName,
+  kasbonLimitText,
   kasbonPlanText,
+  salaryChoices,
   monthText,
   nameWhole,
   taxHowLine,
@@ -182,7 +186,9 @@ export function KasbonStep({
   const runtime = usePayRuntime();
   const chosen = form.userId === null ? null : (runtime.nameOf(form.userId) ?? null);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
-  const { runner, amount, missing, overLimit, limit } = form;
+  const { runner, amount, missing, overLimit } = form;
+  const limit = kasbonLimitText(form.limit, form.current, amount);
+  const tooMuch = cutAboveSalary(form.plan?.installment ?? null, form.salary);
   // A store with many people finds one by name in a step of its own; the form keeps what was typed.
   const [picking, setPicking] = useState(false);
   const people = form.people.map((person) => ({ id: person.id, title: person.name }));
@@ -260,17 +266,13 @@ export function KasbonStep({
           onChange={form.setDigits}
           testID={`${testID}.amount`}
         />
-        {limit === null ? null : overLimit ? (
+        {limit === null ? null : limit.over ? (
           <View style={styles.warn}>
-            <Banner
-              variant="warning"
-              message={tpay('pay.kasbon.overLimit', { limit: formatMoney(limit) })}
-              testID={`${testID}.limit`}
-            />
+            <Banner variant="warning" message={limit.text} testID={`${testID}.limit`} />
           </View>
         ) : (
           <Text style={styles.hint} testID={`${testID}.limit`}>
-            {tpay('pay.kasbon.limit', { limit: formatMoney(limit) })}
+            {limit.text}
           </Text>
         )}
       </View>
@@ -281,9 +283,16 @@ export function KasbonStep({
           onChange={form.setInstallmentDigits}
           testID={`${testID}.installment`}
         />
-        <Text style={styles.hint} testID={`${testID}.plan`}>
-          {kasbonPlanText(form.current, form.plan)}
-        </Text>
+        {/* A cut above the salary is not paid off that fast: the warning stands instead. */}
+        {tooMuch === null ? (
+          <Text style={styles.hint} testID={`${testID}.plan`}>
+            {kasbonPlanText(form.current, form.plan)}
+          </Text>
+        ) : (
+          <View style={styles.warn}>
+            <Banner variant="warning" message={tooMuch} testID={`${testID}.cutAboveSalary`} />
+          </View>
+        )}
       </View>
       <AccountChips
         label={tpay('pay.kasbon.from')}
@@ -387,6 +396,7 @@ export function PayMonthStep({
   name,
   at,
   onDone,
+  onPayInstead,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'pay.payout',
@@ -397,6 +407,8 @@ export function PayMonthStep({
   /** When the figures were read: commission is counted up to then. */
   readonly at: number;
   readonly onDone: (paid: number) => void;
+  /** An earlier month this one would close is paid first. */
+  readonly onPayInstead: (statement: PayStatement) => void;
 }): React.JSX.Element {
   const form = usePayMonthForm(statement, at, onDone);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
@@ -423,6 +435,31 @@ export function PayMonthStep({
       testID={testID}
     >
       <Text style={styles.heading}>{month}</Text>
+      {form.closes === null ? null : (
+        <View style={styles.gap}>
+          <Banner
+            variant="warning"
+            message={tpay('pay.payout.closes', {
+              open: monthText(form.closes.month),
+              month,
+            })}
+            actionLabel={tpay('pay.person.payMonth', { month: monthText(form.closes.month) })}
+            onAction={() => onPayInstead(statementFor(statement, form.closes!))}
+            testID={`${testID}.closes`}
+          />
+        </View>
+      )}
+      {form.salaries.length === 0 ? null : (
+        <View style={styles.gap}>
+          <Text style={styles.fieldLabel}>{tpay('pay.payout.salaryChanged')}</Text>
+          <SegmentedControl
+            options={salaryChoices(statement.month, form.salaries)}
+            value={String(form.salary)}
+            onChange={(value) => form.setSalary(Number(value))}
+            testID={`${testID}.salaries`}
+          />
+        </View>
+      )}
       {/* The kasbon taken this month first: the sum below follows it. */}
       {kasbon.balance > 0 ? (
         <View style={styles.gap}>

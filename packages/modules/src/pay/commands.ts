@@ -40,6 +40,7 @@ import {
 import {
   BPJS_PROGRAMMES,
   heldBpjs,
+  NO_BPJS,
   zBpjsProgrammes,
   zBpjsRates,
   zBpjsWage,
@@ -53,6 +54,7 @@ import {
   type TaxContext,
   type TaxMethod,
 } from './pph21.js';
+import { NO_MONTH_PAY } from './bpjs-records.js';
 import { zAdvanceAccount, zPayAccount, zPayOutAccount } from './operations.js';
 import {
   zAttendanceKind,
@@ -680,12 +682,17 @@ export async function payMonthHandler(
   const { userId, at, month } = input;
   const statement = (await ctx.query(payPersonQuery, { userId, at, month })).rows[0]!;
   const kasbon = (await ctx.query(kasbonQuery, { userId: input.userId })).rows[0]!.balance;
+  // Paid at a salary the month was not set at, less for days off say, BPJS is still the usual one.
+  const pay =
+    input.leaving && input.salary === 0
+      ? NO_MONTH_PAY
+      : (statement.pays.find((one) => one.salary === input.salary) ?? statement.pays[0]);
   const figures = payoutFigures({
     salary: input.salary,
     owed: statement.commission.owed,
     deduction: input.deduction,
     kasbon,
-    bpjs: statement.bpjs,
+    bpjs: pay?.bpjs ?? NO_BPJS,
     tax: { ...statement.tax, method: taxMethodOf(input.month, input.leaving) },
     extras: statement.extras,
   });

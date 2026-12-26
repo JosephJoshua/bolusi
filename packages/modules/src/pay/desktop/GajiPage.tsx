@@ -77,7 +77,9 @@ import {
   deviceWhole,
   kasbonLines,
   kasbonOverNotice,
+  commissionBeforeText,
   monthFigures,
+  monthPayable,
   monthPayout,
   monthText,
   nameWhole,
@@ -612,7 +614,7 @@ function payColumns(
                 className="flex justify-end"
                 data-testid={`pay.desk.table.toPay.${row.person.id}`}
               >
-                {takeHome(row) === null && row.terms !== null && row.kasbon === null ? (
+                {takeHome(row) === null && row.salary !== null && row.kasbon === null ? (
                   // Who does not see kasbon cannot know the installment that comes off it: the
                   // figure shows once the month is paid.
                   <span className="whitespace-nowrap text-body text-text-muted">
@@ -679,8 +681,7 @@ function PersonPane({
     pay.status === 'ready' && pay.data.kind === 'statement' ? pay.data.statement : null;
   const kasbon = pay.status === 'ready' ? kasbonOf(pay.data) : null;
   const over = kasbonOverNotice(userId, kasbon, can);
-  const payable =
-    statement !== null && can.pay && !statement.paidThisMonth && statement.terms !== null;
+  const payable = statement !== null && can.pay && monthPayable(statement);
   const close = (): void => setTask({ kind: 'none' });
   const done = (message: string): void => {
     setTask({ kind: 'none' });
@@ -719,7 +720,7 @@ function PersonPane({
           },
         ]
       : []),
-    ...(statement !== null && can.pay && statement.terms !== null
+    ...(statement !== null && can.pay
       ? statement.unpaid.map((unpaid) => ({
           key: `payMonth.${unpaid.month}`,
           label: tpay('pay.person.payMonth', { month: monthText(unpaid.month) }),
@@ -947,6 +948,8 @@ function PersonPane({
         />
       ) : task.kind === 'payout' ? (
         <PayMonthDialog
+          key={task.statement.month}
+          onPayInstead={(earlier) => setTask({ ...task, statement: earlier })}
           statement={task.statement}
           name={title}
           at={task.at}
@@ -1043,6 +1046,7 @@ function Summary({
   const month = monthText(statement.month);
   const figures = monthFigures(statement);
   const paid = monthPayout(statement);
+  const before = commissionBeforeText(statement);
   return (
     <Section
       title={tpay(own && paid === null ? 'pay.person.ownMonth' : 'pay.person.month', { month })}
@@ -1090,7 +1094,9 @@ function Summary({
                 })}
               </span>
             ) : own ? null : (
-              <span className="text-small text-text-muted">{tpay('pay.person.unpaid')}</span>
+              <span className="text-small text-text-muted">
+                {tpay(monthPayable(statement) ? 'pay.person.unpaid' : 'pay.person.nothingDue')}
+              </span>
             )}
           </div>
           <div className="flex flex-col gap-1 rounded-sm bg-surface-alt p-3">
@@ -1151,6 +1157,11 @@ function Summary({
               />
             )}
           </div>
+          {before === null ? null : (
+            <p className="text-small text-text-muted" data-testid={`${testId}.before`}>
+              {before}
+            </p>
+          )}
         </div>
       )}
     </Section>

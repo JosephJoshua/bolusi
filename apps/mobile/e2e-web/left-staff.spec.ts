@@ -137,3 +137,27 @@ test('someone of another store is picked to work here too, not added again', asy
   await expect(page.getByTestId('staff-member-u-demo-away-1')).toBeVisible();
   await shoot(page, 'brought');
 });
+
+test('someone who also works at stores this owner does not run is only looked at', async ({
+  page,
+}) => {
+  await page.goto('/?screen=staff&state=elsewhere');
+  await page.getByTestId('staff-member-u-maria').click();
+  await expect(page.getByTestId('staff-read-only-page')).toContainText('Toko Manokwari');
+  await shoot(page, 'read-only');
+
+  await page.goto('/?screen=staff-pins&state=elsewhere');
+  await page.getByTestId('staff-pin-target-u-ani').click();
+  await expect(page.getByTestId('staff-pin-person')).toContainText('Toko Manokwari');
+  await expect(page.getByTestId('staff-pin-reset')).toHaveCount(0);
+  await shoot(page, 'pin-elsewhere');
+});
+
+test('leaving the form for a PIN with changes not saved asks first', async ({ page }) => {
+  await page.goto('/?screen=staff&state=ready');
+  await page.getByTestId('staff-member-u-petrus').click();
+  await page.getByTestId('staff-edit-form-name.field').fill('Petrus Yikwa Jr');
+  await page.getByTestId('staff-edit-make-pin').click();
+  await sheetUp(page, 'staff-edit-form-discard');
+  await shoot(page, 'discard-for-pin');
+});

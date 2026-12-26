@@ -18,6 +18,7 @@ import {
   setFirstPin,
   writeMeta,
   FIRST_PIN_USER_META_KEY,
+  STAFF_OTHER_STORES_META_KEY,
   firstPinUserOnThisDevice,
   verifyPin,
   writePinAttempt,
@@ -391,6 +392,81 @@ describe('SEC-AUTH-11 client arm — privileged-target PIN reset (api/02-auth §
   });
 });
 
+describe('someone who works at another store too', () => {
+  const OTHER = 'c3333333-3333-7333-8333-333333333333';
+
+  /** Budi, locked out here, works at this store and OTHER. */
+  async function twoStores(seed: number): Promise<Setup> {
+    const s = await setup(seed, { staff: '482915' });
+    await writeMeta(
+      s.h.db,
+      STAFF_OTHER_STORES_META_KEY,
+      JSON.stringify({ [s.h.staffId]: [OTHER] }),
+    );
+    await writePinAttempt(s.h.db, {
+      userId: s.h.staffId,
+      deviceId: s.h.deviceId,
+      consecutiveFailures: 10,
+      windowStartedAt: 1,
+      notBefore: null,
+    });
+    return s;
+  }
+  const reset = (s: Setup, actorUserId: string) =>
+    resetPin(s.flowDeps(), { actorUserId, targetUserId: s.h.staffId, newPin: '593026' });
+  const unlock = (s: Setup, actorUserId: string) =>
+    clearPinLockoutFlow(s.flowDeps(), { actorUserId, targetUserId: s.h.staffId });
+
+  it('an owner of this store only changes nothing: not the PIN, the counter, or the queue', async () => {
+    const s = await twoStores(31);
+    const before = await readVerifier(s.h.db, s.h.staffId);
+    for (const flow of [reset, unlock]) {
+      await expectDomain(flow(s, s.h.storeOwnerId), 'PERMISSION_DENIED', 'restriction_violated');
+    }
+    expect(await readVerifier(s.h.db, s.h.staffId)).toEqual(before);
+    expect(await readPendingVerifiers(s.h.db)).toEqual([]);
+    expect((await readPinAttempt(s.h.db, s.h.staffId, s.h.deviceId))?.consecutiveFailures).toBe(10);
+    expect((await s.pinOps()).map((o) => o.type)).toEqual([
+      'auth.permission_denied',
+      'auth.permission_denied',
+    ]);
+  });
+
+  it('the main owner may, and so may an owner of both stores', async () => {
+    const main = await twoStores(32);
+    await unlock(main, main.h.ownerId);
+    await reset(main, main.h.ownerId);
+    await main.h.close();
+
+    const both = await twoStores(33);
+    // The bundle carries an owner's owner roles at every store.
+    await sql`
+      INSERT INTO user_roles_directory (user_id, role_id, store_id)
+      SELECT ${both.h.storeOwnerId}, id, ${OTHER} FROM roles_directory WHERE name = 'store_owner'
+    `.execute(both.h.db);
+    await unlock(both, both.h.storeOwnerId);
+    await reset(both, both.h.storeOwnerId);
+    expect(await readPendingVerifiers(both.h.db)).toHaveLength(1);
+  });
+
+  it('a PIN the server refuses is dropped here, after its full bundle was asked for', async () => {
+    const s = await setup(34, { staff: '482915' });
+    const made = await reset(s, s.h.storeOwnerId);
+    const seen: boolean[] = [];
+    await drainPendingVerifiers(
+      s.h.db,
+      { upload: (userId) => Promise.resolve({ userId, applied: false, refused: true }) },
+      async () => {
+        seen.push((await readVerifier(s.h.db, s.h.staffId)) !== null);
+      },
+    );
+    expect(made.userId).toBe(s.h.staffId);
+    expect(seen).toEqual([true]);
+    expect(await readVerifier(s.h.db, s.h.staffId)).toBeNull();
+    expect(await readPendingVerifiers(s.h.db)).toEqual([]);
+  });
+});
+
 describe('PIN flows (api/02-auth §6.6) — verifier-free payloads, asOf, fresh salt', () => {
   it('a PIN anyone would guess is refused by every flow that makes one, whatever the screen did', async () => {
     const s = await setup(7);
@@ -587,7 +663,7 @@ describe('verifier-POST queue (api/02-auth §5.4)', () => {
         return Promise.resolve({ userId, applied: false }); // server already has a newer verifier
       },
     };
-    const first = await drainPendingVerifiers(s.h.db, staleServer);
+    const first = await drainPendingVerifiers(s.h.db, staleServer, async () => {});
     expect(first[0]).toMatchObject({
       verifierRef: pending.verifierRef,
       sent: true,
@@ -600,7 +676,7 @@ describe('verifier-POST queue (api/02-auth §5.4)', () => {
     ).toHaveLength(0);
 
     // Draining again sends nothing (no retry loop, no rollback).
-    const second = await drainPendingVerifiers(s.h.db, staleServer);
+    const second = await drainPendingVerifiers(s.h.db, staleServer, async () => {});
     expect(second).toHaveLength(0);
     expect(sent).toHaveLength(1);
   });
@@ -634,9 +710,9 @@ describe('verifier-POST queue (api/02-auth §5.4)', () => {
         return Promise.resolve({ userId, applied: true });
       },
     };
-    await drainPendingVerifiers(s.h.db, flaky); // throws internally → stays queued
+    await drainPendingVerifiers(s.h.db, flaky, async () => {}); // throws internally → stays queued
     expect(await readPendingVerifiers(s.h.db)).toHaveLength(1);
-    const retry = await drainPendingVerifiers(s.h.db, flaky); // idempotent replay converges
+    const retry = await drainPendingVerifiers(s.h.db, flaky, async () => {}); // idempotent replay converges
     expect(retry[0]).toMatchObject({ sent: true, result: { applied: true } });
     expect(await readPendingVerifiers(s.h.db)).toHaveLength(0);
   });
@@ -660,7 +736,7 @@ describe('verifier-POST queue (api/02-auth §5.4)', () => {
           ? Promise.reject(new Error('HTTP 500'))
           : Promise.resolve({ userId, applied: true }),
     };
-    const outcomes = await drainPendingVerifiers(s.h.db, server);
+    const outcomes = await drainPendingVerifiers(s.h.db, server, async () => {});
     expect(outcomes.map((o) => [o.verifierRef, o.sent])).toEqual([
       [failing.verifierRef, false],
       [later.verifierRef, true],

@@ -29,10 +29,13 @@ function failureText(failure: WebLoginFailure): string {
 export function useStaffWebLogin({
   member,
   controls,
+  leaveFor,
   onDone,
 }: {
   readonly member: StaffMember | null;
   readonly controls: WebLoginControls | undefined;
+  /** Runs what leaves the person dialog, once its unsaved changes may be dropped. */
+  readonly leaveFor: (go: () => void) => void;
   /** The change went through: the panel says so and closes the person dialog. */
   readonly onDone: (message: string) => void;
 }): {
@@ -126,17 +129,19 @@ export function useStaffWebLogin({
               label={t('auth.staff.webClear')}
               variant="dangerText"
               size="sm"
-              onClick={() => {
-                setFailure(null);
-                setAsking('clear');
-              }}
+              onClick={() =>
+                leaveFor(() => {
+                  setFailure(null);
+                  setAsking('clear');
+                })
+              }
               data-testid="desktop.staff.edit.web.clear"
             />
           )}
           <Button
             label={t(current === null ? 'auth.staff.webGive' : 'auth.staff.webNewPassword')}
             size="sm"
-            onClick={start}
+            onClick={() => leaveFor(start)}
             data-testid="desktop.staff.edit.web.set"
           />
         </div>

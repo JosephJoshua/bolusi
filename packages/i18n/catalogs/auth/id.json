@@ -71,7 +71,8 @@
       "unlockDoneBody": "{name} bisa masuk lagi.",
       "failedTitle": "Belum berhasil",
       "unlockConfirmTitle": "Buka kunci PIN {name}?",
-      "lockedBody": "Jika masih ingat PIN lama, cukup buka kuncinya."
+      "lockedBody": "Jika masih ingat PIN lama, cukup buka kuncinya.",
+      "alsoAt": "{name} juga bekerja di {stores}. Hanya pemilik utama atau pemilik semua toko itu yang bisa membuka atau mengganti PIN-nya."
     },
     "noPinTitle": "Belum ada PIN",
     "noPinBody": "Minta pemilik toko membuatkan PIN untuk Anda.",
@@ -196,6 +197,7 @@
     "deviceList": "{first} dan {last}",
     "deactivateConfirm": "Nonaktifkan",
     "inactiveBody": "Tidak bisa masuk sampai diaktifkan lagi.",
+    "alsoAt": "{name} juga bekerja di {stores}. Hanya pemilik utama atau pemilik semua toko itu yang bisa mengubah datanya.",
     "reactivate": "Aktifkan kembali",
     "saved": "Perubahan disimpan.",
     "deactivated": "{name} dinonaktifkan.",
@@ -525,6 +527,7 @@
       "stockCount": "Hitung stok",
       "stockCountHint": "Mencatat jumlah di rak",
       "stockCorrect": "Koreksi pemakaian sparepart",
+      "stockCorrectHint": "Mengubah sparepart yang sudah terpakai",
       "stockManage": "Atur daftar barang",
       "stockManageHint": "Menambah dan mengubah barang",
       "stockReceive": "Terima barang masuk",

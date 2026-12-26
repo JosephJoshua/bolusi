@@ -30,7 +30,7 @@ import {
   type CashOutPlaces,
 } from './approval-copy.js';
 import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/approval-copy.js';
-import { kasbonWith } from '../pay/forms.js';
+import { kasbonWith, salaryNow } from '../pay/forms.js';
 import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
 import type { ApprovalDescription } from '../approvals/copy.js';
@@ -79,6 +79,7 @@ import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
 import { readOverpaidCommission, type OverpaidCommission } from '../pay/commission-flags.js';
 import {
   readStandingPay,
+  type AdvanceStands,
   type ExtraStands,
   type PayoutStands,
   type StandingPay,
@@ -89,7 +90,7 @@ import type { ThrToPayRow } from '../pay/queries.js';
 import { monthText, thrFacts, thrNotice } from '../pay/statement-view.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
 import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfers/flags.js';
-import { clockFarCopy } from '../pay/attendance-view.js';
+import { clockFarCopy, timeOffWhy } from '../pay/attendance-view.js';
 import {
   CASH_ACCOUNT,
   MONEY_APPROVAL_KIND,
@@ -322,6 +323,9 @@ async function kasbonsAsked(
         amount: request.amount,
         installment: Number(request.input['installment'] ?? 0),
       }).installment,
+      salary: pay.hasPermission(PAY_PERMISSION.read)
+        ? await salaryNow(pay, request.targetId)
+        : null,
     });
   }
   return out;
@@ -1692,13 +1696,11 @@ function oddCostRow(odd: OddCost, readAt: number): FlaggedRow {
  * A flagged clock: who and how far, or how far its time was from when it reached the server; clock in
  * or out, then when. The photo they took is in the opened record, with where the device was.
  */
-function clockRow(
-  { conflictIds, clock, why, detectedAt, syncedAt }: FarClock,
-  readAt: number,
-): FlaggedRow {
+function clockRow(flag: FarClock, readAt: number): FlaggedRow {
+  const { conflictIds, clock, why, detectedAt, syncedAt } = flag;
   const [conflictId = '', ...otherConflictIds] = conflictIds;
   const copy = clockFarCopy(clock);
-  const off = Math.round(Math.abs(detectedAt - clock.at) / 60_000);
+  const timeOff = why === 'timeOff' ? timeOffWhy(flag) : null;
   return {
     conflictId,
     otherConflictIds,
@@ -1710,12 +1712,9 @@ function clockRow(
     stake: null,
     line: {
       what: copy.name,
-      value:
-        why === 'timeOff'
-          ? tn('repair.attention.clockFar.timeOff', { minutes: off })
-          : copy.distance,
+      value: timeOff?.value ?? copy.distance,
       on: copy.kind,
-      note: why === 'timeOff' ? tn('repair.attention.clockFar.timeOffNote') : null,
+      note: timeOff?.note ?? null,
       meta: metaLine(null, clock.at, readAt),
       tone: 'text',
     },
@@ -1790,13 +1789,15 @@ const PAY_OFFLINE_NOTE = {
   bonusNotOpen: 'repair.attention.payOffline.bonusChanged',
   thrPaid: 'repair.attention.payOffline.thrPaid',
   thrChangedNote: 'repair.attention.payOffline.thrChanged',
-} as const satisfies Record<PayoutStands | ExtraStands, RepairKey>;
+  overLimit: 'repair.attention.payOffline.overLimit',
+  notStaff: 'repair.attention.payOffline.left',
+} as const satisfies Record<PayoutStands | ExtraStands | AdvanceStands, RepairKey>;
 
 /** The rupiah handed out beyond what was due, when one figure says it. */
 function payOfflineStake(one: StandingPay): number | null {
   if (one.kind === 'advance') return one.advance.voidedAt === null ? one.advance.amount : null;
   if (one.kind === 'extra') {
-    return one.why === 'thrPaid' && one.extra.voidedAt === null ? one.extra.amount : null;
+    return one.why !== 'thrChangedNote' && one.extra.voidedAt === null ? one.extra.amount : null;
   }
   const { paid, salary, salarySet, voidedAt } = one.payout;
   if (voidedAt !== null) return null;
@@ -1845,7 +1846,11 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
               amount: formatMoney(one.payout.paid),
             })
           : one.kind === 'extra'
-            ? tn('repair.attention.payOffline.thr')
+            ? tn(
+                one.extra.kind === 'thr'
+                  ? 'repair.attention.payOffline.thr'
+                  : 'repair.attention.payOffline.bonus',
+              )
             : tn('repair.attention.payOffline.kasbon'),
       ...(voided
         ? { note: null }
@@ -1857,7 +1862,7 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
                   })
                 : one.kind === 'extra'
                   ? tn(PAY_OFFLINE_NOTE[one.why])
-                  : tn('repair.attention.payOffline.overLimit', {
+                  : tn(PAY_OFFLINE_NOTE[one.why], {
                       amount: formatMoney(one.advance.balance),
                     }),
             noteWarns: true as const,
@@ -3178,7 +3183,12 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
                 : [description.title, ...description.notes].join(' · '))),
     // The reason is what the owner decides on, so it reads in text colour, not with who and when.
     note: request.reason,
-    meta: metaLine(request.requestedByName, request.requestedAt, readAt),
+    // A forgotten clock is its own person's ask, named in what it is about already.
+    meta: metaLine(
+      isClockApproval(request) ? null : request.requestedByName,
+      request.requestedAt,
+      readAt,
+    ),
     tone: 'text',
   };
 }

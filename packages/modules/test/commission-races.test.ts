@@ -236,7 +236,9 @@ const SALE_STEPS: Readonly<Record<string, RaceStep<Sold>>> = {
 /** What the earner is owed, and what they are once the next month is paid. */
 async function standing(h: RepairHarness, staffId: string, bill: DocumentMoney) {
   const at = await nowOn(h);
-  const { commission, payouts } = await payOf(h, staffId, at);
+  // What stands from before the last payout is only said, and it goes by when each was recorded.
+  const { commission: read, payouts } = await payOf(h, staffId, at);
+  const commission = { ...read, before: undefined };
   const standingPay = payouts.filter((payout) => payout.voidedAt === null);
   const drawer = (await h.moneyQuery('cashDrawer', { drawer: 'cash' }, h.ownerId)).rows[0] as {
     expected: number;

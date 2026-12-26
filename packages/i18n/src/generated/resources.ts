@@ -424,6 +424,8 @@ const source = {
           failedTitle: 'Belum berhasil',
           unlockConfirmTitle: 'Buka kunci PIN {name}?',
           lockedBody: 'Jika masih ingat PIN lama, cukup buka kuncinya.',
+          alsoAt:
+            '{name} juga bekerja di {stores}. Hanya pemilik utama atau pemilik semua toko itu yang bisa membuka atau mengganti PIN-nya.',
         },
         noPinTitle: 'Belum ada PIN',
         noPinBody: 'Minta pemilik toko membuatkan PIN untuk Anda.',
@@ -554,6 +556,8 @@ const source = {
         deviceList: '{first} dan {last}',
         deactivateConfirm: 'Nonaktifkan',
         inactiveBody: 'Tidak bisa masuk sampai diaktifkan lagi.',
+        alsoAt:
+          '{name} juga bekerja di {stores}. Hanya pemilik utama atau pemilik semua toko itu yang bisa mengubah datanya.',
         reactivate: 'Aktifkan kembali',
         saved: 'Perubahan disimpan.',
         deactivated: '{name} dinonaktifkan.',
@@ -883,6 +887,7 @@ const source = {
           stockCount: 'Hitung stok',
           stockCountHint: 'Mencatat jumlah di rak',
           stockCorrect: 'Koreksi pemakaian sparepart',
+          stockCorrectHint: 'Mengubah sparepart yang sudah terpakai',
           stockManage: 'Atur daftar barang',
           stockManageHint: 'Menambah dan mengubah barang',
           stockReceive: 'Terima barang masuk',
@@ -3563,6 +3568,8 @@ export const resources = {
             failedTitle: 'That didn’t work',
             unlockConfirmTitle: 'Unlock {name}’s PIN?',
             lockedBody: 'Still remembers the old PIN? Just unlock it.',
+            alsoAt:
+              '{name} also works at {stores}. Only the main owner, or an owner of all those stores, can unlock or replace their PIN.',
           },
           noPinTitle: 'No PIN yet',
           noPinBody: 'Ask the store owner to make you a PIN.',
@@ -3696,6 +3703,8 @@ export const resources = {
           deviceList: '{first} and {last}',
           deactivateConfirm: 'Deactivate',
           inactiveBody: 'They can’t sign in until reactivated.',
+          alsoAt:
+            '{name} also works at {stores}. Only the main owner, or an owner of all those stores, can change their details.',
           reactivate: 'Reactivate',
           saved: 'Changes saved.',
           deactivated: '{name} was deactivated.',
@@ -4031,6 +4040,7 @@ export const resources = {
             stockCount: 'Count stock',
             stockCountHint: 'Record what is on the shelf',
             stockCorrect: 'Correct part use',
+            stockCorrectHint: 'Change parts already used',
             stockManage: 'Manage items',
             stockManageHint: 'Add and edit items',
             stockReceive: 'Receive incoming parts',

@@ -231,7 +231,23 @@ export function demoStaffFor(person: DemoPerson): StaffControls | undefined {
       },
     ],
   });
-  return { ...demoStaff, tenantAdmin: person.role === 'owner' };
+  if (person.role === 'owner') return { ...demoStaff, tenantAdmin: true };
+  // The technician also works at a store this owner does not run.
+  const { load } = demoStaff;
+  return {
+    ...demoStaff,
+    tenantAdmin: false,
+    load: async () => {
+      const directory = await load();
+      const elsewhere = { stores: ['Toko Manokwari'], managers: [] };
+      return {
+        ...directory,
+        members: directory.members.map((one) =>
+          one.id === 'u-budi' ? { ...one, elsewhere } : one,
+        ),
+      };
+    },
+  };
 }
 
 const HOUR = 3_600_000;

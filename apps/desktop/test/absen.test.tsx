@@ -67,6 +67,10 @@ interface Told {
   readonly keeps?: boolean;
   /** A clock the server flagged twice: far, and late to arrive. */
   readonly flagged?: string;
+  /** Whoever no longer works here. */
+  readonly former?: readonly object[];
+  /** The clocks around the day picked on "Lupa absen"; the day's own without it. */
+  readonly around?: readonly object[];
 }
 
 function show(ui: React.ReactNode, told: Told) {
@@ -75,6 +79,7 @@ function show(ui: React.ReactNode, told: Told) {
     attendanceToday: [day(told.read)],
     attendance: [day(told.read)],
     clocksById: [day(told.read)],
+    personClocks: told.around ?? day(told.read).clocks,
     unclosedDay: told.unclosed ?? [],
     leaveUntil: told.leaveUntil === undefined ? [] : [{ toDay: told.leaveUntil }],
   };
@@ -86,6 +91,7 @@ function show(ui: React.ReactNode, told: Told) {
     colleagueHasPermission: () => false,
     nameOf: (id: string) => id,
     staff: () => Promise.resolve([{ id: 'budi', name: 'Budi' }]),
+    formerStaff: () => Promise.resolve(told.former ?? []),
     query: (name: string) => Promise.resolve({ rows: rows[name] ?? [], nextCursor: null }),
     run,
     approvals: {
@@ -207,6 +213,43 @@ it('adds a clock for someone picked, held to the clocks they have that day', asy
   );
 });
 
+it('takes going home at 01.00 today from the evening before, though they are in again today', async () => {
+  const around = [clock('budi', 'in', at(17, 0, -1)), clock('budi', 'in', at(8))];
+  const { run } = show(page, { keeps: true, read: { clocks: [around[1]] }, around });
+  fireEvent.click(await screen.findByTestId('pay.attendance.desk.addClock'));
+  const form = await screen.findByTestId('pay.desk.correction');
+  fireEvent.click(await within(form).findByText('Budi'));
+  fireEvent.click(within(form).getByText('Pulang'));
+  fireEvent.change(within(form).getByTestId('pay.desk.correction.note'), {
+    target: { value: 'HP mati' },
+  });
+  fireEvent.change(within(form).getByTestId('pay.desk.correction.time'), {
+    target: { value: '01.00' },
+  });
+  const save = within(form).getByRole('button', { name: 'Simpan' });
+  await waitFor(() => expect(save.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(run).toHaveBeenCalledWith('correctClock', {
+      userId: 'budi',
+      kind: 'out',
+      at: at(1),
+      note: 'HP mati',
+    }),
+  );
+});
+
+it('still lists the missing days of someone who has left, up to when they did', async () => {
+  const read = {
+    clocks: [-3, -2, -1].map((n) => clock('budi', 'in', at(9, 0, n))),
+    firstClocks: [{ userId: 'rina', at: at(9, 0, -9) }],
+  };
+  const rina = { id: 'rina', name: 'Rina', away: [{ from: at(12, 0, -1), to: null }] };
+  show(page, { keeps: true, read, former: [rina] });
+  const table = await screen.findByTestId('pay.attendance.desk.table');
+  await waitFor(() => expect(within(table).getAllByText('Rina')).toHaveLength(2));
+});
+
 it('opens later months up to the last leave recorded ahead, and no further', async () => {
   show(page, { keeps: true, leaveUntil: '2027-02-03' });
   const later = await screen.findByTestId('pay.attendance.desk.later');
@@ -223,7 +266,12 @@ it('checks off a clock both far and late to arrive in one go', async () => {
   const { run } = show(page, { keeps: true, read: { clocks: [far] }, flagged: far.id });
   const table = await screen.findByTestId('pay.attendance.desk.table');
   fireEvent.click(await within(table).findByText('budi'));
-  fireEvent.click(await screen.findByTestId('pay.attendance.desk.day.check'));
+  const check = await screen.findByTestId('pay.attendance.desk.day.check');
+  // The opened day says why, as Perlu dicek does.
+  expect(plain(screen.getByTestId('pay.attendance.desk.day'))).toContain(
+    'Jam absen masuk perlu dicek: 600 menit. Jam di HP berbeda dengan waktu diterima',
+  );
+  fireEvent.click(check);
   await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
   const checked = run.mock.calls.map(([, input]) => (input as { conflictId: string }).conflictId);
   expect(new Set(checked).size).toBe(2);

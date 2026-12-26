@@ -71,7 +71,8 @@
       "unlockDoneBody": "{name} can sign in again.",
       "failedTitle": "That didn’t work",
       "unlockConfirmTitle": "Unlock {name}’s PIN?",
-      "lockedBody": "Still remembers the old PIN? Just unlock it."
+      "lockedBody": "Still remembers the old PIN? Just unlock it.",
+      "alsoAt": "{name} also works at {stores}. Only the main owner, or an owner of all those stores, can unlock or replace their PIN."
     },
     "noPinTitle": "No PIN yet",
     "noPinBody": "Ask the store owner to make you a PIN.",
@@ -196,6 +197,7 @@
     "deviceList": "{first} and {last}",
     "deactivateConfirm": "Deactivate",
     "inactiveBody": "They can’t sign in until reactivated.",
+    "alsoAt": "{name} also works at {stores}. Only the main owner, or an owner of all those stores, can change their details.",
     "reactivate": "Reactivate",
     "saved": "Changes saved.",
     "deactivated": "{name} was deactivated.",
@@ -525,6 +527,7 @@
       "stockCount": "Count stock",
       "stockCountHint": "Record what is on the shelf",
       "stockCorrect": "Correct part use",
+      "stockCorrectHint": "Change parts already used",
       "stockManage": "Manage items",
       "stockManageHint": "Add and edit items",
       "stockReceive": "Receive incoming parts",

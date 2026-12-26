@@ -29,7 +29,7 @@ import {
   type RoleNameProblem,
 } from '@bolusi/device/models/staff/roles';
 import { t } from '@bolusi/i18n';
-import { ROLE_ABILITY_GROUPS, type RoleAbilityGroup } from '@bolusi/modules/roles';
+import { OFFERED_ABILITY_GROUPS } from '@bolusi/modules/roles';
 import { FormFooter, SaveBar } from '@bolusi/modules/repair/desktop';
 import { ROLE_NAME_MAX } from '@bolusi/schemas';
 import {
@@ -53,8 +53,6 @@ type Loaded =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly directory: StaffDirectory };
-
-const GROUPS = ROLE_ABILITY_GROUPS as readonly RoleAbilityGroup[];
 
 /** What a refused change says on the PC: offline asks to connect this computer, not a phone. */
 function failureText(failure: StaffAdminFailure): string {
@@ -482,7 +480,7 @@ function RoleEditor({
           />
         </Card>
       ) : null}
-      {GROUPS.map((group) => (
+      {OFFERED_ABILITY_GROUPS.map((group) => (
         <Card key={group.id} testId={`desktop.roles.group.${group.id}`}>
           <h3 className="pb-2 text-body font-semibold text-text">{groupTitle(group.id)}</h3>
           <div className="flex flex-col divide-y divide-border">

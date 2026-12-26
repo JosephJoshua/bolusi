@@ -3,7 +3,7 @@
 // The mirrors are OVERWRITTEN wholesale (users/roles/grants) — the bundle is the truth, no fold, no
 // merge, no conflicts (03-state-machines §6). The ONE exception is `user_pin_verifiers`, which
 // merges by the §5.3 greatest-`asOf` rule against any local write, so a PIN changed offline on this
-// device is not clobbered by a staler bundle snapshot. Verifier minimization is already done by the
+// device is not clobbered by a staler bundle snapshot while it waits to be sent. Verifier minimization is already done by the
 // server (bundle.ts) — only this store's active users carry a verifier — so this persists what the
 // bundle contains and DELETES the rest (deactivation / unassignment remove the verifier, §5.2).
 //
@@ -22,6 +22,7 @@ import {
   FIRST_PIN_USER_META_KEY,
   PERSONAL_USER_META_KEY,
   PIN_HOLDERS_META_KEY,
+  STAFF_OTHER_STORES_META_KEY,
   STAFF_WHEREABOUTS_META_KEY,
   readMeta,
   IDLE_LOCK_SECONDS_META_KEY,
@@ -113,8 +114,21 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
     JSON.stringify(
       Object.fromEntries(
         bundle.users
-          .filter((user) => user.away !== undefined || user.elsewhereUntil !== undefined)
-          .map(({ id, away, elsewhereUntil }) => [id, { away, elsewhereUntil }]),
+          .filter(
+            ({ away, excused, elsewhereUntil }) =>
+              away !== undefined || excused !== undefined || elsewhereUntil !== undefined,
+          )
+          .map(({ id, away, excused, elsewhereUntil }) => [id, { away, excused, elsewhereUntil }]),
+      ),
+    ),
+  );
+
+  await writeMeta(
+    db,
+    STAFF_OTHER_STORES_META_KEY,
+    JSON.stringify(
+      Object.fromEntries(
+        bundle.users.flatMap(({ id, alsoAt = [] }) => (alsoAt.length === 0 ? [] : [[id, alsoAt]])),
       ),
     ),
   );
@@ -157,6 +171,9 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
  * One exception: an ACTIVE user whose server row is still empty but who made a first PIN on THIS
  * phone keeps it. That PIN has not reached the server yet (its upload waits for the next contact);
  * deleting it would leave the person with no PIN anywhere.
+ *
+ * A newer PIN made here stands over the server's: this bundle may have been read before it arrived.
+ * One the server refused is gone from here already (pin-flows.ts `drainPendingVerifiers`).
  *
  * And once the server has a PIN for the owner who enrolled this phone, their right to make their own
  * first PIN here ends (`FIRST_PIN_USER_META_KEY`), so it cannot outlive its purpose.

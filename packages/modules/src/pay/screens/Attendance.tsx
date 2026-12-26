@@ -173,8 +173,10 @@ function ClockToday({
       title={tpay('pay.clock.title')}
       dirty={false}
       onBack={onBack}
-      primaryLabel={tpay(next === 'in' ? 'pay.clock.in' : 'pay.clock.out')}
-      onPrimary={clock.clock}
+      primaryLabel={tpay(
+        clock.done ? 'pay.clock.close' : next === 'in' ? 'pay.clock.in' : 'pay.clock.out',
+      )}
+      onPrimary={clock.done ? onBack : clock.clock}
       primaryDisabled={phase === 'locating' || today.status !== 'ready'}
       primaryHint={
         phase === 'locating'
@@ -250,9 +252,11 @@ function ClockToday({
             ) : null}
             {start === null ? null : <Text style={styles.muted}>{start}</Text>}
             {/* What clocking takes, said quietly: the button is the screen's one step. */}
-            <Text style={styles.caption} testID={`${testID}.hint`}>
-              {tpay('pay.clock.hint')}
-            </Text>
+            {clock.done ? null : (
+              <Text style={styles.caption} testID={`${testID}.hint`}>
+                {tpay('pay.clock.hint')}
+              </Text>
+            )}
           </View>
           {forgotten.asks.length === 0 ? null : (
             <Section title={tpay('pay.correction.mine')} testID={`${testID}.asks`}>
@@ -894,7 +898,7 @@ function PersonDaySheet({
       />
     );
   }
-  const notes = dayNotes(person);
+  const notes = dayNotes(person, true);
   const leave = person.leave;
   const running = [dayCheck.runner, ...runners];
   const errorCode = running.find((runner) => runner.errorCode !== null)?.errorCode ?? null;

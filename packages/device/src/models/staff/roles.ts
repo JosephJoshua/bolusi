@@ -5,15 +5,16 @@
  * the server checks again.
  */
 import type { StaffDirectory, StaffRole } from '@bolusi/core';
-import { t, translateRoleKey, type TranslationKey } from '@bolusi/i18n';
+import { t, translateRoleKey } from '@bolusi/i18n';
 import {
   abilitiesOf,
   LIMITED_ABILITIES,
+  OFFERED_ABILITY_GROUPS,
   permissionsFor,
   RISKY_ABILITIES,
-  ROLE_ABILITY_GROUPS,
   toggleAbility,
-  type RoleAbilityGroup,
+  type RoleAbilityId,
+  type RoleGroupId,
 } from '@bolusi/modules/roles';
 import { ROLE_NAME_MAX } from '@bolusi/schemas';
 
@@ -32,22 +33,22 @@ export function roleHint(role: Pick<StaffRole, 'key' | 'custom' | 'permissionIds
     return t(ROLE_HINT_KEY[role.key as keyof typeof ROLE_HINT_KEY]);
   }
   const on = abilitiesOf(role.permissionIds);
-  const areas = (ROLE_ABILITY_GROUPS as readonly RoleAbilityGroup[])
-    .filter((group) => group.abilities.some((ability) => on.has(ability.id)))
-    .map((group) => groupTitle(group.id));
+  const areas = OFFERED_ABILITY_GROUPS.filter((group) =>
+    group.abilities.some((ability) => on.has(ability.id)),
+  ).map((group) => groupTitle(group.id));
   return areas.length === 0 ? t('auth.roles.nothing') : areas.join(' · ');
 }
 
-export function groupTitle(groupId: string): string {
-  return t(`auth.roles.group.${groupId}` as TranslationKey);
+export function groupTitle(groupId: RoleGroupId): string {
+  return t(`auth.roles.group.${groupId}`);
 }
 
-export function abilityLabel(abilityId: string): string {
-  return t(`auth.roles.ability.${abilityId}` as TranslationKey);
+export function abilityLabel(abilityId: RoleAbilityId): string {
+  return t(`auth.roles.ability.${abilityId}`);
 }
 
-export function abilityHint(abilityId: string): string {
-  return t(`auth.roles.ability.${abilityId}Hint` as TranslationKey);
+export function abilityHint(abilityId: RoleAbilityId): string {
+  return t(`auth.roles.ability.${abilityId}Hint`);
 }
 
 /** The warning chip beside a switch that hands out a risky power ("Berisiko"), else none. */

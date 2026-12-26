@@ -9,6 +9,7 @@ import {
   formatDayTime,
   formatDayTimeInText,
   formatMoney,
+  formatNumber,
   formatShortDate,
   keepNumbersWhole,
 } from '@bolusi/i18n';
@@ -136,9 +137,9 @@ export function takeHome(row: PayRow): number | null {
  */
 export function rowFigures(row: PayRow): PayoutFigures | null {
   if (row.paid !== null) return row.paid;
-  if (row.terms === null || row.commissionOwed === null) return null;
+  if (row.salary === null || row.commissionOwed === null) return null;
   return payoutFigures({
-    salary: row.terms.salary,
+    salary: row.salary,
     owed: row.commissionOwed,
     deduction: row.kasbon?.installment ?? 0,
     kasbon: row.kasbon?.balance ?? 0,
@@ -176,9 +177,10 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
       paid: paid.paid,
     };
   }
-  if (statement.terms === null) return null;
+  const [pay] = statement.pays;
+  if (pay === undefined) return null;
   return payoutFigures({
-    salary: statement.terms.salary,
+    salary: pay.salary,
     owed: statement.commission.owed,
     deduction: statement.kasbon?.installment ?? 0,
     kasbon: statement.kasbon?.balance ?? 0,
@@ -186,6 +188,75 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
     tax: statement.tax,
     extras: statement.extras,
   });
+}
+
+/**
+ * Why the commission shown is not what the work listed adds up to: work already paid for changed
+ * since. Null once the month is paid, or when nothing did.
+ */
+export function commissionBeforeText(statement: PayStatement): string | null {
+  const { before } = statement.commission;
+  if (before === 0 || statement.paidThisMonth) return null;
+  return tpay('pay.person.commissionBefore', { amount: formatMoney(before) });
+}
+
+/** A salary a month may be paid at, in Bayar gaji: the month's own (the first) or today's. */
+export function salaryChoices(
+  month: string,
+  salaries: readonly number[],
+): { readonly value: string; readonly label: string }[] {
+  return salaries.map((salary, index) => ({
+    value: String(salary),
+    label:
+      index === 0
+        ? tpay('pay.payout.salaryThen', { month: monthText(month), amount: formatMoney(salary) })
+        : tpay('pay.payout.salaryNow', { amount: formatMoney(salary) }),
+  }));
+}
+
+/**
+ * The kasbon limit of the person giving it, which counts all someone owes: with what they owe
+ * already, so a small kasbon over it is not a riddle. Null for an owner, who has none.
+ */
+export function kasbonLimitText(
+  limit: number | null,
+  owes: number | null,
+  amount: number | null,
+): { readonly over: boolean; readonly text: string } | null {
+  if (limit === null) return null;
+  const total = Math.max(owes ?? 0, 0) + (amount ?? 0);
+  if (amount !== null && (owes ?? 0) + amount > limit) {
+    const key = (owes ?? 0) > 0 ? 'pay.kasbon.overLimitWith' : 'pay.kasbon.overLimit';
+    return {
+      over: true,
+      text: tpay(key, { limit: formatMoney(limit), total: formatMoney(total) }),
+    };
+  }
+  return {
+    over: false,
+    text:
+      (owes ?? 0) > 0
+        ? tpay('pay.kasbon.limitWith', { limit: formatMoney(limit), owes: formatMoney(owes!) })
+        : tpay('pay.kasbon.limit', { limit: formatMoney(limit) }),
+  };
+}
+
+/**
+ * Whether the month still has a payout to make. Nothing earned, held back or paid back leaves none:
+ * someone who left, once their last pay is settled.
+ */
+export function monthPayable(statement: PayStatement): boolean {
+  const figures = monthFigures(statement);
+  if (statement.paidThisMonth || figures === null) return false;
+  return (
+    figures.salary !== 0 ||
+    figures.commission !== 0 ||
+    figures.bonus !== 0 ||
+    figures.pph21 !== 0 ||
+    // The store's own share is still to be recorded for someone paid no salary.
+    statement.bpjs.store !== 0 ||
+    statement.extras.ids.length > 0
+  );
 }
 
 /**
@@ -550,14 +621,14 @@ export function adjustCopy(
 export function kasbonPlanText(current: number | null, plan: KasbonPlan | null): string {
   if (plan === null) return tpay('pay.kasbon.installmentHintEmpty');
   if (current === null || current === 0) {
-    return tpay('pay.kasbon.installmentHint', { months: plan.months });
+    return tpay('pay.kasbon.installmentHint', { months: formatNumber(plan.months) });
   }
   return plan.balance <= 0
     ? tpay('pay.kasbon.planCovered')
     : tpay('pay.kasbon.planAll', {
         owed: formatMoney(plan.balance),
         cut: formatMoney(plan.installment),
-        months: plan.months,
+        months: formatNumber(plan.months),
       });
 }
 

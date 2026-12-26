@@ -25,10 +25,13 @@ import {
 import {
   DEFAULT_PTKP,
   NO_TAX_CONTEXT,
+  settlesYear,
   taxMethodOf,
   type PtkpStatus,
   type TaxContext,
 } from './pph21.js';
+import type { StaffAway } from '@bolusi/schemas';
+
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import {
   MAX_COMMISSION_PERCENT,
@@ -195,6 +198,8 @@ export interface PayRow {
   readonly person: PayPerson;
   /** Null for a reader who sees kasbon only, or before an owner set it. */
   readonly terms: PayTerms | null;
+  /** The month's own salary; null where `terms` is, but for someone who left (`monthPays`). */
+  readonly salary: number | null;
   readonly percent: number | null;
   /** Null for a reader who sees kasbon only. */
   readonly commissionOwed: number | null;
@@ -236,7 +241,7 @@ export interface PayBoard {
 
 /** A row's own month when it is not `month`, the board's, for its line to name; null when it is. */
 export function otherMonth(month: string, row: PayRow): string | null {
-  return row.month === month || row.terms === null ? null : row.month;
+  return row.month === month || row.salary === null ? null : row.month;
 }
 
 /**
@@ -307,6 +312,15 @@ function askedFor(waiting: readonly WaitingKasbon[], userId: string): number {
   return waiting.filter((row) => row.userId === userId).reduce((sum, row) => sum + row.amount, 0);
 }
 
+/** When each of `people` did not work at the store, by id, as the pay queries take it. */
+function awayOf(people: readonly PayPerson[]): Record<string, StaffAway[]> {
+  return Object.fromEntries(
+    people.flatMap((person) =>
+      person.away === undefined ? [] : [[person.id, [...person.away]] as const],
+    ),
+  );
+}
+
 /** The month Gaji is open on and each person's own, the same on the list and on a person's page. */
 async function readPayMonth(
   rt: PayRuntime,
@@ -315,11 +329,7 @@ async function readPayMonth(
   at: number,
 ): Promise<PayMonthDue> {
   const ids = (some: readonly PayPerson[]) => some.map((person) => person.id);
-  const away = Object.fromEntries(
-    [...people, ...former].flatMap((person) =>
-      person.away === undefined ? [] : [[person.id, [...person.away]]],
-    ),
-  );
+  const away = awayOf([...people, ...former]);
   return (await rt.query('payMonthDue', { userIds: ids(people), former: ids(former), away, at }))
     .rows[0]!;
 }
@@ -338,7 +348,14 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
   const leftIds = new Set(former.map((person) => person.id));
   if (can.view) {
     const due = await readPayMonth(rt, people, former, at);
-    const board = (await rt.query('payPeople', { userIds, at, months: monthsById(due) })).rows[0]!;
+    const board = (
+      await rt.query('payPeople', {
+        userIds,
+        at,
+        months: monthsById(due),
+        away: awayOf([...people, ...former]),
+      })
+    ).rows[0]!;
     const byId = new Map(board.people.map((row) => [row.userId, row]));
     const listed = former.filter((person) => {
       const row = byId.get(person.id);
@@ -366,6 +383,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
         return {
           person,
           terms: row?.terms ?? null,
+          salary: row?.salary ?? null,
           percent: row?.percent ?? null,
           commissionOwed: row?.commissionOwed ?? 0,
           commissionPending: row?.commissionPending ?? 0,
@@ -402,6 +420,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
     rows: [...people, ...listed].map((person) => ({
       person,
       terms: null,
+      salary: null,
       percent: null,
       commissionOwed: null,
       commissionPending: 0,
@@ -564,6 +583,15 @@ export function kasbonOf(pay: PersonPay): KasbonStatement | null {
   return pay.kind === 'kasbon' ? pay.kasbon : (pay.statement.kasbon ?? null);
 }
 
+/** Someone's salary as set now; null while none is. For whoever reads pay. */
+export async function salaryNow(
+  pay: Pick<PayRuntime, 'query'>,
+  userId: string,
+): Promise<number | null> {
+  const { rows } = await pay.query('payPeople', { userIds: [userId], at: Date.now() });
+  return rows[0]?.people[0]?.terms?.salary ?? null;
+}
+
 /** Someone's kasbon as it would stand with one more handed out now. */
 export function kasbonWith(
   before: Pick<KasbonStatement, 'advances' | 'repayments'> | null,
@@ -613,6 +641,12 @@ export function useKasbonForm(
     `payKasbonNow:${userId ?? ''}`,
   );
   const before = current.status === 'ready' ? current.data : null;
+  // Their salary, for whoever reads pay: the cut can take all of it.
+  const paid = usePayQuery(
+    async (rt) =>
+      userId === null || !rt.hasPermission(PAY_PERMISSION.read) ? null : salaryNow(rt, userId),
+    `payKasbonSalary:${userId ?? ''}`,
+  );
   const owes = before?.balance ?? 0;
   // One ask waits per person at a time: while one does, the form says so instead of asking again.
   const waiting = usePayQuery(
@@ -687,6 +721,7 @@ export function useKasbonForm(
     limit,
     overLimit,
     current: before?.balance ?? null,
+    salary: paid.status === 'ready' ? paid.data : null,
     plan,
     missing,
     dirty: digits !== '' || installmentDigits !== '' || reason.trim() !== '',
@@ -744,14 +779,36 @@ export function useRepayForm(userId: string, balance: number, onDone: (amount: n
 
 /** The statement with its month moved to another one still unpaid: what paying that one is made of. */
 export function statementFor(statement: PayStatement, unpaid: UnpaidMonth): PayStatement {
-  return { ...statement, ...unpaid, paidThisMonth: false };
+  const { month, pays, bpjs, tax, extras } = statement;
+  const others = statement.unpaid.filter((one) => one.month !== unpaid.month);
+  return {
+    ...statement,
+    ...unpaid,
+    paidThisMonth: false,
+    unpaid: statement.paidThisMonth ? others : [...others, { month, pays, bpjs, tax, extras }],
+  };
+}
+
+/**
+ * The first unpaid month that paying this one closes: with PPh 21 on, December settles the year, so
+ * a month of it still open can no longer be paid (`unpaidMonths`).
+ */
+function closedBy(statement: PayStatement): UnpaidMonth | null {
+  if (!statement.taxOn || !settlesYear(statement.month)) return null;
+  const year = statement.month.slice(0, 4);
+  return (
+    statement.unpaid
+      .filter(({ month }) => month.startsWith(year) && month < statement.month)
+      .sort((a, b) => a.month.localeCompare(b.month))[0] ?? null
+  );
 }
 
 // ── the monthly payout ─────────────────────────────────────────────────────────────────────────
 
 /**
- * Paying the month: the salary set, all the commission owed, less the kasbon installment. The
- * installment can be changed, with a note saying why; the payout is never below nothing.
+ * Paying the month: its salary, all the commission owed, less the kasbon installment. A salary
+ * changed after the month ended leaves both to choose from, the month's own first. The installment
+ * can be changed, with a note saying why; the payout is never below nothing.
  */
 export function usePayMonthForm(
   statement: PayStatement,
@@ -761,7 +818,7 @@ export function usePayMonthForm(
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const accounts = usePayAccounts('out');
-  const salary = statement.terms?.salary ?? 0;
+  const [salary, setSalary] = useState(statement.pays[0]?.salary ?? 0);
   const kasbon = statement.kasbon ?? { balance: 0, installment: 0 };
   // Someone who left is paid their last month: PPh 21 settles their year with it.
   const left = usePayQuery(
@@ -769,33 +826,43 @@ export function usePayMonthForm(
     `payLeft:${statement.userId}`,
   );
   const leaving = left.status === 'ready' && left.data;
+  const bpjs =
+    leaving && salary === 0
+      ? NO_BPJS
+      : (statement.pays.find((one) => one.salary === salary)?.bpjs ?? NO_BPJS);
   const tax = { ...statement.tax, method: taxMethodOf(statement.month, leaving) };
   const usual = payoutFigures({
     salary,
     owed: statement.commission.owed,
     deduction: kasbon.installment,
     kasbon: kasbon.balance,
-    bpjs: statement.bpjs,
+    bpjs,
     tax,
     extras: statement.extras,
   });
   const [deductionDigits, setDeductionDigits] = useState<string | null>(null);
   const [account, setAccount] = useState<string>(CASH_ACCOUNT);
   const [note, setNote] = useState('');
-  const typed = deductionDigits === null ? usual.deduction : (payAmount(deductionDigits) ?? 0);
+  // An amount past what can be typed is too much, never nothing.
+  const typed =
+    deductionDigits === null
+      ? usual.deduction
+      : deductionDigits === ''
+        ? 0
+        : (payAmount(deductionDigits) ?? Infinity);
   const figures: PayoutFigures = payoutFigures({
     salary,
     owed: statement.commission.owed,
     deduction: typed,
     kasbon: kasbon.balance,
-    bpjs: statement.bpjs,
+    bpjs,
     tax,
     extras: statement.extras,
   });
   const changed = figures.deduction !== usual.deduction;
   const holds = useDrawerHolds(account);
   const missing: MissingKey | null =
-    statement.terms === null
+    statement.pays.length === 0
       ? 'pay.payout.missingTerms'
       : statement.paidThisMonth
         ? 'pay.payout.paid'
@@ -830,6 +897,12 @@ export function usePayMonthForm(
     runner,
     accounts,
     figures,
+    /** The salaries to choose from when it changed after the month ended; empty when it did not. */
+    salary,
+    salaries: statement.pays.length > 1 ? statement.pays.map((one) => one.salary) : [],
+    setSalary,
+    /** An unpaid month of the year this payout settles, which nobody can pay after it. */
+    closes: closedBy(statement),
     usual,
     kasbon,
     deductionDigits: deductionDigits ?? String(usual.deduction),
@@ -840,7 +913,7 @@ export function usePayMonthForm(
     setNote,
     changed,
     missing,
-    dirty: changed || note.trim() !== '',
+    dirty: changed || note.trim() !== '' || salary !== (statement.pays[0]?.salary ?? 0),
     submit,
   };
 }

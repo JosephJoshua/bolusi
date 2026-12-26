@@ -50,6 +50,7 @@ export {
   isUnheard,
   knownFrom,
   refuseUnlessHappened,
+  refuseUnlessLeftUnheard,
   refuseUnlessUnheard,
   RuleRefusal,
   type OpRule,
