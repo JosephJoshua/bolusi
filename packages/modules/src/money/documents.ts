@@ -101,6 +101,11 @@ export interface MoneyDocumentSource {
    */
   exchangedOff?(db: Kysely<never>, lookup: DocumentLookup): Promise<number>;
   /**
+   * "Tukar barang", on the document goods were brought back from: what they were worth beyond the
+   * goods taken instead, over its exchanges. Handing that out as money is a refund.
+   */
+  exchangeRest?(db: Kysely<never>, lookup: DocumentLookup): Promise<number>;
+  /**
    * "Tukar barang", on the document of the goods taken instead: the one the pieces came back from
    * and what they were worth there; null when it is no exchange.
    */
