@@ -2,24 +2,34 @@
 // until a store cost is recorded for it or an owner skips it; a cancelled cost brings it back.
 import { randomBytes } from 'node:crypto';
 
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 import { storeMonth } from '@bolusi/schemas';
 
+import { registerMoneyCatalog } from '../src/money/i18n.js';
+import enCatalog from '../src/money/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/money/i18n/id.json' with { type: 'json' };
 import { MONEY_APPROVAL_KIND } from '../src/money/index.js';
 import {
   addMonths,
   recurringMonthAllows,
   recurringMonthStage,
+  recurringNextMonth,
   type RecurringMonthStage,
 } from '../src/money/recurring-machine.js';
-import { isLate } from '../src/money/recurring-forms.js';
+import { isLate, recurringPrefill } from '../src/money/recurring-forms.js';
 import { dueMonths, type RecurringCost, type RecurringDue } from '../src/money/recurring.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const newId = createUuidV7Generator({ now: () => Date.now(), randomBytes: (n) => randomBytes(n) });
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerMoneyCatalog({ id: idCatalog, en: enCatalog });
+});
 
 let h: RepairHarness | null = null;
 afterEach(async () => {
@@ -54,6 +64,8 @@ function cost(over: Partial<RecurringCost> = {}): RecurringCost {
     category: null,
     amount: 1_000_000,
     dueDay: 5,
+    everyMonths: 1,
+    dueMonth: null,
     active: true,
     createdAt: Date.UTC(2026, 6, 1),
     ...over,
@@ -73,6 +85,38 @@ describe('which months wait', () => {
     expect(months(cost({ createdAt: Date.UTC(2026, 10, 20) }))).toEqual(['2026-12']);
     expect(months(cost({ active: false }))).toEqual([]);
     expect(dueMonths(cost(), new Map(), DEC_10)[2]?.dueOn).toBe('2026-12-05');
+  });
+});
+
+describe('paid every few months', () => {
+  const rent = cost({ everyMonths: 12, dueMonth: '2026-11' });
+  const months = (c: RecurringCost, at = DEC_10) => dueMonths(c, new Map(), at).map((d) => d.month);
+
+  test('only the months it falls due in wait, each time round, whichever year named it', () => {
+    expect(months(rent)).toEqual(['2026-11']);
+    expect(months({ ...rent, dueMonth: '2027-11' })).toEqual(['2026-11']);
+    expect(months({ ...rent, dueMonth: '2027-01' })).toEqual([]);
+    expect(months({ ...rent, everyMonths: 3, dueMonth: '2027-01' })).toEqual(['2026-10']);
+    expect(months(rent, Date.UTC(2027, 10, 5, 3))).toEqual(['2027-11']);
+  });
+
+  test('the next one is a month it falls due in whose day has not come', () => {
+    const next = (c: Partial<RecurringCost>) => recurringNextMonth(cost(c), DEC_10);
+    expect(next({})).toBe('2027-01');
+    expect(next({ dueDay: 11 })).toBe('2026-12');
+    expect(next({ everyMonths: 12, dueMonth: '2026-11' })).toBe('2027-11');
+    expect(next({ everyMonths: 6, dueMonth: '2027-06' })).toBe('2027-06');
+    expect(next({ everyMonths: 6, dueMonth: '2026-06' })).toBe('2027-06');
+    expect(next({ everyMonths: 3, dueMonth: '2026-12', dueDay: 11 })).toBe('2026-12');
+  });
+
+  test('its cost form starts as paying for every month until the next time', () => {
+    const [due] = dueMonths(rent, new Map(), DEC_10);
+    expect(recurringPrefill(due!)).toMatchObject({
+      reason: 'Sewa November 2026 sampai Oktober 2027',
+      months: { from: '2026-11', count: 12 },
+    });
+    expect(recurringPrefill(dueMonths(cost(), new Map(), DEC_10)[0]!).months).toBeNull();
   });
 });
 

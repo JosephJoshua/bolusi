@@ -38,6 +38,8 @@ export type PushNavigation =
   | { readonly screen: 'reorder'; readonly params: { readonly storeId: string } }
   /** Perkiraan uang: the whole business's, so it names no store. */
   | { readonly screen: 'ahead'; readonly params: Readonly<Record<string, never>> }
+  /** Pajak on Laporan, for PPh final to pay. */
+  | { readonly screen: 'tax'; readonly params: Readonly<Record<string, never>> }
   | { readonly screen: 'messages'; readonly params: { readonly storeId: string } }
   | { readonly screen: 'chat'; readonly params: { readonly conversationId: string } }
   | { readonly screen: 'assistant'; readonly params: { readonly conversationId: string } };
@@ -89,6 +91,7 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
     return { screen: 'reorder', params: { storeId: params['storeId'] } };
   }
   if (d['route'] === 'ahead') return { screen: 'ahead', params: {} };
+  if (d['route'] === 'tax') return { screen: 'tax', params: {} };
   if (d['route'] === 'messages' && typeof params['storeId'] === 'string') {
     return { screen: 'messages', params: { storeId: params['storeId'] } };
   }

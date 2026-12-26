@@ -152,6 +152,7 @@ export {
   type SavedFile,
 } from './download.js';
 export {
+  journalDownload,
   reportDownload,
   tableFirst,
   useDaysForm,
@@ -160,6 +161,7 @@ export {
   useReportRows,
   useReportRecords,
   useTaxForm,
+  type JournalBook,
   type TaxForm,
   type TaxFormKind,
   type TaxSettingsShape,

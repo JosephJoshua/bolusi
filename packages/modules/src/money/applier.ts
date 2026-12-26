@@ -29,6 +29,7 @@ import {
   LOAN_DOCUMENT,
   type BookRecorded,
 } from './books.js';
+import { costShares, type CostMonths } from './cost-months.js';
 import { recordTimes } from './late.js';
 import { depositThatPaid } from './deposits.js';
 import { postingsFor, reversalOf, type Posting } from './postings.js';
@@ -91,6 +92,8 @@ export const moneyEntriesTable: ProjectionTableManifest = {
     receipt_json: 'text',
     first_counted: 'integer',
     expected_seen: 'integer',
+    cost_from: 'text',
+    cost_months: 'integer',
   },
   primaryKey: ['id'],
   entityType: MONEY_ENTRY_ENTITY,
@@ -207,7 +210,7 @@ async function insertLines(
         documentId: (p.document ?? document)?.id ?? null,
         debit: p.debit,
         credit: p.credit,
-        at,
+        at: p.at ?? at,
       })),
     )
     .execute();
@@ -234,6 +237,8 @@ interface EntryPayload {
   readonly exchangeTo?: string;
   /** The outside technician's repair a store cost pays. */
   readonly outsideJob?: string | null;
+  /** The months a store cost pays for, when several (cost-months.ts). */
+  readonly months?: CostMonths | null;
   readonly drawer?: string;
   readonly provider?: string;
   readonly category?: string | null;
@@ -340,6 +345,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       ? await reducedAccount(db, op, document)
       : entryAccount(kind, payload);
   const drawer = await entryDrawer(db, op, kind, payload);
+  const months = kind === 'cash_moved' ? (payload.months ?? null) : null;
   await db
     .insertInto('moneyEntries')
     .values({
@@ -384,8 +390,11 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
           : null,
       firstCounted: kind === 'cash_counted' ? (payload.firstCounted ?? null) : null,
       expectedSeen: kind === 'cash_counted' ? (payload.expectedSeen ?? null) : null,
+      costFrom: months?.from ?? null,
+      costMonths: months?.count ?? null,
     })
     .execute();
+  const at = linesAt(op, payload);
   await insertLines(
     db,
     op,
@@ -401,10 +410,11 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
         kind === 'refund_paid' && account === SYSTEM_ACCOUNT.customerDeposits && document !== null
           ? await depositThatPaid(db, storeIdOf(op), document)
           : (payload.depositOf ?? null),
+      shares: months === null ? null : costShares(amount, months, at),
     }),
     document,
     op.entityId,
-    linesAt(op, payload),
+    at,
   );
 };
 
@@ -415,7 +425,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
 async function recordedLines(db: Db, entryId: string): Promise<Posting[]> {
   const rows = await db
     .selectFrom('moneyLines')
-    .select(['id', 'account', 'debit', 'credit', 'documentKind', 'documentId'])
+    .select(['id', 'account', 'debit', 'credit', 'documentKind', 'documentId', 'at'])
     .where('entryId', '=', entryId)
     .orderBy('id')
     .execute();
@@ -426,6 +436,7 @@ async function recordedLines(db: Db, entryId: string): Promise<Posting[]> {
       account: row.account,
       debit: Number(row.debit),
       credit: Number(row.credit),
+      at: Number(row.at),
       ...(row.documentKind === null || row.documentId === null
         ? {}
         : { document: { kind: row.documentKind, id: row.documentId } }),
@@ -435,7 +446,8 @@ async function recordedLines(db: Db, entryId: string): Promise<Posting[]> {
 /**
  * A record cancelled by an owner: marked voided, and its lines reversed. A payment's reversal is
  * dated now, when the customer's balance went back up. A cash move's is dated with the move, as if
- * it was never recorded, so a count made after the mistake reads right again. A second void of the
+ * it was never recorded, so a count made after the mistake reads right again; each later month a
+ * cost was for is reversed in that month. A second void of the
  * same record (two owners, offline) changes nothing; the first stands.
  */
 function voidedApplier(
@@ -456,14 +468,13 @@ function voidedApplier(
       .set({ voidedBy: op.userId, voidedAt: op.timestamp, voidReason: reason })
       .where('id', '=', op.entityId)
       .execute();
-    const postings = await recordedLines(db, op.entityId);
+    const postings = reversalOf(await recordedLines(db, op.entityId));
     await insertLines(
       db,
       op,
-      reversalOf(postings),
+      datedWith === 'entry' ? postings : postings.map((p) => ({ ...p, at: op.timestamp })),
       null,
       `${op.entityId}:void`,
-      datedWith === 'entry' ? Number(entry.createdAt) : op.timestamp,
     );
   };
 }
@@ -598,6 +609,7 @@ export const bookRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
       lifeMonths: payload.lifeMonths ?? null,
       interest: payload.interest ?? null,
       loanId: entry.loanId,
+      taxMonth: payload.taxMonth ?? null,
       createdBy: op.userId,
       ...times,
       voidedBy: null,

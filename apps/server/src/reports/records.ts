@@ -1148,7 +1148,9 @@ async function profitRecords(
       key: row.entryId,
       at: Number(row.at),
       label: row.name ?? '',
-      ...(row.name === null ? { term: 'line.interest' as const } : {}),
+      ...(row.name === null
+        ? { term: row.kind === 'tax_paid' ? ('line.tax' as const) : ('line.interest' as const) }
+        : {}),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       ...paid.get(row.entryId),

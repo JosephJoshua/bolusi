@@ -60,6 +60,7 @@ import {
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import {
   composeAhead,
+  composeTaxDue,
   composeAnswer,
   composeApproval,
   composeChat,
@@ -85,6 +86,7 @@ import type { PushPort } from './port.js';
 import { invalidateFromTickets, scheduleReceiptPoll, type ReceiptScheduler } from './receipts.js';
 import { PERM } from '../identity/permissions.js';
 import { personalDeviceReadSet } from '../sync/read-set.js';
+import { ALL_BOOKS_PERMISSIONS } from '../reports/tax.js';
 
 /** api/02-auth §... permission a `device`-category recipient's user must hold (api/04-push §3). */
 const DEVICE_READ = 'auth.device_read';
@@ -917,9 +919,27 @@ export function sendReorderNeeded(
  * `ahead`: the money of the whole business is expected to run short (ahead-push.ts). Told to whoever
  * may read that forecast in every store, since the shortage is of all of them together.
  */
-export async function sendShortageAhead(
+export function sendShortageAhead(
   deps: PushDeliveryDeps,
   { tenantId }: { readonly tenantId: string },
+): Promise<void> {
+  return tellOwners(deps, tenantId, AHEAD_PERMISSIONS, composeAhead);
+}
+
+/** `ahead`: last month's PPh final is not paid yet. Told to whoever keeps every store's books. */
+export function sendTaxDue(
+  deps: PushDeliveryDeps,
+  { tenantId, due }: { readonly tenantId: string; readonly due: 'soon' | 'today' },
+): Promise<void> {
+  return tellOwners(deps, tenantId, ALL_BOOKS_PERMISSIONS, (locale) => composeTaxDue(due, locale));
+}
+
+/** An `ahead` push to whoever holds the permissions in every store. */
+async function tellOwners(
+  deps: PushDeliveryDeps,
+  tenantId: string,
+  permissions: readonly string[],
+  compose: (locale: Locale) => ComposedPush,
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(tenantId, async (db) => {
@@ -927,7 +947,7 @@ export async function sendShortageAhead(
       const reads = new Map<string, boolean>();
       const readsAll = async (userId: string): Promise<boolean> => {
         for (const { id: storeId } of stores) {
-          for (const permissionId of AHEAD_PERMISSIONS) {
+          for (const permissionId of permissions) {
             if (!(await hasPermission(db, { userId, tenantId, storeId, permissionId }))) {
               return false;
             }
@@ -942,7 +962,7 @@ export async function sendShortageAhead(
         }
         if (reads.get(person.userId) === true) readers.push(person);
       }
-      return outgoing(readers, (r) => composeAhead(resolveLocale(localeRow(r))));
+      return outgoing(readers, (r) => compose(resolveLocale(localeRow(r))));
     });
     await dispatch(deps, tenantId, 'ahead', messages);
   } catch (err) {

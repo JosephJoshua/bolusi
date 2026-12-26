@@ -6,10 +6,12 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
+import { monthAfter, pphDueOn, storeMonth, type TaxPayment } from '@bolusi/schemas';
 
 import type { BookEntryRow } from '../src/money/book-entries.js';
 import { bookSections } from '../src/money/book-forms.js';
 import { MONTH_MS, wornDown } from '../src/money/books.js';
+import { taxPaymentsNow } from '../src/money/tax-payments.js';
 import { historyLine } from '../src/money/kas.js';
 import type { MoneyEntryRow, PaymentAccountRow } from '../src/money/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -170,6 +172,71 @@ describe('guided entries in the owners’ book', () => {
     await expect(
       record({ kind: 'loan_received', name: 'X', amount: 1, source: 'cash' }),
     ).rejects.toBeDefined();
+  });
+
+  test('a month’s PPh final is paid once, as a cost, and never for a month still to come', async () => {
+    h = await openRepairHarness(8105);
+    const account = await bank(h);
+    const pay = (fields: Record<string, unknown>) =>
+      h!.money(
+        'recordBookEntry',
+        { entry: { kind: 'tax_paid', source: account, ...fields } } as never,
+        h!.ownerId,
+      ) as Promise<{ id: string }>;
+    const month = storeMonth(h.now());
+    const { id } = await pay({ taxMonth: month, amount: 540_000 });
+    expect(await balances(h)).toStrictEqual({ [account]: -540_000, income_tax: 540_000 });
+    expect((await entries(h))[0]).toMatchObject({ taxMonth: month, amount: 540_000 });
+    await refused(pay({ taxMonth: month, amount: 1_000 }), 'money.refusal.taxPaid');
+    await refused(
+      pay({ taxMonth: monthAfter(month), amount: 1_000 }),
+      'money.refusal.taxMonthAhead',
+    );
+    // Without its month it is no tax payment, and nothing else has one.
+    await expect(pay({ amount: 1_000 })).rejects.toBeDefined();
+    await expect(
+      pay({ kind: 'opening_balance', taxMonth: month, amount: 1_000 }),
+    ).rejects.toBeDefined();
+    // Cancelled, it leaves nothing, and the month can be paid again.
+    await h.money('voidBookEntry', { entryId: id, reason: 'Salah jumlah' }, h.ownerId);
+    expect(await balances(h)).toStrictEqual({});
+    await pay({ taxMonth: month, amount: 500_000, source: 'owner' });
+    expect(await balances(h)).toStrictEqual({ owner_capital: -500_000, income_tax: 500_000 });
+  });
+
+  test('Pajak’s list follows this store’s book before the report is counted again', () => {
+    const due = (month: string, paid: TaxPayment['paid'] = null): TaxPayment => ({
+      month,
+      amount: 500_000,
+      dueOn: pphDueOn(month),
+      paid,
+    });
+    const recorded = (id: string, taxMonth: string, voidedAt: number | null = null) =>
+      ({
+        id,
+        kind: 'tax_paid',
+        taxMonth,
+        amount: 450_000,
+        createdAt: Date.UTC(2026, 11, 12),
+        voidedAt,
+      }) as unknown as BookEntryRow;
+    const elsewhere = { id: 'other', amount: 500_000, on: '2026-10-14' };
+    const now = taxPaymentsNow(
+      [
+        due('2026-09', elsewhere),
+        due('2026-10', { ...elsewhere, id: 'void' }),
+        due('2026-11'),
+        due('2026-12'),
+      ],
+      [recorded('void', '2026-10', 1), recorded('new', '2026-11')],
+    );
+    expect(now.map((one) => [one.payment.paid?.id ?? null, one.entry?.id ?? null])).toEqual([
+      ['other', null],
+      [null, null],
+      ['new', 'new'],
+      [null, null],
+    ]);
+    expect(now[2]!.payment.paid).toEqual({ id: 'new', amount: 450_000, on: '2026-12-12' });
   });
 
   test('only owners record them', async () => {

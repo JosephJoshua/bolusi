@@ -1881,6 +1881,13 @@ function journey(world: ChainWorld): OpSpec[] {
       },
     },
     {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x4bf),
+      schemaVersion: 3,
+      payload: { kind: 'tax_paid', taxMonth: '2023-01', amount: 540_000, source: 'owner' },
+    },
+    {
       type: 'money.book_voided',
       entityType: 'money_owner_entry',
       entityId: id(0x644),
@@ -2078,6 +2085,21 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'money_recurring_cost',
       entityId: id(0x40f),
       payload: { name: 'Listrik', category: 'utilities', amount: 20_000, dueDay: 11, active: true },
+    },
+    {
+      type: 'money.recurring_cost_saved',
+      entityType: 'money_recurring_cost',
+      entityId: id(0x4be),
+      payload: {
+        name: 'Sewa ruko',
+        category: null,
+        amount: 12_000_000,
+        dueDay: 1,
+        everyMonths: 12,
+        dueMonth: '2025-01',
+        active: true,
+      },
+      schemaVersion: 2,
     },
     {
       type: 'money.recurring_cost_saved',

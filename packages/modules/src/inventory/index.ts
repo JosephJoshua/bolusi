@@ -47,6 +47,7 @@ export {
   stockJournal,
   type Lot,
   type LotEvent,
+  type StockAccount,
   type StockEntry,
   type StockEntryKind,
   type StockJournal,

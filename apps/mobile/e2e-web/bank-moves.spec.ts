@@ -54,3 +54,27 @@ test('an owner moves money out of a bank account', async ({ page }) => {
   ).toBeVisible();
   await shoot(page, 'cancel');
 });
+
+test('an owner pays a year of rent from the bank: a cost of each month', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.move');
+  await tap(page, 'money.move.kind.expense');
+  await fill(page, 'money.move.amount', '1200000');
+  await fill(page, 'money.move.reason', 'Sewa ruko');
+  await page.getByTestId('money.move.through').getByText('Transfer BRI').click();
+  await expect(page.getByTestId('money.move.monthsNote')).toHaveCount(0);
+  await tap(page, 'money.move.months.12');
+  await expect(page.getByTestId('money.move.monthsNote')).toContainText('100.000 per bulan');
+  await page.getByTestId('money.move.monthsNote').scrollIntoViewIfNeeded();
+  await shoot(page, 'cost-months');
+  await tap(page, 'money.move.category.rent');
+  await tap(page, 'money.move.receipt.press');
+  await expect(page.getByTestId('money.move.receiptThumb.image')).toBeVisible();
+  await tap(page, 'money.move.primary');
+  await page.getByText('Catatan uang per hari').first().click();
+  await page.getByText('Sewa ruko').first().click();
+  await expect(page.getByText(/Untuk \S+ .*sampai/).first()).toBeVisible();
+  await shoot(page, 'cost-months-entry');
+});

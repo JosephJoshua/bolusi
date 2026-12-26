@@ -82,7 +82,8 @@ import {
   bankMovedPayload,
   bankMovedPayloadV1,
 } from './bank-moves.js';
-import { bookRecordedPayload, bookRecordedPayloadV1 } from './books.js';
+import { bookRecordedPayload, bookRecordedPayloadV1, bookRecordedPayloadV2 } from './books.js';
+import { zCostMonths } from './cost-months.js';
 import { zLateDay } from './late.js';
 import { loanDueSetApplier, loanDueSetPayload } from './loan-due.js';
 import {
@@ -102,6 +103,7 @@ import type { MoneyDatabase } from './schema.js';
 import {
   recurringCostSavedApplier,
   recurringCostSavedPayload,
+  recurringCostSavedPayloadV1,
   recurringCostSavedRule,
   recurringCostSettledApplier,
   recurringCostSettledPayload,
@@ -288,12 +290,13 @@ export const cashMovedPayloadV5 = z
  * v6: the earlier day money through a bank account moved, when recorded late (late.ts); and the
  * bank's words of the statement line it is recorded from, which stand in for a cost's receipt.
  */
-export const cashMovedPayload = z
-  .object({
-    ...cashMovedV5Fields,
-    on: zLateDay,
-    bankLine: z.string().trim().min(1).max(MAX_BANK_LINE).nullable(),
-  })
+const cashMovedV6Fields = {
+  ...cashMovedV5Fields,
+  on: zLateDay,
+  bankLine: z.string().trim().min(1).max(MAX_BANK_LINE).nullable(),
+};
+export const cashMovedPayloadV6 = z
+  .object(cashMovedV6Fields)
   .strict()
   .refine(
     (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
@@ -303,6 +306,23 @@ export const cashMovedPayload = z
     (payload) => payload.outsideJob === null || payload.kind === 'expense',
     onlyCostPaysTechnician,
   );
+
+/** v7: a store cost that pays for several months names them (cost-months.ts). */
+export const cashMovedPayload = z
+  .object({ ...cashMovedV6Fields, months: zCostMonths.nullable() })
+  .strict()
+  .refine(
+    (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
+    onlyCostPaysShipping,
+  )
+  .refine(
+    (payload) => payload.outsideJob === null || payload.kind === 'expense',
+    onlyCostPaysTechnician,
+  )
+  .refine((payload) => payload.months === null || payload.kind === 'expense', {
+    message: 'only a store cost pays for several months',
+    path: ['months'],
+  });
 
 /**
  * The unit of a store cost that pays a return's shipping: the return it names, shared with
@@ -607,9 +627,9 @@ export function createMoneyOperations(
   }
   return {
     [MONEY_OP.bookRecorded]: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: bookRecordedPayload,
-      payloadByVersion: { 1: bookRecordedPayloadV1 },
+      payloadByVersion: { 1: bookRecordedPayloadV1, 2: bookRecordedPayloadV2 },
       reversal: 'Cancelled by money.book_voided.',
       apply: bookRecordedApplier,
       rule: bookRecordedRule,
@@ -868,7 +888,7 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashMoved]: {
       ...entry,
-      schemaVersion: 6,
+      schemaVersion: 7,
       payload: cashMovedPayload,
       payloadByVersion: {
         1: cashMovedPayloadV1,
@@ -876,6 +896,7 @@ export function createMoneyOperations(
         3: cashMovedPayloadV3,
         4: cashMovedPayloadV4,
         5: cashMovedPayloadV5,
+        6: cashMovedPayloadV6,
       },
       // A cost that pays a return's shipping stands only beside the return's record of it.
       unit: { key: shippingReturnOf, role: 'part' },
@@ -900,8 +921,9 @@ export function createMoneyOperations(
       scope: 'tenant',
     },
     [MONEY_OP.recurringCostSaved]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: recurringCostSavedPayload,
+      payloadByVersion: { 1: recurringCostSavedPayloadV1 },
       reversal: 'Superseded by the next money.recurring_cost_saved; stopped with active false.',
       apply: recurringCostSavedApplier,
       rule: recurringCostSavedRule,

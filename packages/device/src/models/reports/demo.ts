@@ -5,13 +5,16 @@ import {
   REPORT_MAX_RECORDS,
   monthAfter,
   paysFinal,
+  pphDueOn,
   PPH_FINAL_PERMILLE,
   PPH_FREE_OMZET,
+  type TaxPayment,
   type TaxSettings,
   monthRule,
   monthEnd,
   monthStart,
   wholeMonth,
+  type JournalEntry,
   type ReportColumnId,
   type ReportOpen,
   type ReportId,
@@ -1544,7 +1547,68 @@ export function demoReport(
   if (report === 'months') {
     return { ...res, tables: monthsTables(range, storeId, today, closed) };
   }
-  return withMonth(res, closed, scaleOf(range, storeId));
+  return withMonth(
+    report === 'accountant' ? { ...res, readsJournal: true } : res,
+    closed,
+    scaleOf(range, storeId),
+  );
+}
+
+/** What each of Neraca saldo's rows the demo has is moved against in the jurnal. */
+const AGAINST: Partial<Record<ReportTerm, { readonly kind: string; readonly subKind?: string }>> = {
+  'line.revenue': { kind: 'charge_recorded' },
+  'line.sales': { kind: 'charge_recorded' },
+  'line.otherIncome': { kind: 'cash_moved', subKind: 'income' },
+  'line.costs': { kind: 'cash_moved', subKind: 'expense' },
+  'line.salaries': { kind: 'salary_paid' },
+  'line.cash': { kind: 'cash_adjusted' },
+  'acct.draw': { kind: 'cash_moved', subKind: 'withdrawal' },
+  'acct.capital': { kind: 'cash_moved', subKind: 'float' },
+};
+const FROM_STOCK: ReadonlySet<ReportTerm> = new Set(['line.parts', 'line.goods', 'line.stock']);
+
+/** The jurnal behind the demo's Neraca saldo: each line's moves once a week, against cash or stock. */
+export function withDemoJournal(res: ReportRes): ReportRes {
+  const rows = res.tables[0]?.rows ?? [];
+  const accounts = rows.map(({ label, term, values }) => ({
+    label,
+    ...(term === undefined ? {} : { term }),
+    opening: (values[0] ?? 0) - (values[1] ?? 0),
+  }));
+  const at = (term: ReportTerm) => accounts.findIndex((one) => one.term === term);
+  const days: string[] = [];
+  for (let day = Date.parse(res.from); day <= Date.parse(res.to); day += 7 * 86_400_000) {
+    days.push(new Date(day).toISOString().slice(0, 10));
+  }
+  const entries: JournalEntry[] = [];
+  accounts.forEach((account, index) => {
+    const { term } = account;
+    if (term === undefined) return;
+    const stock = FROM_STOCK.has(term);
+    const kind = AGAINST[term];
+    if (!stock && kind === undefined) return;
+    const other = at(stock ? 'acct.stock' : 'acct.cash');
+    split(
+      account.opening,
+      days.map(() => 1),
+    ).forEach((amount, week) => {
+      if (amount === 0) return;
+      entries.push({
+        day: days[week]!,
+        storeId: res.stores[week % res.stores.length]!.id,
+        ...(stock ? { term: term === 'line.stock' ? 'record.count' : 'record.used' } : kind),
+        about: null,
+        lines: [
+          [index, amount],
+          [other, -amount],
+        ],
+      });
+      account.opening -= amount;
+      accounts[other]!.opening += amount;
+    });
+  });
+  entries.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  return { ...res, journal: { daily: days.length > 5, accounts, entries } };
 }
 
 /** A year back the stores took a little less: periods of an earlier year count 85%. */
@@ -1577,7 +1641,7 @@ function taxReport(
     beforeTo: compared.to,
     stores: [...STORES].sort((a, b) => a.name.localeCompare(b.name)),
     today,
-    tax: { settings, canChange: true },
+    tax: { settings, canChange: true, payments: [] },
   };
   if (settings === null) return { ...base, tables: [] };
   const year = Number(range.to.slice(0, 4));
@@ -1605,8 +1669,16 @@ function taxReport(
   });
   const figure = (id: 'omzet' | 'taxable' | 'pph') =>
     ({ id, unit: 'rupiah', compares: false }) as const;
+  // Every finished month to pay: the practice store's own book says which are (money/demo.ts).
+  const payments = rows.flatMap((one): TaxPayment[] => {
+    const amount = Number(one.values[2] ?? 0);
+    return amount > 0 && one.key < today.slice(0, 7)
+      ? [{ month: one.key, amount, dueOn: pphDueOn(one.key), paid: null }]
+      : [];
+  });
   return {
     ...base,
+    tax: { ...base.tax, payments },
     tables: [
       {
         id: 'tax',
