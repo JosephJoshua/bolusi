@@ -102,9 +102,10 @@ export function useNoClickThrough(open: boolean): void {
   useEffect(() => {
     if (!open) return;
     return () => {
+      const closedAt = Date.now();
       const drop = (event: MouseEvent): void => {
-        // A first click after the close is meant, and so is the one after it.
-        if (event.detail < 2) {
+        // A first click after the close is meant, and so is the one after it, or a later one.
+        if (event.detail < 2 || Date.now() - closedAt > DOUBLE_CLICK_MS) {
           window.removeEventListener('click', drop, true);
           return;
         }
@@ -112,7 +113,6 @@ export function useNoClickThrough(open: boolean): void {
         event.stopPropagation();
       };
       window.addEventListener('click', drop, true);
-      setTimeout(() => window.removeEventListener('click', drop, true), DOUBLE_CLICK_MS);
     };
   }, [open]);
 }
