@@ -685,10 +685,10 @@ test('an owner sees a part that keeps coming back faulty and opens the report be
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=owner-ai');
-  await readKind(page, 'oftenFaulty', 'Sering kembali rusak');
+  await readKind(page, 'oftenFaulty', 'Sering rusak');
   const row = page.locator('[data-testid^="attention.oftenFaulty."]').first();
   await expect(row).toContainText('LCD Samsung Galaxy A14 KW');
-  await expect(row).toContainText('5 dari 18 yang dipasang rusak lagi dalam 90 hari');
+  await expect(row).toContainText('5 dari 18 pcs rusak dalam 90 hari');
   await shoot(page, 'phone-often-faulty');
   await row.click();
   await sheetUp(page, 'attention.oftenFaultys.open');

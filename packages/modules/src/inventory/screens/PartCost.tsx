@@ -25,8 +25,8 @@ export function PartCost({
 }: {
   readonly itemId: string;
   readonly onBack: () => void;
-  /** Opens Modal awal, offered while counted stock has no buy price here. */
-  readonly onSetOpening: () => void;
+  /** Opens Modal awal: for counted stock with no buy price here, or to correct the one typed. */
+  readonly onSetOpening: (saved: number | null) => void;
   readonly testID: string;
 }): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -34,16 +34,18 @@ export function PartCost({
     async (rt) => (await rt.query('itemCost', { itemId })).rows[0],
     `itemCost:${itemId}:${String(reloadNonce)}`,
   );
-  // Modal awal is the section's action, at the end of its title, while counted stock has no cost.
-  const opening = query.status === 'ready' && (query.data?.openingFrom ?? null) !== null;
+  // Modal awal is the section's action, at the end of its title.
+  const cost = query.status === 'ready' ? query.data : undefined;
+  const saved = cost?.opening?.unitCost ?? null;
+  const opening = saved !== null || (cost?.openingFrom ?? null) !== null;
   return (
     <Section
       title={ti('inventory.cost.title')}
       action={
         opening ? (
           <TextButton
-            label={ti('inventory.cost.setOpening')}
-            onPress={onSetOpening}
+            label={ti(saved === null ? 'inventory.cost.setOpening' : 'inventory.cost.fixOpening')}
+            onPress={() => onSetOpening(saved)}
             testID={`${testID}.cost.setOpening`}
           />
         ) : undefined
@@ -56,7 +58,7 @@ export function PartCost({
         onRetry={() => setReloadNonce((n) => n + 1)}
         testID={`${testID}.cost`}
       >
-        {(cost) => (cost === undefined ? null : <CostBody cost={cost} testID={testID} />)}
+        {(row) => (row === undefined ? null : <CostBody cost={row} testID={testID} />)}
       </QueryView>
     </Section>
   );

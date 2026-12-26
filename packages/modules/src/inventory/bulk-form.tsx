@@ -6,6 +6,9 @@ import { errorCodeOrUnexpected, refusalKeyOf } from '@bolusi/core';
 import { translateFailure } from '@bolusi/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { categoryName } from '../sales/category-settings.js';
+import { priceEditors } from '../sales/item-prices.js';
+import { useOptionalSalesRuntime } from '../sales/runtime.js';
 import { compactModel } from '../shared/model-key.js';
 import {
   bulkColumns,
@@ -13,6 +16,7 @@ import {
   readRow,
   type CellProblem,
   type BulkColumn,
+  type BulkPriceCategory,
   type FitMatch,
   type ReadRow,
 } from './bulk-entry.js';
@@ -108,6 +112,7 @@ function useSameItems(rows: readonly ReadRow[]): readonly SameItemRow[] {
   return found.status === 'ready' ? found.data : NO_ITEMS;
 }
 const NO_ITEMS: readonly SameItemRow[] = [];
+const NO_PRICES: readonly BulkPriceCategory[] = [];
 
 const rowName = (row: ReadRow): string => (row.item.nameAuto ? row.builtName : row.item.name);
 
@@ -191,7 +196,26 @@ export function useBulkEntry(): BulkEntry {
     `bulk.facets:${categoryId ?? ''}`,
   );
   const facets = facetList.status === 'ready' ? facetList.data : [];
-  const columns = useMemo(() => bulkColumns(category, canCount), [category, canCount]);
+  const canCost = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
+  // Prices go on the business's list, or in this store for whoever keeps only its own.
+  const sales = useOptionalSalesRuntime();
+  const priceList = sales === null ? null : (priceEditors(sales)[0] ?? null);
+  const priced = useInventoryQuery<readonly BulkPriceCategory[]>(
+    async () =>
+      sales === null || priceList === null
+        ? []
+        : (await sales.query('priceCategories', {})).rows.map((row) => ({
+            id: row.id,
+            name: categoryName(row),
+            isUmum: row.isUmum,
+          })),
+    `bulk.prices:${priceList ?? ''}`,
+  );
+  const priceCategories = priced.status === 'ready' ? priced.data : NO_PRICES;
+  const columns = useMemo(
+    () => bulkColumns(category, { count: canCount, cost: canCost, priceCategories }),
+    [category, canCount, canCost, priceCategories],
+  );
 
   // A field's own choices first, then what items already hold; tags as the list spells them.
   const known = useMemo(() => {
@@ -280,7 +304,10 @@ export function useBulkEntry(): BulkEntry {
     const done = new Set<string>();
     const failed = new Map<string, string>();
     const send = (batch: typeof ready) =>
-      runtime.run('addItems', { items: batch.map(({ read: r }) => r.item) });
+      runtime.run('addItems', {
+        items: batch.map(({ read: r }) => r.item),
+        priceList: priceList ?? 'list',
+      });
     for (let at = 0; at < ready.length; at += MAX_ITEMS_PER_ADD) {
       const batch = ready.slice(at, at + MAX_ITEMS_PER_ADD);
       try {

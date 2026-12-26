@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
-import { stockReceivedOp, type OpDraft } from '../../inventory/commands.js';
+import { receiptReversedOp, stockReceivedOp, type OpDraft } from '../../inventory/commands.js';
 import {
   INVENTORY_MOVEMENT_ENTITY,
   INVENTORY_OP,
@@ -28,6 +28,8 @@ import {
   PURCHASING_RETURN_SETTLEMENT_ENTITY,
   RETURN_OUTCOMES,
 } from '../constants.js';
+import { requireStandingAnswer } from './rules.js';
+import { answerStock } from './state.js';
 import { getReturnQuery, nextReturnNumberQuery, type ReturnDetailRow } from './queries.js';
 
 function invalid(field: string, issue: string): DomainError {
@@ -221,22 +223,59 @@ export async function settleReturnHandler(
       }),
     );
   }
-  if (!credited) {
-    const kind = input.outcome === 'replaced' ? 'return_replacement' : 'return_refused';
-    for (const line of lines) {
-      const place = found.lines.find((candidate) => candidate.itemId === line.itemId)!.place;
+  if (input.outcome !== 'credited') {
+    for (const { kind, ...line } of answerStock(input.outcome, lines, found.lines)) {
       ops.push(
         stockReceivedOp(ctx, {
-          itemId: line.itemId,
-          qty: line.qty,
+          ...line,
           source: { kind, id: settlementId, label: found.returnNumber },
-          // Refused parts kept in Rusak go back there; a replacement is good stock.
-          ...(kind === 'return_refused' && place === 'rusak' ? { place: 'rusak' as const } : {}),
         }),
       );
     }
   }
   return { ops, result: { settlementId } };
+}
+
+export const undoReturnAnswerInput = z
+  .object({
+    returnId: z.string().min(1),
+    settlementId: z.string().min(1),
+    reason: z.string().trim().min(1).max(MAX_RETURN_REASON),
+  })
+  .strict();
+
+/**
+ * Undo an answer entered wrong, Diganti or Ditolak (owners): what it brought in leaves stock (or
+ * Rusak) again and the parts are out at the supplier, to be answered anew. The rules refuse it once
+ * the parts moved on.
+ */
+export async function undoReturnAnswerHandler(
+  input: z.output<typeof undoReturnAnswerInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ settlementId: string }>> {
+  const found = await loadReturn(ctx, input.returnId);
+  const answer = found.settlements.find((row) => row.id === input.settlementId);
+  const undone = found.undone.some((row) => row.id === input.settlementId);
+  requireStandingAnswer(input.settlementId, answer, undone);
+  const lines = answerStock(answer.outcome, answer.lines, found.lines);
+  return {
+    // The parts leave stock first: the undo requires them (rules requireReversed).
+    ops: [
+      ...lines.map(({ kind, ...line }) =>
+        receiptReversedOp(ctx, {
+          ...line,
+          source: { kind, id: input.settlementId, label: found.returnNumber },
+        }),
+      ),
+      ctx.op({
+        type: PURCHASING_OP.returnAnswerVoided,
+        entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
+        entityId: input.settlementId,
+        payload: { reason: input.reason },
+      }),
+    ],
+    result: { settlementId: input.settlementId },
+  };
 }
 
 export const voidSupplierCreditInput = z

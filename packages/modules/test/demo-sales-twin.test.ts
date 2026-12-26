@@ -321,6 +321,10 @@ const storePrice = (w: World, more: object = {}, role: DemoRepairRole = 'owner')
   w.sales(role).run('setStorePrices', {
     prices: [{ itemId: w.glass, categoryId: w.tenantId, price: 40_000, ...more }],
   });
+const manyPrices = (w: World, more: object = {}, role: DemoRepairRole = 'owner') =>
+  w.sales(role).run('setManyPrices', {
+    prices: [{ itemId: w.glass, categoryId: w.tenantId, price: 45_000, ...more }],
+  });
 const priceRule = (
   w: World,
   categoryId: string,
@@ -582,6 +586,8 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       itemId: NOBODY,
       prices: [{ categoryId: w.tenantId, price: 1_000 }],
     }),
+  'prices of many items by the counter': (w) => manyPrices(w, {}, 'counter'),
+  'prices of many items, one not there': (w) => manyPrices(w, { itemId: NOBODY }),
   'a price by the counter': (w) =>
     w.sales('counter').run('setPrices', {
       itemId: w.glass,
@@ -670,8 +676,6 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     w.inventory('owner').run('editItem', { itemId: NOBODY, name: 'P', fits: [], archived: false }),
   'a minimum for an item that is not there': (w) =>
     w.inventory('owner').run('setMinimum', { itemId: NOBODY, minimum: 2 }),
-  'a first cost twice': (w) =>
-    twice(() => w.inventory('owner').run('setOpeningCost', { itemId: w.glass, unitCost: 10_000 })),
   'a first cost before any count': async (w) => {
     const { itemId } = await w.inventory('owner').run('addItem', { name: 'P', fits: [] });
     return w.inventory('owner').run('setOpeningCost', { itemId, unitCost: 10_000 });
@@ -838,6 +842,12 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await storePrice(w, { price: null });
     await twoCategories(w);
     return pricesNow(w);
+  },
+  'prices of many items at once, one cleared': async (w) => {
+    await manyPrices(w);
+    const first = await pricesNow(w);
+    await manyPrices(w, { price: null });
+    return [first, await pricesNow(w)];
   },
   "a store's own price by a manager": (w) => storePrice(w, {}, 'manager'),
   "a store's own price by the store's owner": (w) => storePrice(w, {}, 'storeOwner'),

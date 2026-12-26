@@ -1,6 +1,6 @@
 /**
- * OpeningCostStep — Modal awal: what a part's counted stock cost a piece, for an owner to type once
- * while the part has no buy price in this store. It becomes the average cost.
+ * OpeningCostStep — Modal awal: what a part's counted stock cost a piece, typed by an
+ * owner while the part has no buy price in this store, and corrected later if it was mistyped.
  */
 import { color, space, Text, TextInput, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
@@ -9,12 +9,14 @@ import { type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { ti } from '../i18n.js';
-import { useOpeningCost } from '../item-actions.js';
+import { openingNote, useOpeningCost } from '../item-actions.js';
 import type { ItemRow } from '../queries.js';
 
 export interface OpeningCostStepProps {
   readonly chrome: ScreenChrome;
   readonly part: Pick<ItemRow, 'id' | 'name'>;
+  /** The one typed before, to correct; null for the first. */
+  readonly saved: number | null;
   readonly onDone: () => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
@@ -24,14 +26,15 @@ export interface OpeningCostStepProps {
 export function OpeningCostStep({
   chrome,
   part,
+  saved,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'inventory.openingStep',
 }: OpeningCostStepProps): React.JSX.Element {
-  const form = useOpeningCost(part.id, onDone);
+  const form = useOpeningCost(part.id, saved, onDone);
   const discard = useDiscardConfirm({
-    dirty: form.text !== '',
+    dirty: form.dirty,
     copy: {
       title: ti('inventory.discard.title'),
       message: ti('inventory.discard.message'),
@@ -69,7 +72,7 @@ export function OpeningCostStep({
           errorMessage={form.missing ? ti('inventory.opening.empty') : undefined}
           testID={`${testID}.amount`}
         />
-        <Text style={styles.hint}>{ti('inventory.opening.note')}</Text>
+        <Text style={styles.hint}>{openingNote(saved)}</Text>
       </View>
     </FlowScreen>
   );

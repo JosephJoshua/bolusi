@@ -809,6 +809,27 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: id(0x634),
         payload: { reason: 'Nominal salah' },
       },
+      // The refusal was wrong too: what it brought back leaves again, then the answer is undone.
+      {
+        type: 'inventory.receipt_reversed',
+        entityType: 'inventory_movement',
+        entityId: id(0x635),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: {
+            kind: 'return_refused',
+            id: id(0x632),
+            label: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'purchasing.return_answer_voided',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x632),
+        payload: { reason: 'Ternyata diganti' },
+      },
     ];
   };
   /** A transfer sent and cancelled, one sent and settled back, and one from the other store that
@@ -963,6 +984,25 @@ function journey(world: ChainWorld): OpSpec[] {
         entityType: 'inventory_transfer_arrival',
         entityId: arrival,
         payload: { fromStoreId: OTHER_STORE, reason: 'Salah toko' },
+      },
+      // It came in broken, reported to the sending store, and then taken back.
+      {
+        type: 'inventory.transfer_damage_reported',
+        entityType: 'inventory_transfer_damage',
+        entityId: id(0x724),
+        payload: {
+          transferId: INCOMING_TRANSFER,
+          fromStoreId: OTHER_STORE,
+          note: 'Dus penyok',
+          photo: photo(60),
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
+      {
+        type: 'inventory.transfer_damage_withdrawn',
+        entityType: 'inventory_transfer_damage',
+        entityId: id(0x724),
+        payload: { transferId: INCOMING_TRANSFER, fromStoreId: OTHER_STORE },
       },
     ];
   };

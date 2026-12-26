@@ -463,7 +463,7 @@ describe('voiding a Kiriman arrival', () => {
       { kind: 'arrivalVoided', transferId, lines: [{ qty: 5 }], reason: 'Salah toko' },
     ]);
     expect(flagged[0]!.arrivedAt).not.toBeNull();
-    const entries = transferHistory(voidedRow);
+    const entries = transferHistory(voidedRow, []);
     expect(entries[0]).toMatchObject({
       key: `${arrivalId}:void`,
       title: 'Penerimaan dibatalkan',

@@ -8,6 +8,7 @@ import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { acceptsRupiahText, parseRupiah, rupiahFieldText } from '../../shared/rupiah.js';
 import { usePriceStock } from '../actions.js';
+import { OddCostNote } from '../../inventory/screens/OddCostNote.js';
 import { tp } from '../i18n.js';
 import type { ReceiptCostRow } from '../queries.js';
 
@@ -27,11 +28,9 @@ export function PriceStep({
   onCancel,
   testID = 'purchasing.price',
 }: PriceStepProps): React.JSX.Element {
-  const { runner, save: saveCost } = usePriceStock(line, onDone);
   const [digits, setDigits] = useState(line.unitCost === null ? '' : String(line.unitCost));
   const unitCost = parseRupiah(digits, MAX_UNIT_COST);
-
-  const save = (): void => saveCost(unitCost);
+  const { runner, odd, save } = usePriceStock(line, unitCost, onDone);
 
   return (
     <FlowScreen
@@ -43,6 +42,7 @@ export function PriceStep({
       onPrimary={save}
       primaryDisabled={unitCost === null}
       primaryHint={tp('purchasing.price.empty')}
+      asks={odd.message}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -62,6 +62,7 @@ export function PriceStep({
           selectTextOnFocus
           testID={`${testID}.amount`}
         />
+        <OddCostNote text={odd.noteOf(line.itemId)} testID={`${testID}.odd`} />
       </View>
       {unitCost !== null && line.qty > 1 ? (
         <View style={styles.total}>

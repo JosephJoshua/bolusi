@@ -866,6 +866,8 @@ export async function stockJournalOf(
   for (const row of settled) {
     const qty = Number(row.qty);
     const outcome = row.outcome as SettlementOutcome;
+    // Broken pieces the receiver pays for are an arrival of their own there, read above.
+    if (outcome === 'charged') continue;
     const event = { id: row.id, at: Number(row.at) };
     lotOf(row.transferId, row.itemId)?.events.push(
       outcome === 'lost' || outcome === 'found'
@@ -873,7 +875,7 @@ export async function stockJournalOf(
         : {
             ...event,
             kind: 'shelf',
-            pieces: outcome === 'back' ? qty : -qty,
+            pieces: outcome === 'arrived' ? -qty : qty,
             source: { kind: 'transfer_settlement', id: row.id },
           },
     );
@@ -900,6 +902,32 @@ export async function stockJournalOf(
               id: row.id,
             },
           },
+    );
+  }
+  // An answer an owner undid: its pieces came onto the shelf, and went off it again when undone.
+  const undone = await db
+    .selectFrom('purchasingReturnSettlementLines as l')
+    .innerJoin('purchasingReturnUndone as u', 'u.id', 'l.settlementId')
+    .select(['u.id', 'u.settledAt', 'u.undoneAt', 'u.returnId', 'u.outcome', 'l.itemId', 'l.qty'])
+    .where('u.storeId', 'in', stores)
+    .execute();
+  for (const row of undone) {
+    const source = {
+      kind:
+        row.outcome === 'refused' ? ('return_refused' as const) : ('return_replacement' as const),
+      id: row.id,
+    };
+    const pieces = Number(row.qty);
+    lotOf(row.returnId, row.itemId)?.events.push(
+      { kind: 'shelf', id: row.id, at: Number(row.settledAt), pieces, source },
+      {
+        kind: 'shelf',
+        id: row.id,
+        at: Number(row.undoneAt),
+        pieces: -pieces,
+        source,
+        undone: true,
+      },
     );
   }
   const credits = await db

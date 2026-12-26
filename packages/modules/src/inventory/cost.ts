@@ -671,6 +671,11 @@ export function openingCount<T extends CostMovement>(
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))[0];
 }
 
+/** The count that holds the part's Modal awal, once typed: where a mistyped one is corrected. */
+export function openingPriced<T extends CostMovement>(movements: readonly T[]): T | undefined {
+  return movements.find((m) => m.kind === 'counted' && m.unitCost !== null);
+}
+
 /**
  * What one use (a servisan) still has out of a part, and what those pieces cost the store: each
  * take at its share of the stock's worth when taken, each put-back returning pieces at the average

@@ -100,6 +100,8 @@ export const REPORT_COLUMNS = [
   'used',
   'faulty',
   'faultRate',
+  /** Pieces bad before they served: on the shelf, on the bench or brought back by a buyer. */
+  'dead',
   'partsCost',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];

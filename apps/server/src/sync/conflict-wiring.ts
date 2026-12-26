@@ -49,8 +49,11 @@ import type { SystemSigner } from '../oplog/system-op.js';
 import type { Standing } from '../oplog/types.js';
 import {
   INVENTORY_INTO_RUSAK,
+  INVENTORY_ODD_COST,
+  INVENTORY_ODD_COUNT,
   INVENTORY_STOCK_LOWERED,
   INVENTORY_TRANSFER_ARRIVAL_VOIDED,
+  INVENTORY_RUSAK_SENT_BACK,
   INVENTORY_TRANSFER_LOST,
 } from './inventory-conflicts.js';
 import { INVENTORY_OFTEN_FAULTY } from './often-faulty-conflicts.js';
@@ -213,9 +216,11 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       MONEY_VOIDED_AFTER_MATCH,
       MONEY_RECURRING_TWICE,
       INVENTORY_STOCK_LOWERED,
+      INVENTORY_ODD_COUNT,
       INVENTORY_INTO_RUSAK,
       INVENTORY_TRANSFER_LOST,
       INVENTORY_TRANSFER_ARRIVAL_VOIDED,
+      INVENTORY_RUSAK_SENT_BACK,
       // One op carries one flag: a correction that leaves the price below the list and removes an
       // accessory is flagged below the list, the graver of the two.
       REPAIR_BELOW_LIST,
@@ -232,7 +237,9 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       SALES_RETURN_ARRIVED_LATE,
       SALES_CLAIM_ARRIVED_LATE,
       PURCHASING_ORDER_OVER,
+      // A bill that changed a typed price says both already.
       PURCHASING_BILL_REPRICED,
+      INVENTORY_ODD_COST,
       PAY_CLOCK_FAR,
       PAY_CLOCK_TIME_OFF,
       PAY_KASBON_OVERPAID,

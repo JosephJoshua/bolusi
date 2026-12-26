@@ -95,3 +95,24 @@ export async function loadReturnState(
     settled: states.every((line) => line.open <= 0),
   };
 }
+
+/**
+ * What an answer brings into the store, part by part: a replacement is good stock; refused parts go
+ * back where they were kept, so those kept in Rusak go back there.
+ */
+export function answerStock(
+  outcome: Exclude<ReturnOutcome, 'credited'>,
+  answered: readonly { readonly itemId: string; readonly qty: number }[],
+  sent: readonly Pick<ReturnLineState, 'itemId' | 'place'>[],
+) {
+  const kind =
+    outcome === 'replaced' ? ('return_replacement' as const) : ('return_refused' as const);
+  return answered.map(({ itemId, qty }) => ({
+    kind,
+    itemId,
+    qty,
+    ...(outcome === 'refused' && sent.find((line) => line.itemId === itemId)?.place === 'rusak'
+      ? { place: 'rusak' as const }
+      : {}),
+  }));
+}

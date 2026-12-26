@@ -84,6 +84,7 @@ const row: ReturnDetailRow = {
   open: 2,
   sentBy: 'u-1',
   sentByName: 'Yosef',
+  undone: [],
   lines: [
     {
       itemId: 'it-1',

@@ -61,13 +61,15 @@ export interface RecordTotal {
 }
 
 /** Something that happened to the record, as its history lists it. */
-export interface RecordEvent {
+export interface RecordEvent<Move = never> {
   readonly key: string;
   readonly title: string;
   readonly meta: string;
   readonly detail?: string;
   readonly badge?: string;
   readonly tone?: 'danger';
+  /** What the event opens: the photo that came with it. */
+  readonly open?: Move;
 }
 
 export interface RecordDetail {
@@ -105,7 +107,7 @@ export type RecordBlock<Move> =
     })
   | (RecordSection<Move> & {
       readonly kind: 'history';
-      readonly events: readonly RecordEvent[];
+      readonly events: readonly RecordEvent<Move>[];
     })
   /** Named details of the record, side by side: how a Kiriman travels. */
   | (RecordSection<Move> & {

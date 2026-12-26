@@ -16,6 +16,7 @@ import type { SystemSigner } from '../../../src/oplog/system-op.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
 import {
+  INVENTORY_ODD_COST,
   INVENTORY_TRANSFER_ARRIVAL_VOIDED,
   INVENTORY_TRANSFER_LOST,
 } from '../../../src/sync/inventory-conflicts.js';
@@ -397,4 +398,68 @@ test('a Kiriman settled with parts lost, and every voided arrival, are flagged',
       payload: { fromStoreId: id(0x91), reason: null },
     } as unknown as SignedOperation),
   ).toBe(true);
+});
+
+async function flaggedAs(conflictKey: string): Promise<string[]> {
+  const rows = await db
+    .selectFrom('conflicts')
+    .select('entityId')
+    .where('conflictKey', '=', conflictKey)
+    .execute();
+  return rows.map((row) => row.entityId);
+}
+
+test('a count far above what the store held is flagged; a first count is how stock comes in', async () => {
+  const s = await store(7210);
+  await s.pushPc([part, counted(0xa0, T0 + 1_000, { counted: 300, expected: 0 })]);
+  expect(await flaggedAs(INVENTORY_CONFLICT_KEY.oddCount)).toEqual([]);
+  await s.pushPhone([
+    counted(0xa1, T0 + 2_000, { counted: 12, expected: 300, note: 'Hitung ulang' }),
+    counted(0xa2, T0 + 3_000, { counted: 20, expected: 12 }),
+    counted(0xa3, T0 + 4_000, { counted: 200, expected: 20 }),
+  ]);
+  expect(await flaggedAs(INVENTORY_CONFLICT_KEY.oddCount)).toEqual([id(0xa3)]);
+});
+
+test('a buy price twice or half the last one is flagged once; one near it is not', async () => {
+  const s = await store(7211);
+  await s.pushPc([part]);
+  const tdb = db as unknown as TenantDb;
+  const home = await db.selectFrom('stores').select(['id', 'tenantId']).executeTakeFirstOrThrow();
+  const delivered = async (n: number, unitCost: number, undone = false): Promise<boolean> => {
+    const row = {
+      tenantId: home.tenantId,
+      storeId: home.id,
+      itemId: PART,
+      userId: s.ownerId,
+      at: String(T0 + n),
+    };
+    const move = { ...row, place: 'stock', useKind: 'purchase_receipt', useId: id(n + 0x100) };
+    await db
+      .insertInto('inventoryMovements')
+      .values([
+        { ...move, id: id(n), kind: 'received', qty: 2 },
+        ...(undone ? [{ ...move, id: id(n + 0x200), kind: 'reversed', qty: -2 }] : []),
+      ])
+      .execute();
+    await db
+      .insertInto('inventoryCosts')
+      .values({ ...row, movementId: id(n), unitCost })
+      .execute();
+    return INVENTORY_ODD_COST.fires(tdb, {
+      type: 'inventory.stock_costed',
+      tenantId: home.tenantId,
+      storeId: home.id,
+      entityId: id(n),
+      payload: { itemId: PART, unitCost },
+    } as unknown as SignedOperation);
+  };
+  // Nothing to compare the first with.
+  expect(await delivered(0xb0, 45_000)).toBe(false);
+  expect(await delivered(0xb1, 60_000)).toBe(false);
+  // A delivery taken back is no last price, whatever was typed.
+  await delivered(0xb2, 600_000, true);
+  expect(await delivered(0xb3, 119_999)).toBe(false);
+  expect(await delivered(0xb4, 1_199_990)).toBe(true);
+  expect(await delivered(0xb5, 599_995)).toBe(true);
 });

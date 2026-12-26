@@ -4,14 +4,17 @@ import { useDoneNote, type ActionRunner, type QueryState } from '../../screen-ki
 import type { RecordPage } from '../../screen-kit/record-page.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import { useCancelTransfer } from './actions.js';
-import type { TransferDetailRow } from './queries.js';
+import { useCancelTransfer, useWithdrawDamage } from './actions.js';
+import type { TransferDamageRow, TransferDetailRow } from './queries.js';
 import { useShippingPriceAccess } from './shipping-price-forms.js';
 import { showsShippingPrices } from './shipping-price-view.js';
 import { useStores } from './stores.js';
 import { transferPage, type TransferMove } from './transfer-page.js';
 
-/** A Kiriman's page kept live for the phone and the PC, with cancelling it. */
+/**
+ * A Kiriman's page kept live for the phone and the PC, with cancelling it and taking back a report of
+ * broken pieces.
+ */
 export function useTransferPage({
   transferId,
   notice,
@@ -29,6 +32,7 @@ export function useTransferPage({
   readonly shown: InventoryKey | null;
   readonly say: (key: InventoryKey | null) => void;
   readonly cancel: (transfer: TransferDetailRow) => void;
+  readonly withdraw: (transfer: TransferDetailRow, damage: TransferDamageRow) => void;
 } {
   const runtime = useInventoryRuntime();
   const stores = useStores();
@@ -39,6 +43,7 @@ export function useTransferPage({
     setDone(key);
   };
   const { runner, cancel } = useCancelTransfer(() => say('inventory.transfer.done.cancelled'));
+  const withdrawal = useWithdrawDamage(() => say('inventory.transfer.broken.done.withdrawn'));
   const [reloads, setReloads] = useState(0);
   const reload = (): void => setReloads((n) => n + 1);
   const query = useInventoryQuery(
@@ -65,13 +70,19 @@ export function useTransferPage({
             prices: priced ? { query: prices, onRetry: reload } : null,
             setsPrices: access.sets,
           }),
-    runner,
+    // One move at a time: whichever ran last says what went wrong.
+    runner:
+      withdrawal.runner.busy || withdrawal.runner.errorCode !== null ? withdrawal.runner : runner,
     reload,
     shown: done ?? notice,
     say,
     cancel: (row) => {
       say(null);
       cancel(row);
+    },
+    withdraw: (row, damage) => {
+      say(null);
+      withdrawal.withdraw(row, damage);
     },
   };
 }

@@ -195,6 +195,8 @@ interface FlowScreenProps {
   readonly onClearError: () => void;
   /** Already-localized word on what the last action did, shown when nothing was refused. */
   readonly notice?: string | null | undefined;
+  /** What the first press of the primary asked, over it: a second press goes ahead. */
+  readonly asks?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
   readonly overlay?: ReactNode;
   /**
@@ -250,6 +252,7 @@ function FlowFrame({
   errorCode,
   onClearError,
   notice,
+  asks,
   onClearNotice,
   overlay,
   stale,
@@ -324,6 +327,10 @@ function FlowFrame({
             {primaryDisabled === true && primaryHint !== undefined && !unread ? (
               <Text style={styles.hint} testID={`${testID}.primaryHint`}>
                 {primaryHint}
+              </Text>
+            ) : asks !== null && asks !== undefined ? (
+              <Text style={styles.asks} testID={`${testID}.asks`}>
+                {asks}
               </Text>
             ) : question === undefined ? null : (
               <Text style={styles.question} testID={`${testID}.question`}>
@@ -415,6 +422,12 @@ function Answers({
 
 const styles = StyleSheet.create({
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm, textAlign: 'center' },
+  asks: {
+    ...type.bodyBold,
+    color: color.warning,
+    marginBottom: space.md,
+    textAlign: 'center',
+  },
   inert: { opacity: 0.45 },
   question: { ...type.bodyBold, color: color.text, marginBottom: space.md, textAlign: 'center' },
   answers: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: space.md },

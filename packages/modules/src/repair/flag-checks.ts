@@ -54,6 +54,9 @@ const NEEDS: Readonly<Record<FlagKey, readonly string[]>> = {
   [INVENTORY_CONFLICT_KEY.transferLost]: stock,
   [INVENTORY_CONFLICT_KEY.transferArrivalVoided]: stock,
   [INVENTORY_CONFLICT_KEY.oftenFaulty]: stock,
+  [INVENTORY_CONFLICT_KEY.oddCount]: stock,
+  [INVENTORY_CONFLICT_KEY.oddCost]: [INVENTORY_PERMISSION.readCost],
+  [INVENTORY_CONFLICT_KEY.rusakSentBack]: stock,
   // Belanja's, so `mayCheckFlag` asks `opensPurchasing` too.
   [PURCHASING_CONFLICT_KEY.orderOver]: [PURCHASING_PERMISSION.buy],
   [PURCHASING_CONFLICT_KEY.billRepriced]: [INVENTORY_PERMISSION.readCost],

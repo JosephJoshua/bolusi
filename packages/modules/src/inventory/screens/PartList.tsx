@@ -55,6 +55,8 @@ import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import type { ItemRow } from '../queries.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
+import type { PricedItem } from '../price-sheet.js';
+import { PHONE_SHEET_ITEMS } from './PriceSheetStep.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { stockViewFacts } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
@@ -76,6 +78,8 @@ export interface PartListProps {
    * (Belanja's restock step). Absent for whoever may not buy.
    */
   readonly onOrderLow?: (() => void) | undefined;
+  /** The step that fills in these items' sell prices; absent for whoever sets none. */
+  readonly onPrices?: ((items: readonly PricedItem[], more: boolean) => void) | undefined;
   /**
    * The part open beside the list on a wide screen: its row is marked, and adding one steps back to
    * an outlined button so the open part's next step is the one filled action on screen.
@@ -121,6 +125,7 @@ export function PartList({
   onAddPart,
   onImportOlsera,
   onOrderLow,
+  onPrices,
   selectedId = null,
   ticks,
   testID = 'inventory.list',
@@ -252,8 +257,16 @@ export function PartList({
   const archivedView = filter.stock === 'archived';
   // An archived item is no longer sold, so it gets no label.
   const printsLabels = ticks?.onLabels !== undefined && !archivedView;
+  const pricesTicked = onPrices !== undefined && !archivedView;
+  /** Isi harga: the first items on Belum ada harga, a step's worth at a time. */
+  const fillPrices = async (): Promise<void> => {
+    const now = runtime.now?.() ?? Date.now();
+    const window = { limit: PHONE_SHEET_ITEMS, offset: 0 };
+    const page = await runtime.query('listItems', listInput(filter, searchText, window, now));
+    onPrices?.(page.rows, page.nextCursor !== null);
+  };
   const ticking = useListTicking(ticks, {
-    enabled: canManage || printsLabels,
+    enabled: canManage || printsLabels || pricesTicked,
     rows: loaded?.rows ?? null,
     scope: `${searchText}:${filterKey}`,
     idOf: (row) => row.id,
@@ -337,6 +350,25 @@ export function PartList({
                   />
                 </View>
               ) : null}
+              {pricesTicked ? (
+                <View style={styles.manyAction}>
+                  <Button
+                    label={ti('inventory.priceSheet.open')}
+                    variant={canManage ? 'secondary' : 'primary'}
+                    disabled={ticks.busy}
+                    onPress={() =>
+                      onPrices(
+                        (loaded?.rows ?? []).filter((row) =>
+                          tickedRows.some((one) => one.id === row.id),
+                        ),
+                        false,
+                      )
+                    }
+                    fill
+                    testID={`${testID}.many.prices`}
+                  />
+                </View>
+              ) : null}
               {canManage ? (
                 <View style={styles.manyAction}>
                   {orderingView === null ? (
@@ -378,6 +410,14 @@ export function PartList({
             label={ti('inventory.reorder.orderAll')}
             onPress={onOrderLow}
             testID={`${testID}.orderLow`}
+          />
+        ) : onPrices !== undefined &&
+          filter.stock === 'unpriced' &&
+          (loaded?.rows.length ?? 0) > 0 ? (
+          <Button
+            label={ti('inventory.priceSheet.fill')}
+            onPress={() => void fillPrices()}
+            testID={`${testID}.fillPrices`}
           />
         ) : canManage ? (
           <Button

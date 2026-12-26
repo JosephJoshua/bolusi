@@ -206,6 +206,8 @@ export interface InventoryTransfersTable {
   /** `TR-K7Q-0001`: minted by the sending device, as order numbers are. */
   transferNumber: string;
   note: string | null;
+  /** `StockPlace`: 'rusak' when broken parts were sent back to a Gudang, from Rusak into its Rusak. */
+  place: string;
   sentBy: string;
   sentAt: number;
   cancelledBy: string | null;
@@ -231,6 +233,11 @@ export interface InventoryTransferArrivalsTable {
   storeId: string;
   transferId: string;
   note: string | null;
+  /**
+   * The sending owner's decision that made this store pay for pieces that came in broken: written by
+   * the server, into Rusak. Null for what the store counted in itself.
+   */
+  settlementId: string | null;
   userId: string;
   at: number;
   /** Set when an owner voided it: its parts left stock again (`inventory.receipt_reversed`). */
@@ -267,6 +274,30 @@ export interface InventoryTransferSettlementLinesTable {
   itemId: string;
   /** `SettlementOutcome`. */
   outcome: string;
+  qty: number;
+}
+
+/** Pieces of a transfer the receiving store (`storeId`) reported broken, not counted into its stock. */
+export interface InventoryTransferDamagesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  transferId: string;
+  note: string | null;
+  /** A `MediaRef` as JSON. */
+  photo: string;
+  userId: string;
+  at: number;
+  withdrawnBy: string | null;
+  withdrawnAt: number | null;
+}
+
+export interface InventoryTransferDamageLinesTable {
+  damageId: string;
+  position: number;
+  tenantId: string;
+  transferId: string;
+  itemId: string;
   qty: number;
 }
 
@@ -477,6 +508,8 @@ export interface InventoryDatabase {
   inventoryTransferArrivalLines: InventoryTransferArrivalLinesTable;
   inventoryTransferSettlements: InventoryTransferSettlementsTable;
   inventoryTransferSettlementLines: InventoryTransferSettlementLinesTable;
+  inventoryTransferDamages: InventoryTransferDamagesTable;
+  inventoryTransferDamageLines: InventoryTransferDamageLinesTable;
   inventoryItemCategories: InventoryItemCategoriesTable;
   inventoryCategories: InventoryCategoriesTable;
   inventoryCosts: InventoryCostsTable;

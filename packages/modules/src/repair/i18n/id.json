@@ -1358,6 +1358,7 @@
     "ordersOverdue": "Belanja belum datang",
     "partlyReceived": "Pesanan diterima sebagian",
     "transfersOver": "Kiriman perlu dicek",
+    "transfersBroken": "Kiriman dengan barang rusak",
     "opnameWaiting": "Stok opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
     "heldWork": {
@@ -1609,6 +1610,11 @@
       "receivedBy": "Diterima oleh",
       "cancelledBy": "Dibatalkan oleh"
     },
+    "rusakBack": {
+      "title": "Rusak dari toko lain",
+      "value": "{count} rusak",
+      "charged": "{count} rusak, ditanggung toko ini"
+    },
     "twoDevices": {
       "and": "dan",
       "title": "Diubah bersamaan",
@@ -1668,11 +1674,11 @@
     "all": "Semua",
     "worth": "nilai {amount}",
     "oftenFaulty": {
-      "title": "Sering kembali rusak",
-      "item": "Sparepart ini jauh lebih sering kembali rusak.",
-      "supplier": "Sparepart dari supplier ini jauh lebih sering kembali rusak.",
-      "counted": "{faulty} dari {used} yang dipasang rusak lagi dalam {days} hari.",
-      "times": "{faulty} kali rusak lagi dalam {days} hari.",
+      "title": "Sering rusak",
+      "item": "Sparepart ini jauh lebih sering rusak.",
+      "supplier": "Sparepart dari supplier ini jauh lebih sering rusak.",
+      "counted": "{faulty} dari {used} pcs rusak dalam {days} hari.",
+      "times": "{faulty} kali rusak dalam {days} hari.",
       "open": "Lihat laporan"
     },
     "cardAfterMatch": {
@@ -1710,6 +1716,14 @@
       "owed": "Belum bayar {name}",
       "overpaid": "{name} dibayar lebih",
       "back": "HP kembali {day}"
+    },
+    "oddCosts": {
+      "title": "Harga beli jauh berbeda",
+      "last": "Harga terakhir {last}/pcs"
+    },
+    "oddCounts": {
+      "title": "Jumlah hitung jauh lebih banyak",
+      "value": "Lebih {count}"
     }
   },
   "bulk": {
