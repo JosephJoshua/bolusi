@@ -187,7 +187,7 @@ test("one person's used-up limit does not refuse another asking about the same p
     roleKeys: ['manager'],
   });
   const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);
-  let refuse = (_error: Error): void => undefined;
+  let refuse: (error: Error) => void = () => undefined;
   const started = new Promise<void>((begun) => {
     answer = () => {
       answer = () => Promise.resolve(READING);
