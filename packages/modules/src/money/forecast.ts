@@ -23,6 +23,7 @@ export const FORECAST_OUTS = [
   'thr',
   'recurring',
   'loan',
+  'tax',
   'outside',
   'stock',
   'costs',
@@ -30,14 +31,16 @@ export const FORECAST_OUTS = [
 ] as const;
 export type ForecastOut = (typeof FORECAST_OUTS)[number];
 
-/** Something known to be paid: a supplier's bill, pay, THR, a Biaya rutin, a loan's instalment, or an outside
+/** Something known to be paid: a supplier's bill, pay, THR, a Biaya rutin, a loan's instalment, PPh final, or an outside
  * technician. */
 export interface KnownOut {
   readonly id: string;
-  readonly kind: 'bill' | 'salary' | 'thr' | 'recurring' | 'loan' | 'outside';
+  readonly kind: 'bill' | 'salary' | 'thr' | 'recurring' | 'loan' | 'tax' | 'outside';
   /** The store day it is due, `2026-12-31`; before today it should have been paid already. */
   readonly dueOn: string;
   readonly amount: number;
+  /** How many months a Biaya rutin pays for; one when absent. */
+  readonly months?: number;
 }
 
 /** One past store day's money, each amount as it moved: in or out, both positive. */
@@ -173,6 +176,7 @@ const NO_OUTS: Readonly<Record<ForecastOut, number>> = {
   thr: 0,
   recurring: 0,
   loan: 0,
+  tax: 0,
   outside: 0,
   stock: 0,
   costs: 0,
@@ -267,9 +271,14 @@ export function cashForecast(input: ForecastInput): Forecast {
 const SAFE_STEP = 500_000;
 
 /** A "Batas aman" to offer: what a usual week costs, pay and Biaya rutin included. */
-export function suggestedSafe(forecast: Forecast): number | null {
+export function suggestedSafe(forecast: Forecast, known: readonly KnownOut[] = []): number | null {
   if (forecast.week === null) return null;
-  const monthly = sumOf(forecast.days.map((one) => one.outs.salary + one.outs.recurring));
+  // Rent paid a year ahead is a twelfth of it each month.
+  const forLater = sumOf(
+    known.map((one) => (one.kind === 'recurring' ? one.amount * (1 - 1 / (one.months ?? 1)) : 0)),
+  );
+  const monthly =
+    sumOf(forecast.days.map((one) => one.outs.salary + one.outs.recurring)) - forLater;
   const week = forecast.week.costs + forecast.week.stock + (monthly * 7) / FORECAST_DAYS;
   return Math.max(1, Math.ceil(week / SAFE_STEP)) * SAFE_STEP;
 }

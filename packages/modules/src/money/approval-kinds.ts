@@ -34,7 +34,7 @@ import {
   paymentAccountIdOf,
 } from './constants.js';
 import { zCategoryId } from './categories.js';
-import { zMonth } from './recurring.js';
+import { zCostMonths, zMonth } from './cost-months.js';
 import type { MoneyDocumentSources } from './documents.js';
 import { zAccountRef, zAmount, zReason } from './operations.js';
 import { documentBalance, documentTotal, takenOffDocument, voidCounted } from './rules.js';
@@ -97,6 +97,8 @@ export const cashOutRequestInput = z
     recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
     /** The outside technician's repair the store cost pays. */
     outsideJob: zUuid.nullable().default(null),
+    /** The months the store cost pays for, when several. */
+    months: zCostMonths.nullable().default(null),
   })
   .strict();
 

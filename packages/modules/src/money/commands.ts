@@ -65,7 +65,14 @@ import {
   paymentAccountsQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
-import { MAX_RECURRING_NAME, RECURRING_DUE_DAY_MAX, zMonth } from './recurring.js';
+import { zCostMonths, zMonth } from './cost-months.js';
+import {
+  DUE_MONTH_ISSUE,
+  MAX_RECURRING_NAME,
+  namesDueMonth,
+  RECURRING_DUE_DAY_MAX,
+  zRecurringEvery,
+} from './recurring.js';
 import { seesExpected } from './kas.js';
 
 type OpDraft = ReturnType<CommandContext['op']>;
@@ -581,6 +588,8 @@ export const moveCashInput = z
     receipt: zMediaRef.nullable().default(null),
     /** The month of a monthly cost ("Biaya rutin") this store cost pays; costs only. */
     recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
+    /** The months this store cost pays for, when several. */
+    months: zCostMonths.nullable().default(null),
     /** The supplier return whose shipping this store cost pays (purchasing records it beside). */
     shippingOfReturn: zUuidV7.nullable().default(null),
     /** The outside technician's repair this store cost pays (repair outside-jobs.ts). */
@@ -640,6 +649,7 @@ export async function moveCashHandler(
       outsideJob: kind === 'expense' ? input.outsideJob : null,
       on: input.on,
       bankLine: input.bankLine,
+      months: kind === 'expense' ? input.months : null,
     },
     input.entryId,
   );
@@ -675,9 +685,12 @@ export const saveRecurringCostInput = z
     category: zCategoryId.nullable(),
     amount: zAmount,
     dueDay: z.number().int().min(1).max(RECURRING_DUE_DAY_MAX),
+    everyMonths: zRecurringEvery.default(1),
+    dueMonth: zMonth.nullable().default(null),
     active: z.boolean().default(true),
   })
-  .strict();
+  .strict()
+  .refine(namesDueMonth, DUE_MONTH_ISSUE);
 export type SaveRecurringCostInput = z.input<typeof saveRecurringCostInput>;
 
 /** An owner lists a monthly cost, or changes or stops one. */
@@ -698,6 +711,8 @@ export function saveRecurringCostHandler(
       category: input.category,
       amount: input.amount,
       dueDay: input.dueDay,
+      everyMonths: input.everyMonths,
+      dueMonth: input.dueMonth,
       active: input.active,
     },
   });

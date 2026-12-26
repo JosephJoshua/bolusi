@@ -393,6 +393,8 @@ export const SYSTEM_ACCOUNT = {
   ownerDraw: 'owner_draw',
   ownerCapital: 'owner_capital',
   expense: 'expense',
+  /** Store costs paid for months still to come (cost-months.ts). */
+  prepaidCosts: 'prepaid_costs',
   /** Kasbon out to staff, still owed back. */
   staffAdvances: 'staff_advances',
   /** Salaries and commission paid, with what was held back of them for kasbon. */
@@ -416,6 +418,8 @@ export const SYSTEM_ACCOUNT = {
   loanPayable: 'loan_payable',
   /** Interest paid on loans. */
   interest: 'interest',
+  /** PPh final paid (books.ts). */
+  incomeTax: 'income_tax',
   /** What the business held and owed when Bolusi started: the other side of an opening entry. */
   openingBalance: 'opening_balance',
 } as const;

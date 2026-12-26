@@ -44,8 +44,8 @@
     "bankMoved": "Moved between accounts",
     "bankCharged": "Bank fee",
     "bankMoveVoided": "Account move cancelled",
-    "recurringCostSaved": "Monthly cost set",
-    "recurringCostSettled": "Monthly cost done",
+    "recurringCostSaved": "Regular cost set",
+    "recurringCostSettled": "Regular cost done",
     "chargeExchanged": "Bill reduced (exchange)",
     "cardSettled": "Card machine settled",
     "cardSettlementCorrected": "Card settlement corrected",
@@ -118,8 +118,8 @@
     "aboveDeposit": "More than this customer has left on deposit.",
     "depositSpent": "This deposit has already been used, so it cannot be cancelled.",
     "depositOpenedTwice": "A deposit from before Bolusi is already recorded for this customer.",
-    "recurringNotFound": "This monthly cost was not found.",
-    "recurringEntryMismatch": "The store cost does not match this monthly cost.",
+    "recurringNotFound": "This regular cost was not found.",
+    "recurringEntryMismatch": "The store cost does not match this regular cost.",
     "recurringSkipOwners": "Only an owner can skip a month.",
     "recurringSettled": "This month is already recorded or skipped.",
     "recurringNotDue": "This month is not due yet, or the cost was stopped.",
@@ -137,7 +137,10 @@
     "lateDay": "Pick a date in the last 3 months.",
     "lateDrawer": "Drawer cash is recorded on the day it moves.",
     "monthClosed": "That month is closed in Reports, or was before Bolusi. Pick another date, or open the month again.",
-    "beforeLoan": "A payment can’t be dated before the loan."
+    "beforeLoan": "A payment can’t be dated before the loan.",
+    "costMonths": "The first month is too far from the day it was paid.",
+    "taxPaid": "This month’s PPh is already recorded as paid. Cancel the old one first.",
+    "taxMonthAhead": "This month has not come yet. Check the device’s date."
   },
   "method": {
     "cash": "Cash",
@@ -883,14 +886,16 @@
     "stock": "Stock difference",
     "cash": "Cash difference",
     "depreciation": "Equipment depreciation",
-    "interest": "Loan interest"
+    "interest": "Loan interest",
+    "tax": "Final income tax (PPh)"
   },
   "book": {
     "kind": {
       "equipmentBought": "Equipment bought",
       "loanReceived": "Loan received",
       "loanPaid": "Loan payment",
-      "openingBalance": "Starting bank balance"
+      "openingBalance": "Starting bank balance",
+      "taxPaid": "Final income tax (PPh) paid"
     },
     "title": "Equipment and loans",
     "summary": "Equipment value, loans left, starting bank balances",
@@ -924,7 +929,8 @@
       "equipment": "Add equipment",
       "loan": "Add loan",
       "payment": "Pay {name}",
-      "bank": "Starting bank balance"
+      "bank": "Starting bank balance",
+      "tax": "PPh final for {month}"
     },
     "problem": {
       "name": "Enter a name.",
@@ -942,7 +948,8 @@
       "loan": "Loan amount",
       "principal": "Principal",
       "interest": "Interest",
-      "bank": "Balance before using Bolusi"
+      "bank": "Balance before using Bolusi",
+      "tax": "Amount paid"
     },
     "name": {
       "equipment": "Equipment name",
@@ -979,19 +986,22 @@
       "equipment": "Save equipment",
       "loan": "Save loan",
       "payment": "Record payment",
-      "bank": "Save starting balance"
+      "bank": "Save starting balance",
+      "tax": "Record payment"
     },
     "saved": {
       "equipment": "Equipment saved.",
       "loan": "Loan saved.",
       "payment": "Payment recorded.",
-      "bank": "Starting balance saved."
+      "bank": "Starting balance saved.",
+      "tax": "PPh payment recorded."
     },
     "voidKind": {
       "equipment": "Cancel equipment",
       "loan": "Cancel loan",
       "payment": "Cancel payment",
-      "bank": "Cancel starting balance"
+      "bank": "Cancel starting balance",
+      "tax": "Cancel PPh payment"
     },
     "allBanks": "Every bank account already has an opening balance.",
     "due": {
@@ -1012,21 +1022,32 @@
       "lateFact": "Late since",
       "next": "Instalment {amount} due {date}",
       "late": "Instalment {amount} overdue since {date}"
+    },
+    "tax": {
+      "title": "PPh final payments",
+      "pay": "Mark as paid",
+      "cancel": "Cancel",
+      "voidExplain": "PPh final for {month}, {amount}, will show as not paid.",
+      "due": "Due {date}",
+      "late": "Was due {date}",
+      "paid": "Paid {date}",
+      "counted": "Bolusi counted {amount}",
+      "more": "{count, plural, one {Show # more month} other {Show # more months}}"
     }
   },
   "recurring": {
-    "title": "Monthly costs",
-    "summary": "Rent, electricity and other monthly costs",
-    "intro": "Each month these show in To check until recorded.",
-    "add": "Add a monthly cost",
-    "new": "New monthly cost",
-    "empty": "No monthly costs yet.",
+    "title": "Regular costs",
+    "summary": "Rent, electricity and other regular costs",
+    "intro": "These show in To check when due, until recorded.",
+    "add": "Add a regular cost",
+    "new": "New regular cost",
+    "empty": "No regular costs yet.",
     "name": "Name",
     "namePlaceholder": "For example: Rent, Electricity",
     "category": "Category",
     "amount": "Usual amount",
     "amountHint": "You can still change it when recording.",
-    "dueDay": "Day due each month",
+    "dueDay": "Day due",
     "fewer": "Earlier day",
     "more": "Later day",
     "dueDayHint": "Day 1 to 28.",
@@ -1048,23 +1069,13 @@
     "dueLabel": "Due",
     "reason": "{name} {month}",
     "record": "Record",
-    "skip": "Skip this month",
+    "skip": "Skip this time",
     "skipTitle": "Skip {name} for {month}?",
     "skipMessage": "Use this if it was paid outside Bolusi. {name} {month} no longer shows in To check.",
-    "month": {
-      "jan": "January {year}",
-      "feb": "February {year}",
-      "mar": "March {year}",
-      "apr": "April {year}",
-      "may": "May {year}",
-      "jun": "June {year}",
-      "jul": "July {year}",
-      "aug": "August {year}",
-      "sep": "September {year}",
-      "oct": "October {year}",
-      "nov": "November {year}",
-      "dec": "December {year}"
-    }
+    "every": "Paid every",
+    "nextMonth": "Next month due",
+    "missingMonth": "Pick the next month it is due.",
+    "lineEvery": "{amount} · every {every}, next {date}"
   },
   "spend": {
     "empty": "After this, money is expected to be {amount} short {day}.",
@@ -1081,7 +1092,8 @@
       "thr": "Already counted: THR of {amount} {day}.",
       "recurring": "Already counted: {name} of {amount} {day}.",
       "loan": "Already counted: the {name} instalment of {amount} {day}.",
-      "outside": "Already counted: outside repair by {name}, {amount} {day}."
+      "outside": "Already counted: outside repair by {name}, {amount} {day}.",
+      "tax": "Already counted: final income tax (PPh) of {amount} {day}."
     },
     "most": "To stay safe, take out at most {amount}.",
     "orderMost": "To stay safe, order at most {amount}.",
@@ -1138,5 +1150,19 @@
   "late": {
     "day": "Date",
     "recorded": "Recorded {date}"
+  },
+  "costMonths": {
+    "label": "For how long?",
+    "start": "From",
+    "range": "{first} to {last}",
+    "for": "For {months}",
+    "each": "{amount} a month, {months}",
+    "length": {
+      "m1": "1 month",
+      "m3": "3 months",
+      "m6": "6 months",
+      "m12": "1 year",
+      "m24": "2 years"
+    }
   }
 }
