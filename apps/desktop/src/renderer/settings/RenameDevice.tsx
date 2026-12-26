@@ -10,6 +10,23 @@ import { t } from '@bolusi/i18n';
 import { Banner, Button, Dialog, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
 
+/** What the device is called: this computer, or in the web app this browser. */
+export const DEVICE_WORDS = {
+  pc: {
+    title: 'auth.pc.settings.thisPc',
+    name: 'auth.pc.deviceNameField',
+    example: 'auth.pc.deviceNamePlaceholder',
+    rename: 'auth.rename.titlePc',
+  },
+  browser: {
+    title: 'auth.web.thisBrowser',
+    name: 'auth.web.deviceNameField',
+    example: 'auth.web.deviceNamePlaceholder',
+    rename: 'auth.web.renameTitle',
+  },
+} as const;
+export type DeviceWords = (typeof DEVICE_WORDS)[keyof typeof DEVICE_WORDS];
+
 /** What a refused rename says on the PC: offline asks to connect this computer, not a phone. */
 function failureText(failure: StaffAdminFailure): string {
   return failure === 'offline'
@@ -19,10 +36,12 @@ function failureText(failure: StaffAdminFailure): string {
 
 export function RenameDeviceDialog({
   current,
+  words,
   onRename,
   onClose,
 }: {
   readonly current: string;
+  readonly words: DeviceWords;
   /** REJECTS with a `StaffAdminError`. */
   readonly onRename: (name: string) => Promise<void>;
   readonly onClose: () => void;
@@ -52,7 +71,7 @@ export function RenameDeviceDialog({
     <Dialog
       open
       onRequestClose={() => (busy ? undefined : onClose())}
-      title={t('auth.rename.titlePc')}
+      title={t(words.rename)}
       closeLabel={t('core.action.close')}
       size="sm"
       testId="desktop.rename"
@@ -84,8 +103,8 @@ export function RenameDeviceDialog({
         }}
       >
         <TextField
-          label={t('auth.pc.deviceNameField')}
-          placeholder={t('auth.pc.deviceNamePlaceholder')}
+          label={t(words.name)}
+          placeholder={t(words.example)}
           error={attempted && problem !== null ? t(RENAME_PROBLEM_KEY[problem]) : undefined}
           value={name}
           onChange={(event) => {

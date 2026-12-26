@@ -24,7 +24,6 @@ import {
   Sheet,
   size,
   space,
-  QuantityStepper,
   Text,
   TextButton,
   TextInput,
@@ -37,7 +36,6 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
-  limitText,
   capturedThumbnailRef,
   useThumbnailState,
   type ActionRunner,
@@ -52,6 +50,7 @@ import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { ListDownloadLink } from '../../screen-kit/screens/list-tools.js';
 import { Shown } from '../../screen-kit/screens/leave-step.js';
 import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   ActionErrorBanner,
   FlowScreen,
@@ -173,8 +172,10 @@ function ClockToday({
       title={tpay('pay.clock.title')}
       dirty={false}
       onBack={onBack}
-      primaryLabel={tpay(next === 'in' ? 'pay.clock.in' : 'pay.clock.out')}
-      onPrimary={clock.clock}
+      primaryLabel={tpay(
+        clock.done ? 'pay.clock.close' : next === 'in' ? 'pay.clock.in' : 'pay.clock.out',
+      )}
+      onPrimary={clock.done ? onBack : clock.clock}
       primaryDisabled={phase === 'locating' || today.status !== 'ready'}
       primaryHint={
         phase === 'locating'
@@ -250,9 +251,11 @@ function ClockToday({
             ) : null}
             {start === null ? null : <Text style={styles.muted}>{start}</Text>}
             {/* What clocking takes, said quietly: the button is the screen's one step. */}
-            <Text style={styles.caption} testID={`${testID}.hint`}>
-              {tpay('pay.clock.hint')}
-            </Text>
+            {clock.done ? null : (
+              <Text style={styles.caption} testID={`${testID}.hint`}>
+                {tpay('pay.clock.hint')}
+              </Text>
+            )}
           </View>
           {forgotten.asks.length === 0 ? null : (
             <Section title={tpay('pay.correction.mine')} testID={`${testID}.asks`}>
@@ -894,7 +897,7 @@ function PersonDaySheet({
       />
     );
   }
-  const notes = dayNotes(person);
+  const notes = dayNotes(person, true);
   const leave = person.leave;
   const running = [dayCheck.runner, ...runners];
   const errorCode = running.find((runner) => runner.errorCode !== null)?.errorCode ?? null;
@@ -1186,7 +1189,6 @@ function LeaveStep({
           max={LEAVE_MAX_DAYS}
           decreaseLabel={tpay('pay.leave.fewer')}
           increaseLabel={tpay('pay.leave.more')}
-          limitLabel={limitText}
           caption={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
           testID={`${testID}.days`}
         />

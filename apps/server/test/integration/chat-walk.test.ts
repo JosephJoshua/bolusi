@@ -184,6 +184,16 @@ async function walk(seed: number): Promise<void> {
         else phone.chat.doneTask(message.id, chance(0.7));
       },
     ],
+    [
+      3,
+      'forward',
+      (phone) => {
+        const rooms = [pick(roomsOf(phone)).id, pick(roomsOf(phone)).id];
+        for (const id of phone.chat.forward(pick(messagesOf(phone)).id, rooms)) sent.set(id, phone);
+      },
+    ],
+    [4, 'pin', (phone) => phone.chat.pin(pick(messagesOf(phone)).id, chance(0.7))],
+    [2, 'unread', (phone) => phone.chat.markUnread(pick(roomsOf(phone)).id, chance(0.7))],
     [6, 'read', (phone) => phone.chat.markRead(pick(roomsOf(phone)).id)],
     [1, 'mute', (phone) => phone.chat.mute(pick(roomsOf(phone)).id, chance(0.5))],
     [2, 'direct', (phone) => phone.chat.openDirect(pick(people.filter((x) => x !== phone.userId)))],

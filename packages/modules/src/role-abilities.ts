@@ -23,18 +23,18 @@ const M = MONEY_PERMISSION;
 const I = INVENTORY_PERMISSION;
 const N = NOTES_PERMISSION;
 
-export interface RoleAbility {
+export interface RoleAbility<Id extends string = string> {
   /** Its copy: `auth.roles.ability.<id>` and `…<id>Hint`. */
-  readonly id: string;
+  readonly id: Id;
   readonly permissionIds: readonly string[];
   /** Abilities this one needs (seeing what it acts on): switched on with it, off without them. */
   readonly requires?: readonly string[];
 }
 
-export interface RoleAbilityGroup {
+export interface RoleAbilityGroup<GroupId extends string = string, Id extends string = string> {
   /** Its heading: `auth.roles.group.<id>`. */
-  readonly id: string;
-  readonly abilities: readonly RoleAbility[];
+  readonly id: GroupId;
+  readonly abilities: readonly RoleAbility<Id>[];
 }
 
 export const ROLE_ABILITY_GROUPS = [
@@ -176,7 +176,12 @@ export const ROLE_ABILITY_GROUPS = [
   },
 ] as const satisfies readonly RoleAbilityGroup[];
 
+export type RoleGroupId = (typeof ROLE_ABILITY_GROUPS)[number]['id'];
 export type RoleAbilityId = (typeof ROLE_ABILITY_GROUPS)[number]['abilities'][number]['id'];
+
+/** The same list for a page that draws it: its ids stay known, so each has its copy or the build fails. */
+export const OFFERED_ABILITY_GROUPS: readonly RoleAbilityGroup<RoleGroupId, RoleAbilityId>[] =
+  ROLE_ABILITY_GROUPS;
 
 export const ROLE_ABILITIES: readonly RoleAbility[] = (
   ROLE_ABILITY_GROUPS as readonly RoleAbilityGroup[]
@@ -390,6 +395,21 @@ export function permissionsFor(on: ReadonlySet<string>): readonly string[] {
   for (const id of on)
     for (const permission of BY_ID.get(id)?.permissionIds ?? []) ids.add(permission);
   return [...ids].sort();
+}
+
+/**
+ * A role's permissions once these switches are flipped on what it holds now: `off` first, with what
+ * needs them, then `on`, with what they need. Null when one is not a switch the editor offers.
+ */
+export function flipSwitches(
+  permissionIds: readonly string[],
+  { on, off }: { readonly on: readonly string[]; readonly off: readonly string[] },
+): readonly string[] | null {
+  if ([...on, ...off].some((id) => !BY_ID.has(id))) return null;
+  let held = abilitiesOf(permissionIds);
+  for (const id of off) held = toggleAbility(held, id, false);
+  for (const id of on) held = toggleAbility(held, id, true);
+  return permissionsFor(held);
 }
 
 /**

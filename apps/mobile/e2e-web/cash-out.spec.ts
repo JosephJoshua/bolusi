@@ -188,6 +188,7 @@ test('an owner is told when taking money would leave too little, and may still t
   await toServisan(page);
   await tap(page, 'shell-tabs.kas');
   await tap(page, 'money.kas.move');
+  await page.getByTestId('money.move').getByText('Setor ke pemilik').first().click();
   await fill(page, 'money.move.amount', '3000000');
   await fill(page, 'money.move.reason', 'Setor');
   const note = page.getByTestId('money.move.spend');

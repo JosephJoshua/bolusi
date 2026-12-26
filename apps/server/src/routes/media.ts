@@ -28,7 +28,7 @@ import { mediaStorageKey, streamToBytes, type BlobStore } from '../media/blob-st
 import { MEDIA_CHUNK_RATE_PER_MINUTE, mediaBlobStore } from '../media/config.js';
 import { renderMediaError } from '../media/errors.js';
 import { chatMediaArrived, chatMediaReadable } from '../chat/service.js';
-import { mayReadMedia } from '../media/reads.js';
+import { mayReadMedia, sentToStore } from '../media/reads.js';
 import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from '../sync/read-set.js';
 import { sweepAbandonedUploads } from '../media/sweep.js';
 import {
@@ -210,9 +210,25 @@ export function createMediaRouter(deps: ServerDeps) {
     token: string | undefined,
     media: ReadMedia,
   ): Promise<'device' | 'person' | null> => {
-    // Another store's photo only for a person visiting it, as they read it there; it is the
-    // person's read, not the device's.
     if (media.storeId !== null && media.storeId !== device.storeId) {
+      // Another store's photo comes with a change that store sent here too (broken pieces of a
+      // Kiriman, reported to the store that sent it).
+      if (device.storeId !== null) {
+        const from = { ...media, storeId: media.storeId };
+        const here = { storeId: device.storeId };
+        const { held, extra } = await readerReadSet(db, device, token);
+        if (await sentToStore(db, deps.readScope, from, { ...here, readSet: held }))
+          return 'device';
+        const all = [...held, ...extra];
+        if (
+          extra.length > 0 &&
+          (await sentToStore(db, deps.readScope, from, { ...here, readSet: all }))
+        ) {
+          return 'person';
+        }
+      }
+      // Otherwise only for a person visiting that store, as they read it there; it is the person's
+      // read, not the device's.
       const visitReads = await visitorReadSet(db, device, token, media.storeId);
       if (visitReads.length === 0) return null;
       const may = await mayReadMedia(db, deps.readScope, media, { ...device, readSet: visitReads });

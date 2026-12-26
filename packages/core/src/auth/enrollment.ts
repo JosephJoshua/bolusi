@@ -103,11 +103,15 @@ export interface EnrollmentParams {
   readonly platform: DevicePlatform;
   readonly appVersion: string;
   /**
-   * The registration this enrolment replaces, when that registration is still active on the server
-   * (a voluntary re-enrolment): the server revokes it in the same transaction. Left out when the
-   * server revoked or forgot it, since there is nothing left to revoke.
+   * The registration this enrolment replaces: the server revokes it in the same transaction. Left
+   * out when the server revoked it already.
    */
   readonly replacesDeviceId?: string;
+  /**
+   * The server no longer takes that registration's token, so it may be gone there or not theirs to
+   * end: register all the same if the server will not replace it.
+   */
+  readonly oldRegistrationLost?: boolean;
   /** Whose own phone this is (permission-scoped sync). Left out for one the store shares. */
   readonly personalUserId?: string;
 }
@@ -230,8 +234,9 @@ async function register<DB>(
 ): Promise<{ readonly draft: EnrollmentDraft; readonly response: EnrollResponse }> {
   let draft = await loadOrCreateDraft(deps);
   let renewed = false;
+  let replaces = params.replacesDeviceId;
   for (;;) {
-    const replacesDeviceId = draft.replacesDeviceId ?? params.replacesDeviceId;
+    const replacesDeviceId = draft.replacesDeviceId ?? replaces;
     try {
       const response = await deps.transport.enroll(params.controlSession, draft.idempotencyKey, {
         deviceId: draft.deviceId,
@@ -269,6 +274,12 @@ async function register<DB>(
           devicePublicKeyB64: draft.devicePublicKeyB64,
         };
         await writeMeta(deps.db, ENROLLMENT_DRAFT_KEY, JSON.stringify(draft));
+      } else if (
+        replaces !== undefined &&
+        params.oldRegistrationLost === true &&
+        (code === 'NOT_FOUND' || code === 'PERMISSION_DENIED')
+      ) {
+        replaces = undefined;
       } else {
         throw error;
       }

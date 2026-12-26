@@ -3285,6 +3285,68 @@ test('Neraca owes parts counted in before their bill at what they added, then th
     ],
     equity: 1_000_000,
   });
+  // Two go back, and the supplier never bills them: neither here nor owed, nothing gained or lost.
+  const returnId = uuidv7(NOV15 + DAY);
+  const settlementId = uuidv7(NOV15 + 2 * DAY);
+  const at = { tenantId: p.tenantId, storeId: storeA };
+  const goneBack = uuidv7(NOV15 + DAY + 1);
+  await h.idb.db
+    .insertInto('purchasingReturns')
+    .values({
+      ...at,
+      id: returnId,
+      returnNumber: 'RT-1',
+      supplierId,
+      orderId,
+      reason: 'Tidak dipesan',
+      sentBy: by,
+      sentAt: String(NOV15 + DAY),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      ...at,
+      id: goneBack,
+      itemId,
+      kind: 'sent',
+      qty: -2,
+      at: String(NOV15 + DAY),
+      userId: by,
+      useKind: 'supplier_return',
+      useId: returnId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingReturnSettlements')
+    .values({
+      ...at,
+      id: settlementId,
+      returnId,
+      outcome: 'unbilled',
+      userId: by,
+      at: String(NOV15 + 2 * DAY),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingReturnSettlementLines')
+    .values({ settlementId, tenantId: p.tenantId, itemId, qty: 2 })
+    .execute();
+  expect(await standing()).toStrictEqual({
+    stock: 1_300_000,
+    debts: [
+      ['debt.suppliers', 0],
+      ['debt.unbilled', 300_000],
+    ],
+    equity: 1_000_000,
+  });
+  // Without that return again, for what follows.
+  await h.idb.db
+    .deleteFrom('purchasingReturnSettlementLines')
+    .where('settlementId', '=', settlementId)
+    .execute();
+  await h.idb.db.deleteFrom('purchasingReturnSettlements').where('id', '=', settlementId).execute();
+  await h.idb.db.deleteFrom('inventoryMovements').where('id', '=', goneBack).execute();
   // The nota comes on 20 Nov at 90.000 a piece: owed on the bill now, and the parts are worth it.
   const billId = uuidv7(NOV15 + 5 * DAY);
   await h.idb.db
@@ -3720,6 +3782,15 @@ test('Tutup bulan keeps a month as it was closed, and the first open month shows
     const owners = (await report(p.ownerUserId, { report: kind, ...october })).body.tables;
     expect(theirs).not.toEqual(owners);
   }
+
+  // December stands beside November as November's own report shows it, correction and all.
+  const besideOpen = await report(p.ownerUserId, {
+    report: 'profit',
+    from: '2026-12-01',
+    to: '2026-12-31',
+    storeId: storeA,
+  });
+  expect(besideOpen.body.tables[0]!.total!.before[0]).toBe(550_000);
 
   // 10 December: November closes with its correction; October can no longer open, November can.
   h.clock.set(Date.UTC(2026, 11, 10, 1));
@@ -4786,6 +4857,16 @@ test('Untung rugi lists store costs by category beside the month before, adding 
       ['none', 'cost.otherAndPay', -2_040_000, 0],
     ],
   });
+  // Opened, it says pay is in there, never how much or whose.
+  const lists = await report(reader, {
+    report: 'profit',
+    ...november,
+    open: { table: 'costs', column: 'amount', row: 'none' },
+  });
+  expect(lists.body.tables[0]!.rows.map((row) => [row.key === 'pay', row.values[1]])).toEqual([
+    [true, null],
+    [false, -40_000],
+  ]);
 });
 
 test('Untung per bulan sets each month as Laba rugi shows it, late records in the first open one', async () => {

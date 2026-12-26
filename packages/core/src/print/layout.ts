@@ -53,6 +53,8 @@ interface Group {
   readonly keepTogether: boolean;
   /** A heading: never last on a page, so it moves with the start of what it names. */
   readonly keepWithNext: boolean;
+  /** Said again at the top when this starts a new form: a table's column labels. */
+  readonly labels?: readonly GridRow[];
 }
 
 /**
@@ -249,7 +251,8 @@ function termRows(items: readonly string[], width: number): TextRow[] {
   );
 }
 
-function amountRows(block: Extract<PrintBlock, { kind: 'amounts' }>, width: number): TextRow[] {
+/** Each amount with its whole label, and the totals as one: a page break falls between them. */
+function amountGroups(block: Extract<PrintBlock, { kind: 'amounts' }>, width: number): Group[] {
   // An amount keeps to one line where it can: it is what the customer pays. Its label wraps.
   const amountWidth = Math.min(
     width - 8,
@@ -275,16 +278,18 @@ function amountRows(block: Extract<PrintBlock, { kind: 'amounts' }>, width: numb
       );
     });
   };
-  const rows: TextRow[] = block.rows.flatMap((row) =>
-    priced(row.label, row.amount, row.strong === true, false),
+  const totals = block.totals.flatMap((total) =>
+    priced(total.label, total.amount, total.strong === true, true),
   );
-  if (block.totals.length > 0) {
-    if (block.rows.length > 0) rows.push(text(padLeft('-'.repeat(amountWidth + 2), width)));
-    for (const total of block.totals) {
-      rows.push(...priced(total.label, total.amount, total.strong === true, true));
-    }
+  if (totals.length > 0 && block.rows.length > 0) {
+    totals.unshift(text(padLeft('-'.repeat(amountWidth + 2), width)));
   }
-  return rows;
+  return [
+    ...block.rows.map((row) => priced(row.label, row.amount, row.strong === true, false)),
+    totals,
+  ]
+    .filter((rows) => rows.length > 0)
+    .map((rows) => ({ rows, keepTogether: true, keepWithNext: false }));
 }
 
 type TableBlock = Extract<PrintBlock, { kind: 'table' }>;
@@ -402,9 +407,15 @@ function tableGroups(block: TableBlock, width: number): Group[] {
       rows: [...(i === 0 ? head : []), ...title, ...(first === undefined ? [] : rowsOf(first))],
       keepTogether: true,
       keepWithNext: false,
+      ...(i === 0 ? {} : { labels: head }),
     });
     for (const cells of rest) {
-      groups.push({ rows: rowsOf(cells), keepTogether: true, keepWithNext: false });
+      groups.push({
+        rows: rowsOf(cells),
+        keepTogether: true,
+        keepWithNext: false,
+        labels: head,
+      });
     }
   });
   return groups;
@@ -561,11 +572,12 @@ function rulerRows(caption: string, width: number): TextRow[] {
 
 function blockGroup(block: PrintBlock, width: number, spacing: Spacing): Group[] {
   if (block.kind === 'table') return tableGroups(block, width);
+  if (block.kind === 'amounts') return amountGroups(block, width);
   return [singleGroup(block, width, spacing)];
 }
 
 function singleGroup(
-  block: Exclude<PrintBlock, TableBlock>,
+  block: Exclude<PrintBlock, { readonly kind: 'table' | 'amounts' }>,
   width: number,
   spacing: Spacing,
 ): Group {
@@ -585,8 +597,6 @@ function singleGroup(
       return flowing(listRows(block.items, width));
     case 'terms':
       return flowing(termRows(block.items, width));
-    case 'amounts':
-      return flowing(amountRows(block, width));
     case 'signatures':
       return {
         rows: signatureRows(block, width, spacing),
@@ -753,6 +763,7 @@ function fillPages(
     const limit = group.keepTogether && needed > fill - fresh ? capacity : fill;
     if (used + needed > limit && needed <= capacity - fresh && used > TOP_LINES * line) {
       newPage();
+      for (const row of group.labels ?? []) place(row, limit);
     }
     for (const row of group.rows) place(row, limit);
   });

@@ -126,7 +126,7 @@ function OpenTransfer({
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
       hint={form.hint}
-      hintWarns={form.requestId !== null}
+      hintWarns={form.hintWarns}
       // Goods the other store already asked for go out from its request, so that leads.
       primary={
         form.requestId === null

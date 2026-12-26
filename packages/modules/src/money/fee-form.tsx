@@ -6,6 +6,7 @@ import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { dayOf, dayStart } from '../screen-kit/days.js';
+import { useTick } from '../screen-kit/tick.js';
 import { hundredthsFromText, hundredthsText } from '../shared/percent.js';
 
 import {
@@ -113,7 +114,8 @@ export function useFeeForm(
   const [picked, setPicked] = useState<FeeChoice | null>(null);
   const [percentTyped, setPercent] = useState<string | null>(null);
   const [freeTyped, setFreeUpTo] = useState<string | null>(null);
-  const [now] = useState(() => Date.now());
+  useTick(60_000);
+  const now = Date.now();
   const today = dayOf(now);
   const [fromPicked, setFrom] = useState<string | null>(null);
 

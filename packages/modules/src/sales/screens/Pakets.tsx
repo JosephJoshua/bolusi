@@ -8,7 +8,6 @@ import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 import {
   ConfirmSheet,
   ListRow,
-  QuantityStepper,
   Rows,
   Text,
   TextButton,
@@ -23,13 +22,9 @@ import { StyleSheet, View } from 'react-native';
 
 import { ti } from '../../inventory/i18n.js';
 import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
-import {
-  limitText,
-  useDoneNote,
-  type DiscardGuard,
-  type StepBack,
-} from '../../screen-kit/index.js';
+import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -38,7 +33,7 @@ import {
 } from '../../screen-kit/screens/views.js';
 import { acceptsRupiahText, parseRupiah } from '../../shared/rupiah.js';
 
-import { MAX_SELL_PRICE } from '../constants.js';
+import { MAX_SALE_QTY, MAX_SELL_PRICE } from '../constants.js';
 import { tsales } from '../i18n.js';
 import { MAX_PAKET_ITEMS, MAX_PAKET_NAME } from '../paket.js';
 import { paketItemsText, usePaketForm, usePaketList } from '../paket-settings.js';
@@ -322,9 +317,9 @@ function PaketStep({
                     value={item.qty}
                     onChange={(qty) => form.setQty(item.itemId, qty)}
                     min={1}
+                    max={MAX_SALE_QTY}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
-                    limitLabel={limitText}
                     testID={`${testID}.item.${item.itemId}.qty`}
                   />
                   <TextButton

@@ -18,6 +18,19 @@ export function actingSession(
 }
 
 /**
+ * Who may keep their chats: the person signed in, and whoever read them here last (`keeper`) while
+ * they may still sign in here. The words typed just before the screen locks reach the core after it.
+ */
+export function chatKeeping(
+  session: AppSessionController | null,
+  keeper: string | null,
+  userId: string,
+): void {
+  const here = session?.snapshot().users?.some((user) => user.id === userId) ?? false;
+  if (keeper !== userId || !here) actingSession(session, userId);
+}
+
+/**
  * Read something for `userId` and keep it only if they are still the one acting when the read
  * lands. A switch or a lock can happen while it runs: a result read for the person who just left
  * must never be installed for the screens of the person who came in.

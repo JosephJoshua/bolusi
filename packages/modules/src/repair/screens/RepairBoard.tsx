@@ -88,7 +88,13 @@ import {
   type IntakeDraft,
   type TicketStatus,
 } from '../flows.js';
-import { reminderStepLine, statusLabel, outcomeText, outsideLine } from '../labels.js';
+import {
+  reminderStepLine,
+  statusLabel,
+  technicianLabel,
+  outcomeText,
+  outsideLine,
+} from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import type { PhoneCheckRow } from '../queries.js';
 import { ActionErrorBanner, StatusChip, repairStyles } from './parts.js';
@@ -899,7 +905,7 @@ const TicketRow = memo(function TicketRow({
     : step !== null
       ? reminderStepLine(step)
       : showTechnician
-        ? (row.technicianName ?? tn('repair.ticket.unassigned'))
+        ? technicianLabel(row)
         : nobodys && row.technicianName !== null
           ? tn('repair.leaver.before', { name: row.technicianName })
           : null;

@@ -44,6 +44,7 @@ function sheetLine(over: Partial<OpnameSheetLine> & { itemId: string; name: stri
     awaits: { stock: null, rusak: null },
     recountFrom: null,
     sentBackFrom: null,
+    undecided: 0,
     ...over,
   } satisfies OpnameSheetLine;
 }

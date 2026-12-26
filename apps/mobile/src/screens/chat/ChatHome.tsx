@@ -7,6 +7,7 @@ import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { waiting } from '@bolusi/device/models/chat/state';
 import { conversationsOf } from '@bolusi/device/models/chat/view';
 import {
+  type DiscardGuard,
   type OverseenStart,
   useStaffChat,
   type StaffChatCards,
@@ -14,6 +15,7 @@ import {
   type StaffChatPhotos,
   type StaffChatVideos,
   useStaffChatSearch,
+  useStaffChatTyping,
 } from '@bolusi/modules/screen-kit';
 import { useOutOfSight } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -33,6 +35,7 @@ import { ChatPeople } from './ChatPeople.js';
 import type { ChatVoices } from './voice.js';
 import { ChatRoom } from './ChatRoom.js';
 import { ChatTasks } from './ChatTasks.js';
+import { useAppInFront } from './room-size.js';
 
 export type ChatView =
   | { readonly kind: 'inbox' }
@@ -165,6 +168,34 @@ export function ChatHome({
     setConversationInFront(roomShown);
     return () => setConversationInFront(null);
   }, [roomShown]);
+  // Who types is asked only while the list is what the person is looking at.
+  const typing = useStaffChatTyping(
+    controller,
+    useAppInFront() && !outOfSight && !offline && view.kind === 'inbox',
+  );
+  /** Asked for but not on this phone yet, as a group the person was just added to. */
+  const [awaited, setAwaited] = useState<string | null>(null);
+  const awaitedHere = awaited !== null && conversationsOf(state).has(awaited);
+  useEffect(() => {
+    if (awaited === null) return undefined;
+    if (awaitedHere) {
+      setAwaited(null);
+      setView((now) => (now.kind === 'inbox' ? { kind: 'room', id: awaited } : now));
+      return undefined;
+    }
+    let live = true;
+    void controller.sync().finally(() => {
+      if (live) setAwaited((now) => (now === awaited ? null : now));
+    });
+    return () => {
+      live = false;
+    };
+  }, [awaited, awaitedHere, controller]);
+  // What an open conversation asks before it is left, while a voice note is being recorded there.
+  const leaveRoom = useRef<DiscardGuard | null>(null);
+  const onRegisterLeave = useCallback((guard: DiscardGuard | null) => {
+    leaveRoom.current = guard;
+  }, []);
   const askedNow = useRef({ asked, onOpened, state, canOversee });
   askedNow.current = { asked, onOpened, state, canOversee };
   const askedNonce = asked?.nonce ?? null;
@@ -172,11 +203,19 @@ export function ChatHome({
     const { asked: now, onOpened: taken, state: held, canOversee: overseer } = askedNow.current;
     if (now === null) return;
     const { conversationId: id, messageId } = now;
-    if (messageId === undefined) setView({ kind: 'room', id });
-    // One the person is not in is read as an owner reads it.
-    else if (overseer && !conversationsOf(held).has(id)) {
-      setView({ kind: 'all', start: { conversationId: id, messageId } });
-    } else setView({ kind: 'room', id, find: messageId, asked: true });
+    const go = (): void => {
+      if (messageId === undefined) {
+        const here = conversationsOf(held).has(id);
+        setAwaited(here ? null : id);
+        setView(here ? { kind: 'room', id } : INBOX);
+      }
+      // One the person is not in is read as an owner reads it.
+      else if (overseer && !conversationsOf(held).has(id)) {
+        setView({ kind: 'all', start: { conversationId: id, messageId } });
+      } else setView({ kind: 'room', id, find: messageId, asked: true });
+    };
+    if (leaveRoom.current === null) go();
+    else leaveRoom.current(go);
     taken?.();
   }, [askedNonce]);
 
@@ -201,23 +240,6 @@ export function ChatHome({
       onReturn?.();
     }
   }, [view, onReturn]);
-  useEffect(() => {
-    if (view.kind === 'inbox') {
-      onRegisterSurfaceNav?.(null);
-      return;
-    }
-    onRegisterSurfaceNav?.({
-      handleBack: () => {
-        // A conversation an owner is reading closes to the list of them first.
-        if (view.kind === 'all' && closeOverseen.current !== null) closeOverseen.current();
-        else back();
-        return true;
-      },
-      requestLeave: (leave) => leave(),
-    });
-    return () => onRegisterSurfaceNav?.(null);
-  }, [view, back, onRegisterSurfaceNav]);
-
   // Held here, so a search and its finds are still there on the way back from a conversation.
   const stateNow = useRef(state);
   stateNow.current = state;
@@ -226,6 +248,38 @@ export function ChatHome({
     held: useCallback((ask: ChatSearchAsk) => heldFinds(stateNow.current, ask), []),
     remember: controller.rememberSearch,
   });
+  const clearSearch = search.clear;
+  const searching = search.stage !== 'idle' || search.text !== '';
+  useEffect(() => {
+    if (view.kind === 'inbox') {
+      // Back from what was searched is the list of conversations, before it leaves Chat.
+      onRegisterSurfaceNav?.(
+        searching
+          ? {
+              handleBack: () => {
+                clearSearch();
+                return true;
+              },
+              requestLeave: (leave) => leave(),
+              listBeside: true,
+            }
+          : null,
+      );
+      return () => onRegisterSurfaceNav?.(null);
+    }
+    onRegisterSurfaceNav?.({
+      handleBack: () => {
+        // A conversation an owner is reading closes to the list of them first.
+        if (view.kind === 'all' && closeOverseen.current !== null) closeOverseen.current();
+        else if (leaveRoom.current !== null) leaveRoom.current(back);
+        else back();
+        return true;
+      },
+      requestLeave: (leave) => leave(),
+    });
+    return () => onRegisterSurfaceNav?.(null);
+  }, [view, back, onRegisterSurfaceNav, searching, clearSearch]);
+
   // The search of one conversation, held here too so it is still there on the way back from a
   // find. It asks about the conversation it was last opened for.
   const [searched, setSearched] = useState<string | null>(null);
@@ -272,6 +326,10 @@ export function ChatHome({
           recent={state.searches}
           onForget={controller.forgetSearches}
           onMute={controller.mute}
+          onMark={(id, unread) =>
+            unread ? controller.markUnread(id, true) : controller.markRead(id)
+          }
+          typing={typing}
           onSeen={controller.discard}
         />
       );
@@ -310,6 +368,7 @@ export function ChatHome({
           offline={offline}
           onBack={back}
           onInfo={() => setView({ kind: 'info', id: view.id, from: view })}
+          onRegisterLeave={onRegisterLeave}
           onSearch={() => searchIn(view.id)}
           copyText={copyText}
           photos={photos}

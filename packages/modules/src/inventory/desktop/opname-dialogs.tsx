@@ -7,6 +7,7 @@ import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js'
 import { ti } from '../i18n.js';
 import {
   approveText,
+  missingAsZeroCaption,
   useApproveOpname,
   useAskOpnameRecount,
   usePrintOpnameSheet,
@@ -274,7 +275,7 @@ export function ApproveOpnameDialog({
       : form.blocked === 'ownCount' || form.blocked === 'overLimit'
         ? ti(`inventory.opname.approve.${form.blocked}`)
         : ti(`inventory.opname.approve.problem.${form.blocked}`);
-  const uncounted = ready?.review?.uncountedWithStock ?? 0;
+  const zeroCaption = missingAsZeroCaption(ready?.review);
   const says = approveText(form);
   return (
     <TaskDialog
@@ -325,10 +326,10 @@ export function ApproveOpnameDialog({
           <Banner tone="warning" message={says.warning} />
         </div>
       )}
-      {uncounted === 0 && !missingAsZero ? null : (
+      {zeroCaption === null && !missingAsZero ? null : (
         <Switch
           label={ti('inventory.opname.approve.missingAsZero')}
-          caption={ti('inventory.opname.approve.missingAsZeroCaption', { count: uncounted })}
+          caption={zeroCaption ?? undefined}
           checked={missingAsZero}
           onChange={setMissingAsZero}
           testId={`${testId}.missingAsZero`}

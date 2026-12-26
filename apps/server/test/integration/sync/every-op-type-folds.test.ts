@@ -836,6 +836,26 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: id(0x632),
         payload: { reason: 'Ternyata diganti' },
       },
+      // The other part was never billed, which brought nothing in: undone without a stock change.
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x635),
+        schemaVersion: 2,
+        payload: {
+          returnId: id(0x630),
+          outcome: 'unbilled',
+          note: null,
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
+      {
+        type: 'purchasing.return_answer_voided',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x635),
+        schemaVersion: 2,
+        payload: { reason: 'Ternyata diganti', unbilled: true },
+      },
     ];
   };
   /** A transfer sent and cancelled, one sent and settled back, and one from the other store that
@@ -1856,6 +1876,19 @@ function journey(world: ChainWorld): OpSpec[] {
         payload: { account: `account:${id(0x401)}`, amount: 6_500, moveId: id(move) },
       },
     ]),
+    {
+      type: 'money.owner_money_moved',
+      entityType: 'money_owner_entry',
+      entityId: id(0x65f),
+      payload: {
+        kind: 'withdrawal',
+        account: `account:${id(0x401)}`,
+        amount: 250_000,
+        reason: 'Untuk keluarga',
+        on: null,
+        bankLine: null,
+      },
+    },
     {
       type: 'money.cash_move_voided',
       entityType: 'money_entry',

@@ -178,12 +178,13 @@ export function createAppEnrollment(
     },
 
     async enroll(req): Promise<void> {
-      if (isBlockedSyncState(await readSyncState(app.db.db))) {
+      const sync = await readSyncState(app.db.db);
+      if (isBlockedSyncState(sync)) {
         platform.onBlocked?.();
         throw new BlockedDeviceError();
       }
-      // A re-enrolment of a phone whose registration still works replaces it, so the server revokes
-      // the old one in the same step instead of leaving two active (task 168).
+      // A re-enrolment replaces the phone's registration, so the server revokes the old one in the
+      // same step instead of leaving two active (task 168).
       const replacesDeviceId = (await readHeldPhone(app.db.db))?.replacesDeviceId ?? null;
       const result = await runEnrollment(
         {
@@ -208,7 +209,9 @@ export function createAppEnrollment(
           deviceName: req.deviceName,
           platform: platform.platform,
           appVersion: platform.appVersion,
-          ...(replacesDeviceId === null ? {} : { replacesDeviceId }),
+          ...(replacesDeviceId === null
+            ? {}
+            : { replacesDeviceId, oldRegistrationLost: sync.syncDisabled }),
           ...(req.personalUserId === null ? {} : { personalUserId: req.personalUserId }),
         },
       );

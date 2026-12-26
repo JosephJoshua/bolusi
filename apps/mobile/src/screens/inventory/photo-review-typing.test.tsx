@@ -148,6 +148,7 @@ test('Terima barang: a count typed over the nota’s stays open to its last digi
         name: 'LCD Samsung A14',
         qty: 40,
         received: 0,
+        returned: 0,
         inPack: null,
         itemPack: null,
       },
@@ -190,4 +191,65 @@ test('Terima barang: a count typed over the nota’s stays open to its last digi
   expect(run.mock.calls.find(([name]) => name === 'receiveOrder')![1]).toMatchObject({
     lines: [{ itemId: 'lcd', qty: 12 }],
   });
+});
+
+test('Terima barang: a barcode or a number too big stays in the box and holds the save back', async () => {
+  const run = vi.fn((name: string, input: unknown) => {
+    void input;
+    return Promise.resolve(name === 'receiveOrder' ? { receiptId: 'r' } : {});
+  });
+  const runtime = {
+    ...shared,
+    hasPermission: () => false,
+    run,
+    query: () => Promise.resolve({ rows: [], nextCursor: null }),
+    colleagueHasPermission: () => false,
+    limitOf: () => null,
+    newId: () => 'new',
+  } as unknown as PurchasingRuntime;
+  const line = { itemId: 'lcd', name: 'LCD Samsung A14', qty: 4, received: 0, returned: 0 };
+  const order = {
+    id: 'order-1',
+    lines: [{ ...line, inPack: null, itemPack: null }],
+    receipts: [],
+    notaPhotos: [],
+    supplierWords: [],
+  } as unknown as ComponentProps<typeof ReceiveStep>['order'];
+  const inventory = {
+    ...shared,
+    hasPermission: () => false,
+  } as unknown as InventoryRuntime;
+  const screen = render(
+    <InventoryRuntimeProvider runtime={inventory}>
+      <PurchasingRuntimeProvider runtime={runtime}>
+        <LeftAsProvider personId="u">
+          <ReceiveStep
+            chrome={chrome}
+            order={order}
+            onDone={() => undefined}
+            onCancel={() => undefined}
+          />
+        </LeftAsProvider>
+      </PurchasingRuntimeProvider>
+    </InventoryRuntimeProvider>,
+  );
+  await settle();
+  const qty = 'purchasing.receive.line.lcd.qty';
+  const typed = (value: string) => fire(screen.get(`${qty}.input`), 'onChangeText', value);
+  const save = () => screen.get('purchasing.receive.primary');
+  for (const digits of ['8', '89', '8991', '8991234567890']) typed(digits);
+  expect(screen.get(`${qty}.input`).props['value']).toBe('8991234567890');
+  expect(text(screen, `${qty}.limited`)).toContain('Ini barcode, bukan jumlah.');
+  expect(save().props['accessibilityState']).toMatchObject({ disabled: true });
+  typed('20000');
+  expect(text(screen, `${qty}.limited`)).toContain('Paling banyak 10.000.');
+  expect(save().props['accessibilityState']).toMatchObject({ disabled: true });
+
+  // At twice the order it asks once, then saves.
+  typed('8');
+  await press(screen, 'purchasing.receive.primary');
+  expect(text(screen, 'purchasing.receive.asks')).toContain('dipesan 4, datang 8.');
+  expect(run).not.toHaveBeenCalled();
+  await press(screen, 'purchasing.receive.primary');
+  expect(run.mock.calls[0]![1]).toMatchObject({ lines: [{ itemId: 'lcd', qty: 8 }] });
 });

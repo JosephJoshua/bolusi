@@ -3,7 +3,7 @@
 // They may also add one for a colleague themselves, from that person's day or from Absensi for
 // anyone. Each app only draws it.
 import { formatTime } from '@bolusi/i18n';
-import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayOf } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayBounds, storeDayOf } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { approvalByLine } from '../approvals/copy.js';
@@ -89,24 +89,25 @@ export function useCorrectionForm(
         : other === null
           ? null
           : storeDayOf(other);
-  // Their clocks of that day, which the added one has to fit; the op's rule holds it to them too.
+  // Their clocks around that day, which the added one has to fit; the op's rule reads the same.
   const clocksRead = usePayQuery(
     async (rt) =>
       day === null || userId === null
         ? []
-        : ((await rt.query('attendanceToday', { at: dayAt(day) })).rows[0]?.clocks ?? []).filter(
-            (clock) => clock.userId === userId,
-          ),
+        : (await rt.query('personClocks', { userId, at: dayAt(day) })).rows,
     `pay.correctionDay.${String(userId)}.${String(day)}`,
   );
-  const dayClocks = clocksRead.status === 'ready' ? clocksRead.data : [];
+  const clocks = clocksRead.status === 'ready' ? clocksRead.data : [];
   const minutes = parseStartTime(time);
   const at =
     day === null || minutes === null
       ? null
-      : clockMoment(Date.parse(`${day}T00:00:00Z`) - STORE_UTC_OFFSET_MS, minutes, kind, dayClocks);
-  const misfit = at === null ? null : clockProblem(dayClocks, { kind, at });
-  const firstIn = dayClocks.find((clock) => clock.kind === 'in');
+      : clockMoment(storeDayBounds(dayAt(day)).start, minutes, kind, clocks, now());
+  const misfit = at === null ? null : clockProblem(clocks, { kind, at });
+  const firstIn =
+    kind === 'in' || at === null
+      ? undefined
+      : clocks.find((clock) => clock.kind === 'in' && storeDayOf(clock.at) === storeDayOf(at));
   const problem =
     userId === null
       ? tpay('pay.leave.missingPerson')
@@ -120,8 +121,8 @@ export function useCorrectionForm(
               ? tpay('pay.correction.tooOld')
               : misfit === 'clockBeforeIn' && firstIn !== undefined
                 ? tpay('pay.correction.beforeIn', { time: formatTime(firstIn.at) })
-                : misfit === 'clockAlready'
-                  ? tpay('pay.refusal.clockAlready')
+                : misfit !== null
+                  ? tpay(`pay.refusal.${misfit}`)
                   : note.trim() === ''
                     ? tpay('pay.correction.missingNote')
                     : null;

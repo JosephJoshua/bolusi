@@ -16,6 +16,7 @@ import {
   INVENTORY_TRANSFER_ARRIVAL_ENTITY,
   INVENTORY_TRANSFER_ENTITY,
   type SettlementOutcome,
+  type StockPlace,
 } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import { requireReversed, requireVoidReason, takenOffList } from '../rules.js';
@@ -75,11 +76,15 @@ function requireOtherStore(state: TransferState, field: string, storeId: string)
   }
 }
 
-/** Each part is this business's and had not left the list as the op's device knew (`takenOffList`). */
+/**
+ * Each part is this business's and, unless what moves is broken, had not left the list as the op's
+ * device knew (`takenOffList`): a part no longer sold may still lie in Rusak.
+ */
 export async function requireParts(
   ctx: Pick<Parameters<Rule>[1], 'db' | 'unheard'>,
   op: SignedOperation,
   itemIds: readonly string[],
+  place: StockPlace = 'stock',
 ): Promise<void> {
   const parts = await ctx.db
     .selectFrom('inventoryItems')
@@ -96,7 +101,7 @@ export async function requireParts(
         details: { entityType: INVENTORY_ITEM_ENTITY, entityId: itemId },
       });
     }
-    if (await takenOffList(ctx, op, part)) {
+    if (place === 'stock' && (await takenOffList(ctx, op, part))) {
       throw refuse('itemArchived', { details: { entityId: itemId } });
     }
   }
@@ -135,6 +140,7 @@ export const transferSentRule: Rule = async (op, ctx) => {
     ctx,
     op,
     payload.lines.map((line) => line.itemId),
+    payload.place,
   );
   // Whatever the sending device had heard: goods sent again in place of others never leave twice.
   for (const transferId of payload.replaces ?? []) {

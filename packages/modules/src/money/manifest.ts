@@ -104,6 +104,7 @@ import {
   paymentChecksQuery,
   cashHandoversQuery,
   storeStartQuery,
+  countsShrunkQuery,
   paidTwiceQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
@@ -394,6 +395,7 @@ function moneyManifest(
       recurringCosts: recurringCostsQuery,
       recurringDue: recurringDueQuery,
       recurringTwice: recurringTwiceQuery,
+      countsShrunk: countsShrunkQuery,
       paidTwice: paidTwiceQuery,
       paymentAccounts: paymentAccountsQuery,
       documentMoney: documentMoneyQuery,

@@ -171,6 +171,30 @@ describe('Kiriman on the PC', () => {
     expect(byTestId('inventory.desk.transfer.cancel')).toBeTruthy();
   });
 
+  it('asks once before sending more of a part than the stock here holds', async () => {
+    await renderApp(OWNER);
+    await openTransfers();
+    fireEvent.keyDown(window, { key: 'F2' });
+    await screen.findByTestId('inventory.desk.send');
+    fireEvent.click(await screen.findByRole('radio', { name: 'Toko Jayapura' }));
+    const search = byTestId('inventory.desk.send.part.search');
+    fireEvent.change(search, { target: { value: '6941059648208' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    const qty = await screen.findByLabelText('Baterai Xiaomi Redmi 9/Note 9 Original');
+    fireEvent.change(qty, { target: { value: '500' } });
+    fireEvent.click(byTestId('inventory.desk.send.submit'));
+    expect(byTestId('inventory.desk.send.hint').textContent).toMatch(
+      /^Stok Baterai .* di sini \d+\. Benar kirim 500\? Tekan lagi/,
+    );
+    // Another count is another question.
+    fireEvent.change(qty, { target: { value: '400' } });
+    expect(byTestId('inventory.desk.send.hint').textContent).not.toContain('Tekan lagi');
+    fireEvent.click(byTestId('inventory.desk.send.submit'));
+    expect(byTestId('inventory.desk.send.hint').textContent).toContain('Benar kirim 400?');
+    fireEvent.click(byTestId('inventory.desk.send.submit'));
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.send')).toBeNull());
+  });
+
   it('settles a short transfer, asking why once a part is written off', async () => {
     await renderApp(OWNER);
     await openTransfers();

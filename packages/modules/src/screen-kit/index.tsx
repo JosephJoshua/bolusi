@@ -46,7 +46,6 @@ export type {
   VideoMediaRef,
   VideoPlayback,
 } from './media.js';
-export { limitText } from './limit-text.js';
 export { notHere, useLiveQuery, type LiveSource, type QueryState } from './live.js';
 export { PULL_LIMIT_MS, usePullToRefresh } from './pull-refresh.js';
 export { onPulled } from './pulled.js';
@@ -62,6 +61,7 @@ export {
   type PaperPages,
   type PaperReadOutcome,
 } from './paper-pages.js';
+export { rebaseForm } from './form-rebase.js';
 export { poorPhoto } from './paper-read.js';
 export {
   FRESH_ACTION_MS,
@@ -221,6 +221,8 @@ export {
 } from './held-records.js';
 export {
   useStaffChat,
+  useStaffChatActive,
+  useStaffChatPresence,
   useStaffChatPhoto,
   useStaffChatPhotoStates,
   useStaffChatCard,
@@ -257,10 +259,24 @@ export {
   type StaffChatTaskDueKey,
   type StaffChatTaskForm,
   type StaffChatTaskTarget,
+  type StaffChatActiveActions,
+  type StaffChatPresenceActions,
   type StaffChatRoomActions,
   type StaffChatSource,
   type StaffChatTarget,
 } from './staff-chat.js';
+export {
+  useStaffChatPins,
+  useStaffChatStart,
+  useStaffChatStartOlder,
+  useStaffChatTalk,
+  useStaffChatTyping,
+  type StaffChatPins,
+  type StaffChatStart,
+  type StaffChatTyping,
+  type StaffChatTypingActions,
+} from './staff-chat-marks.js';
+export type { BroughtFile, PhotoKeeper, StaffChatPhotoNote } from './staff-chat-photos.js';
 export {
   CHAT_SEARCH_PAUSE_MS,
   useStaffChatSearch,

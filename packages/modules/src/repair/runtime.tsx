@@ -222,7 +222,7 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   ticketSyncStatuses(ticketIds: readonly string[]): Promise<EntitySyncStatuses>;
   /** Active colleagues who hold `repair.work` in this store, by name. */
   technicians(): Promise<readonly RepairTechnician[]>;
-  /** Another store open for a visit: this device does not know who works there. */
+  /** Another store open for a visit, to read and to make its decisions. */
   readonly visiting?: boolean | undefined;
   readonly capturePhoto: PhotoCapture;
   /**
@@ -281,6 +281,9 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly videoKept?: ((ref: VideoMediaRef) => Promise<boolean>) | undefined;
   /** Pick a picture from the device's gallery (a photo, the store logo). Absent ⇒ this build cannot. */
   readonly pickPhoto?: PhotoCapture | undefined;
+  /** Pick several at once, at most so many, each kept when asked. Absent ⇒ one at a time. */
+  readonly pickPhotos?:
+    ((most: number) => Promise<readonly (() => Promise<CapturedMedia>)[]>) | undefined;
   /** Keeps a picture pasted into the page as one picked from the files is. Absent ⇒ none is. */
   readonly keepPhoto?: ((picture: Blob) => Promise<CapturedMedia>) | undefined;
   /** Reads the NIK and name off a KTP just photographed. Absent ⇒ both are typed. */
@@ -367,7 +370,6 @@ export function useHolderLeft(technicianId: string | null): boolean {
   const left = useRepairQuery(
     async (rt) =>
       technicianId !== null &&
-      rt.visiting !== true &&
       !(await rt.technicians()).some((person) => person.id === technicianId),
     `holderLeft:${String(technicianId)}`,
   );
@@ -744,6 +746,7 @@ export function payRuntimeOf(
     loadThumbnail: repair.loadThumbnail,
     location: repair.location,
     conflicts: repair.conflicts,
+    visiting: repair.visiting,
   };
 }
 

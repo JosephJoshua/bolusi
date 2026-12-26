@@ -632,7 +632,7 @@ describe('money through a bank account', () => {
       .rows as { ref: string; in: number; out: number }[];
     expect(rows.find((row) => row.ref === bca)).toMatchObject({ in: 5_000_000, out: 2_000_000 });
     const lines = await h.db
-      .selectFrom('moneyLines')
+      .selectFrom('moneyOwnerLines')
       .select(['account', 'debit', 'credit'])
       .where('account', 'like', 'owner_%')
       .orderBy('account')
@@ -641,9 +641,14 @@ describe('money through a bank account', () => {
       { account: 'owner_capital', debit: 0, credit: 5_000_000 },
       { account: 'owner_draw', debit: 2_000_000, credit: 0 },
     ]);
+    // The owners' book alone has it: no store device is sent a trace.
+    expect(await h.db.selectFrom('moneyEntries').selectAll().execute()).toEqual([]);
+    expect(await h.db.selectFrom('moneyLines').selectAll().execute()).toEqual([]);
     await expectBalancedBooks(h);
     // Only for those who keep the accounts.
-    await expectRefused(move('withdrawal', 10_000, 'Ambil', h.managerId), 'accountMoneyNotAllowed');
+    await expect(move('withdrawal', 10_000, 'Ambil', h.managerId)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
   });
 
   test('staff cannot record money through an account, nor read the owners’ records of it', async () => {

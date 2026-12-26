@@ -28,7 +28,7 @@ import {
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import type { BookEntryRow } from './book-entries.js';
 import { feeOn, QRIS_FEES, withRate, type MethodFee, type Rate } from './bank-fees.js';
-import { isBankMove } from './bank-moves.js';
+import { isBankMove, isOwnerMoney, OWNER_MONEY_KIND } from './bank-moves.js';
 import { BOOK_DIRECTION, bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import {
@@ -82,7 +82,13 @@ import {
 } from './constants.js';
 import type { BankAccount } from './operations.js';
 import { openingOfCounts } from './count-checks.js';
-import { asReaderMaySee, BUILT_IN_CATEGORY_LISTS, dayStart, seesExpected } from './kas.js';
+import {
+  asReaderMaySee,
+  BUILT_IN_CATEGORY_LISTS,
+  dayStart,
+  seesExpected,
+  unsettledPart,
+} from './kas.js';
 import { drawerOpenTo, MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { qrisDayRows } from './qris-days.js';
@@ -879,6 +885,20 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     }
     return entryIds;
   };
+
+  /** As `countShrankUnsettled`. */
+  const countShrank = (countId: string): boolean => {
+    const entry = byId(countId);
+    if (entry === undefined) return false;
+    const { counts } = drawer(inDrawer(entry));
+    const n = counts.findIndex((count) => count.id === countId);
+    const before = counts[n + 1];
+    if (n < 0 || before === undefined || unsettledPart(before) === 0) return false;
+    const { difference } = counts[n]!;
+    const left = unsettledPart(before);
+    return left < 0 ? difference > left : difference < left;
+  };
+
   const openBalances = (): OpenBalanceRow[] => {
     const byDocument = new Map<string, OpenBalanceRow>();
     for (const e of entries) {
@@ -1242,6 +1262,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     }
     if (e.toAccount === ref) return e.amount;
     if (e.account !== ref) return 0;
+    if ((e.kind as string) === OWNER_MONEY_KIND.float) return e.amount;
     if (e.subKind === FROM_BANK || isBankMove(e.kind)) return -e.amount;
     if (e.kind === 'payment_received') return e.amount;
     if (e.kind === 'refund_paid' || e.kind === 'deposit_loss_recorded') return -e.amount;
@@ -1578,6 +1599,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               ];
             }),
           );
+        case 'countsShrunk':
+          return page((input['countIds'] as readonly string[]).filter(countShrank));
         case 'paidTwice':
           return page(
             (input['entryIds'] as readonly string[]).flatMap((entryId) => {
@@ -1860,6 +1883,21 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       switch (name) {
         case 'moveCash': {
           const asked = input['entryId'];
+          const through = String(input['drawer'] ?? CASH_ACCOUNT);
+          const moved = String(input['kind']);
+          // As the command: the owner's own money through a bank is in the owners' book.
+          if (isOwnerMoney(moved) && !drawerRows.some((row) => row.ref === through)) {
+            const entryId = add({
+              ...(typeof asked === 'string' ? { id: asked } : {}),
+              kind: OWNER_MONEY_KIND[moved] as unknown as EntryKind,
+              amount: Number(input['amount']),
+              account: through,
+              documentLabel: String(input['reason']),
+              ownersOnly: true,
+              ...recordTimes(clock.tick(), input['on'] as string | null | undefined),
+            });
+            return Promise.resolve({ entryId });
+          }
           const entryId = add({
             ...(typeof asked === 'string' ? { id: asked } : {}),
             kind: 'cash_moved',

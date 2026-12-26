@@ -30,8 +30,8 @@ export interface PayPerson {
   readonly name: string;
   /** When they did not work at this store. */
   readonly away?: readonly StaffAway[] | undefined;
-  /** The last moment they also worked at another store; null while they still do. */
-  readonly elsewhereUntil?: number | null | undefined;
+  /** When Absensi asks nothing of them here, as they worked at another store too. */
+  readonly excused?: readonly StaffAway[] | undefined;
 }
 
 /** The pay module's port as the platform binds it, with the store's staff. */
@@ -65,6 +65,8 @@ export interface PayRuntime extends PayPort, LiveSource {
   readonly location?: LocationAccess | undefined;
   /** The clocks the server flagged, which Absensi marks checked; absent where nobody checks. */
   readonly conflicts?: ConflictsPort | undefined;
+  /** Another store open for a visit: its money is given and taken there. */
+  readonly visiting?: boolean | undefined;
 }
 
 const PayRuntimeContext = createRuntimeContext<PayRuntime>('pay');

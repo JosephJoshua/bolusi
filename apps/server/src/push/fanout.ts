@@ -82,7 +82,7 @@ import {
   type PUSH_CATEGORIES,
   type OutgoingPush,
 } from './payload.js';
-import type { PushPort } from './port.js';
+import type { PushPort, PushTicket } from './port.js';
 import { invalidateFromTickets, scheduleReceiptPoll, type ReceiptScheduler } from './receipts.js';
 import { PERM } from '../identity/permissions.js';
 import { personalDeviceReadSet } from '../sync/read-set.js';
@@ -213,9 +213,19 @@ function outgoing(
 }
 
 /**
+ * Errors of a push service that was down or busy. Every other one says the same however often the
+ * message is sent: a gone token, an unfit message, wrong keys.
+ */
+const TRIES_LATER = /^(RequestFailed|Unreachable|MessageRateExceeded|HTTP (429|5\d\d))$/;
+
+const mayGoLater = (ticket: PushTicket): boolean =>
+  ticket.status === 'error' && TRIES_LATER.test(ticket.error ?? '');
+
+/**
  * Dispatch a set of messages post-commit, fire-and-forget (api/04-push §6). Sends, invalidates dead
  * tokens from tickets immediately, and schedules the delayed receipt poll. Any throw is caught and
- * logged — it NEVER propagates to the triggering request.
+ * logged — it NEVER propagates to the triggering request. False when it reached nobody and may still:
+ * a service that could not be reached answers with error tickets, not a throw.
  */
 async function dispatch(
   deps: PushDeliveryDeps,
@@ -248,7 +258,7 @@ async function dispatch(
       error: err instanceof Error ? err.message : String(err),
     });
   }
-  return true;
+  return tickets.some(({ status }) => status === 'ok') || !tickets.some(mayGoLater);
 }
 
 /**
@@ -1009,14 +1019,18 @@ export async function sendChatMessage(
     messageId: string;
     /** The message was made a task for this person: they alone are told, in a task's words. */
     taskFor?: string | undefined;
+    /** The message says these people were added to a group: they alone are told, of that. */
+    added?: readonly string[] | undefined;
   },
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(params.tenantId, async (db) => {
       const targets =
-        params.taskFor === undefined
-          ? await chatPushTargets(db, params.messageId)
-          : [{ userId: params.taskFor, about: 'task' as const }];
+        params.taskFor !== undefined
+          ? [{ userId: params.taskFor, about: 'task' as const }]
+          : params.added !== undefined
+            ? params.added.map((userId) => ({ userId, about: 'added' as const }))
+            : await chatPushTargets(db, params.messageId);
       if (targets.length === 0) return [];
       const people = await currentPeople(db, deps.now());
       return targets.flatMap((target) =>

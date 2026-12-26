@@ -18,6 +18,7 @@ import {
 import { landedCosts } from '../src/purchasing/bills/landed.js';
 import { inventoryOperations } from '../src/inventory/operations.js';
 import { costFar } from '../src/inventory/odd-cost.js';
+import { MAX_ORDER_LINES } from '../src/purchasing/constants.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '../src/role-abilities.js';
 import type { ItemCostRow } from '../src/inventory/queries.js';
 import type { ReceiptCostRow } from '../src/purchasing/queries.js';
@@ -379,6 +380,64 @@ describe('buy prices at receiving', () => {
       true,
       false,
     ]);
+  });
+
+  test('a small fix keeps an odd Modal awal in sight; the right price clears it', async () => {
+    const h = await harness(7323);
+    const { itemId } = (await h.runInventory(
+      'addItem',
+      { name: 'LCD', code: null, fits: [] },
+      h.storeOwnerId,
+    )) as { itemId: string };
+    await h.runInventory('countStock', { counts: [{ itemId, counted: 5 }] }, h.storeOwnerId);
+    const counted = (await h.ownOps()).find((op) => op.type === 'inventory.stock_counted')!;
+    const price = (unitCost: number) => {
+      h.advance(1_000);
+      return h.runInventory('setOpeningCost', { itemId, unitCost }, h.storeOwnerId);
+    };
+    const odd = async () =>
+      (await h.queryInventory('oddCosts', { movementIds: [counted.entityId] }, h.storeOwnerId))
+        .rows;
+    await price(100_000);
+    await price(1_000_000);
+    expect(await odd()).toMatchObject([{ unitCost: 1_000_000, lastCost: 100_000 }]);
+    await price(1_010_000);
+    expect(await odd()).toMatchObject([{ unitCost: 1_010_000, lastCost: 100_000 }]);
+    await price(110_000);
+    expect(await odd()).toEqual([]);
+  });
+
+  test('a delivery taken back is no odd price any more', async () => {
+    const h = await harness(7325);
+    const { lcd, orderId } = await placed(h);
+    const receive = async (unitCost: number) =>
+      (await h.purchasing(
+        'receiveOrder',
+        { orderId, lines: [{ itemId: lcd, qty: 1, unitCost }] },
+        h.storeOwnerId,
+      )) as { receiptId: string };
+    await receive(185_000);
+    h.advance(1_000);
+    const { receiptId } = await receive(1_850_000);
+    const movementIds = (await orderCosts(h, orderId)).map((row) => row.movementId);
+    const odd = async () =>
+      (await h.queryInventory('oddCosts', { movementIds }, h.storeOwnerId)).rows;
+    expect(await odd()).toHaveLength(1);
+    h.advance(1_000);
+    await h.purchasing(
+      'voidReceipt',
+      { orderId, receiptId, reason: 'Salah order' },
+      h.storeOwnerId,
+    );
+    expect(await odd()).toEqual([]);
+  });
+
+  test('a form as long as an order gets its last prices', async () => {
+    const h = await harness(7327);
+    const itemIds = Array.from({ length: MAX_ORDER_LINES }, (_, i) => `item-${String(i)}`);
+    await expect(h.queryInventory('lastCosts', { itemIds }, h.storeOwnerId)).resolves.toMatchObject(
+      { rows: [] },
+    );
   });
 
   test('a fix replaces the price; a price on anything but a delivery is refused', async () => {

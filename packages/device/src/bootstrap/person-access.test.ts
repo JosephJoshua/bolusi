@@ -1178,8 +1178,12 @@ describe('a store visit (owner decision 2026-12-09)', () => {
     await h.access.sync();
     await h.access.visit(B);
     await settle();
+    // Its people are forgotten with it, after the store itself is gone.
+    const goneAtReload: boolean[] = [];
+    h.access.onVisitPeople(async () => void goneAtReload.push(h.opened[1]!.closed));
     await h.access.end();
     expect(h.opened[1]?.closed).toBe(true);
     expect(h.access.visiting()).toBeNull();
+    expect(goneAtReload).toEqual([true]);
   });
 });

@@ -146,6 +146,68 @@ describe('addItems', () => {
     ]);
   });
 
+  test('an option’s own prices never reach the options already there, whatever their categories follow', async () => {
+    const h = await harness(7622);
+    const { categoryId } = (await h.runInventory('addCategory', CASES, h.ownerId)) as {
+      categoryId: string;
+    };
+    const { categoryIds } = (await h.sales(
+      'setPriceCategories',
+      {
+        basis: null,
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [{ name: 'Agen', bonLimit: 0 }],
+      },
+      h.ownerId,
+    )) as { categoryIds: string[] };
+    const agen = categoryIds[0]!;
+    const umum = h.tenantId;
+    const add = async (
+      warna: string,
+      prices: Record<string, number>,
+      priceList: 'list' | 'store' = 'list',
+    ) =>
+      (
+        (await h.runInventory(
+          'addItems',
+          {
+            items: [
+              {
+                ...colour(warna, 'iPhone 13'),
+                categoryId,
+                prices: Object.entries(prices).map(([id, price]) => ({ categoryId: id, price })),
+              },
+            ],
+            priceList,
+          },
+          h.ownerId,
+        )) as { itemIds: string[] }
+      ).itemIds[0]!;
+    const paid = async (itemId: string) => {
+      const row = (await h.salesQuery('itemPrices', { itemIds: [itemId] }, h.ownerId)).rows[0] as {
+        prices: { categoryId: string; price: number | null }[];
+      };
+      return [umum, agen].map((id) => row.prices.find((p) => p.categoryId === id)?.price);
+    };
+    const hitam = await add('Hitam', { [umum]: 100_000 });
+    const biru = await add('Biru', { [umum]: 100_000, [agen]: 80_000 });
+    expect(await paid(hitam)).toEqual([100_000, 100_000]);
+    expect(await paid(biru)).toEqual([100_000, 80_000]);
+
+    // A rule lowers what Agen follows: the typed price is still only this option's.
+    await h.sales(
+      'setPriceRules',
+      { rules: [{ itemCategoryId: categoryId, rules: [{ categoryId: agen, percent: 10 }] }] },
+      h.ownerId,
+    );
+    const emas = await add('Emas', { [umum]: 120_000, [agen]: 90_000 });
+    const putih = await add('Putih', { [umum]: 100_000, [agen]: 85_000 }, 'store');
+    expect(await paid(hitam)).toEqual([100_000, 90_000]);
+    // Under its own Umum price, Emas would have followed to 108.000.
+    expect(await paid(emas)).toEqual([120_000, 90_000]);
+    expect(await paid(putih)).toEqual([100_000, 85_000]);
+  });
+
   test('adds every item with its count in one save', async () => {
     const h = await harness(7601);
     const categoryId = await lcdCategory(h);
@@ -390,6 +452,11 @@ describe('reading a row of the sheet', () => {
     expect(
       bulkColumns(null, { count: false, cost: true, priceCategories: [] }).map((c) => c.id),
     ).toEqual(['name', 'fits', 'code', 'barcode', 'tags']);
+  });
+
+  test('a price column is found by its category’s name alone, Umum’s too', () => {
+    const umum = bulkColumns(null, ALL).find((column) => column.id === 'price.umum');
+    expect(umum?.aliases).toEqual(['Umum', 'Harga jual', 'Harga']);
   });
 
   test('builds the name from the fields, spelling values as the category does', () => {

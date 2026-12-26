@@ -3,6 +3,8 @@
 // page resellers load over mobile data.
 import type { OrderRefusal, PublicOrderPage, PublicOrderRequest } from '@bolusi/schemas';
 
+import { fetchInTime } from '../in-time.js';
+
 export type PageResult =
   | { readonly kind: 'found'; readonly page: PublicOrderPage }
   | { readonly kind: 'notFound' }
@@ -33,7 +35,7 @@ export async function fetchOrderPage(
   fetcher: typeof fetch = fetch,
 ): Promise<PageResult> {
   try {
-    const res = await fetcher(base(code), {
+    const res = await fetchInTime(fetcher, base(code), {
       headers: { Accept: 'application/json' },
       cache: 'no-store',
     });
@@ -48,7 +50,7 @@ export async function fetchOrderPage(
 
 async function write(url: string, body: unknown, fetcher: typeof fetch): Promise<WriteResult> {
   try {
-    const res = await fetcher(url, {
+    const res = await fetchInTime(fetcher, url, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: body === undefined ? null : JSON.stringify(body),

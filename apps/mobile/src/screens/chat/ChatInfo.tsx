@@ -194,7 +194,7 @@ export function ChatInfo({
               <ListRow
                 key={row.userId}
                 primaryText={row.me ? `${row.name} (${t('auth.chat.you')})` : row.name}
-                secondaryText={row.stores === '' ? undefined : row.stores}
+                secondaryText={row.about ?? (row.stores === '' ? undefined : row.stores)}
                 leading={<Avatar userId={row.userId} initials={row.initials} size="row" />}
                 trailing={
                   row.admin ? (

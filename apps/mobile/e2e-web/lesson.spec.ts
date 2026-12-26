@@ -435,7 +435,6 @@ test('a Manajer learns Catat biaya', async ({ page }) => {
     ['Tekan Uang keluar/masuk.', 'money.kas.move'],
     ['Tulis jumlahnya: Rp\u00a050.000', 'money.move.amount', '50000'],
     ['Tulis keterangan: token\u00a0listrik', 'money.move.reason', 'token listrik'],
-    ['Pilih Biaya toko.', 'money.move.kind.expense'],
     ['Pilih Listrik & air.', 'money.move.category.utilities'],
     ['Foto notanya.', 'money.move.receipt'],
     ['Tekan Simpan.', 'money.move.primary'],

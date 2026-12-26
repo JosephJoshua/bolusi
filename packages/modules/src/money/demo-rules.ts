@@ -10,7 +10,7 @@ import { storeDayBounds, storeDayOf, type MediaRef } from '@bolusi/schemas';
 
 import { FEE_KINDS, feeStartDays } from './bank-fees.js';
 import type { BookEntryRow } from './book-entries.js';
-import { isBankMove } from './bank-moves.js';
+import { isBankMove, OWNER_MONEY_KIND } from './bank-moves.js';
 import { bookAccountOf } from './books.js';
 import { isLateDay, recordTimes } from './late.js';
 import { categoryListProblems, type MoneyCategory } from './categories.js';
@@ -172,11 +172,12 @@ export function demoCashedOutToday(book: DemoBook, drawer: string): number {
   return book.entries
     .filter(
       (e) =>
-        e.kind === 'cash_moved' &&
-        isCashOut(e.subKind ?? '') &&
+        ((e.kind === 'cash_moved' &&
+          isCashOut(e.subKind ?? '') &&
+          (e.drawer ?? CASH_ACCOUNT) === drawer) ||
+          ((e.kind as string) === OWNER_MONEY_KIND.withdrawal && e.account === drawer)) &&
         e.voidedBy === null &&
         e.createdBy === book.actor() &&
-        (e.drawer ?? CASH_ACCOUNT) === drawer &&
         e.createdAt >= dayStart(book.now),
     )
     .reduce((sum, e) => sum + e.amount, 0);

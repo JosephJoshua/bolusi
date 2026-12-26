@@ -44,7 +44,7 @@ export interface OverLine {
   readonly received: number;
   /** This delivery's pieces among those over. */
   readonly extra: number;
-  /** What went back to the supplier since, of a part never ordered; 0 for an ordered one. */
+  /** Those of `extra` that went back since, of a part never ordered; 0 for an ordered one. */
   readonly returned: number;
 }
 
@@ -72,6 +72,7 @@ export function overByDelivery(
       .filter((one) => one.itemId === line.itemId)
       .reduce((sum, one) => sum + one.qty, 0);
     const returned = isUnordered(line) ? line.returned : 0;
+    let gone = returned;
     let left = Math.max(extraPieces(line) + returned, since === 0 ? 0 : since - line.returned);
     for (const receipt of standing) {
       if (left <= 0) break;
@@ -82,10 +83,12 @@ export function overByDelivery(
       const extra = Math.min(left, brought);
       if (extra <= 0) continue;
       left -= extra;
+      const back = Math.min(gone, extra);
+      gone -= back;
       const { name, qty: ordered, received } = line;
       out.set(receipt.id, [
         ...(out.get(receipt.id) ?? []),
-        { name, ordered, received, extra, returned },
+        { name, ordered, received, extra, returned: back },
       ]);
     }
   }

@@ -101,6 +101,7 @@ const say = (userId: string, conversationId: string, body: string) =>
     replyTo: null,
     mentions: [],
     announcement: false,
+    forwardOf: null,
     sentAt: NOV30,
   });
 

@@ -71,7 +71,8 @@
       "unlockDoneBody": "{name} bisa masuk lagi.",
       "failedTitle": "Belum berhasil",
       "unlockConfirmTitle": "Buka kunci PIN {name}?",
-      "lockedBody": "Jika masih ingat PIN lama, cukup buka kuncinya."
+      "lockedBody": "Jika masih ingat PIN lama, cukup buka kuncinya.",
+      "alsoAt": "{name} juga bekerja di {stores}. Hanya pemilik utama atau pemilik semua toko itu yang bisa membuka atau mengganti PIN-nya."
     },
     "noPinTitle": "Belum ada PIN",
     "noPinBody": "Minta pemilik toko membuatkan PIN untuk Anda.",
@@ -197,6 +198,7 @@
     "deviceList": "{first} dan {last}",
     "deactivateConfirm": "Nonaktifkan",
     "inactiveBody": "Tidak bisa masuk sampai diaktifkan lagi.",
+    "alsoAt": "{name} juga bekerja di {stores}. Hanya pemilik utama atau pemilik semua toko itu yang bisa mengubah datanya.",
     "reactivate": "Aktifkan kembali",
     "saved": "Perubahan disimpan.",
     "deactivated": "{name} dinonaktifkan.",
@@ -526,6 +528,7 @@
       "stockCount": "Hitung stok",
       "stockCountHint": "Mencatat jumlah di rak",
       "stockCorrect": "Koreksi pemakaian sparepart",
+      "stockCorrectHint": "Mengubah sparepart yang sudah terpakai",
       "stockManage": "Atur daftar barang",
       "stockManageHint": "Menambah dan mengubah barang",
       "stockReceive": "Terima barang masuk",
@@ -655,6 +658,8 @@
     "offlineHint": "Daftar perangkat muncul saat ada internet.",
     "failure": {
       "offline": "Tidak ada internet. Daftar perangkat belum bisa dibuka.",
+      "offlineBlock": "Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.",
+      "offlineDecide": "Tidak ada internet. Keputusan mungkin sudah tersimpan. Coba lagi.",
       "denied": "Hanya pemilik yang bisa memblokir perangkat.",
       "deniedDecide": "Hanya pemilik yang bisa menyetujui browser.",
       "rateLimited": "Terlalu banyak perangkat diblokir jam ini. Coba lagi nanti.",
@@ -1763,7 +1768,7 @@
         "closing": "Saldo akhir",
         "equipment": "Beli peralatan",
         "loans": "Pinjaman dan bunga",
-        "started": "Saldo awal rekening",
+        "started": "Saldo awal kas dan rekening",
         "correction": "Koreksi bulan lalu",
         "tax": "Pajak dibayar"
       },
@@ -1863,6 +1868,7 @@
         "bonus": "Bonus",
         "thr": "THR",
         "payKasbon": "Potongan kasbon",
+        "pay": "Gaji tidak ditampilkan",
         "sinceClose": "Perubahan setelah bulan ditutup",
         "nota": "Nota tanpa pesanan",
         "gudangToOwner": "Pembayaran Gudang ke pemilik"
@@ -2002,6 +2008,7 @@
     "deviceNameField": "Nama browser",
     "deviceNamePlaceholder": "Contoh: Chrome di laptop",
     "nameDeviceFirst": "Beri nama browser ini dulu.",
+    "renameTitle": "Ganti nama browser",
     "signOut": "Keluar",
     "thisBrowser": "Browser ini",
     "signOutTitle": "Keluar dari browser ini?",
@@ -2232,7 +2239,8 @@
       "renamed": "{name} mengganti nama grup menjadi “{title}”",
       "added": "{name} menambahkan {people}",
       "removed": "{name} mengeluarkan {person}",
-      "left": "{name} keluar dari grup"
+      "left": "{name} keluar dari grup",
+      "pinned": "{name} menyematkan pesan"
     },
     "day": {
       "today": "Hari ini",
@@ -2257,7 +2265,8 @@
       "notAllowed": "Anda tidak punya izin untuk ini.",
       "unknownPerson": "Orang ini sudah tidak aktif.",
       "editWindowClosed": "Pesan hanya bisa diubah dalam 15 menit.",
-      "deleted": "Pesan ini sudah dihapus."
+      "deleted": "Pesan ini sudah dihapus.",
+      "forwardGone": "Pesan aslinya sudah tidak ada."
     },
     "retry": "Kirim ulang",
     "discard": "Hapus",
@@ -2273,7 +2282,12 @@
       "open": "Gagal dibuka: chat dengan {name}.",
       "send": "Gagal dikirim: pesan “{text}”. Anda bukan anggota “{title}”.",
       "seen": "Mengerti",
-      "sendPlain": "Gagal dikirim: pesan “{text}”. Anda bukan anggota chat itu."
+      "sendPlain": "Gagal dikirim: pesan “{text}”. Anda bukan anggota chat itu.",
+      "task": "Gagal disimpan: tugas untuk {name}.",
+      "taskTaken": "Pesan ini sudah dijadikan tugas oleh {name}.",
+      "closed": "Anda sudah bukan anggota “{title}”.",
+      "closedPlain": "Anda sudah bukan anggota salah satu chat.",
+      "closedDraft": "Belum terkirim: “{text}”."
     },
     "waitingNote": "{count} pesan menunggu internet",
     "older": "Lihat pesan sebelumnya",
@@ -2338,7 +2352,9 @@
       "takeBack": "Hapus reaksi {emoji}",
       "count": "{emoji} {count} orang",
       "who": "Reaksi",
-      "yours": "Batalkan"
+      "yours": "Batalkan",
+      "more": "Reaksi lain",
+      "less": "Kembali"
     },
     "newest": "Ke pesan terbaru",
     "quoteOpen": "Lihat pesan yang dibalas",
@@ -2347,7 +2363,11 @@
       "edit": "Ubah",
       "delete": "Hapus pesan",
       "copy": "Salin",
-      "history": "Lihat sebelum diedit"
+      "history": "Lihat sebelum diedit",
+      "forward": "Teruskan",
+      "pin": "Sematkan",
+      "unpin": "Lepas sematan",
+      "info": "Info pesan"
     },
     "replyingTo": "Membalas {name}",
     "editing": "Mengubah pesan",
@@ -2412,7 +2432,15 @@
       "next": "Foto berikutnya",
       "download": "Simpan foto",
       "gallery": "Pilih foto dari galeri",
-      "computer": "Pilih foto dari komputer"
+      "computer": "Pilih foto dari komputer",
+      "most": "Maksimal {count} foto dalam satu pesan. Sisanya tidak ditambahkan.",
+      "notPhoto": "Hanya foto JPG, PNG atau WebP dan dokumen PDF yang bisa ditambahkan.",
+      "onePdf": "Dokumen PDF dikirim satu per satu, tanpa foto.",
+      "blocked": "Foto belum bisa ditambahkan ke pesan ini.",
+      "full": "Sudah {count} foto. Hapus satu dulu.",
+      "drop": "Lepaskan foto atau PDF di sini",
+      "atMost": "{count} foto (maksimal)",
+      "gone": "Foto atau file yang menunggu sudah terhapus. Tambahkan lagi."
     },
     "voice": {
       "name": "Pesan suara",
@@ -2431,7 +2459,13 @@
       "mismatch": "Pesan suara rusak",
       "seconds": "{count} detik",
       "minutes": "{count} menit",
-      "minutesSeconds": "{minutes} menit {seconds} detik"
+      "minutesSeconds": "{minutes} menit {seconds} detik",
+      "leave": {
+        "title": "Hapus rekaman ini?",
+        "body": "Pesan suara belum dikirim.",
+        "confirm": "Hapus rekaman",
+        "keep": "Lanjutkan merekam"
+      }
     },
     "video": {
       "name": "Video",
@@ -2534,6 +2568,57 @@
     "draft": "Draf: {text}",
     "peerGone": "{name} sudah tidak aktif. Pesan baru tidak bisa dikirim.",
     "keptHere": "{count} pesan menunggu internet. Pesan hanya dikirim saat Anda masuk di perangkat ini.",
-    "newestCount": "{count} pesan baru"
+    "newestCount": "{count} pesan baru",
+    "link": {
+      "whatsApp": "Chat di WhatsApp",
+      "call": "Telepon",
+      "copyNumber": "Salin nomor",
+      "copyLink": "Salin link",
+      "failed": "Link ini tidak bisa dibuka.",
+      "whatsAppFailed": "WhatsApp belum terpasang di perangkat ini.",
+      "callFailed": "Perangkat ini tidak bisa menelepon."
+    },
+    "presence": {
+      "typing": "Sedang mengetik…",
+      "typingOne": "{name} mengetik…",
+      "typingTwo": "{name} dan {other} mengetik…",
+      "typingMany": "{count} orang mengetik…",
+      "online": "Sedang aktif",
+      "last": "Terakhir aktif {when}"
+    },
+    "newLine": "Pesan baru",
+    "forward": {
+      "mark": "Diteruskan",
+      "title": "Teruskan ke",
+      "submit": "Teruskan",
+      "count": "Teruskan ({count})",
+      "need": "Pilih minimal satu chat.",
+      "room": "Maksimal {count} chat.",
+      "search": "Cari chat",
+      "empty": "Tidak ada chat yang cocok.",
+      "done": "Pesan diteruskan."
+    },
+    "pins": {
+      "removed": "Sematan dilepas.",
+      "position": "{index} dari {total}",
+      "open": "Lihat pesan yang disematkan",
+      "lost": "Pesan ini belum bisa dibuka. Hubungkan internet dulu.",
+      "fullTitle": "Ganti pesan yang disematkan?",
+      "fullBody": "Paling banyak {count} pesan. Yang dilepas: “{text}”.",
+      "fullConfirm": "Ganti"
+    },
+    "mark": {
+      "on": "Tandai belum dibaca",
+      "off": "Tandai sudah dibaca",
+      "dot": "Belum dibaca"
+    },
+    "readers": {
+      "read": "Dibaca",
+      "waiting": "Belum dibaca",
+      "nobody": "Belum ada",
+      "everyone": "Semua sudah membaca"
+    },
+    "rowMore": "Pilihan chat",
+    "tooLong": "Maksimal {count} huruf dalam satu pesan. Sisanya tidak ikut."
   }
 }

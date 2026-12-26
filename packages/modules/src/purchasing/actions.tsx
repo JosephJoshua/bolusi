@@ -2,7 +2,7 @@
 // receiving what came, pricing a delivered part, saving or voiding a supplier bill, saving a
 // supplier, and sending and settling a return. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
 import { formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { refusedAtField, useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
@@ -10,9 +10,10 @@ import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { useOddCostCheck, type OddCostCheck } from '../inventory/odd-cost-check.js';
 import { useInventoryRuntime } from '../inventory/runtime.js';
 import { billGap, billInput, dueOnOf, draftUnitCost, type BillDraft } from './bills/bill-form.js';
+import { linePieces } from './bills/landed.js';
 import type { BillDetailRow, BillRow } from './bills/queries.js';
 import { MAX_WARRANTY_DAYS } from './claims/claimable.js';
-import { PURCHASING_PERMISSION, buysParts, opensBills } from './constants.js';
+import { PURCHASING_PERMISSION, buysParts, opensBills, type ReturnOutcome } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import {
   draftOf,
@@ -24,12 +25,13 @@ import {
   receiveInput,
   type OrderDraft,
 } from './order-form.js';
-import type {
-  OrderDetailRow,
-  OrderLineRow,
-  ReceiptCostRow,
-  ReceiptRow,
-  SupplierRow,
+import {
+  orderGoods,
+  type OrderDetailRow,
+  type OrderLineRow,
+  type ReceiptCostRow,
+  type ReceiptRow,
+  type SupplierRow,
 } from './queries.js';
 import {
   OUTCOME_LABEL,
@@ -41,6 +43,7 @@ import {
   type ReturnDraft,
   type SettleReturnDraft,
   type SettleReturnProblem,
+  returnOutcomes,
 } from './returns/return-form.js';
 import type { ReturnCreditRow, ReturnDetailRow, ReturnSettlementRow } from './returns/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from './runtime.js';
@@ -349,7 +352,9 @@ export function useUndoReturnAnswer(
         ? 'purchasing.return.undoBlocked'
         : answer.outcome === 'replaced'
           ? 'purchasing.return.undoReplaced'
-          : 'purchasing.return.undoRefused',
+          : answer.outcome === 'unbilled'
+            ? 'purchasing.return.undoUnbilled'
+            : 'purchasing.return.undoRefused',
     ),
     ready: !blocked && reason.trim() !== '',
     save: () => {
@@ -470,6 +475,11 @@ export function useSupplierForm(
   const [phone, setPhone] = useState(supplier?.phone ?? '');
   const [note, setNote] = useState(supplier?.note ?? '');
   const details = { name: name.trim(), phone: phone.trim() || null, note: note.trim() || null };
+  /**
+   * The new supplier once added, with the details saved: a try whose days failed after it goes on
+   * with that one.
+   */
+  const added = useRef<{ readonly supplierId: string; readonly details: string } | null>(null);
   const setsWarranty = runtime.hasPermission(PURCHASING_PERMISSION.buy);
   const [warranty, setWarranty] = useState(warrantyText(supplier?.warrantyDays ?? null));
   const days = warrantyDaysOf(warranty);
@@ -507,18 +517,20 @@ export function useSupplierForm(
         .run(async () => {
           // The details are saved only when they or the archive changed: days alone are their own
           // record, which whoever buys may set without editing the supplier.
-          const supplierId =
+          const text = JSON.stringify(details);
+          const saved = supplier?.id ?? added.current?.supplierId;
+          const edited =
             supplier === undefined
+              ? added.current?.details !== text
+              : detailsChanged || archived !== was;
+          const supplierId =
+            saved === undefined
               ? (await runtime.run('addSupplier', details)).supplierId
-              : detailsChanged || archived !== was
-                ? (
-                    await runtime.run('editSupplier', {
-                      supplierId: supplier.id,
-                      archived,
-                      ...details,
-                    })
-                  ).supplierId
-                : supplier.id;
+              : edited
+                ? (await runtime.run('editSupplier', { supplierId: saved, archived, ...details }))
+                    .supplierId
+                : saved;
+          if (supplier === undefined) added.current = { supplierId, details: text };
           if (warrantyChanged) await runtime.run('setSupplierWarranty', { supplierId, days });
           return supplierId;
         })
@@ -624,8 +636,8 @@ export interface SettleReturnForm {
   readonly draft: SettleReturnDraft;
   readonly set: (change: Partial<SettleReturnDraft>) => void;
   readonly setCount: (itemId: string, qty: number) => void;
-  /** Only whoever records the store's bills may close parts with a credit note. */
-  readonly canCredit: boolean;
+  /** The answers offered (return-form.ts `returnOutcomes`). */
+  readonly outcomes: readonly ReturnOutcome[];
   /** The supplier's bills still owed, which a credit can lower; empty until read. */
   readonly bills: readonly BillRow[];
   readonly problem: SettleReturnProblem | null;
@@ -649,13 +661,30 @@ export function useSettleReturn(row: ReturnDetailRow, onDone: () => void): Settl
         : [],
     `returnBills:${row.supplierId}:${String(canCredit)}`,
   );
+  const order = usePurchasingQuery(
+    async (rt) => {
+      const { orderId } = row;
+      if (!canCredit || orderId === null) return null;
+      const [found, bills] = await Promise.all([
+        rt.query('getOrder', { orderId }),
+        rt.query('orderBills', { orderId, except: null }),
+      ]);
+      if (found.rows[0] === undefined) return null;
+      const billed = new Map<string, number>();
+      for (const line of bills.rows.flatMap((bill) => bill.lines)) {
+        billed.set(line.itemId, (billed.get(line.itemId) ?? 0) + linePieces(line));
+      }
+      return { goods: orderGoods(found.rows[0]), billed: bills.rows.length === 0 ? null : billed };
+    },
+    `returnOrder:${row.id}:${String(canCredit)}`,
+  );
   return {
     runner,
     draft,
     set: (change) => setDraft((now) => ({ ...now, ...change })),
     setCount: (itemId, qty) =>
       setDraft((now) => ({ ...now, counts: { ...now.counts, [itemId]: qty } })),
-    canCredit,
+    outcomes: returnOutcomes(row, canCredit, order.status === 'ready' ? order.data : null),
     bills: owed.status === 'ready' ? owed.data : [],
     problem: settleReturnProblem(row, draft),
     dirty: JSON.stringify(draft) !== JSON.stringify(start),

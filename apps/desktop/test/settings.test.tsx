@@ -211,19 +211,20 @@ describe('Settings on the PC', () => {
     expect(items).toEqual(['desktop.settings.nav.account', 'desktop.settings.nav.computer']);
   });
 
+  const row = (id: string, name: string, more: Partial<DeviceRow> = {}): DeviceRow => ({
+    id,
+    name,
+    detail: 'Perangkat toko · disinkronkan 5 menit lalu',
+    whose: 'Perangkat toko',
+    when: 'Disinkronkan 5 menit lalu',
+    isThis: false,
+    blocked: false,
+    lastSyncAt: Date.UTC(2026, 10, 25, 1, 0),
+    ...more,
+  });
+
   it('blocks a lost device as the owner, after a confirmation naming its last sync', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
-    const row = (id: string, name: string, more: Partial<DeviceRow> = {}): DeviceRow => ({
-      id,
-      name,
-      detail: 'Perangkat toko · disinkronkan 5 menit lalu',
-      whose: 'Perangkat toko',
-      when: 'Disinkronkan 5 menit lalu',
-      isThis: false,
-      blocked: false,
-      lastSyncAt: Date.UTC(2026, 10, 25, 1, 0),
-      ...more,
-    });
     let blocked = false;
     core.answers['devices.list'] = (): DeviceList => ({
       waiting: [],
@@ -251,6 +252,22 @@ describe('Settings on the PC', () => {
     await screen.findByText('HP Ani sudah diblokir.');
     expect(callsTo('devices.block')).toEqual([[OWNER.id, 'd-hp']]);
     expect(screen.queryByTestId('desktop.settings.devices.block.d-hp')).toBeNull();
+  });
+
+  it('says a device may be blocked already when the answer never came', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['devices.list'] = () => ({
+      waiting: [],
+      active: [row('d-hp', 'HP Ani')],
+      blocked: [],
+    });
+    core.answers['devices.block'] = () => Promise.reject(new StaffAdminError('offline'));
+    renderApp();
+    await openSettings('devices');
+    fireEvent.click(await screen.findByTestId('desktop.settings.devices.block.d-hp'));
+    const confirm = await screen.findByTestId('desktop.settings.devices.confirm');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Blokir' }));
+    await screen.findByText('Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.');
   });
 
   it('says a device list needs the internet, and offers to try again', async () => {
@@ -400,6 +417,70 @@ describe('Settings on the PC', () => {
     expect(callsTo('session.resetPin')).toEqual([[OWNER.id, TECH.id, '482915']]);
   });
 
+  it('offers nothing for someone who works at a store this owner does not run, and says who can', async () => {
+    core = new FakeCore(
+      ready({ session: session({ ...signedIn(OWNER, ALL), tenantAdmin: false }) }),
+    );
+    core.answers['session.listPinTargets'] = () =>
+      TARGETS.map((user) => (user.id === TECH.id ? { ...user, alsoAt: ['Toko Dua'] } : user));
+    core.answers['staff.list'] = () => ({
+      ...DIRECTORY,
+      members: DIRECTORY.members.map((one) =>
+        one.id === TECH.id ? { ...one, elsewhere: { stores: ['Toko Dua'], managers: [] } } : one,
+      ),
+    });
+    renderApp();
+    await openSettings('staffPins');
+    const row = await screen.findByTestId(`desktop.settings.staffPins.row.${TECH.id}`);
+    expect(within(row).queryByRole('button')).toBeNull();
+    expect(row.textContent).toContain('Hanya pemilik utama atau pemilik semua toko itu');
+
+    fireEvent.click(byTestId('desktop.settings.nav.staff'));
+    fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${TECH.id}`));
+    const page = await screen.findByTestId('desktop.staff.readOnly');
+    expect(page.textContent).toContain('Hanya pemilik utama atau pemilik semua toko itu');
+    expect(screen.queryByTestId('desktop.staff.edit')).toBeNull();
+  });
+
+  it('asks before “Akses web”, a first PIN or another store drops changes not saved', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['staff.list'] = () => ({
+      ...DIRECTORY,
+      members: DIRECTORY.members.map((one) =>
+        one.id === TECH.id ? { ...one, hasPin: false } : one,
+      ),
+    });
+    core.answers['staff.webLogin.read'] = () => null;
+    renderApp();
+    await openSettings('staff');
+    fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${TECH.id}`));
+    const rename = (): void => {
+      fireEvent.change(byTestId('desktop.staff.edit.name'), { target: { value: 'Budi S.' } });
+    };
+    rename();
+    fireEvent.click(await screen.findByTestId('desktop.staff.edit.web.set'));
+    fireEvent.click(await screen.findByTestId('desktop.staff.discard.cancel'));
+    expect(screen.queryByTestId('desktop.staff.web')).toBeNull();
+    expect((byTestId('desktop.staff.edit.name') as HTMLInputElement).value).toBe('Budi S.');
+
+    fireEvent.click(byTestId('desktop.staff.edit.web.set'));
+    fireEvent.click(await screen.findByTestId('desktop.staff.discard.confirm'));
+    fireEvent.click(
+      within(await screen.findByTestId('desktop.staff.web')).getByRole('button', {
+        name: 'Kembali',
+      }),
+    );
+    // Back on the person's page, which holds what is saved.
+    const name = (await screen.findByTestId('desktop.staff.edit.name')) as HTMLInputElement;
+    expect(name.value).toBe(TECH.name);
+
+    rename();
+    fireEvent.click(byTestId('desktop.staff.edit.makePin'));
+    expect(screen.queryByTestId('desktop.resetPin')).toBeNull();
+    fireEvent.click(await screen.findByTestId('desktop.staff.discard.confirm'));
+    await screen.findByTestId('desktop.resetPin');
+  });
+
   it('names a store device that has not synced since before deactivating someone, then goes ahead', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     core.answers['staff.list'] = () => DIRECTORY;
@@ -485,7 +566,12 @@ describe('Settings on the PC', () => {
       renderApp();
       await openSettings('staff');
       fireEvent.click(await screen.findByTestId('desktop.settings.staff.add'));
+      // A name already typed is asked about first.
+      const name = await screen.findByTestId('desktop.staff.add.name');
+      fireEvent.change(name, { target: { value: 'Yuli' } });
       fireEvent.click(await screen.findByTestId('desktop.staff.elsewhere'));
+      expect(screen.queryByTestId('desktop.staff.elsewhere.u-far')).toBeNull();
+      fireEvent.click(await screen.findByTestId('desktop.staff.discard.confirm'));
       const row = await screen.findByTestId('desktop.staff.elsewhere.u-far');
       expect(row.textContent).toContain('Toko Manokwari');
       fireEvent.click(row);
@@ -575,7 +661,9 @@ describe('Settings on the PC', () => {
       directory = {
         ...directory,
         roles: directory.roles.map((role) =>
-          role.id === roleId ? { ...role, limits: limits as typeof role.limits } : role,
+          role.id === roleId
+            ? { ...role, limits: { ...role.limits!, ...(limits as object) } }
+            : role,
         ),
       };
       return undefined;
@@ -599,11 +687,33 @@ describe('Settings on the PC', () => {
     online = true;
     fireEvent.click(byTestId('desktop.settings.limits.save'));
     await screen.findByTestId('toast');
-    expect(callsTo('staff.setLimits').at(-1)).toEqual([
-      OWNER.id,
-      'r-manager',
-      { priceDrop: 50_000, refund: 25_000, credit: 100_000, stockLoss: 0, advance: 0 },
-    ]);
+    expect(callsTo('staff.setLimits').at(-1)).toEqual([OWNER.id, 'r-manager', { refund: 25_000 }]);
+
+    // A save that fails re-reads, with what another owner set meanwhile: only the typed amount is
+    // still a change.
+    online = false;
+    fireEvent.change(byTestId('desktop.settings.limits.manager.credit'), {
+      target: { value: '70.000' },
+    });
+    directory = {
+      ...directory,
+      roles: directory.roles.map((role) =>
+        role.id === 'r-manager' ? { ...role, limits: { ...role.limits!, priceDrop: 0 } } : role,
+      ),
+    };
+    fireEvent.click(byTestId('desktop.settings.limits.save'));
+    await screen.findByText(/Tidak ada internet/);
+    const priceDrop = byTestId('desktop.settings.limits.manager.priceDrop') as HTMLInputElement;
+    await waitFor(() => expect(priceDrop.value).not.toContain('50.000'));
+    online = true;
+    fireEvent.click(byTestId('desktop.settings.limits.save'));
+    await waitFor(() =>
+      expect(callsTo('staff.setLimits').at(-1)).toEqual([
+        OWNER.id,
+        'r-manager',
+        { credit: 70_000 },
+      ]),
+    );
   });
 
   it('renames this PC as the owner signed in, and keeps the dialog open while offline', async () => {
@@ -722,11 +832,8 @@ describe('Settings on the PC', () => {
     await waitFor(() => expect(callsTo('staff.updateRole')).toHaveLength(2));
     const [actor, roleId, change] = callsTo('staff.updateRole').at(-1)!;
     expect([actor, roleId]).toEqual([OWNER.id, 'r-cashier']);
-    expect((change as { permissionIds: string[] }).permissionIds).toEqual(
-      expect.arrayContaining([...cashierPermissions, 'repair.discount', 'repair.quote_change']),
-    );
-    // A first discount makes the role limited (Rp 0 until limits are set), not unlimited.
-    expect((change as { limited?: boolean }).limited).toBe(true);
+    // Only what was switched; a first discount makes the role limited (Rp 0 until limits are set).
+    expect(change).toEqual({ switchOn: ['repairDiscount'], limited: true });
   });
 
   it('adds a role under a name no role has, starting from the chosen one', async () => {

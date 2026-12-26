@@ -309,6 +309,8 @@ export async function openRepairHarness(
     readonly askDecision?: DecisionPrompt;
     /** What the Manajer role's limits are here, over `MANAGER_LIMITS`. */
     readonly managerLimits?: Partial<LimitAmounts>;
+    /** What the Manajer role holds here besides its own. */
+    readonly managerAlso?: readonly string[];
     /** The device's own store, when it is only visiting the harness's (a store visit). */
     readonly homeStoreId?: string;
     /** Where the device is; nowhere known when left out. */
@@ -502,6 +504,7 @@ export async function openRepairHarness(
                   P.editCustomer,
                   S.discount,
                   PLATFORM_PERMISSION.setLocale,
+                  ...(options.managerAlso ?? []),
                 ]),
                 limits: new Map([[storeId, { ...MANAGER_LIMITS, ...options.managerLimits }]]),
               },

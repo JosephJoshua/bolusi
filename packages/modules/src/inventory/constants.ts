@@ -569,6 +569,12 @@ export type OpnameStage = (typeof OPNAME_STAGES)[number];
 /** The most categories one opname names; more is the whole store. */
 export const MAX_OPNAME_CATEGORIES = 100;
 
+/** How many times the last buy price, or how small a part of it, is asked about (odd-cost.ts). */
+export const FAR_TIMES = 2;
+
+/** How many parts one form may price at once: as many as an order holds. */
+export const MAX_PRICED_LINES = 500;
+
 /** Limits: as an order's, enough for any real transfer. */
 export const MAX_TRANSFER_LINES = 200;
 

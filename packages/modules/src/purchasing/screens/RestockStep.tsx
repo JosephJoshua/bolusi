@@ -3,19 +3,20 @@
  * from, at what Perlu dipesan says to order. Saving makes one order draft per supplier, to check and
  * send from Belanja, and asks each store (the Gudang) for its parts; parts with no source are apart.
  */
-import { color, space, type, Text, TextButton, QuantityStepper, numeric, Rows } from '@bolusi/ui';
+import { color, space, type, Text, TextButton, numeric, Rows } from '@bolusi/ui';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { SpendWarningNote } from '../../money/screens/SpendWarningNote.js';
 import { useOrderSpendWarning } from '../order-spend.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
+import type { DiscardGuard } from '../../screen-kit/index.js';
 import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickStep, type PickOption } from '../../screen-kit/screens/pick.js';
@@ -273,7 +274,6 @@ function Lines({
                     max={line.max}
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
-                    limitLabel={limitText}
                     testID={`${id}.qty`}
                   />
                 )}

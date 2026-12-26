@@ -1,8 +1,8 @@
 /** Goods for another store Tanya AI filled in, checked and sent inside the chat (phone). */
-import { color, QuantityStepper, Rows, space, Text, TextButton, type } from '@bolusi/ui';
+import { color, Rows, space, Text, TextButton, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { limitText } from '../../../screen-kit/index.js';
+import { QuantityStepper } from '../../../screen-kit/screens/quantity-stepper.js';
 import { DraftCard, Warned } from '../../../screen-kit/screens/draft-card.js';
 import { MAX_MOVEMENT_QTY } from '../../constants.js';
 import { ti } from '../../i18n.js';
@@ -121,7 +121,7 @@ function OpenTransfer({
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
       hint={form.hint}
-      hintWarns={form.requestId !== null}
+      hintWarns={form.hintWarns}
       // Goods the other store already asked for go out from its request, so that leads.
       primary={
         form.requestId === null
@@ -180,7 +180,6 @@ function OpenTransfer({
                     max={MAX_MOVEMENT_QTY}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
-                    limitLabel={limitText}
                     testID={`${TEST_ID}.line.${line.itemId}.qty`}
                   />
                 </View>

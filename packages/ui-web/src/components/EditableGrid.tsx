@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
@@ -44,6 +45,8 @@ export interface GridColumn extends PasteColumn {
   readonly width: number;
   /** Takes the room the sheet has left over, so a long cell (a list of phones) shows more of itself. */
   readonly grow?: boolean | undefined;
+  /** On the first column: it stays in sight beside the row numbers as the sheet moves sideways. */
+  readonly pinned?: boolean | undefined;
   /** Shown muted in an empty cell, such as the name the row's other cells build. */
   readonly placeholder?: ((row: GridRow) => string | undefined) | undefined;
   /** Values offered while typing, best first. */
@@ -85,12 +88,16 @@ export interface EditableGridProps {
   /** At the end of the line under the grid, such as how many rows still need fixing. */
   readonly aside?: ReactNode;
   readonly disabled?: boolean | undefined;
-  /** After each paste: the pasted headings that name no column, and the names left out. */
+  /**
+   * After each paste: the pasted headings that name no column, the names left out, and whether
+   * nothing landed for want of a heading row.
+   */
   readonly onPasted?:
     | ((
         ignored: readonly string[],
         unmatched: readonly string[],
         repeated: readonly string[],
+        needsHeadings: boolean,
       ) => void)
     | undefined;
   /** Changing it forgets the undo history, such as after the rows were saved and taken out. */
@@ -117,6 +124,12 @@ interface Editing {
   /** Started by typing over the cell: arrows then finish the edit and move, as in Excel. */
   readonly typed: boolean;
 }
+
+/** Stays beside the row numbers while the rest scrolls under it. */
+const PIN = (column: GridColumn): CSSProperties | undefined =>
+  column.pinned === true ? { left: GUTTER, zIndex: 9 } : undefined;
+const headClass = (column: GridColumn): string =>
+  clsx('flex min-w-0', column.pinned === true && 'sticky bg-surface-alt');
 
 const clampPos = (pos: CellPos, rows: number, cols: number): CellPos => ({
   row: Math.max(0, Math.min(rows - 1, pos.row)),
@@ -257,12 +270,14 @@ export function EditableGrid({
     select({ row, col: 0 });
   });
 
+  // The first column stays in sight when it is pinned, so a price far to the right has its name.
+  const pinned = columns[0]?.pinned === true ? columns[0].width : 0;
   const revealColumn = (col: number): void => {
     const scroller = scrollRef.current;
-    if (scroller === null) return;
+    if (scroller === null || (col === 0 && pinned > 0)) return;
     const left = GUTTER + columns.slice(0, col).reduce((sum, c) => sum + c.width, 0);
     const right = left + (columns[col]?.width ?? 0);
-    if (left - GUTTER < scroller.scrollLeft) scroller.scrollLeft = left - GUTTER;
+    if (left - GUTTER - pinned < scroller.scrollLeft) scroller.scrollLeft = left - GUTTER - pinned;
     else if (right > scroller.scrollLeft + scroller.clientWidth) {
       scroller.scrollLeft = right - scroller.clientWidth;
     }
@@ -348,9 +363,11 @@ export function EditableGrid({
     const result = pasteBlock({ rows, columns, selection, block, newRow, match });
     if (result === null) return;
     commitRows(result.rows);
-    onPasted?.(result.ignored, result.unmatched, result.repeated);
+    onPasted?.(result.ignored, result.unmatched, result.repeated, result.needsHeadings);
     setSelection(result.range);
     virtualizer.scrollToIndex(result.range.focus.row, { align: 'auto' });
+    // The last column filled comes into sight: stock and prices stand past the names.
+    revealColumn(result.range.focus.col);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -602,12 +619,14 @@ export function EditableGrid({
                 </div>
               );
               return column.hint === undefined ? (
-                <div key={column.id} className="flex min-w-0">
+                <div key={column.id} className={headClass(column)} style={PIN(column)}>
                   {heading}
                 </div>
               ) : (
                 <Tooltip key={column.id} label={column.hint}>
-                  <div className="flex min-w-0 cursor-help">{heading}</div>
+                  <div className={clsx(headClass(column), 'cursor-help')} style={PIN(column)}>
+                    {heading}
+                  </div>
                 </Tooltip>
               );
             })}
@@ -718,13 +737,21 @@ export function EditableGrid({
                         onDoubleClick={() => {
                           if (!isEditing) startEdit();
                         }}
+                        style={PIN(column)}
                         className={clsx(
-                          'relative flex min-w-0 items-center border-l border-border px-3 text-body',
+                          'flex min-w-0 items-center border-l border-border px-3 text-body',
+                          column.pinned === true ? 'sticky' : 'relative',
                           column.numeric === true && 'justify-end tabular',
                           column.readOnly === true ? 'bg-surface-alt text-text-muted' : 'text-text',
+                          column.pinned === true &&
+                            column.readOnly !== true &&
+                            (!inBlock || isFocus) &&
+                            problem?.tone !== 'danger' &&
+                            'bg-surface',
                           inBlock && !isFocus && 'bg-info-bg',
                           problem?.tone === 'danger' && 'bg-danger-bg',
-                          isFocus && 'z-[1] shadow-[inset_0_0_0_2px_var(--b-primary)]',
+                          isFocus && column.pinned !== true && 'z-[1]',
+                          isFocus && 'shadow-[inset_0_0_0_2px_var(--b-primary)]',
                         )}
                       >
                         {isEditing ? (

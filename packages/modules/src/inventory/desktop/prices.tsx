@@ -19,6 +19,7 @@ import { useMemo, useState } from 'react';
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
 import { tsales } from '../../sales/i18n.js';
 import { PRICE_EDIT_TITLE, type PriceList } from '../../sales/item-prices.js';
+import { readAmount } from '../bulk-entry.js';
 import { ti } from '../i18n.js';
 import { MAX_SHEET_ITEMS, usePriceSheet, type PricedItem } from '../price-sheet.js';
 import { useLeaveQuestion, type RegisterLeaveGuard } from './leave-guard.js';
@@ -32,6 +33,8 @@ export interface PriceSheetPageProps {
   readonly more: boolean;
   readonly list: PriceList;
   readonly onBack: () => void;
+  /** Every changed price is saved. */
+  readonly onSaved: () => void;
   readonly onRegisterLeaveGuard?: RegisterLeaveGuard | undefined;
 }
 
@@ -40,9 +43,10 @@ export function PriceSheetPage({
   more,
   list,
   onBack,
+  onSaved,
   onRegisterLeaveGuard,
 }: PriceSheetPageProps): React.JSX.Element {
-  const sheet = usePriceSheet(items, list, onBack);
+  const sheet = usePriceSheet(items, list, onSaved);
   const [pasted, setPasted] = useState<string | null>(null);
   const testId = 'inventory.desk.prices';
   const { guard, question } = useLeaveQuestion(
@@ -58,6 +62,7 @@ export function PriceSheetPage({
       label: ti('inventory.bulk.col.name'),
       aliases: [ti('inventory.form.name'), 'Nama', 'Name', 'Barang'],
       width: 280,
+      pinned: true,
       grow: true,
       readOnly: true,
     },
@@ -92,23 +97,37 @@ export function PriceSheetPage({
       ),
     [read],
   );
-  const said = (unmatched: readonly string[], repeated: readonly string[]): string | null => {
+  const said = (
+    ignored: readonly string[],
+    unmatched: readonly string[],
+    repeated: readonly string[],
+    needsHeadings: boolean,
+  ): string | null => {
+    if (needsHeadings) return ti('inventory.priceSheet.needsHeadings');
     const quoted = (names: readonly string[]): string =>
       names
         .slice(0, NAMES_SAID)
         .map((name) => `“${name}”`)
         .join(', ');
-    const twice =
-      repeated.length === 0
-        ? null
-        : ti('inventory.priceSheet.repeated', { names: quoted(repeated) });
-    if (unmatched.length === 0) return twice;
-    const names = quoted(unmatched);
-    const missing =
-      unmatched.length > NAMES_SAID
-        ? ti('inventory.priceSheet.unmatchedMore', { names, count: unmatched.length - NAMES_SAID })
-        : ti('inventory.priceSheet.unmatched', { names });
-    return twice === null ? missing : `${missing} ${twice}`;
+    const notes: string[] = [];
+    if (unmatched.length > 0) {
+      const names = quoted(unmatched);
+      notes.push(
+        unmatched.length > NAMES_SAID
+          ? ti('inventory.priceSheet.unmatchedMore', {
+              names,
+              count: unmatched.length - NAMES_SAID,
+            })
+          : ti('inventory.priceSheet.unmatched', { names }),
+      );
+    }
+    if (repeated.length > 0) {
+      notes.push(ti('inventory.priceSheet.repeated', { names: quoted(repeated) }));
+    }
+    if (ignored.length > 0) {
+      notes.push(ti('inventory.priceSheet.unknownColumns', { names: quoted(ignored) }));
+    }
+    return notes.length === 0 ? null : notes.join(' ');
   };
 
   return (
@@ -172,11 +191,17 @@ export function PriceSheetPage({
               columns={columns}
               rows={sheet.rows}
               onChange={sheet.setRows}
-              match={{ column: 'name', names: (row) => sheet.namesOf(row.id) }}
+              match={{
+                column: 'name',
+                names: (row) => sheet.namesOf(row.id),
+                same: (value) => String(readAmount(value) ?? value),
+              }}
               problems={problems}
               rowProblems={sheet.refused}
               disabled={sheet.busy}
-              onPasted={(_, unmatched, repeated) => setPasted(said(unmatched, repeated))}
+              onPasted={(ignored, unmatched, repeated, needsHeadings) =>
+                setPasted(said(ignored, unmatched, repeated, needsHeadings))
+              }
               aside={
                 sheet.doubtful === 0 ? undefined : (
                   <span className="font-semibold text-warning" data-testid={`${testId}.doubtful`}>

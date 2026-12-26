@@ -27,6 +27,7 @@ import REPAIR_ID from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' 
 import { registerSalesCatalog } from '@bolusi/modules/sales';
 import SALES_EN from '@bolusi/modules/sales/i18n/en.json' with { type: 'json' };
 import SALES_ID from '@bolusi/modules/sales/i18n/id.json' with { type: 'json' };
+import { sql } from 'kysely';
 import type { z } from 'zod';
 
 import { SEES_DRAWER } from '../auth/permissions.js';
@@ -76,7 +77,15 @@ function asDevice(db: TenantDb): unknown {
             ? target.selectFrom(
                 target.selectFrom('users').select(['id', 'name']).as('usersDirectory'),
               )
-            : target.selectFrom(from as 'users');
+            : from === 'visitedPeople'
+              ? target.selectFrom(
+                  target
+                    .selectFrom('users')
+                    .select(['id', 'name'])
+                    .where(sql<boolean>`false`)
+                    .as('visitedPeople'),
+                )
+              : target.selectFrom(from as 'users');
       }
       const value = Reflect.get(target, property) as unknown;
       return typeof value === 'function' ? (value.bind(target) as unknown) : value;

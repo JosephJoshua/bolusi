@@ -28,6 +28,7 @@ const line = (over: Partial<ReturnDetailRow['lines'][number]> = {}) => ({
   replaced: 0,
   refused: 0,
   credited: 0,
+  unbilled: 0,
   open: 3,
   ...over,
 });

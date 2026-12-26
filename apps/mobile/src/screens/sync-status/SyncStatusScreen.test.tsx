@@ -507,6 +507,28 @@ describe('a long refused list can be read to the end', () => {
     expect(rows(screen)).toBe(many.length);
     expect(screen.query('sync-rejected-more')).toBeNull();
   });
+
+  test('"Tandai sudah dicek" marks the rows listed, never one still behind "show more"', () => {
+    const onMarkRejectedHandled = vi.fn();
+    const screen = render(
+      <SyncStatusScreen
+        input={input({ rejected: many })}
+        currentUser={{ id: 'user-1', initials: 'PO' }}
+        onBack={vi.fn()}
+        onSyncNow={vi.fn()}
+        onOpenRejected={vi.fn()}
+        onRetryMedia={vi.fn()}
+        onOpenSwitcher={vi.fn()}
+        onReenroll={vi.fn()}
+        onMarkRejectedHandled={onMarkRejectedHandled}
+        expandedRejectedOpId={null}
+      />,
+    );
+    fire(screen.get('sync-rejected-handled'), 'onPress');
+    expect(onMarkRejectedHandled).toHaveBeenCalledWith(
+      many.slice(0, REJECTED_SHOWN).map((row) => row.opId),
+    );
+  });
 });
 
 describe('a phone the server no longer recognises', () => {

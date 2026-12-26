@@ -8,6 +8,9 @@ import { DEFAULT_SYNONYMS } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import { storeTime } from '@bolusi/schemas';
 
+import { registerPayCatalog } from '../src/pay/i18n.js';
+import enPayCatalog from '../src/pay/i18n/en.json' with { type: 'json' };
+import idPayCatalog from '../src/pay/i18n/id.json' with { type: 'json' };
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import {
@@ -119,6 +122,7 @@ describe('a store’s own records', () => {
   beforeAll(() => {
     initI18n({ locale: 'id' });
     registerRepairCatalog({ id: idCatalog, en: enCatalog });
+    registerPayCatalog({ id: idPayCatalog, en: enPayCatalog });
   });
 
   test('the busy demo store is read in the first minutes of a day, to the millisecond', async () => {
@@ -130,6 +134,17 @@ describe('a store’s own records', () => {
       );
       expect(attentionGroups(attention, now).map((one) => one.section)).toContain('requests');
     }
+  });
+
+  test('whoever forgot to clock out is named once on their ask', async () => {
+    const attention = await readAttention(
+      demoRepairRuntime('owner', { busyAttention: true }),
+      DEMO_NOW,
+    );
+    const asked = attentionGroups(attention, DEMO_NOW)
+      .find((one) => one.section === 'requests')!
+      .items.find((one) => one.line.note === 'Lupa, langsung pulang')!.line;
+    expect(`${asked.on ?? ''} ${asked.meta}`.match(/Siti/g)).toHaveLength(1);
   });
 
   test('each is ranked once, and stock counted short carries what it cost', async () => {

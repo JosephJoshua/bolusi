@@ -63,7 +63,7 @@ import {
 } from '../sales/constants.js';
 import { zSellPrice } from '../sales/operations.js';
 import { priceOps } from '../sales/commands.js';
-import { priceKey } from '../sales/pricing.js';
+import { underUmum } from '../sales/pricing.js';
 import { itemPricesQuery } from '../sales/queries.js';
 
 /** A change a command is about to record, as `ctx.op` makes it. */
@@ -215,11 +215,21 @@ export const addItemsInput = z
   })
   .strict();
 
+/** What a product charges in one price category, on the list being filled in. */
+export interface ChargedPrice {
+  readonly categoryId: string;
+  readonly isUmum: boolean;
+  /** Its set price; null while the category follows Umum's. */
+  readonly price: number | null;
+  /** The percent under Umum's price it then buys at. */
+  readonly percent: number | null;
+}
+
 /**
- * The prices to save for items just added. An option of a product sells at its product's price, so
- * the first option's price becomes the product's, and only one that differs is the option's own.
- * `known` is what a product already charges: in a store, what it pays there however that is set, so
- * an option added there never changes the price of the options the product already has.
+ * The prices to save for items just added. The first priced option of a new product sets the
+ * product's prices; every other option keeps as its own what differs from what it would pay, so an
+ * option never changes the price of those beside it. `charged` is what a product that already had
+ * options charges: in a store, what it pays there however that is set; null for a new product.
  */
 export function pricesOfAdded(
   added: readonly {
@@ -227,20 +237,40 @@ export function pricesOfAdded(
     readonly productId: string | null;
     readonly prices: readonly { readonly categoryId: string; readonly price: number }[];
   }[],
-  known: (productId: string, categoryId: string) => number | null,
+  charged: (productId: string) => readonly ChargedPrice[] | null,
 ): { itemId: string; categoryId: string; price: number }[] {
-  const now = new Map<string, number>();
-  return added.flatMap(({ itemId, productId, prices }) =>
-    prices.flatMap(({ categoryId, price }) => {
-      if (productId === null) return [{ itemId, categoryId, price }];
-      const key = priceKey(productId, categoryId);
-      const charged = now.get(key) ?? known(productId, categoryId);
-      if (charged === price) return [];
-      if (charged !== null) return [{ itemId, categoryId, price }];
-      now.set(key, price);
-      return [{ itemId: productId, categoryId, price }];
-    }),
-  );
+  const started = new Map<string, readonly ChargedPrice[]>();
+  return added.flatMap(({ itemId, productId, prices }) => {
+    if (productId === null) return prices.map((price) => ({ itemId, ...price }));
+    if (prices.length === 0) return [];
+    const product = started.get(productId) ?? charged(productId);
+    if (product === null) {
+      started.set(
+        productId,
+        prices.map((price) => ({ ...price, isUmum: false, percent: null })),
+      );
+      return prices.map((price) => ({ itemId: productId, ...price }));
+    }
+    const of = (categoryId: string): ChargedPrice | undefined =>
+      product.find((one) => one.categoryId === categoryId);
+    const productUmum = product.find((one) => one.isUmum);
+    const umum =
+      prices.find((one) => one.categoryId === productUmum?.categoryId)?.price ??
+      productUmum?.price ??
+      null;
+    return prices.flatMap(({ categoryId, price }) => {
+      const set = of(categoryId);
+      const paid =
+        set?.price ??
+        // Unset, it follows the option's own Umum price, less the rule where that is known.
+        (umum === null || set === undefined || set.isUmum
+          ? null
+          : set.percent === null
+            ? umum
+            : underUmum(umum, set.percent));
+      return paid === price ? [] : [{ itemId, categoryId, price }];
+    });
+  });
 }
 
 /**
@@ -334,21 +364,25 @@ async function addedPriceOps(
       ),
     ),
   ];
-  const known = new Map<string, number | null>();
+  const charged = new Map<string, readonly ChargedPrice[]>();
   if (products.length > 0) {
-    for (const row of (await ctx.query(itemPricesQuery, { itemIds: products })).rows) {
-      for (const price of row.prices) {
-        known.set(
-          priceKey(row.itemId, price.categoryId),
-          priceList === 'list' ? price.listPrice : price.price,
+    const before = (await ctx.query(productOptionsQuery, { productIds: products })).rows;
+    const existing = [...new Set(before.map((option) => option.productId!))];
+    if (existing.length > 0) {
+      for (const row of (await ctx.query(itemPricesQuery, { itemIds: existing })).rows) {
+        charged.set(
+          row.itemId,
+          row.prices.map((price) => ({
+            categoryId: price.categoryId,
+            isUmum: price.categoryId === ctx.tenantId,
+            price: priceList === 'list' ? price.listPrice : (price.storePrice ?? price.listPrice),
+            percent: price.rulePercent,
+          })),
         );
       }
     }
   }
-  const prices = pricesOfAdded(
-    added,
-    (productId, categoryId) => known.get(priceKey(productId, categoryId)) ?? null,
-  );
+  const prices = pricesOfAdded(added, (productId) => charged.get(productId) ?? null);
   return priceOps(ctx, prices, priceList);
 }
 
@@ -480,6 +514,55 @@ export async function editItemHandler(
     ],
     result: { itemId: part.id },
   };
+}
+
+export const moveOptionsInput = z
+  .object({
+    categoryId: z.string().min(1),
+    /** Each option with all its details in that category. */
+    options: z
+      .array(
+        zPartDetails
+          .omit({ categoryId: true, productId: true })
+          .extend({ itemId: z.string().min(1), archived: z.boolean() })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_ITEMS_PER_ADD),
+  })
+  .strict();
+
+/**
+ * Move a product's options to another category together, so they stay one product and keep its
+ * prices. Each keeps its product as it goes, so one the server refuses is only left where it was.
+ */
+export async function moveOptionsHandler(
+  input: z.output<typeof moveOptionsInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ itemIds: readonly string[] }>> {
+  const parts = await Promise.all(input.options.map(({ itemId }) => loadPart(ctx, itemId)));
+  const productId = parts[0]!.productId;
+  if (productId === null || parts.some((part) => part.productId !== productId)) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'options', issue: 'not one product' });
+  }
+  const category = await loadCategory(ctx, input.categoryId);
+  const edited = async (itemId: string, details: PartDetailsInput, archived: boolean) =>
+    ctx.op({
+      type: INVENTORY_OP.itemEdited,
+      entityType: INVENTORY_ITEM_ENTITY,
+      entityId: itemId,
+      payload: {
+        ...(await itemPayload(ctx, details, (id) =>
+          id === category.id ? Promise.resolve(category) : loadCategory(ctx, id),
+        )),
+        archived,
+      },
+    });
+  const ops: OpDraft[] = [];
+  for (const { itemId, archived, ...details } of input.options) {
+    ops.push(await edited(itemId, { ...details, categoryId: category.id, productId }, archived));
+  }
+  return { ops, result: { itemIds: parts.map((part) => part.id) } };
 }
 
 // ── categories ─────────────────────────────────────────────────────────────────────────────────

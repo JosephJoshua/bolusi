@@ -1527,6 +1527,18 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     ).toHaveCount(0);
     await expect(page.getByTestId('pay.attendance.desk.table')).toContainText('perlu dicek');
     await check(`attendance-checked-${size}`);
+    // Its day says why, as Perlu dicek does.
+    await page
+      .getByTestId('pay.attendance.desk.table')
+      .getByText(/perlu dicek/)
+      .first()
+      .click();
+    await expect(page.getByTestId('pay.attendance.desk.day')).toContainText(
+      'Jam di HP berbeda dengan waktu diterima',
+    );
+    await check(`attendance-time-day-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.attendance.desk.day')).toHaveCount(0);
     await page.getByTestId('pay.attendance.desk.filter').getByText('Semua').click();
     await page.getByTestId('pay.attendance.desk.set').click();
     await expect(page.getByTestId('pay.attendance.desk.setting')).toBeVisible();
@@ -2479,8 +2491,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('menuitem', { name: 'Batalkan penerimaan', exact: true }).click();
     const choice = page.getByTestId('purchasing.desk.voidReceipt.choice');
     await expect(choice.getByRole('radio')).toHaveCount(2);
-    await expect(choice).toContainText(/ · 1\u00a0barang/);
-    await expect(choice).toContainText(/ · 2\u00a0barang/);
+    await expect(choice).toContainText(/\s· 1\u00a0barang/);
+    await expect(choice).toContainText(/\s· 2\u00a0barang/);
     await expect(page.getByText('Pilih penerimaan dulu.')).toBeVisible();
     await check(`void-receipt-choice-${size}`);
     await choice.getByRole('radio').nth(1).click();

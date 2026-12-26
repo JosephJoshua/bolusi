@@ -509,6 +509,7 @@
     "readyBy": "Ready by",
     "technician": "Technician",
     "title": "Repair",
+    "technicianUnknown": "Name unknown",
     "unassigned": "Not assigned",
     "reminded": "Reminded {count}x, last on {date} by {name}",
     "remindedNoName": "Reminded {count}x, last on {date}",
@@ -1410,16 +1411,17 @@
       "unnamedDevice": "Unnamed device",
       "part": "{name} × {qty}",
       "otherChanges": "Other",
-      "left": "Deactivated {time}",
+      "left": "Left this store {time}",
       "rolesChanged": "Role changed {time}",
       "rightsChanged": "Role rights changed {time}",
       "kind": {
         "repair": "{count} repairs",
         "money": "{count} money",
         "stock": "{count} stock",
+        "attendance": "{count} attendance",
         "other": "{count} other"
       },
-      "made": "From {device}, before deactivation.",
+      "made": "From {device}, before leaving this store.",
       "madeBeforeRoles": "From {device}, before their role changed.",
       "madeBeforeRights": "From {device}, before their role’s rights changed.",
       "ask": "Accept these records?",
@@ -1602,6 +1604,7 @@
     "orderOver": {
       "title": "Orders received over",
       "value": "{count} over",
+      "unorderedValue": "{count} not ordered",
       "arrived": "{received} came of {ordered}",
       "cancelled": "The order was cancelled.",
       "open": "Open order",
@@ -1620,8 +1623,6 @@
       "title": "Clocks to check",
       "photo": "Attendance photo",
       "photoHint": "Attendance photo · tap to enlarge",
-      "timeOff": "{minutes} min",
-      "timeOffNote": "The phone’s time does not match when it arrived",
       "reachedAt": "Received"
     },
     "kasbonOverpaid": {
@@ -1652,6 +1653,8 @@
       "bpjsChanged": "The BPJS settings had changed. Check what was held back in Pay.",
       "taxChanged": "The PPh 21 settings had changed. Check what was held back in Pay.",
       "overLimit": "Kasbon now {amount}, above the Manajer limit. Check it in Pay.",
+      "left": "They no longer worked at this store when this record came in. Check it in Pay.",
+      "bonus": "Bonus",
       "thr": "THR",
       "bonusChanged": "The bonus was already paid or cancelled on another device. Check it in Pay.",
       "thrPaid": "THR was paid twice. Get the money back, then cancel one of them in Pay.",
@@ -1766,6 +1769,7 @@
     "cashOutBackdated": {
       "title": "Wrong date",
       "note": "The date on {name}’s device was wrong, and the cash taken out is above the daily limit. Check the cash in the drawer.",
+      "count": "The clock on {name}’s device was set back, so cash taken after that time was left out. Check the cash in the drawer.",
       "someone": "an employee"
     },
     "unrepairable": {

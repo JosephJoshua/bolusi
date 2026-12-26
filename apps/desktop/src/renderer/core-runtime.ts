@@ -38,6 +38,7 @@ import type { CoreClient } from './core-client.js';
 import {
   compressPhoto,
   pickPhotoFile,
+  pickPhotoFiles,
   playableVideo,
   smallPicture,
   type PcCapture,
@@ -172,6 +173,13 @@ export function createCoreRepairRuntime(deps: {
     loadPhoto: (ref) => call('purchasing.loadPhoto', ref),
   };
 
+  // A picture from this PC's files, or pasted or dropped into the page.
+  const keepPhoto = async (picture: Blob): Promise<CapturedMedia> => {
+    const bytes = new Uint8Array(await picture.arrayBuffer());
+    const photo = await compressPhoto({ bytes, mime: picture.type });
+    return captured(await call('media.importImage', photo));
+  };
+
   // Gaji: the same person, permissions and change feed; the staff it is for are read in the core.
   const pay: NonNullable<RepairRuntime['pay']> = {
     userId,
@@ -225,6 +233,7 @@ export function createCoreRepairRuntime(deps: {
       limitOf,
       newId,
       stores: () => call('money.stores'),
+      booksOpenFrom: () => call('money.booksOpenFrom'),
       roles: () => call('money.roles'),
       readReceipt: (mediaId, categories) => call('money.readReceipt', mediaId, categories),
       checkSpend,
@@ -327,11 +336,8 @@ export function createCoreRepairRuntime(deps: {
       if (photo === null) return null;
       return captured(await call('media.importImage', await compressPhoto(photo)));
     },
-    keepPhoto: async (picture) => {
-      const bytes = new Uint8Array(await picture.arrayBuffer());
-      const photo = await compressPhoto({ bytes, mime: picture.type });
-      return captured(await call('media.importImage', photo));
-    },
+    pickPhotos: async () => (await pickPhotoFiles()).map((file) => () => keepPhoto(file)),
+    keepPhoto,
     captureSignature: (request?: CaptureRequest) =>
       capture.signature(request, async (signature) =>
         captured(await call('media.captureSignature', signature.strokes, signature.pad)),

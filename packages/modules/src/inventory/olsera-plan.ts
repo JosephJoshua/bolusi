@@ -358,7 +358,7 @@ export function planImport(input: PlanInput): ImportPlan {
         const storePrice =
           price !== null &&
           listPrice === null &&
-          known.listed &&
+          // Whoever may not set the business's list prices the item in this store.
           known.price !== price &&
           abilities.storePrices
             ? price
@@ -405,7 +405,8 @@ export function planImport(input: PlanInput): ImportPlan {
         counted,
         unitCost,
         listPrice: abilities.listPrices ? own : null,
-        storePrice: null,
+        // Without a right to the business's list, the price is this store's.
+        storePrice: !abilities.listPrices && abilities.storePrices ? own : null,
         notes,
       };
     });

@@ -80,7 +80,7 @@ import { AccountPanel } from './AccountPanel.js';
 import { DevicesPanel } from './DevicesPanel.js';
 import { AiLimitsPanel } from './AiLimitsPanel.js';
 import { LimitsPanel } from './LimitsPanel.js';
-import { RenameDeviceDialog } from './RenameDevice.js';
+import { DEVICE_WORDS, RenameDeviceDialog, type DeviceWords } from './RenameDevice.js';
 import { RolesPanel } from './RolesPanel.js';
 import { StoresPanel } from './StoresPanel.js';
 import { StaffPanel } from './StaffPanel.js';
@@ -179,7 +179,7 @@ export function SettingsPage({
   const cashRounding = sales !== null && managesCashRounding(sales);
   const pakets = sales !== null && managesPakets(sales) && runtime.inventory !== undefined;
   const { staff, staffPins, devices, aiLimits } = access;
-  const thisDevice = t(inBrowser ? 'auth.web.thisBrowser' : 'auth.pc.settings.thisPc');
+  const deviceWords = DEVICE_WORDS[inBrowser ? 'browser' : 'pc'];
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
   const groups = useMemo((): readonly SectionNavGroup<SettingsPageKey>[] => {
@@ -314,7 +314,7 @@ export function SettingsPage({
         key: 'computer',
         part: t('core.settings.thisDevice'),
         title: null,
-        items: [{ value: 'computer', label: thisDevice }],
+        items: [{ value: 'computer', label: t(deviceWords.title) }],
       },
     ];
     // Tim's Karyawan holds the colleagues' pages, under no heading of their own; Pengaturan the rest.
@@ -328,7 +328,7 @@ export function SettingsPage({
       .filter((group) => group.items.length > 0);
   }, [
     scope,
-    thisDevice,
+    deviceWords,
     staff,
     staffPins,
     devices,
@@ -412,7 +412,7 @@ export function SettingsPage({
               onDirtyChange={setDirty}
               // The setup guide sets up a counter PC: its printer, camera and start with Windows.
               onOpenSetup={inBrowser ? undefined : onOpenSetup}
-              thisDevice={thisDevice}
+              deviceWords={deviceWords}
               onLinkNumber={
                 groups.some((group) => group.items.some((item) => item.value === 'whatsAppNumber'))
                   ? () => setPage('whatsAppNumber')
@@ -443,7 +443,7 @@ function Page({
   sales,
   onDirtyChange,
   onOpenSetup,
-  thisDevice,
+  deviceWords,
   onLinkNumber,
 }: {
   readonly page: SettingsPageKey;
@@ -453,8 +453,7 @@ function Page({
   readonly sales: SalesRuntime | null;
   readonly onDirtyChange: (dirty: boolean) => void;
   readonly onOpenSetup: (() => void) | undefined;
-  /** "Komputer ini", or "Browser ini" in the web app. */
-  readonly thisDevice: string;
+  readonly deviceWords: DeviceWords;
 }): React.JSX.Element | null {
   const runtime = useRepairRuntime();
   switch (page) {
@@ -553,7 +552,7 @@ function Page({
           onRename={access.renameDevice}
           onChooseLocale={access.chooseLocale}
           onOpenSetup={onOpenSetup}
-          title={thisDevice}
+          words={deviceWords}
         />
       );
     default:
@@ -573,20 +572,20 @@ function ComputerPanel({
   onRename,
   onChooseLocale,
   onOpenSetup,
-  title,
+  words,
 }: {
   readonly device: SettingsAccess['device'];
   readonly alerts: SettingsAccess['browserAlerts'];
   readonly onRename: SettingsAccess['renameDevice'];
   readonly onChooseLocale: SettingsAccess['chooseLocale'];
   readonly onOpenSetup: (() => void) | undefined;
-  readonly title: string;
+  readonly words: DeviceWords;
 }): React.JSX.Element {
   const version = useAppVersion();
   const [renaming, setRenaming] = useState(false);
   return (
     <SettingsPanel
-      title={title}
+      title={t(words.title)}
       actions={
         onOpenSetup === undefined ? undefined : (
           <Button
@@ -617,14 +616,14 @@ function ComputerPanel({
           {device === null || device === undefined ? null : (
             <>
               <Fact
-                label={t('auth.pc.deviceNameField')}
+                label={t(words.name)}
                 value={<span data-testid="desktop.device.name">{device.deviceName}</span>}
                 action={
                   onRename === undefined ? undefined : (
-                    <Tooltip label={t('auth.rename.titlePc')}>
+                    <Tooltip label={t(words.rename)}>
                       <Button
                         label={t('core.action.edit')}
-                        aria-label={t('auth.rename.titlePc')}
+                        aria-label={t(words.rename)}
                         variant="text"
                         size="sm"
                         className="-my-1"
@@ -653,6 +652,7 @@ function ComputerPanel({
       {renaming && onRename !== undefined && device !== null && device !== undefined ? (
         <RenameDeviceDialog
           current={device.deviceName}
+          words={words}
           onRename={onRename}
           onClose={() => setRenaming(false)}
         />

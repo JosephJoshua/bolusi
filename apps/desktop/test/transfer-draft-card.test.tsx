@@ -150,6 +150,10 @@ describe('goods for another store filled in by Tanya AI', () => {
     const { run } = show({ replaces: [SECOND] }, { [SECOND]: 'cancelled' });
     expect(await text()).toContain('belum dikirim');
     fireEvent.click(primary()!);
+    // More than the stock here is asked about once.
+    expect(run).not.toHaveBeenCalled();
+    expect(await text()).toMatch(/Benar kirim 5\?/);
+    fireEvent.click(primary()!);
     await waitFor(() => expect(run).toHaveBeenCalledOnce());
     expect(run).toHaveBeenCalledWith(
       'sendTransfer',
@@ -161,6 +165,7 @@ describe('goods for another store filled in by Tanya AI', () => {
   it('answer the request of that store when they are within it, and say so when they are not', async () => {
     const { run } = show({}, {}, { a: 2, b: 5 });
     expect(await text()).toMatch(/Permintaan\sToko\sManokwari,\s30\sNov/);
+    fireEvent.click(primary()!);
     fireEvent.click(primary()!);
     await waitFor(() => expect(run).toHaveBeenCalledOnce());
     expect(run).toHaveBeenCalledWith(
@@ -174,6 +179,7 @@ describe('goods for another store filled in by Tanya AI', () => {
     // Its request leads; sending apart from it is still theirs to do.
     fireEvent.click(primary()!);
     expect(more.onOpenRequest).toHaveBeenCalledWith('request');
+    fireEvent.click(screen.getByTestId('inventory.desk.aiTransfer.send'));
     fireEvent.click(screen.getByTestId('inventory.desk.aiTransfer.send'));
     await waitFor(() => expect(more.run).toHaveBeenCalledOnce());
     expect(more.run).toHaveBeenCalledWith(

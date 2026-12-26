@@ -3,10 +3,10 @@
  * into this store's stock or are written off with a reason; parts the other store recorded beyond
  * what was sent are settled as arrived, and come off this store's stock unless they were written off.
  */
-import { QuantityStepper, TextInput, color, space, type, Text, numeric, Rows } from '@bolusi/ui';
+import { TextInput, color, space, type, Text, numeric, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { limitText } from '../../../screen-kit/index.js';
+import { QuantityStepper } from '../../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti } from '../../i18n.js';
 import { useSettleTransfer } from '../../transfers/actions.js';
@@ -82,7 +82,6 @@ export function SettleStep({
                   max={open}
                   decreaseLabel={ti('inventory.stepper.decrease')}
                   increaseLabel={ti('inventory.stepper.increase')}
-                  limitLabel={limitText}
                   caption={overSettleCaption(
                     line,
                     counts.arrived[line.itemId] ?? 0,
@@ -103,7 +102,6 @@ export function SettleStep({
                     max={open}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
-                    limitLabel={limitText}
                     testID={`${testID}.line.${line.itemId}.back`}
                   />
                   <QuantityStepper
@@ -114,7 +112,6 @@ export function SettleStep({
                     max={open}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
-                    limitLabel={limitText}
                     testID={`${testID}.line.${line.itemId}.lost`}
                   />
                 </View>

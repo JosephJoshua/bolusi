@@ -19,6 +19,7 @@ import {
   type PriceLine,
   type PriceList,
 } from '../sales/item-prices.js';
+import { MAX_ITEMS_ASKED } from '../sales/queries.js';
 import { useOptionalSalesRuntime, useSalesRuntime } from '../sales/runtime.js';
 
 import { readAmount, type CellProblem } from './bulk-entry.js';
@@ -40,6 +41,32 @@ export function usePriceSheetList(): PriceList | null {
   return sales === null ? null : (priceEditors(sales)[0] ?? null);
 }
 
+/**
+ * The items the next "Isi harga" sheet holds, `size` at most: the first without a price that no
+ * sheet saved before (`shown`) had, so the ones left blank do not come up again and again. Once
+ * every one was shown it starts over. `more`: others wait after these.
+ */
+export async function nextToPrice<T extends PricedItem>(
+  readPage: (window: { readonly offset: number; readonly limit: number }) => Promise<{
+    readonly rows: readonly T[];
+    readonly nextCursor: string | null;
+  }>,
+  size: number,
+  shown: Set<string>,
+): Promise<{ readonly items: readonly T[]; readonly more: boolean }> {
+  const next: T[] = [];
+  for (let offset = 0; next.length <= size; offset += size) {
+    const page = await readPage({ offset, limit: size });
+    next.push(...page.rows.filter((row) => !shown.has(row.id)));
+    if (page.nextCursor === null) break;
+  }
+  if (next.length === 0 && shown.size > 0) {
+    shown.clear();
+    return nextToPrice(readPage, size, shown);
+  }
+  return { items: next.slice(0, size), more: next.length > size };
+}
+
 /** One row as read: an item, a product with all its options, or an option priced apart. */
 export interface PriceSheetSource {
   /** What the prices are kept under: the item's id, or its product's. */
@@ -51,7 +78,19 @@ export interface PriceSheetSource {
   readonly lines: readonly PriceLine[];
   /** What it costs this store; the dearest option's; null when unread or unknown. */
   readonly cost: number | null;
+  /**
+   * In a store, the product's options priced apart: a store price for the whole product would win
+   * over theirs, so saving one keeps each at what it pays.
+   */
+  readonly apart?: readonly { readonly id: string; readonly lines: readonly PriceLine[] }[];
 }
+
+/** Whether an option is priced apart from its product, on the sheet's own list or one under it. */
+const pricedApart = (list: PriceList, lines: readonly PriceLine[]): boolean =>
+  lines.some(
+    // On the business's list, an option's price in one store is not changed.
+    (line) => line.optionList !== null || (list === 'store' && line.optionStore !== null),
+  );
 
 /** The rows for `items`, in their order. `options` are every option of the products among them. */
 export function priceSheetRows(
@@ -62,6 +101,8 @@ export function priceSheetRows(
     readonly averages: ReadonlyMap<string, number | null>;
     /** A product's name by its id. */
     readonly products: ReadonlyMap<string, string>;
+    /** Every option of those products by product id, also those not among `items`. */
+    readonly options: ReadonlyMap<string, readonly string[]>;
   },
 ): PriceSheetSource[] {
   const costOf = (ids: readonly string[]): number | null => {
@@ -72,9 +113,7 @@ export function priceSheetRows(
   const seen = new Set<string>();
   for (const item of items) {
     const lines = read.lines.get(item.id) ?? [];
-    // On this sheet's own list: an option's price on the other one is not changed here.
-    const own = list === 'list' ? 'optionList' : 'optionStore';
-    const apart = item.productId !== null && lines.some((line) => line[own] !== null);
+    const apart = item.productId !== null && pricedApart(list, lines);
     const id = item.productId === null || apart ? item.id : item.productId;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -90,9 +129,7 @@ export function priceSheetRows(
       continue;
     }
     const options = items.filter(
-      (other) =>
-        other.productId === id &&
-        !(read.lines.get(other.id) ?? []).some((line) => line[own] !== null),
+      (other) => other.productId === id && !pricedApart(list, read.lines.get(other.id) ?? []),
     );
     const product = read.products.get(id) ?? item.name;
     rows.push({
@@ -106,6 +143,13 @@ export function priceSheetRows(
       edit: list,
       lines: read.lines.get(id) ?? [],
       cost: costOf(options.map((option) => option.id)),
+      apart:
+        list === 'list'
+          ? []
+          : (read.options.get(id) ?? []).flatMap((option) => {
+              const own = read.lines.get(option) ?? [];
+              return pricedApart(list, own) ? [{ id: option, lines: own }] : [];
+            }),
     });
   }
   return rows;
@@ -140,6 +184,8 @@ export interface ReadPriceRow {
   readonly changes: readonly PriceChange[];
   /** The prices those changes replace, to put back. */
   readonly before: readonly PriceChange[];
+  /** What keeps the product's options priced apart at what they pay, saved with `changes`. */
+  readonly keeps: readonly PriceChange[];
   readonly problems: Readonly<Record<string, CellProblem>>;
   readonly emptyMeans: Readonly<Record<string, number | null>>;
   /** A price typed now reads as a slip: under cost, or far from the one it replaces. */
@@ -155,6 +201,7 @@ export function readPriceRow(
   const typed: Record<string, string> = {};
   const changes: PriceChange[] = [];
   const before: PriceChange[] = [];
+  const keeps: PriceChange[] = [];
   for (const { categoryId } of source.lines) {
     const text = (row.cells[categoryId] ?? '').trim();
     const was = (start.cells[categoryId] ?? '').trim();
@@ -178,6 +225,14 @@ export function readPriceRow(
     if (price === old) continue;
     changes.push({ itemId: source.id, categoryId, price });
     before.push({ itemId: source.id, categoryId, price: old });
+    if (price === null) continue;
+    for (const option of source.apart ?? []) {
+      const pays = option.lines.find((line) => line.categoryId === categoryId);
+      if (pays === undefined || pays.price === null || pays.optionStore !== null) continue;
+      // An option with no price of its own here pays the product's, and goes on doing so.
+      if (pays.optionList === null && pays.price === pays.productPrice) continue;
+      keeps.push({ itemId: option.id, categoryId, price: pays.price });
+    }
   }
   const drafts = priceDrafts(source.edit, source.lines, source.cost, typed);
   let doubtful = false;
@@ -203,10 +258,36 @@ export function readPriceRow(
   return {
     changes,
     before,
+    keeps,
     problems,
     emptyMeans: Object.fromEntries(drafts.map((d) => [d.categoryId, d.emptyMeans])),
     doubtful,
   };
+}
+
+const hasDanger = (row: ReadPriceRow): boolean =>
+  Object.values(row.problems).some((problem) => problem.tone === 'danger');
+
+const priceOfChange = (change: PriceChange): string => `${change.itemId}:${change.categoryId}`;
+
+/**
+ * What a save of the sheet sends, a row at a time, with what puts it back. A row with a price that
+ * is none waits whole, since half of it saved would look done. An option priced on its own row in
+ * the same save takes that price, not the one it had.
+ */
+export function priceSaves(
+  read: ReadonlyMap<string, ReadPriceRow>,
+): { id: string; changes: readonly PriceChange[]; before: readonly PriceChange[] }[] {
+  const ready = [...read].filter(([, row]) => row.changes.length > 0 && !hasDanger(row));
+  const own = new Set(ready.flatMap(([, row]) => row.changes.map(priceOfChange)));
+  return ready.map(([id, row]) => {
+    const keeps = row.keeps.filter((keep) => !own.has(priceOfChange(keep)));
+    return {
+      id,
+      changes: [...row.changes, ...keeps],
+      before: [...row.before, ...keeps.map((keep) => ({ ...keep, price: null }))],
+    };
+  });
 }
 
 /** Rows gathered into saves the device takes: so many items, and so many prices, in each. */
@@ -279,18 +360,34 @@ export function usePriceSheet(
       if (items.length === 0) return [];
       const itemIds = items.map((item) => item.id);
       const productIds = [...new Set(items.flatMap((item) => item.productId ?? []))];
-      const [lines, averages, options, categories] = await Promise.all([
-        readPriceLines(sales, [...itemIds, ...productIds]),
-        costs ? rt.query('averageCosts', { itemIds }).then((page) => page.rows) : [],
+      const options =
         productIds.length === 0
           ? ([] as readonly OptionRow[])
-          : rt.query('productOptions', { productIds }).then((page) => page.rows),
+          : (await rt.query('productOptions', { productIds })).rows;
+      const beside = options.map((option) => option.id).filter((id) => !itemIds.includes(id));
+      const besideRuns =
+        list === 'store'
+          ? Array.from({ length: Math.ceil(beside.length / MAX_ITEMS_ASKED) }, (_, run) =>
+              beside.slice(run * MAX_ITEMS_ASKED, (run + 1) * MAX_ITEMS_ASKED),
+            )
+          : [];
+      const [lines, besideLines, averages, categories] = await Promise.all([
+        readPriceLines(sales, [...itemIds, ...productIds]),
+        Promise.all(besideRuns.map((run) => readPriceLines(sales, run))),
+        costs ? rt.query('averageCosts', { itemIds }).then((page) => page.rows) : [],
         rt.query('listCategories', { includeArchived: true }).then((page) => page.rows),
       ]);
       const fields = new Map(categories.map((row) => [row.id, stockedField(row)]));
       const products = new Map<string, string>();
+      const optionsOf = new Map<string, string[]>();
       for (const option of options) {
-        if (option.productId === null || products.has(option.productId)) continue;
+        if (option.productId === null) continue;
+        const beside = optionsOf.get(option.productId);
+        if (beside !== undefined) {
+          beside.push(option.id);
+          continue;
+        }
+        optionsOf.set(option.productId, [option.id]);
         const field = option.categoryId === null ? null : (fields.get(option.categoryId) ?? null);
         const value = field === null ? undefined : option.values[field.id]?.[0];
         products.set(
@@ -299,9 +396,10 @@ export function usePriceSheet(
         );
       }
       return priceSheetRows(items, list, {
-        lines,
+        lines: new Map([...besideLines.flatMap((run) => [...run]), ...lines]),
         averages: new Map(averages.map((row) => [row.itemId, row.average])),
         products,
+        options: optionsOf,
       });
     },
     `priceSheet:${String(attempt)}:${list}:${String(costs)}:${items.map((item) => item.id).join(',')}`,
@@ -337,10 +435,8 @@ export function usePriceSheet(
       }),
     );
   }, [rows, shownSources, start]);
-  const changed = [...read].filter(([, row]) => row.changes.length > 0);
-  const wrong = [...read.values()].filter((row) =>
-    Object.values(row.problems).some((problem) => problem.tone === 'danger'),
-  ).length;
+  const toSave = priceSaves(read);
+  const wrong = [...read.values()].filter(hasDanger).length;
 
   const change = (next: readonly PriceSheetRow[]): void => {
     setRows(next);
@@ -362,11 +458,7 @@ export function usePriceSheet(
     setLeft(null);
     const saved: { id: string; before: readonly PriceChange[]; row: PriceSheetRow }[] = [];
     const failed = new Map<string, string>();
-    const asked = changed.map(([id, row]) => ({
-      ...row,
-      id,
-      row: rows.find((one) => one.id === id)!,
-    }));
+    const asked = toSave.map((one) => ({ ...one, row: rows.find((row) => row.id === one.id)! }));
     for (const batch of priceBatches(asked)) {
       try {
         await send(batch.flatMap((row) => row.changes));
@@ -426,9 +518,9 @@ export function usePriceSheet(
       ),
     namesOf: (rowId) => shownSources.find((source) => source.id === rowId)?.names ?? [],
     read,
-    changed: changed.length,
-    doubtful: changed.filter(([, row]) => row.doubtful).length,
-    dirty: changed.length > 0 || wrong > 0,
+    changed: toSave.length,
+    doubtful: toSave.filter(({ id }) => read.get(id)?.doubtful === true).length,
+    dirty: toSave.length > 0 || wrong > 0,
     busy,
     refused,
     left,
