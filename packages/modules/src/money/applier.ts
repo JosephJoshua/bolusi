@@ -21,6 +21,7 @@ import {
   SYSTEM_ACCOUNT,
   type EntryKind,
 } from './constants.js';
+import type { BankAccount } from './operations.js';
 import type { MoneyDocument } from './documents.js';
 import {
   bookAccountOf,
@@ -52,6 +53,7 @@ export const moneyAccountsTable: ProjectionTableManifest = {
     store_ids_json: 'text',
     role_ids_json: 'text',
     cash_out_limit: 'integer',
+    bank_json: 'text',
     created_at: 'integer',
     updated_by: 'text',
     updated_at: 'integer',
@@ -710,6 +712,7 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     storeIds?: readonly string[];
     roleIds?: readonly string[];
     cashOutLimit?: number | null;
+    bank?: BankAccount | null;
   }>(op);
   const values = {
     kind: payload.kind,
@@ -719,6 +722,15 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     roleIdsJson:
       payload.kind === DRAWER_KIND ? canonicalJson([...(payload.roleIds ?? [])].sort()) : null,
     cashOutLimit: payload.kind === DRAWER_KIND ? (payload.cashOutLimit ?? null) : null,
+    // Left as it was by a save that does not name it.
+    ...(payload.bank === undefined
+      ? {}
+      : {
+          bankJson:
+            payload.kind !== 'transfer' || payload.bank === null
+              ? null
+              : canonicalJson({ ...payload.bank }),
+        }),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };

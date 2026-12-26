@@ -412,6 +412,7 @@ const DEMO_ACCOUNTS = [
     active: true,
     central: true,
     storeIds: [DEMO_STORE_ID],
+    bank: { bank: 'BRI', number: '003201009876543', holder: 'Bolusi Cell' },
   },
   {
     id: DEMO_CLOSED_ACCOUNT_ID,
@@ -3680,6 +3681,7 @@ export function demoRepairRuntime(
   // reviewer sees the very page a phone would print. "Share" downloads the same page.
   let receiptPrinterId: string | null = null;
   let opensDrawer = false;
+  let printsAlone = false;
   let receiptWidth: 58 | 80 = 58;
   const labelSheets: LabelPrinter = {
     kind: 'sheet',
@@ -3745,6 +3747,11 @@ export function demoRepairRuntime(
         opensDrawer: () => Promise.resolve(opensDrawer),
         setOpensDrawer: (on) => {
           opensDrawer = on;
+          return Promise.resolve();
+        },
+        printsAlone: () => Promise.resolve(printsAlone),
+        setPrintsAlone: (on) => {
+          printsAlone = on;
           return Promise.resolve();
         },
         pulseDrawer: () => Promise.resolve(),

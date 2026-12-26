@@ -84,7 +84,7 @@ for (const [width, height] of [
     await check(`pick-${size}`);
     await page.getByTestId('money.desk.statement.submit').click();
     await expect(page.getByTestId('money.desk.statement.heading')).toHaveText(
-      '2 dari 4 transaksi cocok',
+      '2 dari 7 transaksi cocok',
     );
     await expect(page.getByTestId('money.desk.statement.absent')).toContainText('220.000');
     await check(`result-${size}`);

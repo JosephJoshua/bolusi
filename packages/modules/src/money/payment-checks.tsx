@@ -3,20 +3,29 @@
 // confirmed is not here, nor a cancelled one. One flagged missing stays, with who took it and who
 // flagged it, until it is found (matched) or cancelled. Card payments are ticked off a settlement at
 // a time ("Settlement EDC"): the machine's slip beside what Bolusi has, and only where the two
-// differ, payment by payment.
-import { formatDayInText, formatDayTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+// differ, payment by payment. The store's own QRIS is ticked off a day at a time (qris-days.ts).
+import {
+  formatDay,
+  formatDayInText,
+  formatDayTime,
+  formatMoney,
+  joinFactsWhole,
+} from '@bolusi/i18n';
 import { useState } from 'react';
 
+import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { CardSettlementRow } from './card-settlements.js';
 import {
   CASH_ACCOUNT,
   handedToOwner,
+  MAX_CHECKED_AT_ONCE,
   MONEY_PERMISSION,
   settledFrom,
   type PaymentCheckOutcome,
 } from './constants.js';
 import { tm } from './i18n.js';
-import { accountLabel, CASH_MOVE_LABEL, firstSlipLine } from './kas.js';
+import { accountLabel, CASH_MOVE_LABEL, firstSlipLine, voidable, voidAbilities } from './kas.js';
+import { QRIS_DAYS_PAGE, type QrisDayRow } from './qris-days.js';
 import type { MoneyEntryRow, PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
 import {
@@ -35,6 +44,8 @@ export interface PaymentChecks {
   readonly matched: readonly MoneyEntryRow[];
   /** The card machines' settlements to check, those matched today too, and what is not settled. */
   readonly cards: readonly CardSettlementRow[];
+  /** The store's own QRIS by day: those to check, and those matched today. */
+  readonly days: readonly QrisDayRow[];
   /** More waiting than the pages read so far. */
   readonly more: boolean;
   readonly customers: ReadonlyMap<string, string>;
@@ -50,6 +61,7 @@ const NONE: PaymentChecks = {
   rows: [],
   matched: [],
   cards: [],
+  days: [],
   more: false,
   customers: new Map(),
   accounts: [],
@@ -88,6 +100,9 @@ export function usePaymentChecks(
       const cards = (
         await rt.query('cardSettlements', matchedSince === null ? {} : { matchedSince })
       ).rows;
+      const openDays = await rt.query('qrisDays', { limit: pages * QRIS_DAYS_PAGE });
+      const foundDays =
+        matchedSince === null ? [] : (await rt.query('qrisDays', { matchedSince })).rows;
       const [customers, accounts] = await Promise.all([
         rt.customersOf(
           [...rows, ...matched]
@@ -103,7 +118,8 @@ export function usePaymentChecks(
         rows,
         matched,
         cards,
-        more: cursor !== null && cursor !== undefined,
+        days: [...openDays.rows, ...foundDays],
+        more: (cursor !== null && cursor !== undefined) || openDays.nextCursor !== null,
         customers,
         accounts,
       };
@@ -122,7 +138,10 @@ export interface PaymentChecksCount {
   readonly more: boolean;
 }
 
-/** `today`: the day's start. Card payments of an earlier day with no settlement yet wait too. */
+/**
+ * `today`: the day's start. Card payments of an earlier day with no settlement yet wait too, and
+ * QRIS of an earlier day: today's total still grows.
+ */
 export function checksCount(checks: PaymentChecks, today: number): PaymentChecksCount {
   const waiting = [
     ...checks.rows.map((row) => row.checkedOutcome),
@@ -133,6 +152,7 @@ export function checksCount(checks: PaymentChecks, today: number): PaymentChecks
           : card.entry.checkedOutcome !== 'matched',
       )
       .map((card) => card.entry?.checkedOutcome ?? null),
+    ...checks.days.filter((day) => day.outcome === null && day.day < today).map(() => null),
   ];
   const missing = waiting.filter((outcome) => outcome === 'missing').length;
   return {
@@ -143,12 +163,30 @@ export function checksCount(checks: PaymentChecks, today: number): PaymentChecks
   };
 }
 
-/** One line of Cocokkan mutasi: a payment or deposit, or a card machine's settlement. */
-export interface CheckItem {
-  readonly id: string;
-  /** Null only for card payments not settled yet, which nothing can be answered for. */
-  readonly entry: MoneyEntryRow | null;
-  readonly card: CardSettlementRow | null;
+/** One line of Cocokkan mutasi: a payment or deposit, a card settlement, or a day's own QRIS. */
+export type CheckItem =
+  | { readonly id: string; readonly entry: MoneyEntryRow; readonly card: null; readonly day: null }
+  | CheckSet;
+
+/** A line that stands for several payments, which it opens to. */
+export type CheckSet =
+  /** Its `entry` is null for card payments not settled yet, which nothing can be answered for. */
+  | {
+      readonly id: string;
+      readonly entry: MoneyEntryRow | null;
+      readonly card: CardSettlementRow;
+      readonly day: null;
+    }
+  | { readonly id: string; readonly entry: null; readonly card: null; readonly day: QrisDayRow };
+
+/** The line as a set of payments; null for one payment or deposit. */
+export function setOf(item: CheckItem): CheckSet | null {
+  return item.card === null && item.day === null ? null : item;
+}
+
+function itemState(item: CheckItem): CheckLine['state'] {
+  if (item.day !== null) return item.day.outcome ?? 'open';
+  return item.entry === null ? 'unsettled' : (item.entry.checkedOutcome ?? 'open');
 }
 
 export interface CheckGroups {
@@ -159,22 +197,35 @@ export interface CheckGroups {
 }
 
 /** The list in the order it is worked down: flagged, open, not settled yet, then today's finds. */
-export function checkGroups({ rows, matched, cards }: PaymentChecks): CheckGroups {
+export function checkGroups({ rows, matched, cards, days }: PaymentChecks): CheckGroups {
   const items: CheckItem[] = [
-    ...rows.map((entry) => ({ id: entry.id, entry, card: null })),
-    ...matched.map((entry) => ({ id: entry.id, entry, card: null })),
-    ...cards.map((card) => ({ id: cardKey(card), entry: card.entry, card })),
+    ...[...rows, ...matched].map((entry) => ({ id: entry.id, entry, card: null, day: null })),
+    ...cards.map((card) => ({ id: cardKey(card), entry: card.entry, card, day: null })),
+    ...days.map((day) => ({ id: dayKey(day), entry: null, card: null, day })),
   ];
-  const of = (outcome: PaymentCheckOutcome | null) =>
-    items
-      .filter((item) => item.entry !== null && item.entry.checkedOutcome === outcome)
-      .sort((a, b) => a.entry!.createdAt - b.entry!.createdAt);
+  const at = (item: CheckItem): number => item.day?.since ?? item.entry?.createdAt ?? 0;
+  const of = (state: CheckLine['state']) =>
+    items.filter((item) => itemState(item) === state).sort((a, b) => at(a) - at(b));
   return {
     missing: of('missing'),
-    open: of(null),
-    unsettled: items.filter((item) => item.entry === null),
+    open: of('open'),
+    unsettled: of('unsettled'),
     matched: of('matched'),
   };
+}
+
+function dayKey(day: QrisDayRow): string {
+  return `${day.outcome ?? 'open'}:${day.account}:${String(day.day)}`;
+}
+
+/** The set as the list has it now; one that left the list keeps its place, with nothing in it. */
+export function liveSet({ cards, days }: PaymentChecks, opened: CheckSet): CheckSet {
+  if (opened.day !== null) {
+    const day = days.find((one) => dayKey(one) === opened.id);
+    return { ...opened, day: day ?? { ...opened.day, total: 0, arrives: null, entryIds: [] } };
+  }
+  const card = cards.find((one) => cardKey(one) === opened.id);
+  return card === undefined ? opened : { ...opened, card, entry: card.entry };
 }
 
 export function cardKey(card: CardSettlementRow): string {
@@ -194,6 +245,8 @@ export interface CheckLine {
    * "K7Q-0098 · Ref. BRI-TRX-771201". A wrap moves a fact whole, never leaving a "·" at a line's end.
    */
   readonly facts: readonly string[];
+  /** A day's QRIS: the amount to look for on the statement, once the bank kept its fee. */
+  readonly arrives: string | null;
   /** "Diterima oleh Siti", quieter than the facts. */
   readonly takenBy: string | null;
   /** Answered already: who and when ("Ditandai oleh Andi · 28/11/2026 17.40"). */
@@ -239,6 +292,7 @@ export function checkLine(
     title,
     method,
     facts,
+    arrives: null,
     takenBy:
       entry.createdByName === null
         ? null
@@ -300,6 +354,7 @@ export function cardLine(card: CardSettlementRow): CheckLine {
           ]),
         ),
       ],
+      arrives: null,
       takenBy: null,
       checkedBy: null,
       state: 'unsettled',
@@ -327,10 +382,38 @@ export function cardLine(card: CardSettlementRow): CheckLine {
   };
 }
 
+/** A day's own QRIS: the total to hold against what the bank paid out for that day. */
+function dayLine(day: QrisDayRow): CheckLine {
+  return {
+    title: day.name,
+    method: day.name,
+    facts: [
+      joinFactsWhole([
+        formatDay(day.day),
+        tm('money.checks.card.payments', { count: day.entryIds.length }),
+      ]),
+    ],
+    arrives:
+      day.arrives === null
+        ? null
+        : tm('money.checks.qris.arrives', { amount: formatMoney(day.arrives) }),
+    takenBy: null,
+    checkedBy: null,
+    state: day.outcome ?? 'open',
+    gap: null,
+    answers: day.outcome === null ? ['matched'] : [],
+  };
+}
+
+/** A line that opens to its payments. */
+export function setLine(set: CheckSet): CheckLine {
+  return set.day === null ? cardLine(set.card) : dayLine(set.day);
+}
+
 /** One line of the list, whatever it is. */
 export function itemLine(item: CheckItem, checks: PaymentChecks): CheckLine {
-  if (item.card !== null) return cardLine(item.card);
-  const entry = item.entry!;
+  if (item.card !== null || item.day !== null) return setLine(item);
+  const { entry } = item;
   return checkLine(
     entry,
     checks.accounts,
@@ -340,6 +423,7 @@ export function itemLine(item: CheckItem, checks: PaymentChecks): CheckLine {
 
 /** What a list line is worth: the slip's total, or what Bolusi has while not settled. */
 export function itemAmount(item: CheckItem): number {
+  if (item.day !== null) return item.day.total;
   return item.entry?.amount ?? item.card?.totals.expected ?? 0;
 }
 
@@ -381,6 +465,8 @@ export interface CheckAnswers {
     title: string,
     on?: 'slip',
   ) => void;
+  /** "Cocok" for a day's own QRIS: every payment its line stood for. */
+  readonly answerDay: (id: string, day: QrisDayRow) => void;
   readonly errorCode: string | null;
   readonly clearError: () => void;
   /** The done note, where no toast host shows it (a screen drawn on its own). */
@@ -401,44 +487,79 @@ export function useCheckAnswers(): CheckAnswers {
   const runner = useActionRunner();
   const { note, say } = useDoneNote();
   const [answering, setAnswering] = useState<string | null>(null);
+  const record = (
+    id: string,
+    outcome: PaymentCheckOutcome,
+    done: string,
+    write: () => Promise<unknown>,
+    undo: () => Promise<unknown>,
+    entryIds: readonly string[],
+  ): void => {
+    if (answering !== null) return;
+    setAnswering(id);
+    let written = false;
+    void runner
+      .run(async () => {
+        await write();
+        written = true;
+      })
+      .finally(() => {
+        if (!written) {
+          setAnswering(null);
+          return;
+        }
+        // The answered row leaves and the next slides up under the finger: its answers wait a
+        // moment, so a quick second tap does not land on a payment nobody looked at.
+        // No row is busy meanwhile (the empty id), though none can be answered.
+        setAnswering('');
+        setTimeout(() => setAnswering(null), SETTLE_MS);
+        say(
+          done,
+          async () => {
+            await undo();
+          },
+          entryIds,
+          // Money that may be missing is no good news: no success tick.
+          outcome === 'missing' ? 'neutral' : 'success',
+        );
+      });
+  };
   return {
     answering,
-    answer: (entry, outcome, title, on) => {
-      if (answering !== null) return;
-      setAnswering(entry.id);
-      // Batalkan puts back the answer it had: unchecked, or flagged missing.
-      const before = entry.checkedOutcome;
-      let done = false;
-      void runner
-        .run(async () => {
-          await runtime.run('checkPayment', { entryId: entry.id, outcome });
-          done = true;
-        })
-        .finally(() => {
-          if (!done) {
-            setAnswering(null);
-            return;
-          }
-          // The answered row leaves and the next slides up under the finger: its answers wait a
-          // moment, so a quick second tap does not land on a payment nobody looked at.
-          // No row is busy meanwhile (the empty id), though none can be answered.
-          setAnswering('');
-          setTimeout(() => setAnswering(null), SETTLE_MS);
-          say(
-            tm(
-              on === 'slip' && outcome === 'missing'
-                ? 'money.checks.card.doneMissing'
-                : DONE_KEY[outcome],
-              { title },
-            ),
-            async () => {
-              await runtime.run('checkPayment', { entryId: entry.id, outcome: before });
-            },
-            [entry.id],
-            // Money that may be missing is no good news: no success tick.
-            outcome === 'missing' ? 'neutral' : 'success',
-          );
-        });
+    answer: (entry, outcome, title, on) =>
+      record(
+        entry.id,
+        outcome,
+        tm(
+          on === 'slip' && outcome === 'missing'
+            ? 'money.checks.card.doneMissing'
+            : DONE_KEY[outcome],
+          { title },
+        ),
+        () => runtime.run('checkPayment', { entryId: entry.id, outcome }),
+        // Batalkan puts back the answer it had: unchecked, or flagged missing.
+        () => runtime.run('checkPayment', { entryId: entry.id, outcome: entry.checkedOutcome }),
+        [entry.id],
+      ),
+    answerDay: (id, { name, day, entryIds }) => {
+      const all = async (outcome: PaymentCheckOutcome | null) => {
+        for (let at = 0; at < entryIds.length; at += MAX_CHECKED_AT_ONCE) {
+          await runtime.run('checkPayments', {
+            entryIds: entryIds.slice(at, at + MAX_CHECKED_AT_ONCE),
+            outcome,
+          });
+        }
+      };
+      record(
+        id,
+        'matched',
+        tm(DONE_KEY.matched, {
+          title: tm('money.checks.qris.named', { name, date: formatDayInText(day) }),
+        }),
+        () => all('matched'),
+        () => all(null),
+        entryIds,
+      );
     },
     errorCode: runner.errorCode,
     clearError: runner.clearError,
@@ -456,11 +577,15 @@ export interface CardAnswers {
 }
 
 /** The list's answers, with the one question a settlement needs first. */
-export function useCardAnswers(answers: Pick<CheckAnswers, 'answer'>): CardAnswers {
+export function useCardAnswers(answers: Pick<CheckAnswers, 'answer' | 'answerDay'>): CardAnswers {
   const [asking, setAsking] = useState<CardSettlementRow | null>(null);
   const { entry, difference } = asking ?? { entry: null, difference: null };
   return {
-    answer: ({ entry: answered, card }, outcome, title) => {
+    answer: ({ id, entry: answered, card, day }, outcome, title) => {
+      if (day !== null) {
+        answers.answerDay(id, day);
+        return;
+      }
       if (answered === null) return;
       if (card !== null && outcome === 'matched' && card.difference !== 0) setAsking(card);
       else answers.answer(answered, outcome, title);
@@ -485,17 +610,30 @@ export function useCardAnswers(answers: Pick<CheckAnswers, 'answer'>): CardAnswe
   };
 }
 
-export interface CardPayments {
+export interface SetPayments {
   readonly rows: readonly MoneyEntryRow[];
   readonly customers: ReadonlyMap<string, string>;
 }
 
-/** The payments one settlement covers, or those the machine has not settled yet, oldest first. */
-export function useCardPayments(card: CardSettlementRow, nonce: number): QueryState<CardPayments> {
-  const settlementId = card.entry?.id ?? null;
+/** The payments a line stands for, oldest first; `today` is the day's start. */
+export function useSetPayments(
+  set: CheckSet,
+  nonce: number,
+  today: number,
+): QueryState<SetPayments> {
   return useMoneyQuery(
     async (rt) => {
-      const { rows } = await rt.query('cardPayments', { account: card.account, settlementId });
+      const { rows } =
+        set.day === null
+          ? await rt.query('cardPayments', {
+              account: set.card.account,
+              settlementId: set.entry?.id ?? null,
+            })
+          : await rt.query('qrisDayPayments', {
+              account: set.day.account,
+              day: set.day.day,
+              ...(set.day.outcome === null ? {} : { matchedSince: today }),
+            });
       const customers = await rt.customersOf(
         rows
           .filter((row) => row.documentKind !== null && row.documentId !== null)
@@ -503,17 +641,48 @@ export function useCardPayments(card: CardSettlementRow, nonce: number): QuerySt
       );
       return { rows, customers };
     },
-    `cardPayments:${card.account}:${settlementId ?? ''}:${String(nonce)}`,
+    `setPayments:${set.id}:${String(nonce)}`,
   );
 }
 
+/** What a day's payments flagged missing come to, kept out of its total; null with none. */
+export function setMissing(set: CheckSet, payments: QueryState<SetPayments>): number | null {
+  if (set.day === null || payments.status !== 'ready') return null;
+  const sum = payments.data.rows
+    .filter((row) => row.checkedOutcome === 'missing')
+    .reduce((total, row) => total + row.amount, 0);
+  return sum === 0 ? null : sum;
+}
+
+/** What the payments of a set are looked for on, in words. */
+export function setWords(set: CheckSet): {
+  readonly ask: string;
+  readonly none: string;
+  readonly missing: string;
+  readonly on: 'slip' | undefined;
+} {
+  return set.day === null
+    ? {
+        ask: tm('money.checks.card.ask'),
+        none: tm('money.checks.card.none'),
+        missing: tm('money.checks.card.missing'),
+        on: 'slip',
+      }
+    : {
+        ask: tm('money.checks.qris.ask'),
+        none: tm('money.checks.qris.empty'),
+        missing: tm('money.checks.missingTitle'),
+        on: undefined,
+      };
+}
+
 /**
- * One card payment inside its settlement: it can be flagged missing, or taken back; "Cocok" is the
- * settlement's to say. Money given back is listed for the sum, and answers nothing.
+ * One payment inside its settlement or day: it can be flagged missing, or taken back; "Cocok" is the
+ * whole line's to say. Money given back is listed for the sum, and answers nothing.
  */
-export function cardPaymentLine(
+export function setPaymentLine(
   entry: MoneyEntryRow,
-  { customers }: CardPayments,
+  { customers }: SetPayments,
 ): CheckLine & { readonly amount: number } {
   const refund = entry.kind === 'refund_paid';
   const line = checkLine(
@@ -523,7 +692,7 @@ export function cardPaymentLine(
   );
   return {
     ...line,
-    // Every one went through this machine, so no line repeats it.
+    // Every one went through this method, so no line repeats it.
     facts: [
       joinFactsWhole(
         present([
@@ -539,6 +708,18 @@ export function cardPaymentLine(
     amount: refund ? -entry.amount : entry.amount,
     answers: refund ? [] : line.state === 'missing' ? ['matched'] : ['missing'],
   };
+}
+
+/** Whether this person may cancel (or ask to cancel) a payment flagged missing: it was never paid. */
+export function useVoidsMissing(): (entry: MoneyEntryRow) => boolean {
+  const runtime = useMoneyRuntime();
+  const can = voidAbilities(
+    (id) => runtime.hasPermission(id),
+    (id) => runtime.limitOf(id),
+    runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
+  );
+  return (entry) =>
+    entry.kind === 'payment_received' && entry.checkedOutcome === 'missing' && voidable(entry, can);
 }
 
 /**

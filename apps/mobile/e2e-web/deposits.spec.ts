@@ -45,6 +45,9 @@ test('a customer leaves money, buys from it, and an owner hands back the rest', 
   await fill(page, 'sales.customers.depositTake.pay.line0.amount', '200000');
   await shoot(page, 'take');
   await tap(page, 'sales.customers.depositTake.primary');
+  await expect(page.getByTestId('sales.customers.depositTake.proof.left')).toContainText('350.000');
+  await shoot(page, 'take-proof');
+  await tap(page, 'sales.customers.depositTake.proof.primary');
   await expect(fact).not.toHaveText(before);
   await expect(fact).toContainText('Rp ');
   await shoot(page, 'page-left');
@@ -78,6 +81,7 @@ test('an owner hands back what is left of a deposit', async ({ page }) => {
   await tap(page, 'sales.customers.depositTake.pay.line0.method.cash');
   await fill(page, 'sales.customers.depositTake.pay.line0.amount', '100000');
   await tap(page, 'sales.customers.depositTake.primary');
+  await tap(page, 'sales.customers.depositTake.proof.primary');
   await tap(page, 'sales.customers.page.deposit.back');
   // The Kas refund, through a way the deposit came in: what is left, never typed in for them.
   await expect(page.getByTestId('sales.customers.depositBack.credit').first()).toContainText(
@@ -96,10 +100,12 @@ test('an owner hands back what is left of a deposit', async ({ page }) => {
   ).toContainText('Yohanis Wenda');
   await shoot(page, 'give-back-confirm');
   await tap(page, 'sales.customers.depositBack.confirm.confirm');
-  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
-  await expect(page.getByTestId('toast.message').first()).toHaveText(
-    'Rp\u00a0250.000 dikembalikan ke pelanggan.',
+  await expect(page.getByTestId('sales.customers.depositBack.proof.outcome')).toContainText(
+    'Rp\u00a0250.000',
   );
+  await shoot(page, 'back-proof');
+  await tap(page, 'sales.customers.depositBack.proof.primary');
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
   await shoot(page, 'page-after');
 });
 
@@ -168,7 +174,7 @@ async function leaveCash(page: Page, name: string, amount: string): Promise<void
   await tap(page, 'sales.customers.depositTake.pay.line0.method.cash');
   await fill(page, 'sales.customers.depositTake.pay.line0.amount', amount);
   await tap(page, 'sales.customers.depositTake.primary');
-  await expect(page.getByTestId('toast.message').first()).toContainText('diterima');
+  await tap(page, 'sales.customers.depositTake.proof.primary');
   await expect(page.getByTestId('sales.customers.depositTake')).toHaveCount(0);
   await tap(page, 'sales.customers.page.back');
 }

@@ -400,6 +400,16 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await go();
     return go();
   },
+  'check payments together': async (w) => {
+    const ids: string[] = [];
+    for (const amount of [10_000, 20_000]) {
+      ids.push((await move(w, 'counter', { kind: 'deposit', account: w.bank, amount })).entryId);
+    }
+    const go = (entryIds: readonly string[]) =>
+      w.money('owner').run('checkPayments', { entryIds, outcome: 'matched' });
+    await go(ids);
+    return go(ids);
+  },
   'check a cost': async (w) => {
     const { entryId } = await move(w, 'counter', {
       kind: 'expense',

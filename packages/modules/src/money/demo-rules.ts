@@ -882,6 +882,7 @@ function saveAccount(book: DemoBook, input: Input, central: boolean): void {
   const saved = book.accounts.find((row) => row.id === input['accountId']);
   if (saved !== undefined && saved.central !== central) throw refuse('notThisStore');
   if (saved !== undefined && saved.kind !== input['kind']) throw refuse('accountKindChanged');
+  if (input['bank'] != null && input['kind'] !== 'transfer') throw refuse('accountNotUsable');
   if (input['active'] === false) return;
   if (
     methodNamed(book.accounts, {
@@ -949,6 +950,11 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
       return voidCardSettlement(book, input);
     case 'checkPayment':
       return checkPayment(book, input);
+    case 'checkPayments':
+      for (const entryId of input['entryIds'] as readonly string[]) {
+        checkPayment(book, { entryId, outcome: input['outcome'] });
+      }
+      return;
     case 'moveBankMoney':
       return moveBankMoney(book, input);
     case 'voidBankMove':

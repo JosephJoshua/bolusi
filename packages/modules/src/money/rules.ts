@@ -3485,6 +3485,16 @@ export const categoriesChangedRule: Rule = async (op, { db }) => {
   }
 };
 
+/** Only a transfer goes to a bank account a customer pays into themselves. */
+function requireBankKind(op: SignedOperation): void {
+  const { kind, bank } = payloadOf<{ kind: string; bank?: unknown }>(op);
+  if (kind === 'transfer' || bank === undefined || bank === null) return;
+  throw refuse('accountNotUsable', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'bank', issue: 'only a transfer method has a bank account' },
+  });
+}
+
 export const accountSavedRule: Rule = async (op, { db }) => {
   if (op.storeId === null) {
     throw refuse('notThisStore', {
@@ -3509,10 +3519,12 @@ export const accountSavedRule: Rule = async (op, { db }) => {
       details: { field: 'active', issue: "the store's main drawer stays a drawer, and on" },
     });
   }
+  requireBankKind(op);
   await requireSameAccount(db, op, kind);
 };
 
 export const centralAccountSavedRule: Rule = async (op, { db }) => {
+  requireBankKind(op);
   await requireSameAccount(db, op, payloadOf<{ kind: string }>(op).kind);
 };
 

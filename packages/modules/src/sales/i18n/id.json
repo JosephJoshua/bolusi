@@ -282,7 +282,9 @@
     "phoneInvalid": "Periksa nomor HP, contoh: 0812 3456 7890.",
     "save": "Simpan dan pilih",
     "sameNumber": "Nomor ini milik {name}.",
-    "pickHolder": "Pilih {name}"
+    "pickHolder": "Pilih {name}",
+    "openHolder": "Buka {name}",
+    "added": "Pelanggan ditambahkan."
   },
   "held": {
     "open": "Keranjang ditahan",
@@ -431,6 +433,9 @@
     "drawer": "Buka laci kas saat dibayar tunai",
     "drawerHint": "Untuk laci kas yang terhubung ke printer struk ini.",
     "drawerJob": "Buka laci kas",
+    "warranty": "Garansi sampai {date}",
+    "alone": "Cetak struk otomatis",
+    "aloneHint": "Struk langsung dicetak setelah penjualan disimpan.",
     "printerHint": "Struk penjualan dicetak di printer termal ini.",
     "failed": "Struk tidak tercetak. Coba lagi.",
     "printerGone": "{name} sudah tidak terpasang di komputer ini. Pilih printer struk lain.",
@@ -457,7 +462,14 @@
     "bluetoothDialog": "Pilih printer.",
     "printerSummary": "Printer Bluetooth untuk struk penjualan",
     "sampleSent": "Contoh struk terkirim ke printer.",
-    "testPrintShort": "Cetak contoh"
+    "testPrintShort": "Cetak contoh",
+    "returned": "Retur",
+    "reduced": "Potongan",
+    "bonPaid": "Bon dibayar {date} {method}",
+    "refunded": "Dikembalikan {date} {method}",
+    "leftNow": "Sisa bon",
+    "returnedPieces": "Diretur {count}",
+    "cancelled": "Dibatalkan"
   },
   "bon": {
     "title": "Bon",
@@ -469,8 +481,7 @@
     "raise": "Pemilik bisa menaikkan batas bon di halaman pelanggan.",
     "overdue": "Bon {amount} lewat jatuh tempo. Lunasi dulu untuk bon baru.",
     "overdueAllowed": "Bon {amount} lewat jatuh tempo. Bon baru masuk ke Perlu dicek.",
-    "payOld": "Lunasi bon",
-    "oldPaid": "Pembayaran bon diterima."
+    "payOld": "Lunasi bon"
   },
   "history": {
     "bonOwed": "Bon {amount}",
@@ -479,6 +490,7 @@
     "today": "Hari ini",
     "previousDay": "Sebelumnya",
     "nextDay": "Berikutnya",
+    "scan": "Pindai barcode struk",
     "search": "Cari nama atau nomor",
     "noneToday": "Belum ada penjualan hari ini.",
     "noneDay": "Tidak ada penjualan pada tanggal ini.",
@@ -811,6 +823,7 @@
     "line": "{what}: {amount}",
     "dueLine": "{what}: {amount}, jatuh tempo {date}",
     "total": "Total: {amount}",
+    "payTo": "Transfer ke {account}",
     "thanks": "Terima kasih."
   },
   "approval": {
@@ -849,6 +862,17 @@
     "copyStore": "Untuk toko",
     "copyBuyer": "Untuk pembeli"
   },
+  "delivery": {
+    "print": "Cetak surat jalan",
+    "printed": "Surat jalan dicetak.",
+    "failed": "Surat jalan gagal dicetak. Coba lagi.",
+    "jobName": "Surat jalan {number}",
+    "title": "SURAT JALAN",
+    "address": "Alamat",
+    "receivedBy": "Penerima",
+    "carriedBy": "Pengantar",
+    "sentBy": "Pengirim"
+  },
   "deposit": {
     "label": "Titipan",
     "none": "Tidak ada",
@@ -860,9 +884,23 @@
     "title": "Terima titipan",
     "amountHint": "Isi jumlah yang dititipkan.",
     "save": "Simpan titipan {amount}",
-    "saveEmpty": "Simpan titipan",
-    "taken": "Titipan {amount} diterima.",
-    "givenBack": "{amount} dikembalikan ke pelanggan."
+    "saveEmpty": "Simpan titipan"
+  },
+  "proof": {
+    "title": {
+      "depositTaken": "Titipan diterima",
+      "depositBack": "Titipan dikembalikan",
+      "debtPaid": "Pembayaran diterima"
+    },
+    "message": {
+      "depositTaken": "Titipan Anda di {store} sudah kami terima: {amount}",
+      "depositBack": "Titipan Anda di {store} sudah kami kembalikan: {amount}",
+      "debtPaid": "Pembayaran Anda di {store} sudah kami terima: {amount}"
+    },
+    "owed": "Sisa tagihan",
+    "done": "Selesai",
+    "balance": "Saldo titipan",
+    "paidBy": "Dibayar {method}"
   },
   "refused": {
     "sale": "Penjualan {number} · {amount}",
@@ -1061,5 +1099,17 @@
     "discard": "KTP ini belum disimpan.",
     "photoUnavailable": "Foto belum bisa dibuka",
     "photoMismatch": "Foto tidak cocok dengan data"
+  },
+  "pdf": {
+    "quote": {
+      "shared": "Kirim PDF",
+      "saved": "Simpan PDF"
+    },
+    "invoice": {
+      "shared": "Kirim faktur PDF",
+      "saved": "Simpan faktur PDF"
+    },
+    "done": "PDF disimpan di folder Unduhan. Lampirkan di WhatsApp.",
+    "failed": "PDF gagal dibuat. Coba lagi."
   }
 }
