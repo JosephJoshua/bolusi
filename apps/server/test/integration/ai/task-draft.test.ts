@@ -205,3 +205,12 @@ test('work of another kind asked in the same breath is said, by what tells it ap
   );
   expect(await costs(['Es', 5_000], ['Es', 5_000])).not.toContain('belum saya siapkan');
 });
+
+test('a cost of an earlier day is prepared for today, and says so', async () => {
+  const said = async (question: string) => {
+    model.script.push([['draft_cost', { amountRp: 20_000, reason: 'Galon', corrects: false }]]);
+    return (await askIn(h, shop.device.token, shop.manager, question)).body.answer;
+  };
+  expect(await said('catat galon kemaren 20 ribu')).toContain('dicatat dengan tanggal hari ini');
+  expect(await said('catat galon 20 ribu')).not.toContain('tanggal hari ini');
+});

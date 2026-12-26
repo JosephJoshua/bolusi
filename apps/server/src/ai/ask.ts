@@ -762,6 +762,16 @@ function leftForLater(
   return ` ${all.charAt(0).toUpperCase()}${all.slice(1)} belum saya siapkan. Minta setelah yang ini.`;
 }
 
+/** A day before today, as people write it. */
+const EARLIER_DAY =
+  /\b(?:kemar[ie]n|kmr[ie]?n|kmrn|tadi malam|semalam|(?:tanggal|tgl)\s*\d|\d+ hari (?:yang |yg )?lalu|minggu lalu)\b/i;
+
+/** A cost prepared here is recorded today, which someone who named another day must know. */
+const todayInstead = (draft: AiDraft, question: string): string =>
+  draft.kind === 'money.cost' && EARLIER_DAY.test(question)
+    ? ' Biaya ini dicatat dengan tanggal hari ini.'
+    : '';
+
 /** A change and nothing else: "jadi 90 ribu", "eh, 5 aja". Anything more may name something new. */
 const ONLY_A_CHANGE =
   /^\W*(?:(?:eh|jadi|jadikan|ganti|ubah|bukan|salah|harusnya|seharusnya)\W+)+(?:rp\.?\s*)?\d[\d.,]*\s*(?:rb|ribu|jt|juta|k|buah|biji|pcs)?\W*(?:aja|saja|deh|ya)?\W*$/i;
@@ -1192,7 +1202,7 @@ export async function answerQuestion(
     if (filled?.draft !== undefined) {
       const draft = placedDraft({ ...filled, draft: filled.draft }, asked);
       const left = calls.filter((_, i) => outcomes[i]!.draft === undefined).map(({ name }) => name);
-      const answer = `${DRAFT_ANSWER[draft.kind]}${leftForLater(draft, drafted, left)}${notes.refused ? ' Yang Anda minta untuk diingat belum saya catat.' : ''}`;
+      const answer = `${DRAFT_ANSWER[draft.kind]}${todayInstead(draft, question)}${leftForLater(draft, drafted, left)}${notes.refused ? ' Yang Anda minta untuk diingat belum saya catat.' : ''}`;
       return done({ answer, followUps: [] }, { drafts: [draft] });
     }
     const drops = outcomes.find((one) => one.drops !== undefined)?.drops;

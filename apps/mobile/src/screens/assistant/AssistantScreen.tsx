@@ -106,6 +106,7 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { useRoomSizes } from '../chat/room-size.js';
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
 import { AskedPhotos, AskedPhotoViewer, StagedPhotos, type PhotosOpen } from './QuestionPhotos.js';
 import {
@@ -172,6 +173,8 @@ export function AssistantScreen({
   toldIn,
   offline = false,
 }: AssistantScreenProps): React.JSX.Element {
+  const sizes = useRoomSizes();
+  const writing = useRef<ScrollView>(null);
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
     keptOf: assistantKept,
@@ -404,7 +407,16 @@ export function AssistantScreen({
       }
       bottomAction={
         reading ? undefined : (
-          <View style={styles.composerStack}>
+          // No taller than the room over the keyboard: the end, with its button, is what shows.
+          <ScrollView
+            ref={writing}
+            style={{ maxHeight: sizes.writing(0) }}
+            contentContainerStyle={styles.composerStack}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            onContentSizeChange={() => writing.current?.scrollToEnd({ animated: false })}
+            testID="assistant-writing"
+          >
             {voiceProblem === null ? null : (
               <Banner
                 variant="danger"
@@ -461,7 +473,7 @@ export function AssistantScreen({
                 testID="assistant-composer"
               />
             )}
-          </View>
+          </ScrollView>
         )
       }
       overlay={

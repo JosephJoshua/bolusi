@@ -849,7 +849,7 @@
     "failure": {
       "offline": "Tidak ada internet. Sambungkan dulu.",
       "denied": "Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.",
-      "budget": "Batas biaya AI bulan ini sudah habis.",
+      "budget": "Batas biaya AI bulan ini sudah habis. Pemilik bisa menaikkannya di Pengaturan.",
       "off": "Tanya AI belum aktif untuk usaha ini.",
       "unavailable": "AI sedang tidak bisa menjawab. Coba lagi nanti."
     },
@@ -867,6 +867,8 @@
     "dayRowsHide": "Tutup rincian",
     "peak": "Tertinggi {amount} ({day})",
     "peakDay": "Tertinggi · {day}",
+    "flat": "Semua hari {amount}",
+    "flatDays": "Semua hari",
     "asOf": "Per {day}",
     "filter": {
       "brand": "Merek {words}",
@@ -986,7 +988,7 @@
         "tooLong": "Maksimal 1 menit. Ucapkan lebih singkat.",
         "unheard": "Suara tidak terdengar. Dekatkan mikrofon.",
         "offline": "Tidak ada internet. Sambungkan dulu.",
-        "budget": "Batas biaya AI bulan ini sudah habis.",
+        "budget": "Batas biaya AI bulan ini sudah habis. Pemilik bisa menaikkannya di Pengaturan.",
         "denied": "Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.",
         "off": "Tanya AI belum aktif untuk usaha ini.",
         "unavailable": "Suara gagal dibaca. Coba lagi nanti."
@@ -1260,10 +1262,10 @@
       }
     },
     "newerDraft": "Perbarui aplikasi untuk membuka formulir ini.",
-    "dropped": "Tidak jadi disimpan.",
+    "dropped": "Tidak jadi digunakan.",
     "drop": "Tidak jadi",
-    "dropConfirm": "Tidak jadi menyimpan ini?",
-    "dropConfirmBody": "Setelah itu, ini tidak bisa disimpan lagi.",
+    "dropConfirm": "Tidak jadi menggunakan ini?",
+    "dropConfirmBody": "Setelah itu, ini tidak bisa digunakan lagi.",
     "dropFailed": {
       "offline": "Tidak ada internet. Ini belum dibatalkan.",
       "failed": "Ini belum dibatalkan. Coba lagi."

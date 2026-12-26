@@ -367,9 +367,10 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
           card,
           here,
           home,
-          // Counted only in other stores: choosing this device's would show nothing to price.
+          // In this device's store alone the list is priced here once it is chosen; else every
+          // store some of it is priced in is named, since which part is where is not known.
           card.asideStoreIds === undefined ||
-            (res.deviceStoreId !== null && card.asideStoreIds.includes(res.deviceStoreId))
+            card.asideStoreIds.every((id) => id === res.deviceStoreId)
             ? []
             : card.asideStoreIds.flatMap((id) => stores.get(id) ?? []),
         ),

@@ -1110,7 +1110,7 @@ export const ASK_TOOLS = {
       return Promise.resolve({
         result:
           options.shared === true
-            ? 'Waiting for their "Setujui" below your answer; only then is it used for everyone. Say so.'
+            ? 'Waiting for them to press "Ingat" below your answer; only then is it used for everyone. Say so.'
             : 'remembered',
       });
     },

@@ -172,7 +172,7 @@ describe('a drafted store cost', () => {
     expect(ask).toHaveBeenCalledOnce();
     cleanup();
     show(ledger().runtime, { corrected: 'dropped' }, drop);
-    expect((await card()).textContent).toContain('Tidak jadi disimpan');
+    expect((await card()).textContent).toContain('Tidak jadi digunakan');
     expect(primary()).toBeNull();
     expect(screen.queryByText('Tidak jadi')).toBeNull();
   });
@@ -219,7 +219,7 @@ describe('a drafted store cost', () => {
     expect((await card()).textContent).toContain('Tidak ada internet. Ini belum dibatalkan.');
     await letGo('dropped');
     expect(primary()).toBeNull();
-    expect((await card()).textContent).toContain('Tidak jadi disimpan');
+    expect((await card()).textContent).toContain('Tidak jadi digunakan');
   });
 
   it('that corrects a cost already in Kas opens once that one is cancelled', async () => {

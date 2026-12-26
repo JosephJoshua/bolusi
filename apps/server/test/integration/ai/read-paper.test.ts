@@ -166,6 +166,18 @@ test('a manager reads a nota: lines as written, and the line that does not add u
   expect(calls).toHaveLength(2);
 });
 
+test('a photo asked about twice at once is read and paid for once', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);
+  const [one, two] = await Promise.all([
+    read(device.token, manager, mediaId),
+    read(device.token, manager, mediaId),
+  ]);
+  expect(one.status).toBe(200);
+  expect(two).toStrictEqual(one);
+  expect(calls.filter((call) => call.feature === 'scan')).toHaveLength(1);
+});
+
 test('a doubtful nota is read once more by the stronger model, and the clearer reading is kept', async () => {
   const { p, storeA, device, manager } = await setup();
   const clear: NotaReading = {

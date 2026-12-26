@@ -263,3 +263,17 @@ test('without internet Tanya AI offers no microphone', async ({ page }) => {
   await expect(page.getByTestId('assistant-composer.speak')).toHaveCount(0);
   await shoot(page, 'assistant-offline');
 });
+
+test('Tanya AI keeps its send button in sight with a photo waiting and the keyboard up', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 360 });
+  await page.goto('/?screen=assistant&state=ready');
+  // The app has the whole window, as on a phone: the harness's own strip is taken out.
+  await page.addStyleTag({ content: '[data-testid="rnw-approx-label"] { display: none }' });
+  await tap(page, 'assistant-composer.attach');
+  await tap(page, 'assistant-photo-source-file');
+  await page.getByTestId('assistant-composer.field').first().fill('Ini nota apa?\nCek harganya');
+  await expect(page.getByTestId('assistant-staged-open-0').first()).toBeAttached();
+  await expect(page.getByTestId('assistant-composer.send').first()).toBeInViewport({ ratio: 1 });
+});

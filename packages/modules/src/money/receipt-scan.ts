@@ -51,6 +51,10 @@ export function receiptFill(result: ReadReceiptRes, now: ReceiptFormNow): Receip
   return fill;
 }
 
+/** A field once the photo that filled it is taken again: empty, unless the person changed it. */
+export const takenBack = <T>(now: T, filled: T | undefined): T | undefined =>
+  filled !== undefined && now === filled ? undefined : now;
+
 /**
  * What the form says of the receipt: one line, a warning where something does not match. A line
  * about the amount stands under the amount (`at: 'amount'`); the rest beside the photo.

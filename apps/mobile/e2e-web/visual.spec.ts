@@ -1442,7 +1442,7 @@ test('Tanya AI: a supplier order asked for is checked and placed inside the chat
   await page.getByTestId('assistant-composer.send').click();
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Sumber Jaya Sparepart');
-  await expect(draft).toContainText('Belum ada di daftar barang, tidak ikut dipesan:');
+  await expect(draft).toContainText('Belum jelas barangnya, tidak ikut dipesan:');
   await expect(draft).toContainText('2 × LCD iPhone 11');
   await check(page, 'screens', 'assistant-draft-order');
   await page.getByTestId('purchasing.draft.edit').click();

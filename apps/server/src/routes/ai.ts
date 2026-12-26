@@ -244,6 +244,9 @@ export function createAiRouter(deps: ServerDeps) {
     return c.json(ReadOrderRes.parse({ reading }));
   }
 
+  /** The photos being read now, by business, kind and photo. */
+  const beingRead = new Map<string, Promise<unknown>>();
+
   /**
    * Reads one photo of paper with the scan models: the asker needs the switch at this store, the
    * photo must be this store's and uploaded whole, and the answer is kept under `kind` so asking
@@ -315,68 +318,76 @@ export function createAiRouter(deps: ServerDeps) {
     });
     if (found.kept !== undefined) return c.json(reader.res.parse(found.kept));
 
-    const ai = deps.ai;
-    if (ai === undefined) throw new ApiError('AI_UNAVAILABLE', AI_OFF);
-    const bytes = await streamToBytes(await blobStore.getStream(found.media.storageKey!));
-    const photo = {
-      kind: 'image',
-      mimeType: found.media.mimeType,
-      base64: Buffer.from(bytes).toString('base64'),
-    } as const;
-    const caller = { tenantId, storeId, userId: found.userId };
-    let result;
-    try {
-      result = await ai.run(caller, 'scan', reader.request(photo));
-    } catch (error) {
-      if (error instanceof AiBudgetError) {
-        throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
-      }
-      if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
-      throw error;
-    }
+    // Asked twice at once (two devices, a tap repeated), it is read and paid for once.
+    const key = `${tenantId}:${reader.kind}:${mediaId}`;
+    const running = beingRead.get(key) ?? readNow().finally(() => beingRead.delete(key));
+    beingRead.set(key, running);
+    return c.json(reader.res.parse(await running));
 
-    let body = reader.check(result.value);
-    let costMilliRp = result.costMilliRp;
-    let model = result.model;
-    const doubts = reader.reread?.doubts(body) ?? 0;
-    if (reader.reread !== undefined && doubts > 0) {
+    async function readNow(): Promise<unknown> {
+      const ai = deps.ai;
+      if (ai === undefined) throw new ApiError('AI_UNAVAILABLE', AI_OFF);
+      const bytes = await streamToBytes(await blobStore.getStream(found.media.storageKey!));
+      const photo = {
+        kind: 'image',
+        mimeType: found.media.mimeType,
+        base64: Buffer.from(bytes).toString('base64'),
+      } as const;
+      const caller = { tenantId, storeId, userId: found.userId };
+      let result;
       try {
-        const second = await ai.run(caller, 'scanReread', reader.reread.request(photo, body));
-        costMilliRp += second.costMilliRp;
-        const again = reader.check(second.value);
-        if (reader.reread.doubts(again) < doubts) {
-          body = again;
-          model = second.model;
-        }
+        result = await ai.run(caller, 'scan', reader.request(photo));
       } catch (error) {
-        if (!(error instanceof AiBudgetError) && !(error instanceof AiUnavailableError))
-          throw error;
+        if (error instanceof AiBudgetError) {
+          throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
+        }
+        if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
+        throw error;
       }
+
+      let body = reader.check(result.value);
+      let costMilliRp = result.costMilliRp;
+      let model = result.model;
+      const doubts = reader.reread?.doubts(body) ?? 0;
+      if (reader.reread !== undefined && doubts > 0) {
+        try {
+          const second = await ai.run(caller, 'scanReread', reader.reread.request(photo, body));
+          costMilliRp += second.costMilliRp;
+          const again = reader.check(second.value);
+          if (reader.reread.doubts(again) < doubts) {
+            body = again;
+            model = second.model;
+          }
+        } catch (error) {
+          if (!(error instanceof AiBudgetError) && !(error instanceof AiUnavailableError))
+            throw error;
+        }
+      }
+      await withTenant(c, (db) =>
+        db
+          .insertInto('aiReads')
+          .values({
+            tenantId,
+            mediaId,
+            kind: reader.kind,
+            result: JSON.stringify(body),
+            model,
+            costMrp: String(costMilliRp),
+            readBy: found.userId,
+            createdAt: String(deps.now()),
+          })
+          .onConflict((oc) => oc.columns(['tenantId', 'mediaId', 'kind']).doNothing())
+          .execute(),
+      );
+      // Old photos nothing names go meanwhile; a failed sweep is retried by the next reading.
+      try {
+        const files = await withTenant(c, (db) => sweepUnnamedMedia(db, tenantId, deps.now()));
+        for (const key of files) await blobStore.delete(key);
+      } catch (error) {
+        console.error('unnamed media not cleared', { tenantId, error });
+      }
+      return body;
     }
-    await withTenant(c, (db) =>
-      db
-        .insertInto('aiReads')
-        .values({
-          tenantId,
-          mediaId,
-          kind: reader.kind,
-          result: JSON.stringify(body),
-          model,
-          costMrp: String(costMilliRp),
-          readBy: found.userId,
-          createdAt: String(deps.now()),
-        })
-        .onConflict((oc) => oc.columns(['tenantId', 'mediaId', 'kind']).doNothing())
-        .execute(),
-    );
-    // Old photos nothing names go meanwhile; a failed sweep is retried by the next reading.
-    try {
-      const files = await withTenant(c, (db) => sweepUnnamedMedia(db, tenantId, deps.now()));
-      for (const key of files) await blobStore.delete(key);
-    } catch (error) {
-      console.error('unnamed media not cleared', { tenantId, error });
-    }
-    return c.json(reader.res.parse(body));
   }
 
   return (

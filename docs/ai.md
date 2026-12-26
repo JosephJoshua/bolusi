@@ -791,7 +791,7 @@ Three things keep one ask from becoming two records:
   same draft kept with other counts on another device.
 
 A draft the person lets go, with "Tidak jadi" on the card or in words ("batal aja"), is kept as let go
-on the server: its card says "Tidak jadi disimpan" on every device and has no button. The card asks
+on the server: its card says "Tidak jadi digunakan" on every device and has no button. The card asks
 first; when the server cannot be told, it opens again and says so. What is already saved stays as it
 is (`ai/saved-drafts.ts`): "batal aja" is answered with where to cancel it, and the next change still
 names it. An answer or change after a draft let go of names that one too, as it may be saved on a
