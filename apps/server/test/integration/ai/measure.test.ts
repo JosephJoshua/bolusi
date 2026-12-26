@@ -93,12 +93,16 @@ async function ticket(
     cancelledAt?: number;
     deviceBrand?: string;
     outcome?: string;
+    /** The trip to an outside technician: when it went, and came back. */
+    outAt?: number;
+    cameBackAt?: number;
   } = {},
 ) {
+  const id = uuidv7(createdAt);
   await h.idb.db
     .insertInto('repairTickets')
     .values({
-      id: uuidv7(createdAt),
+      id,
       tenantId,
       storeId,
       ticketNumber: `K-${String(Math.random()).slice(2, 8)}`,
@@ -119,8 +123,31 @@ async function ticket(
       technicianId: over.technicianId ?? null,
       returnedAt: over.returnedAt === undefined ? null : String(over.returnedAt),
       cancelledAt: over.cancelledAt === undefined ? null : String(over.cancelledAt),
+      outAt:
+        over.outAt === undefined || over.cameBackAt !== undefined || over.returnedAt !== undefined
+          ? null
+          : String(over.outAt),
     })
     .execute();
+  for (const [kind, at] of [
+    ['repair.device_sent_out', over.outAt],
+    ['repair.device_came_back', over.cameBackAt],
+  ] as const) {
+    if (at === undefined) continue;
+    await h.idb.db
+      .insertInto('repairTicketEvents')
+      .values({
+        id: uuidv7(at),
+        tenantId,
+        storeId,
+        ticketId: id,
+        kind,
+        actorId: by,
+        at: String(at),
+        detailJson: '{}',
+      })
+      .execute();
+  }
 }
 
 async function payment(
@@ -681,9 +708,22 @@ test('servisan still in the shop and stock on hand are read at the end of the la
   // In the shop on 30 Nov: one taken in before and still there, one handed back only on 1 Dec.
   await ticket(p.tenantId, storeA, manager, NOV30 - 3 * DAY);
   await ticket(p.tenantId, storeA, manager, NOV30 - DAY, { returnedAt: NOV30 + DAY });
-  // Not in the shop: handed back on 29 Nov, cancelled on 30 Nov, taken in on 1 Dec.
-  await ticket(p.tenantId, storeA, manager, NOV30 - 3 * DAY, { returnedAt: NOV30 - DAY });
+  // Cancelled on 30 Nov and not collected yet; one back from an outside technician before then; one
+  // sent out only on 1 Dec.
   await ticket(p.tenantId, storeA, manager, NOV30 - 2 * DAY, { cancelledAt: NOV30 });
+  await ticket(p.tenantId, storeA, manager, NOV30 - 5 * DAY, {
+    outAt: NOV30 - 4 * DAY,
+    cameBackAt: NOV30 - DAY,
+  });
+  await ticket(p.tenantId, storeA, manager, NOV30 - DAY, { outAt: NOV30 + DAY });
+  // Not in the shop: handed back on 29 Nov, taken in on 1 Dec; out at an outside technician still,
+  // or back from one only on 1 Dec.
+  await ticket(p.tenantId, storeA, manager, NOV30 - 3 * DAY, { returnedAt: NOV30 - DAY });
+  await ticket(p.tenantId, storeA, manager, NOV30 - 3 * DAY, { outAt: NOV30 - DAY });
+  await ticket(p.tenantId, storeA, manager, NOV30 - 3 * DAY, {
+    outAt: NOV30 - DAY,
+    cameBackAt: NOV30 + DAY,
+  });
   await ticket(p.tenantId, storeA, manager, NOV30 + DAY);
   const open = await measure(device.token, manager, {
     measure: 'repair.open',
@@ -693,7 +733,7 @@ test('servisan still in the shop and stock on hand are read at the end of the la
   });
   expect(open.status).toBe(200);
   expect(open.body).toMatchObject({
-    total: 2,
+    total: 5,
     from: '2026-11-30',
     to: '2026-11-30',
     snapshot: true,

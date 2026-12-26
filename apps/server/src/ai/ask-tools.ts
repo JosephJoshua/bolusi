@@ -350,7 +350,7 @@ export const ASK_TOOLS = {
         .enum(REPAIR_STATES)
         .optional()
         .describe(
-          'in_shop: not finished with, those outside included; outside: the phone is with a technician outside the store; cancelled: called off; unrepairable: closed because it cannot be repaired',
+          'in_shop: the phone is in the store, finished or cancelled ones waiting to be collected included; outside: the phone is with a technician outside the store; cancelled: called off; unrepairable: closed because it cannot be repaired',
         ),
       technician: z.string().optional().describe("technician's name"),
       from: day

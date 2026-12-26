@@ -194,15 +194,22 @@ function keyOf(
 }
 
 /**
- * Servisan `t` still in the shop just before `beforeMs`: taken in, not cancelled, and the phone
- * neither handed back, let go of (Lepas HP) nor lost by then. One out at an outside technician is
- * still the shop's to finish. A handover taken back never happened, so what says a phone is gone is
- * where it is now, and its times only say since when. Beranda, the assistant's figures and its lists
- * all count by this.
+ * Servisan `t` whose phone was in the store just before `beforeMs`, as the board's Di toko lists
+ * them now: taken in, neither handed back, let go of (Lepas HP) nor lost by then, and not out at an
+ * outside technician. A cancelled one counts until its phone is collected. A handover taken back
+ * never happened, so what says a phone is gone is where it is now, and its times only say since
+ * when. Beranda, the assistant's figures and its lists all count by this.
  */
 export function stillInShop(beforeMs: number): RawBuilder<boolean> {
+  const trip = sql`FROM repair_ticket_events trip WHERE trip.ticket_id = t.id
+    AND trip.kind IN (${REPAIR_OP.deviceSentOut}, ${REPAIR_OP.deviceCameBack})`;
+  // Out then: on the trip it is on now, or on one that ended later.
+  const out = sql`(COALESCE(t.location = 'in_store' AND t.out_at < ${beforeMs}, FALSE)
+    OR (COALESCE((SELECT trip.kind = ${REPAIR_OP.deviceSentOut} ${trip} AND trip.at < ${beforeMs}
+        ORDER BY trip.at DESC, trip.id DESC LIMIT 1), FALSE)
+      AND (t.location <> 'in_store' OR EXISTS (SELECT 1 ${trip} AND trip.at >= ${beforeMs}))))`;
   return sql<boolean>`(t.created_at < ${beforeMs}
-    AND (t.cancelled_at IS NULL OR t.cancelled_at >= ${beforeMs})
+    AND NOT ${out}
     AND (t.location = 'in_store'
       OR (t.location = 'returned' AND t.returned_at >= ${beforeMs})
       OR (t.location IN ('released', 'lost') AND EXISTS (

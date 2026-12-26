@@ -398,9 +398,10 @@ on hand, cash and supplier debts are read at the end of the last day ("Per 30 No
 over the days. Cash counts drawers only: a bank, QRIS or EDC account has no balance Bolusi could
 state, and a drawer kept to some roles counts only for whoever manages Kas accounts.
 
-Servisan in the shop are those not cancelled whose phone was neither handed back, let go of (Lepas
-HP) nor lost; one out at an outside technician still counts, and one whose handover was taken back
-counts again (`stillInShop`). Late is the board's own rule. The measure, the list of servisan and Beranda's
+Servisan in the shop ("Servisan di toko") are the phones in the store, as the board's Di toko lists
+them: neither handed back, let go of (Lepas HP) nor lost, and not out at an outside technician. A
+cancelled one counts until its phone is collected, and one whose handover was taken back counts
+again (`stillInShop`). Late is the board's own rule. The measure, the list of servisan and Beranda's
 card share both. A servisan closed because the phone could not be repaired is no cancellation: it is
 counted and worded apart, also in a reminder and in the nightly look.
 
