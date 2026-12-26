@@ -173,10 +173,15 @@ function storeJobOp(ctx: CommandContext, jobId: string, type: string, payload: o
 }
 
 /** Tells the store that had the phone that it is no longer expected to repair it, when one had it. */
-function closesStoreJob(ctx: CommandContext, { storeJob }: TicketDetailRow): OpDraft[] {
-  return storeJob === null
-    ? []
-    : [storeJobOp(ctx, storeJob.id, REPAIR_OP.storeJobClosed, { toStoreId: storeJob.toStoreId })];
+function closesStoreJob(
+  ctx: CommandContext,
+  { storeJob, strayStoreJob }: TicketDetailRow,
+): OpDraft[] {
+  return [storeJob, strayStoreJob].flatMap((job) =>
+    job === null
+      ? []
+      : [storeJobOp(ctx, job.id, REPAIR_OP.storeJobClosed, { toStoreId: job.toStoreId })],
+  );
 }
 
 /** A servisan as the money ledger names it. */

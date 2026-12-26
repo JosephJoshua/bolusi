@@ -1730,7 +1730,8 @@
       "unpriced": "Biaya {name} belum diisi",
       "owed": "Belum bayar {name}",
       "overpaid": "{name} dibayar lebih",
-      "back": "HP kembali {day}"
+      "back": "HP kembali {day}",
+      "handed": "Diserahkan {day}"
     },
     "oddCosts": {
       "title": "Harga beli jauh berbeda",
@@ -3264,6 +3265,7 @@
     "paid": "Lunas",
     "overpaid": "Dibayar lebih {amount}",
     "doneBy": "{name} · kembali {day}",
+    "doneThere": "{name} · diserahkan {day}",
     "fillCost": "Isi biaya",
     "changeCost": "Ubah",
     "pay": "Bayar servis",

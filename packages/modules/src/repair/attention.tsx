@@ -3259,7 +3259,9 @@ function outsidePayLine(job: OutsideJobMoney): AttentionLine {
     value: left === null ? null : formatMoney(left),
     on: ticketLine({ ...job, customerName: '' }),
     note: null,
-    meta: tn('repair.attention.outsidePay.back', { day: formatDayInText(job.backAt) }),
+    meta: tn(`repair.attention.outsidePay.${job.lost ? 'handed' : 'back'}`, {
+      day: formatDayInText(job.backAt),
+    }),
     tone: job.stage === 'overpaid' ? 'warning' : 'text',
   };
 }

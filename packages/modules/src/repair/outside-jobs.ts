@@ -40,6 +40,8 @@ export interface OutsideJob {
   readonly price: number | null;
   /** The price is another of the business's stores' own bill, so nobody here changes it. */
   readonly theirBill: boolean;
+  /** The phone was lost, so it never came back: `backAt` is when the other store handed it on. */
+  readonly lost: boolean;
 }
 
 /** One outside repair with what was paid on it. */
@@ -160,17 +162,20 @@ export async function outsideJobsMoney(
     scope,
     rows.map((row) => row.ticketId),
   );
-  const namesOf = (id: string) => same.get(id) ?? [id];
+  // Paid while the phone was recorded lost, a cost names the other store's job itself.
+  const namesOf = ({ id, storeJobId }: (typeof rows)[number]) => [
+    ...new Set([...(same.get(id) ?? [id]), ...(storeJobId === null ? [] : [storeJobId])]),
+  ];
   const paid = await paidOnJobs(
     db as unknown as ReadonlyProjectionDb<MoneyDatabase>,
     scope,
-    rows.flatMap((row) => namesOf(row.id)),
+    rows.flatMap(namesOf),
   );
   return rows.map((row) => {
     const price = row.price === null ? null : Number(row.price);
     const money = {
       price,
-      paid: namesOf(row.id).reduce((sum, id) => sum + (paid.get(id) ?? 0), 0),
+      paid: namesOf(row).reduce((sum, id) => sum + (paid.get(id) ?? 0), 0),
     };
     return {
       id: row.id,
@@ -183,6 +188,7 @@ export async function outsideJobsMoney(
       ...money,
       stage: outsideJobStage(money),
       theirBill: row.storeJobId !== null,
+      lost: row.storeJobId === row.id,
     };
   });
 }
@@ -279,11 +285,13 @@ export const outsidePaymentsQuery = {
 
 /**
  * Repair's word to the money ledger on the job a store cost pays (money outside-job.ts): any return
- * recorded with who had the phone, the second of one trip too, since its cash left the drawer.
+ * recorded with who had the phone, the second of one trip too, since its cash left the drawer; or a
+ * job sent to another store, whose bill for a phone since lost names no return.
  */
 export const repairOutsideJobSource: OutsideJobSource = {
   exists: async (db, { tenantId, storeId, jobId }) => {
-    const back = await (db as unknown as Kysely<RepairDatabase>)
+    const repair = db as unknown as Kysely<RepairDatabase>;
+    const back = await repair
       .selectFrom('repairTicketEvents')
       .select('detailJson')
       .where('id', '=', jobId)
@@ -291,6 +299,15 @@ export const repairOutsideJobSource: OutsideJobSource = {
       .where('tenantId', '=', tenantId)
       .where('storeId', '=', storeId)
       .executeTakeFirst();
-    return back !== undefined && 'from' in (JSON.parse(back.detailJson) as object);
+    if (back !== undefined) return 'from' in (JSON.parse(back.detailJson) as object);
+    const sent = await repair
+      .selectFrom('repairStoreJobs')
+      .select('id')
+      .where('id', '=', jobId)
+      .where('tenantId', '=', tenantId)
+      .where('storeId', '=', storeId)
+      .where('ticketId', 'is not', null)
+      .executeTakeFirst();
+    return sent !== undefined;
   },
 };

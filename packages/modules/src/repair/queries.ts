@@ -296,6 +296,8 @@ export interface TicketDetailRow extends TicketSummaryRow {
   readonly outsideJobs: readonly OutsideJob[];
   /** Where it stands at another of the business's stores; null while no store of ours has it. */
   readonly storeJob: StoreJobOut | null;
+  /** Another store still told to expect this phone, though whoever has it is someone else. */
+  readonly strayStoreJob: Pick<StoreJobOut, 'id' | 'toStoreId'> | null;
   /** The other store's phone this servisan is about; null for a customer's own. */
   readonly forStore: StoreJobHere | null;
 }
@@ -1329,7 +1331,7 @@ export async function getTicketHandler(
   const outsideJobs = await qctx.db
     .selectFrom('repairOutsideJobs as j')
     .leftJoin('repairStoreJobs as s', 's.id', 'j.storeJobId')
-    .select(['j.id', 'j.technician', 'j.backAt', 'j.price', 's.price as billed'])
+    .select(['j.id', 'j.technician', 'j.backAt', 'j.price', 'j.storeJobId', 's.price as billed'])
     .where('j.ticketId', '=', input.ticketId)
     .where('j.storeId', '=', qctx.storeId)
     .orderBy('j.backAt', 'asc')
@@ -1340,7 +1342,12 @@ export async function getTicketHandler(
     storeId: qctx.storeId ?? '',
     ticketId: input.ticketId,
   };
-  const storeJob = await openStoreJob(qctx.db, here);
+  const storeJob = await openStoreJob(
+    qctx.db,
+    here,
+    summary.outAt === null ? null : Number(summary.outAt),
+  );
+  const told = await openStoreJob(qctx.db, here);
   const forStore = await storeJobHere(qctx.db, here);
 
   const assignedTo = (event: (typeof events)[number]): string | null => {
@@ -1450,8 +1457,13 @@ export async function getTicketHandler(
           backAt: Number(job.backAt),
           price: job.price === null ? null : Number(job.price),
           theirBill: job.billed !== null,
+          lost: job.storeJobId === job.id,
         })),
         storeJob,
+        strayStoreJob:
+          told === null || told.id === storeJob?.id
+            ? null
+            : { id: told.id, toStoreId: told.toStoreId },
         forStore,
       },
     ],

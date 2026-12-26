@@ -1730,7 +1730,8 @@
       "unpriced": "{name}’s price is not filled in",
       "owed": "{name} is not paid yet",
       "overpaid": "{name} was paid too much",
-      "back": "Phone back {day}"
+      "back": "Phone back {day}",
+      "handed": "Handed back {day}"
     },
     "oddCosts": {
       "title": "Buy price far from the last",
@@ -3264,6 +3265,7 @@
     "paid": "Paid in full",
     "overpaid": "Paid {amount} too much",
     "doneBy": "{name} · back {day}",
+    "doneThere": "{name} · handed back {day}",
     "fillCost": "Fill in price",
     "changeCost": "Change",
     "pay": "Pay technician",

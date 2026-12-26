@@ -65,7 +65,7 @@ import { recordedOption, type RecordedRepairType } from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
 import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
 import { openTrip } from './outside-jobs.js';
-import { returnsLike, settleOutsidePrice } from './store-jobs.js';
+import { returnsLike, settleLostBills, settleOutsidePrice } from './store-jobs.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 type Db = Parameters<ProjectionApplier<RepairDatabase>>[0];
@@ -145,7 +145,10 @@ export const repairTicketsTable: ProjectionTableManifest = {
   projectionVersion: 5,
 };
 
-/** What outside technicians ask for their repairs, one row each time a phone comes back from one. */
+/**
+ * What outside technicians ask for their repairs, one row each time a phone comes back from one, and
+ * one for a phone lost at another store that billed its work (store-jobs.ts `settleLostBills`).
+ */
 export const repairOutsideJobsTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -161,7 +164,8 @@ export const repairOutsideJobsTable: ProjectionTableManifest = {
   primaryKey: ['id'],
   entityType: REPAIR_TICKET_ENTITY,
   entityIdColumn: 'ticket_id',
-  projectionVersion: 1,
+  // 2: a re-fold adds what another store billed for a phone recorded lost.
+  projectionVersion: 2,
 };
 
 export const repairQuoteLinesTable: ProjectionTableManifest = {
@@ -913,6 +917,7 @@ async function settleHandover(
   if (!returned && closed?.kind !== REPAIR_OP.deviceReleased) {
     await replayOutcome(db, ticketId, storeId, updatedAt);
   }
+  await settleLostBills(db, ticketId, storeId);
   return { returned, latest: latest?.id ?? null };
 }
 
@@ -1026,6 +1031,7 @@ async function settleOutside(
     .where('id', '=', ticketId)
     .where('storeId', '=', storeId)
     .execute();
+  await settleLostBills(db, ticketId, storeId);
 }
 
 /** The handover photo and signature belong to a phone that is out, from its latest handover. */

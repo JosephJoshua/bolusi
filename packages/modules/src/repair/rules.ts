@@ -2296,21 +2296,17 @@ export const deviceCameBackRule: Rule = async (op, ctx) => {
     throw outsideNotYours(op);
   }
   // Back from another store it says which job of theirs, so their bill is what it costs.
+  const at = { tenantId: op.tenantId, storeId: storeOf(op), ticketId: op.entityId };
   const out = again ?? {
     trip: openTrip(await tripsOf(db, op))?.id,
     from: ticket.outTo,
-    storeJobId:
-      (
-        await openStoreJob(db, {
-          tenantId: op.tenantId,
-          storeId: storeOf(op),
-          ticketId: op.entityId,
-        })
-      )?.id ?? null,
+    storeJobId: (await openStoreJob(db, at, ticket.outAt))?.id ?? null,
   };
+  const named = storeJobId ?? null;
   if (
     (from !== undefined && from !== out.from) ||
-    (storeJobId ?? null) !== out.storeJobId ||
+    // An older app names the job still open whoever has the phone.
+    (named !== out.storeJobId && (named === null || named !== (await openStoreJob(db, at))?.id)) ||
     (trip !== undefined && trip !== out.trip)
   ) {
     throw refuse('outsideOther', {
@@ -2491,7 +2487,9 @@ export const storeJobSentRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, { ...op, entityId: payload.ticketId });
   const out = { tenantId: op.tenantId, storeId: storeOf(op), ticketId: ticket.id };
   if (
-    ticket.outAt === null ||
+    // Its own trip, recorded in the same step: when the server refused that one, another device's
+    // trip has the phone, with someone else.
+    ticket.outAt !== op.timestamp ||
     ticket.ticketNumber !== payload.ticketNumber ||
     // Before v2 it said nothing of a claim.
     (op.schemaVersion >= 2 && payload.claimOf !== ticket.claimOfTicketId) ||

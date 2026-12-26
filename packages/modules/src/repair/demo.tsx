@@ -682,6 +682,7 @@ function ticket(spec: {
     slipPrints: { intake: 1, handover: 0 },
     outsideJobs: [],
     storeJob: null,
+    strayStoreJob: null,
     forStore: null,
     refunds: spec.refunds ?? [],
     deposit: null,
@@ -2322,7 +2323,7 @@ export function demoRepairRuntime(
         tickets
           .filter((t) => input['ticketId'] == null || t.id === input['ticketId'])
           .flatMap((t) =>
-            t.outsideJobs.map(({ id, technician, backAt, price, theirBill }) => {
+            t.outsideJobs.map(({ id, technician, backAt, price, theirBill, lost }) => {
               const money = { price, paid: ledger.paidOnOutsideJob(id) };
               return {
                 id,
@@ -2335,6 +2336,7 @@ export function demoRepairRuntime(
                 deviceModel: t.deviceModel,
                 stage: outsideJobStage(money),
                 theirBill,
+                lost,
               };
             }),
           )
@@ -3370,6 +3372,7 @@ export function demoRepairRuntime(
               backAt: clock.tick(),
               price,
               theirBill: t.storeJob !== null && t.storeJob.price !== null,
+              lost: false,
             },
           ],
         },
@@ -3404,7 +3407,25 @@ export function demoRepairRuntime(
       return update(
         t.id,
         'repair.device_lost',
-        { location: 'lost', storeJob: null },
+        {
+          location: 'lost',
+          storeJob: null,
+          // What the other store billed stays owed, though the phone never comes back.
+          outsideJobs:
+            t.storeJob === null || t.storeJob.price === null
+              ? t.outsideJobs
+              : [
+                  ...t.outsideJobs,
+                  {
+                    id: t.storeJob.id,
+                    technician: t.outTo ?? '',
+                    backAt: t.storeJob.returnedAt ?? clock.tick(),
+                    price: t.storeJob.price,
+                    theirBill: true,
+                    lost: true,
+                  },
+                ],
+        },
         typeof settlement === 'string'
           ? { reason: String(input['reason']), settlement }
           : { reason: String(input['reason']) },
