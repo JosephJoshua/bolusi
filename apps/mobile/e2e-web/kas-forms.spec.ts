@@ -48,6 +48,22 @@ test('a counter who counts blind reads the accounts in Posisi kas, never the dra
   await shoot(page, 'positions-blind');
 });
 
+test('the owner puts money into the bank account, and takes some out', async ({ page }) => {
+  await kas(page, 'owner');
+  await tap(page, 'money.kas.move');
+  await page.getByTestId('money.move').getByText('Modal dari pemilik').click();
+  await page.getByTestId('money.move').getByText('Transfer BRI').first().click();
+  await fill(page, 'money.move.amount', '5000000');
+  await fill(page, 'money.move.reason', 'Tambah modal');
+  await shoot(page, 'owner-in-bank');
+  await tap(page, 'money.move.primary');
+  await expect(page.getByTestId('money.move')).toHaveCount(0);
+  await shoot(page, 'owner-in-bank-saved');
+  await tap(page, 'money.kas.move');
+  await page.getByTestId('money.move').getByText('Setor ke pemilik').first().click();
+  await shoot(page, 'owner-out');
+});
+
 test('an amount is read as it is written, and one that reads two ways is refused', async ({
   page,
 }) => {

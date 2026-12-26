@@ -107,8 +107,9 @@ export interface InvariantCheck {
    */
   readonly late?: true;
   /**
-   * Its flag also locks something until an owner looked (a refund after a cancel), so it is the one
-   * the op carries even when its rule let it stand for another reason.
+   * Its flag also locks something until an owner looked (a refund after a cancel) or says the graver
+   * thing (money given back twice), so it is the one the op carries even when its rule let it stand
+   * for another reason.
    */
   readonly locks?: true;
   /**

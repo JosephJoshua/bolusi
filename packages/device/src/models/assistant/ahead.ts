@@ -170,7 +170,9 @@ export function aheadModel(res: AheadRes): AheadModel {
                       ? 'auth.ahead.supplier'
                       : one.kind === 'outside'
                         ? 'auth.ahead.outside'
-                        : 'auth.ahead.recurring',
+                        : one.kind === 'loan'
+                          ? 'auth.ahead.loan'
+                          : 'auth.ahead.recurring',
                   )),
           detail: [
             due,

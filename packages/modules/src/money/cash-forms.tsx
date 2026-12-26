@@ -20,8 +20,8 @@ import {
   countToSave,
   drawerSourceLabel,
   isOpeningMoney,
-  CASH_MOVE_LABEL,
   NEW_CASH_COUNT,
+  moveLabel,
   overtakenBy,
   pickedOrOnly,
   recountCash,
@@ -42,8 +42,10 @@ import {
   type CashEntryKind,
   MAX_AMOUNT,
   MONEY_PERMISSION,
+  goesThroughAccount,
   hasCategory,
   isCashOut,
+  movesOut,
 } from './constants.js';
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
 import { drawerLabel, useCashDrawer, useStoreDrawers } from './drawers.js';
@@ -264,6 +266,13 @@ function useBankMove(
   };
 }
 
+/** What the choice of a drawer or an account asks, by kind; a cost asks where it is paid from. */
+const THROUGH_LABEL: Readonly<Partial<Record<CashEntryKind, MoneyKey>>> = {
+  income: 'money.move.receivedIn',
+  float: 'money.move.receivedIn',
+  withdrawal: 'money.move.takenFrom',
+};
+
 /** The drawer itself, among the accounts a cost or other income may go through. */
 export const DRAWER_CHOICE = 'drawer';
 
@@ -302,15 +311,15 @@ export function useCashMove(
     ),
     ...(bank.offered ? [FROM_BANK] : []),
   ];
-  // A cost or other income may go through a bank account instead of the drawer, for those who may
-  // record one (`money.record_account_money`, owners). QRIS and card machines only take payments.
+  // A cost, other income or the owner's own money may go through a bank account instead of the
+  // drawer, for those who may record one (`money.record_account_money`, owners). QRIS and card machines only take payments.
   const [through, setThrough] = useState<string | null>(null);
-  const throughAccounts =
-    hasCategory(kind) &&
-    runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney) &&
-    accounts.status === 'ready'
+  const bankAccounts =
+    runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney) && accounts.status === 'ready'
       ? accounts.data.filter((row) => row.kind === 'transfer')
       : [];
+  const throughAccounts = goesThroughAccount(kind) ? bankAccounts : [];
+  const ownerBanks = bankAccounts.length > 0;
   const via = throughAccounts.some((row) => `account:${row.id}` === through) ? through : null;
   const lists = useMoneyCategories();
   // The category picked for each kind: undefined until one is, null for "Lainnya".
@@ -479,10 +488,18 @@ export function useCashMove(
     }
     const saved = (): void => {
       toast?.({
-        message: tm('money.move.saved', {
-          kind: tm(CASH_MOVE_LABEL[kind]),
-          amount: formatMoney(amount),
-        }),
+        // No drawer on the page changes with money through an account, so the account is named.
+        message:
+          via === null
+            ? tm('money.move.saved', {
+                kind: tm(moveLabel(kind, false)),
+                amount: formatMoney(amount),
+              })
+            : tm(movesOut(kind) ? 'money.move.savedOutOf' : 'money.move.savedInto', {
+                kind: tm(moveLabel(kind, true)),
+                amount: formatMoney(amount),
+                account: throughAccounts.find((row) => `account:${row.id}` === via)?.name ?? '',
+              }),
       });
       onDone();
     };
@@ -566,8 +583,7 @@ export function useCashMove(
     /** The line naming the drawer ("Laci utama") where the store keeps several; else null. */
     fromDrawer,
     /**
-     * Where a cost is paid from or other income goes: this drawer (`DRAWER_CHOICE`) or an
-     * account. Empty when there is no choice to make.
+     * Where the money leaves or arrives: this drawer (`DRAWER_CHOICE`) or an account. Empty when there is no choice to make.
      */
     throughChoices:
       throughAccounts.length === 0
@@ -579,13 +595,17 @@ export function useCashMove(
             },
             ...throughAccounts.map((row) => ({ value: `account:${row.id}`, label: row.name })),
           ],
-    /** The question the choice answers: "Dibayar dari" a cost, "Diterima di" income. */
-    throughLabel: tm(kind === 'income' ? 'money.move.receivedIn' : 'money.move.paidFrom'),
+    /** The question the choice answers: money in, a cost, or money the owner takes. */
+    throughLabel: tm(THROUGH_LABEL[kind] ?? 'money.move.paidFrom'),
     through: via ?? DRAWER_CHOICE,
     /** Said under the choice once an account is picked: the drawer's cash does not change. */
     throughNote: via === null ? null : tm('money.move.drawerUntouched'),
     setThrough: (value: string) => setThrough(value === DRAWER_CHOICE ? null : value),
-    kinds,
+    /** The kinds by name. Where the owner may also put money in a bank, "Tambah kembalian" says so. */
+    kindChoices: kinds.map((value) => ({
+      value,
+      label: tm(moveLabel(value, value === 'float' && ownerBanks)),
+    })),
     /** "Pindah dari rekening": where from, where to, and what the bank took. */
     bank,
     /** The charge comes on top of the amount: said before saving, so it is not typed into both. */

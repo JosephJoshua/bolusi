@@ -3,6 +3,7 @@
 // permission store by store: a store where the person may not read a column shows no figure there,
 // never 0, and a column nobody may read is left out.
 import {
+  monthAfter,
   monthEnd,
   monthRule,
   monthStart,
@@ -12,11 +13,17 @@ import {
   type ReportId,
   type ReportReq,
   type ReportRes,
+  type ReportRow,
   type ReportTable,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
-import { MONEY_PERMISSION, SYSTEM_ACCOUNT, type ProfitLine } from '@bolusi/modules/money';
+import {
+  MONEY_PERMISSION,
+  PROFIT_LINES,
+  SYSTEM_ACCOUNT,
+  type ProfitLine,
+} from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
@@ -366,8 +373,11 @@ async function moneyReport(db: TenantDb, scope: ReportScope): Promise<ReportTabl
   return tables;
 }
 
+/** The reports counted for one period beside the one before; `months` sets periods side by side. */
+type PeriodReport = Exclude<ReportId, 'months'>;
+
 const REPORTS: Readonly<
-  Record<ReportId, (db: TenantDb, scope: ReportScope) => Promise<ReportTable[]>>
+  Record<PeriodReport, (db: TenantDb, scope: ReportScope) => Promise<ReportTable[]>>
 > = {
   stores: storesReport,
   profit: profitReport,
@@ -418,7 +428,7 @@ function scopeOf(
  */
 async function tablesOf(
   db: TenantDb,
-  report: ReportId,
+  report: PeriodReport,
   scope: ReportScope,
   key: string | null,
   closes: readonly MonthClose[],
@@ -470,6 +480,7 @@ function lateRecords(
 async function profitBooks(
   db: TenantDb,
   scope: ReportScope,
+  table: 'profit' | 'costs',
   row: string,
   key: string | null,
   closes: readonly MonthClose[],
@@ -482,11 +493,13 @@ async function profitBooks(
   if (!(await readsCostsEverywhere(scope))) return plain;
   const kept = closes[at] ?? null;
   // An open month's own lines are counted from their records as they are now.
-  const corrected = row === '' || row === 'correction';
+  const corrected = table === 'profit' && (row === '' || row === 'correction');
   if (kept === null && !(corrected && opensBooks(scope, firstOpen))) return plain;
   const own: Stretch = kept === null ? scope.now : { ...scope.now, upTo: kept.closedAt };
   const late = lateRecords(scope, scope.now, closes, firstOpen);
-  const [profit] = await tablesOf(db, 'profit', scope, key, closes, firstOpen);
+  const profit = (await tablesOf(db, 'profit', scope, key, closes, firstOpen)).find(
+    (one) => one.id === table,
+  );
   const figure = (term: string) => profit?.rows.find((one) => one.key === term)?.values[0] ?? 0;
   // Someone who does not see pay opens the records without it, so it is no part of what is missing.
   const hidden = corrected && !(await seesPay(scope));
@@ -523,6 +536,71 @@ async function readTables(...args: Parameters<typeof tablesOf>): Promise<ReportT
     now: await lateIn(scope.now),
     before: await lateIn(scope.before),
   });
+}
+
+/**
+ * Laba rugi month by month: each month of the period a column, as Laba rugi shows that month on its
+ * own (a closed one as it was kept, the first open one with Koreksi bulan lalu), so the columns
+ * add up to what the business earned. Months before the business began are left out.
+ */
+async function monthsReport(
+  db: TenantDb,
+  scope: ReportScope,
+  key: string | null,
+  closes: readonly MonthClose[],
+  firstOpen: string,
+): Promise<ReportTable[]> {
+  const first = closes[0]?.month ?? firstOpen;
+  const months: { readonly month: string; readonly profit: ReportTable }[] = [];
+  let month = scope.now.from.slice(0, 7);
+  for (; month <= scope.now.to.slice(0, 7); month = monthAfter(month)) {
+    if (month < first) continue;
+    const end = monthEnd(month) < scope.now.to ? monthEnd(month) : scope.now.to;
+    const { now } = periodsOf(monthStart(month), end);
+    // Beside itself: the month before has its own column.
+    const own: ReportScope = { ...scope, now, before: now };
+    const profit = (await readTables(db, 'profit', own, key, closes, firstOpen)).find(
+      (table) => table.id === 'profit',
+    );
+    if (profit !== undefined) months.push({ month, profit });
+  }
+  const cell = (table: ReportTable, line: string) =>
+    table.rows.find((row) => row.key === line)?.values[0] ?? 0;
+  const lines = [...PROFIT_LINES, 'correction' as const].filter((line) =>
+    months.some(({ profit }) => cell(profit, line) !== 0),
+  );
+  if (months.length === 0) return [];
+  const rowOf = (row: Pick<ReportRow, 'key' | 'label' | 'term'>, values: number[]): ReportRow => ({
+    ...row,
+    values: [...values, values.reduce((sum, value) => sum + value, 0)],
+    before: [...values.map(() => null), null],
+  });
+  return [
+    {
+      id: 'months',
+      columns: [
+        { id: 'line', unit: 'text', compares: false },
+        ...months.map((one): ReportColumn => ({
+          id: 'month',
+          unit: 'rupiah',
+          compares: false,
+          month: one.month,
+        })),
+        { id: 'amount', unit: 'rupiah', compares: false },
+      ],
+      rows: lines.map((line) =>
+        rowOf(
+          { key: line, label: '', term: `line.${line}` },
+          months.map(({ profit }) => cell(profit, line)),
+        ),
+      ),
+      total: rowOf(
+        { key: '', label: 'Total', term: 'netProfit' },
+        months.map(({ profit }) => profit.total?.values[0] ?? 0),
+      ),
+      snapshot: false,
+    },
+  ];
 }
 
 /**
@@ -646,13 +724,18 @@ export async function runReport(
     stores: stores.map((store) => ({ id: store.id, name: store.name })),
     today,
     ...(req.open === undefined
-      ? { tables: await readTables(db, req.report, scope, key, closes, firstOpen) }
+      ? {
+          tables:
+            req.report === 'months'
+              ? await monthsReport(db, scope, key, closes, firstOpen)
+              : await readTables(db, req.report, scope, key, closes, firstOpen),
+        }
       : await recordsOf(
           db,
           scope,
           req.open,
-          req.open.table === 'profit'
-            ? await profitBooks(db, scope, req.open.row, key, closes, firstOpen)
+          req.open.table === 'profit' || req.open.table === 'costs'
+            ? await profitBooks(db, scope, req.open.table, req.open.row, key, closes, firstOpen)
             : { stretches: [now] },
         ).then(({ table, cut }) => ({ tables: [table], cut }))),
     ...(req.report === 'tax'

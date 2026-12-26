@@ -47,7 +47,9 @@ const otherMoneyIn = (row: MoneyEntryRow, ref: string): boolean =>
   row.voidedAt === null &&
   !row.amountHidden &&
   (row.toAccount === ref ||
-    (row.kind === 'cash_moved' && row.subKind === 'income' && row.drawer === ref) ||
+    (row.kind === 'cash_moved' &&
+      (row.subKind === 'income' || row.subKind === 'float') &&
+      row.drawer === ref) ||
     (isPayout(row.kind) && row.account === ref && PAYOUT_DIRECTION[row.kind] === 'in'));
 
 export const claimOf = ({

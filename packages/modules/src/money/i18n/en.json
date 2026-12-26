@@ -36,6 +36,7 @@
     "depositKasbonRecorded": "Missing deposit made a kasbon",
     "bookRecorded": "Bookkeeping entry recorded",
     "bookVoided": "Bookkeeping entry cancelled",
+    "loanDueSet": "Loan instalment set",
     "feeRateSet": "Bank fee set",
     "centralFeeRateSet": "Shared bank fee set",
     "bankFeeRecorded": "Bank fee recorded",
@@ -229,6 +230,8 @@
     "transferIn": "In from drawer",
     "income": "Other money in",
     "fromBank": "Move from account",
+    "ownerOut": "Taken by the owner",
+    "ownerIn": "Owner’s money in",
     "bankCharge": "Bank fee"
   },
   "count": {
@@ -264,6 +267,7 @@
     "note": "Note (optional)",
     "drawerUntouched": "The cash in the drawer does not change.",
     "paidFrom": "Paid from",
+    "takenFrom": "Taken from",
     "receivedIn": "Received in",
     "kind": "Type",
     "account": "Into account",
@@ -285,6 +289,8 @@
     "receiptHint": "If there is no receipt, photograph what was bought.",
     "hintReceipt": "Take a photo of the receipt.",
     "saved": "{kind} {amount} recorded.",
+    "savedOutOf": "{kind} {amount} from {account} saved.",
+    "savedInto": "{kind} {amount} into {account} saved.",
     "receiptTake": "Take photo",
     "receiptRetake": "Retake",
     "photoUnavailable": "Not on this device yet",
@@ -898,7 +904,9 @@
       "monthsValue": "{months} months",
       "worn": "Depreciated so far",
       "loan": "Loan amount",
-      "date": "Date"
+      "date": "Date",
+      "borrowed": "Borrowed on",
+      "owed": "Still owed"
     },
     "noBank": "No bank account yet. Add one in Payment methods.",
     "asOf": "As of {date}",
@@ -923,7 +931,26 @@
       "payment": "Cancel payment",
       "bank": "Cancel starting balance"
     },
-    "allBanks": "Every bank account already has an opening balance."
+    "allBanks": "Every bank account already has an opening balance.",
+    "due": {
+      "set": "Set monthly instalment",
+      "change": "Change monthly instalment",
+      "title": "Instalment for {name}",
+      "explain": "Counted in the cash forecast every month until it is paid off.",
+      "amount": "Instalment per month, with interest",
+      "amountOptional": "Instalment per month, with interest (may be empty)",
+      "day": "Paid every month on day",
+      "dayExample": "Example: 5",
+      "save": "Save instalment",
+      "saved": "Monthly instalment saved.",
+      "remove": "Remove monthly instalment",
+      "removed": "Monthly instalment removed.",
+      "fact": "Monthly instalment",
+      "nextFact": "Due",
+      "lateFact": "Late since",
+      "next": "Instalment {amount} due {date}",
+      "late": "Instalment {amount} overdue since {date}"
+    }
   },
   "recurring": {
     "title": "Monthly costs",
@@ -991,6 +1018,7 @@
       "salary": "Already counted: pay of {amount} {day}.",
       "thr": "Already counted: THR of {amount} {day}.",
       "recurring": "Already counted: {name} of {amount} {day}.",
+      "loan": "Already counted: the {name} instalment of {amount} {day}.",
       "outside": "Already counted: outside repair by {name}, {amount} {day}."
     },
     "most": "To stay safe, take out at most {amount}.",

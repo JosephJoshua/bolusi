@@ -1036,7 +1036,10 @@ export interface MoneyOwnerEntries {
   amount: Int8;
   createdAt: Int8;
   createdBy: string;
+  dueDay: number | null;
+  dueFrom: string | null;
   id: string;
+  installment: Int8 | null;
   interest: Int8 | null;
   kind: string;
   lifeMonths: number | null;

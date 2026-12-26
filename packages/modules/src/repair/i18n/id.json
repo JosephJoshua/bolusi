@@ -1480,6 +1480,11 @@
       "other": "Pembayaran lain",
       "someone": "Karyawan lain"
     },
+    "refundedTwice": {
+      "title": "Uang dikembalikan dua kali",
+      "note": "{name} juga mengembalikan {amount} ({time}). Cek apakah pelanggan menerima uangnya dua kali, lalu minta kembali kelebihannya.",
+      "other": "Pengembalian lain"
+    },
     "countRedone": {
       "title": "Selisih kas berkurang tanpa diselesaikan",
       "note": "Selisih sebelumnya belum selesai. Cek uang di laci kas."

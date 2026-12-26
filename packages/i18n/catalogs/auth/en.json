@@ -1420,6 +1420,7 @@
       "salary": "pay",
       "thr": "THR",
       "recurring": "recurring costs",
+      "loan": "loan instalments",
       "outside": "outside repairs",
       "stock": "buying stock",
       "costs": "daily costs",
@@ -1454,7 +1455,7 @@
     },
     "coming": "To pay",
     "comingTotal": "30-day total",
-    "comingNone": "No bills, pay or recurring costs within 30 days.",
+    "comingNone": "No bills, pay, recurring costs or loan instalments within 30 days.",
     "salary": "Pay for {count} staff",
     "thr": "THR for {count} staff",
     "bills": "Bills: {count}",
@@ -1475,7 +1476,7 @@
     "weekCosts": "Daily costs",
     "weekStock": "Buying stock",
     "weekOwner": "Taken by the owner",
-    "weekHint": "Pay, bills and recurring costs come on top.",
+    "weekHint": "Pay, bills, recurring costs and loan instalments come on top.",
     "owingNote": "Customer debts of {amount} are not counted, as it is not certain when they will be paid.",
     "settings": {
       "title": "Forecast settings",
@@ -1511,7 +1512,8 @@
       "unavailable": "The cash forecast could not be counted. Try again."
     },
     "closesSafe": "Enough to reach the safe limit",
-    "openAt": "See at {store}"
+    "openAt": "See at {store}",
+    "loan": "Loan instalment"
   },
   "reports": {
     "title": "Reports",
@@ -1522,6 +1524,7 @@
       "cashflow": "Cash flow",
       "balance": "Balance",
       "profit": "Profit",
+      "months": "Profit by month",
       "stores": "Stores",
       "money": "Payments",
       "sales": "Sales",
@@ -1537,6 +1540,7 @@
       "cashflow": "Cash flow",
       "balance": "Balance sheet",
       "profit": "Profit and loss",
+      "months": "Profit by month",
       "stores": "Store comparison",
       "money": "Payments",
       "sales": "Sales",
@@ -1551,6 +1555,7 @@
       "cashflow": "Cash flow",
       "balance": "Balance sheet",
       "profit": "Profit and loss",
+      "months": "Profit and loss",
       "stores": "Store comparison",
       "money": "Payments",
       "sales": "Sales",
@@ -1585,6 +1590,7 @@
       "profit": "Income counts when a repair is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
       "cashflow": "Money from customers is after refunds.",
+      "months": "In rupiah. The last column adds up every month. A closed month stays as it was when closed.",
       "stockCard": "Damaged stock is not counted. Opening stock includes each item’s first count.",
       "stockCardStores": "Damaged stock is not counted. Pick one store to see each item. Opening stock includes each item’s first count.",
       "returnTypes": "Back without a claim: the same phone in again within 30 days for the same repair.",
@@ -1681,6 +1687,8 @@
       "stockLosses": "Stock differences",
       "slowItems": "Slow parts",
       "profit": "Details",
+      "costs": "Store costs by category",
+      "months": "By month",
       "unpriced": "No buy price yet",
       "assets": "Assets",
       "debts": "Liabilities",
@@ -1771,6 +1779,10 @@
       "assetsTotal": "Total assets",
       "debtsTotal": "Total liabilities",
       "netProfit": "Net profit",
+      "cost": {
+        "other": "Other",
+        "otherAndPay": "Pay and other costs"
+      },
       "line": {
         "revenue": "Repair income",
         "sales": "Goods sold",
@@ -1924,7 +1936,8 @@
     "shownOf": "{shown} of {total}",
     "newShort": "From 0",
     "before": "Was {before}",
-    "unpricedBoth": "Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost."
+    "unpricedBoth": "Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost.",
+    "monthsHint": "A closed month stays as it was when closed."
   },
   "web": {
     "push": {

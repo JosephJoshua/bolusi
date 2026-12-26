@@ -26,6 +26,7 @@ export function opensAhead(runtime: Permissions): boolean {
 /** What a report is counted from as a whole; one with none here shows each figure to who reads it. */
 const REPORT_PERMISSIONS: Partial<Record<ReportId, readonly string[]>> = {
   profit: [INVENTORY_PERMISSION.readCost],
+  months: [INVENTORY_PERMISSION.readCost],
   balance: [INVENTORY_PERMISSION.readCost],
   cashflow: [INVENTORY_PERMISSION.readCost],
   accountant: [INVENTORY_PERMISSION.readCost],

@@ -38,7 +38,7 @@ import {
 import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
 import { groupBy } from '../group-by.js';
-import { profitStores, seesPay } from './profit.js';
+import { NO_CATEGORY, profitStores, seesPay } from './profit.js';
 import { AGES, ageOf, customersInDebt } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
@@ -917,7 +917,9 @@ async function profitLines(
   { stretches, comesTo }: ProfitBooks,
 ): Promise<Listed> {
   const known = [...PROFIT_LINES, 'correction', ''] as readonly string[];
-  if (!known.includes(open.row)) throw new ApiError('VALIDATION_FAILED');
+  if (open.table === 'profit' && !known.includes(open.row)) {
+    throw new ApiError('VALIDATION_FAILED');
+  }
   const { ids } = await profitStores(scope);
   if (ids.length === 0) throw new ApiError('PERMISSION_DENIED');
   if (open.row === 'correction' && comesTo === undefined)
@@ -964,9 +966,13 @@ async function profitRecords(
   // Someone who does not see pay reads it inside Biaya toko, and no payout on its own.
   const pay = await seesPay(scope);
   if (!pay && open.row === 'salaries') throw new ApiError('PERMISSION_DENIED');
+  // Biaya toko's categories are its records alone, one category's or all.
+  const category = open.table === 'costs' && open.row !== '' ? open.row : null;
   const asked = (line: ProfitLine) =>
-    (open.row === '' || open.row === 'correction' || open.row === line) &&
-    (pay || line !== 'salaries');
+    open.table === 'costs'
+      ? line === 'costs'
+      : (open.row === '' || open.row === 'correction' || open.row === line) &&
+        (pay || line !== 'salaries');
   const accounts = [...PROFIT_ACCOUNTS].filter(([, line]) => asked(line)).map(([id]) => id);
 
   // The ledger's lines, one per Kas record, netted over the days (a void reverses in its month).
@@ -990,6 +996,11 @@ async function profitRecords(
             ])
             .where('l.storeId', 'in', ids)
             .where('l.account', 'in', accounts)
+            .where(
+              category === null
+                ? sql<boolean>`TRUE`
+                : sql<boolean>`COALESCE(e.category, ${NO_CATEGORY}) = ${category}`,
+            )
             .where(late ? takenIn(lineTakenAt, stretch) : sql<boolean>`TRUE`),
           'l.at',
           stretch,
@@ -1012,7 +1023,7 @@ async function profitRecords(
   // The owners' book: interest paid on a loan, named by the loan (money books.ts), and what a bank
   // kept of a method's payments or took for a transfer, named by the method.
   const owners =
-    accounts.length === 0
+    accounts.length === 0 || (category !== null && category !== NO_CATEGORY)
       ? []
       : await inPeriod(
           db
@@ -1370,7 +1381,7 @@ async function listOf(
   switch (open.column) {
     case 'payments':
     case 'amount':
-      return open.table === 'profit'
+      return open.table === 'profit' || open.table === 'costs'
         ? profitLines(db, scope, open, books)
         : payments(db, scope, open);
     case 'returned':

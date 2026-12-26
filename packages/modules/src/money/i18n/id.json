@@ -36,6 +36,7 @@
     "depositKasbonRecorded": "Setoran hilang dijadikan kasbon",
     "bookRecorded": "Pembukuan dicatat",
     "bookVoided": "Pembukuan dibatalkan",
+    "loanDueSet": "Cicilan pinjaman diatur",
     "feeRateSet": "Biaya bank diatur",
     "centralFeeRateSet": "Biaya bank pusat diatur",
     "bankFeeRecorded": "Biaya bank dicatat",
@@ -229,6 +230,8 @@
     "transferIn": "Pindah dari laci",
     "income": "Uang masuk lain",
     "fromBank": "Pindah dari rekening",
+    "ownerOut": "Diambil pemilik",
+    "ownerIn": "Modal dari pemilik",
     "bankCharge": "Biaya bank"
   },
   "count": {
@@ -264,6 +267,7 @@
     "note": "Keterangan (opsional)",
     "drawerUntouched": "Uang di laci kas tidak berubah.",
     "paidFrom": "Dibayar dari",
+    "takenFrom": "Diambil dari",
     "receivedIn": "Diterima di",
     "kind": "Jenis",
     "account": "Ke rekening",
@@ -285,6 +289,8 @@
     "receiptHint": "Jika tidak ada nota, foto barang yang dibeli.",
     "hintReceipt": "Ambil foto nota dulu.",
     "saved": "{kind} {amount} dicatat.",
+    "savedOutOf": "{kind} {amount} dari {account} disimpan.",
+    "savedInto": "{kind} {amount} ke {account} disimpan.",
     "receiptTake": "Ambil foto",
     "receiptRetake": "Foto ulang",
     "photoUnavailable": "Belum ada di perangkat ini",
@@ -898,7 +904,9 @@
       "monthsValue": "{months} bulan",
       "worn": "Sudah disusutkan",
       "loan": "Jumlah pinjaman",
-      "date": "Tanggal"
+      "date": "Tanggal",
+      "borrowed": "Tanggal pinjam",
+      "owed": "Sisa pinjaman"
     },
     "noBank": "Belum ada rekening bank. Tambahkan di Metode pembayaran.",
     "asOf": "Per {date}",
@@ -923,7 +931,26 @@
       "payment": "Batalkan pembayaran",
       "bank": "Batalkan saldo awal"
     },
-    "allBanks": "Semua rekening bank sudah punya saldo awal."
+    "allBanks": "Semua rekening bank sudah punya saldo awal.",
+    "due": {
+      "set": "Atur cicilan bulanan",
+      "change": "Ubah cicilan bulanan",
+      "title": "Cicilan bulanan {name}",
+      "explain": "Dihitung di Perkiraan uang setiap bulan sampai lunas.",
+      "amount": "Cicilan per bulan, termasuk bunga",
+      "amountOptional": "Cicilan per bulan, termasuk bunga (boleh kosong)",
+      "day": "Dibayar setiap tanggal",
+      "dayExample": "Contoh: 5",
+      "save": "Simpan cicilan",
+      "saved": "Cicilan bulanan disimpan.",
+      "remove": "Hapus cicilan bulanan",
+      "removed": "Cicilan bulanan dihapus.",
+      "fact": "Cicilan bulanan",
+      "nextFact": "Jatuh tempo",
+      "lateFact": "Terlambat sejak",
+      "next": "Cicilan {amount} jatuh tempo {date}",
+      "late": "Cicilan {amount} lewat jatuh tempo {date}"
+    }
   },
   "recurring": {
     "title": "Biaya rutin",
@@ -991,6 +1018,7 @@
       "salary": "Termasuk gaji {amount} {day}.",
       "thr": "Termasuk THR {amount} {day}.",
       "recurring": "Termasuk {name} {amount} {day}.",
+      "loan": "Termasuk cicilan {name} {amount} {day}.",
       "outside": "Termasuk servis luar {name} {amount} {day}."
     },
     "most": "Maksimal {amount} agar tetap aman.",

@@ -1,6 +1,7 @@
 // "Peralatan dan pinjaman": the owners' guided entries (books.ts) as the phone and the PC show them,
 // the same lists and forms on both. Each app only draws them.
 import { formatDay, formatDayInText, formatMoney } from '@bolusi/i18n';
+import { storeDayOf } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -9,15 +10,20 @@ import type { BookEntryRow } from './book-entries.js';
 import { BOOK_OPENING, BOOK_OWNER, MAX_LIFE_MONTHS, wornDown, type BookKind } from './books.js';
 import { MAX_REASON, paymentAccountIdOf, paymentAccountRef } from './constants.js';
 import { tm, type MoneyKey } from './i18n.js';
+import { nextInstallment, type Installment, type LoanDue } from './loan-due.js';
 import { rupiah } from './payment-entry.js';
 import type { PaymentAccountRow } from './queries.js';
+import { RECURRING_DUE_DAY_MAX } from './recurring.js';
 import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
 
-/** This store's entries and bank accounts, kept live; null until both are read. */
-export function useBooks(): {
+/** A store's entries and its bank accounts. */
+export interface Books {
   readonly entries: readonly BookEntryRow[];
   readonly banks: readonly PaymentAccountRow[];
-} | null {
+}
+
+/** This store's, kept live; null until both are read. */
+export function useBooks(): Books | null {
   const state = useMoneyQuery(
     async (rt) => ({
       entries: (await rt.query('bookEntries', { includeVoided: true })).rows,
@@ -69,7 +75,30 @@ export interface BookRow {
   readonly facts: string;
 }
 
-function rowOf(entry: BookEntryRow, banks: readonly PaymentAccountRow[], now: number): BookRow {
+const dayAt = (day: string): number => Date.parse(`${day}T00:00:00Z`);
+
+/** A loan's next instalment, late or to come. */
+function nextOf(
+  loan: BookEntryRow,
+  entries: readonly BookEntryRow[],
+  now: number,
+): Installment | null {
+  if (loan.due === null) return null;
+  const today = storeDayOf(now);
+  return nextInstallment(
+    {
+      due: loan.due,
+      from: loan.dueFrom ?? today,
+      owed: loan.owed ?? 0,
+      paidOn: entries
+        .filter((other) => other.loanId === loan.id && other.voidedAt === null)
+        .map((other) => storeDayOf(other.createdAt)),
+    },
+    today,
+  );
+}
+
+function rowOf(entry: BookEntryRow, { entries, banks }: Books, now: number): BookRow {
   const when = formatDayInText(entry.createdAt);
   switch (entry.kind) {
     case 'equipment_bought': {
@@ -89,14 +118,22 @@ function rowOf(entry: BookEntryRow, banks: readonly PaymentAccountRow[], now: nu
         }),
       };
     }
-    case 'loan_received':
+    case 'loan_received': {
+      const next = nextOf(entry, entries, now);
       return {
         entry,
         title: entry.name ?? '',
         figure: formatMoney(entry.owed ?? 0),
         figureLabel: tm(entry.owed === 0 ? 'money.book.paidOff' : 'money.book.owed'),
-        facts: tm('money.book.loanFacts', { amount: formatMoney(entry.amount), date: when }),
+        facts:
+          next === null
+            ? tm('money.book.loanFacts', { amount: formatMoney(entry.amount), date: when })
+            : tm(next.dueOn < storeDayOf(now) ? 'money.book.due.late' : 'money.book.due.next', {
+                amount: formatMoney(next.amount),
+                date: formatDayInText(dayAt(next.dueOn)),
+              }),
       };
+    }
     default:
       return {
         entry,
@@ -152,7 +189,7 @@ export function bookSections(
     ),
     rows: entries
       .filter((entry) => entry.voidedAt === null && SECTION_OF[entry.kind] === section.id)
-      .map((entry) => rowOf(entry, banks, now)),
+      .map((entry) => rowOf(entry, { entries, banks }, now)),
   }));
 }
 
@@ -240,6 +277,8 @@ export interface BookForm {
   /** A loan payment's interest, beside what pays the loan down. */
   readonly interest: string | null;
   readonly setInterest: (digits: string) => void;
+  /** A new loan's monthly instalment, which may be left empty. */
+  readonly due: LoanDueFields | null;
   /** Equipment's months of use. */
   readonly months: string | null;
   readonly setMonths: (digits: string) => void;
@@ -293,7 +332,7 @@ const TITLE: Readonly<Record<BookKind, MoneyKey>> = {
  */
 export function useBookForm(
   kind: BookKind,
-  books: NonNullable<ReturnType<typeof useBooks>>,
+  books: Books,
   loan?: BookEntryRow | undefined,
 ): BookForm {
   const runtime = useMoneyRuntime();
@@ -316,6 +355,7 @@ export function useBookForm(
     sources.length === 1 ? sources[0]!.value : null,
   );
   const [tried, setTried] = useState(false);
+  const due = useLoanDueFields(null, false);
   const named = kind === 'equipment_bought' || kind === 'loan_received';
   const before = source === BOOK_OPENING;
   const typedAmount = rupiah(amount) ?? 0;
@@ -341,7 +381,13 @@ export function useBookForm(
         ? tm('money.book.problem.months', { max: MAX_LIFE_MONTHS })
         : null;
   const sourceProblem = source === null ? tm('money.book.problem.source') : null;
-  const problems = [nameProblem, amountProblem, monthsProblem, sourceProblem];
+  const problems = [
+    nameProblem,
+    amountProblem,
+    monthsProblem,
+    sourceProblem,
+    ...(kind === 'loan_received' ? [due.amountProblem, due.dayProblem] : []),
+  ];
 
   const amountLabel = ((): string => {
     switch (kind) {
@@ -384,7 +430,12 @@ export function useBookForm(
       ...(kind === 'loan_paid' ? { loanId: loan!.id, interest: typedInterest } : {}),
     };
     void runner
-      .run(() => runtime.run('recordBookEntry', { entry }))
+      .run(() =>
+        runtime.run('recordBookEntry', {
+          entry,
+          ...(kind === 'loan_received' && due.typed !== null ? { due: due.typed } : {}),
+        }),
+      )
       .then((result) => {
         if (result !== undefined) onDone(tm(SAVED[kind]));
       });
@@ -404,6 +455,7 @@ export function useBookForm(
     amountError: tried ? amountProblem : null,
     interest: kind === 'loan_paid' ? interest : null,
     setInterest,
+    due: kind === 'loan_received' ? due.fields(tried) : null,
     months: kind === 'equipment_bought' ? months : null,
     setMonths,
     monthsLabel: tm(before ? 'money.book.months.left' : 'money.book.months.life'),
@@ -423,9 +475,91 @@ export function useBookForm(
       name !== '' ||
       amount !== '' ||
       interest !== '' ||
+      due.dirty ||
       months !== '' ||
       (sources.length > 1 && source !== null),
     save,
+  };
+}
+
+/** The two fields a loan's instalment is typed in. */
+export interface LoanDueFields {
+  readonly amount: string;
+  readonly setAmount: (digits: string) => void;
+  readonly amountError: string | null;
+  readonly day: string;
+  readonly setDay: (digits: string) => void;
+  readonly dayError: string | null;
+}
+
+/** Both fields filled, or, unless `required`, neither. */
+function useLoanDueFields(saved: LoanDue | null, required: boolean) {
+  const [amount, setAmount] = useState(saved === null ? '' : String(saved.installment));
+  const [day, setDay] = useState(saved === null ? '' : String(saved.day));
+  const typedAmount = rupiah(amount) ?? 0;
+  const typedDay = rupiah(day) ?? 0;
+  const wanted = required || typedAmount > 0 || day !== '';
+  const amountProblem = wanted && typedAmount === 0 ? tm('money.book.problem.amount') : null;
+  const dayProblem =
+    wanted && (typedDay < 1 || typedDay > RECURRING_DUE_DAY_MAX)
+      ? tm('money.recurring.badDay')
+      : null;
+  return {
+    amountProblem,
+    dayProblem,
+    typed:
+      wanted && amountProblem === null && dayProblem === null
+        ? { day: typedDay, installment: typedAmount }
+        : null,
+    dirty:
+      amount !== (saved === null ? '' : String(saved.installment)) ||
+      day !== (saved === null ? '' : String(saved.day)),
+    fields: (tried: boolean): LoanDueFields => ({
+      amount,
+      setAmount,
+      amountError: tried ? amountProblem : null,
+      day,
+      setDay: (text) => setDay(text.replace(/\D/g, '').slice(0, 2)),
+      dayError: tried ? dayProblem : null,
+    }),
+  };
+}
+
+export interface LoanDueForm {
+  readonly title: string;
+  readonly runner: ActionRunner;
+  readonly due: LoanDueFields;
+  readonly dirty: boolean;
+  readonly save: (onDone: (notice: string) => void) => void;
+  /** Takes the instalment off; null while none is set. */
+  readonly remove: ((onDone: (notice: string) => void) => void) | null;
+}
+
+/** Sets a loan's monthly instalment, changes it, or takes it off. */
+export function useLoanDueForm(loan: BookEntryRow): LoanDueForm {
+  const runtime = useMoneyRuntime();
+  const runner = useActionRunner();
+  const [tried, setTried] = useState(false);
+  const due = useLoanDueFields(loan.due, true);
+  const send = (next: LoanDue | null, onDone: (notice: string) => void): void => {
+    void runner
+      .run(() => runtime.run('setLoanDue', { loanId: loan.id, due: next }))
+      .then((result) => {
+        if (result !== undefined) {
+          onDone(tm(next === null ? 'money.book.due.removed' : 'money.book.due.saved'));
+        }
+      });
+  };
+  return {
+    title: tm('money.book.due.title', { name: loan.name ?? '' }),
+    runner,
+    due: due.fields(tried),
+    dirty: due.dirty,
+    save: (onDone) => {
+      setTried(true);
+      if (due.typed !== null) send(due.typed, onDone);
+    },
+    remove: loan.due === null ? null : (onDone) => send(null, onDone),
   };
 }
 
@@ -482,8 +616,8 @@ export function bookHeadline(
       };
     case 'loan_received':
       return entry.owed === 0
-        ? { label: tm('money.book.owed'), value: tm('money.book.paidOff') }
-        : { label: tm('money.book.owed'), value: formatMoney(entry.owed ?? 0) };
+        ? { label: tm('money.book.fact.owed'), value: tm('money.book.paidOff') }
+        : { label: tm('money.book.fact.owed'), value: formatMoney(entry.owed ?? 0) };
     default:
       return { label: tm('money.book.startedWith'), value: formatMoney(entry.amount) };
   }
@@ -492,7 +626,7 @@ export function bookHeadline(
 /** An entry's other details, label beside value, under its headline. */
 export function bookFacts(
   entry: BookEntryRow,
-  banks: readonly PaymentAccountRow[],
+  { entries, banks }: Books,
   now: number,
 ): readonly { readonly label: string; readonly value: string }[] {
   const fact = (label: MoneyKey, value: string) => ({ label: tm(label), value });
@@ -518,8 +652,27 @@ export function bookFacts(
         date,
       ];
     }
-    case 'loan_received':
-      return [fact('money.book.fact.loan', formatMoney(entry.amount)), source, date];
+    case 'loan_received': {
+      const next = nextOf(entry, entries, now);
+      return [
+        ...(entry.due === null
+          ? []
+          : [fact('money.book.due.fact', formatMoney(entry.due.installment))]),
+        ...(next === null
+          ? []
+          : [
+              fact(
+                next.dueOn < storeDayOf(now)
+                  ? 'money.book.due.lateFact'
+                  : 'money.book.due.nextFact',
+                formatDay(dayAt(next.dueOn)),
+              ),
+            ]),
+        fact('money.book.fact.loan', formatMoney(entry.amount)),
+        source,
+        fact('money.book.fact.borrowed', formatDay(entry.createdAt)),
+      ];
+    }
     default:
       return [date];
   }

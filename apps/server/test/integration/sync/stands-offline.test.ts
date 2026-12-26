@@ -866,6 +866,44 @@ test('once the counter heard of the new fee, or while the work goes on, the DP w
   expect(await flags()).toEqual([]);
 });
 
+test('one DP given back on two devices offline: both stand, and the second is flagged', async () => {
+  const s = await cancelledForFree(7545);
+  expect(await s.pushPhone(10, [cashBack(0x550, 100_000)])).toEqual(['accepted']);
+  expect(await s.pushPc(30, [cashBack(0x551, 100_000)])).toEqual(['accepted']);
+  expect(await drawer()).toBe(-100_000);
+  expect(await flags()).toEqual([{ key: MONEY_CONFLICT_KEY.refundedTwice, entityId: id(0x551) }]);
+  // Heard of, nobody gives it back a third time; nor more than the device knew came in.
+  await s.pcHears(40);
+  expect(await s.pushPc(50, [cashBack(0x552, 100_000)])).toEqual(['money.refusal.refundAbovePaid']);
+});
+
+test('a counter offline gives back no more than it knew was left, and two parts of a DP are no double', async () => {
+  const s = await cancelledForFree(7546);
+  await s.pushPhone(10, [cashBack(0x553, 40_000)]);
+  expect(await s.pushPc(30, [cashBack(0x554, 150_000)])).toEqual(['money.refusal.refundAbovePaid']);
+  expect(await s.pushPc(31, [cashBack(0x555, 60_000)])).toEqual(['accepted']);
+  expect(await flags()).toEqual([]);
+  expect(await drawer()).toBe(0);
+});
+
+test('two owners offline each give a whole bill back: both stand whole, flagged once', async () => {
+  const s = await store(7547);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await db.updateTable('repairTickets').set({ outcome: 'repaired' }).execute();
+  await s.pushPc(1, [
+    money(0x560, 'money.charge_recorded', { amount: 650_000, account: 'service_revenue' }),
+    cashIn(0x561, 650_000),
+  ]);
+  await s.pushPhone(2, []);
+  const whole = (n: number, amount: number) => [
+    money(n, 'money.charge_reduced', { amount, reason: 'Batal', forRefund: true }),
+    cashBack(n + 1, amount, { reducedBy: id(n) }),
+  ];
+  expect(await s.pushPhone(10, whole(0x562, 650_000))).toEqual(ACCEPTED);
+  expect(await s.pushPc(30, whole(0x564, 600_000))).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: MONEY_CONFLICT_KEY.refundedTwice, entityId: id(0x565) }]);
+});
+
 test('two owners change the fee of a phone gone home: the first stands, fee and bill agree', async () => {
   const s = await store(7542);
   await seedRepairTicket(db, s.pc, TICKET);

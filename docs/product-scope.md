@@ -2291,6 +2291,27 @@ The owner chose these six from the audit's list of what was missing.
   what the store owes falls by what they cost the store, and the Gudang's owner sees each arrival in
   Perlu dicek.
 
+## Kas, bank and reports: what was missing (2026-12-26)
+
+Joseph chose all eleven missing features of the Kas audit.
+
+- **A second refund made offline stands and is flagged.** Two phones that each gave the same money
+  back both keep their refund, since the cash is gone. The second shows in Perlu dicek as "Uang
+  dikembalikan dua kali", with whose the other is. Online, a refund above what came in is still
+  refused.
+- **The owner's money goes in and out of a bank account.** "Diambil pemilik" and "Modal dari
+  pemilik" may name a bank account as well as a drawer. Owners only; the record is in the owners'
+  Kas history, moves no drawer, counts in no drawer count and is neither cost nor income.
+- **"Biaya toko per kategori" stands under Untung rugi**, on screen and in Excel: each category
+  beside the period before, the largest first, those without a category last. It adds up to the
+  "Biaya toko" line. Whoever may not read pay sees pay folded into the last row, as everywhere.
+- **"Untung per bulan"** shows the year's profit lines with a column per month and a total. A closed
+  month reads as it was closed, and what came in late for it is in "Koreksi bulan lalu" of the first
+  open month. It needs the right to see buying prices.
+- **A loan may have a monthly instalment and a due day** (1 to 28), set with the loan or later. A
+  payment answers the due date nearest to it. Unpaid instalments count in Perkiraan uang on their
+  day, late ones today, at most two months back; payments on such a loan are then no usual cost.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

@@ -163,6 +163,7 @@ const MATRIX: readonly Row[] = [
   { screen: 'reports', state: 'staff', testId: 'reports-table-staff', text: 'Maria Kaisiepo' },
   { screen: 'reports', state: 'stock', testId: 'reports-table-stockStores', text: 'Nilai stok' },
   { screen: 'reports', state: 'profit', testId: 'reports-table-profit', text: 'Laba bersih' },
+  { screen: 'reports', state: 'months', testId: 'reports-table-months', text: 'Januari' },
   {
     screen: 'reports',
     state: 'balance',
@@ -1240,6 +1241,18 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await expect(page.getByTestId('reports-records')).toContainText('Selisih harga beli');
   await check(page, 'screens', 'reports-records-profit-stock');
   await page.getByTestId('reports-records.close').click();
+
+  // Costs by category, under the profit: a category opens its records.
+  await page.getByTestId('reports-table-costs').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-costs');
+  // Every month of the year: a month opens its lines.
+  await page.getByTestId('beranda-sections').getByText('Untung per bulan').click();
+  await expect(page.getByTestId('reports-table-months')).toContainText('Januari');
+  await check(page, 'screens', 'reports-by-month');
+  await page.locator('[data-testid^="reports-table-months-"]').nth(1).click();
+  await expect(page.getByTestId('reports-month-lines')).toContainText('Laba bersih');
+  await check(page, 'screens', 'reports-month-lines');
+  await page.getByTestId('reports-month-lines.close').click();
 
   // Neraca: what the business holds and owes at the end of the month, and what is the owner's.
   await page.getByTestId('beranda-sections').getByText('Harta & utang').click();

@@ -1745,6 +1745,7 @@ const source = {
           salary: 'gaji',
           thr: 'THR',
           recurring: 'biaya rutin',
+          loan: 'cicilan pinjaman',
           outside: 'servis di luar',
           stock: 'belanja barang',
           costs: 'biaya harian',
@@ -1776,7 +1777,7 @@ const source = {
         stores: { two: '{first} dan {second}', more: '{first} dan {count} toko lain' },
         coming: 'Yang harus dibayar',
         comingTotal: 'Jumlah 30 hari',
-        comingNone: 'Tidak ada tagihan, gaji, atau biaya rutin dalam 30 hari.',
+        comingNone: 'Tidak ada tagihan, gaji, biaya rutin, atau cicilan dalam 30 hari.',
         salary: 'Gaji {count} karyawan',
         thr: 'THR {count} karyawan',
         bills: '{count} tagihan',
@@ -1797,7 +1798,7 @@ const source = {
         weekCosts: 'Biaya harian',
         weekStock: 'Belanja barang',
         weekOwner: 'Diambil pemilik',
-        weekHint: 'Di luar gaji, tagihan, dan biaya rutin.',
+        weekHint: 'Di luar gaji, tagihan, biaya rutin, dan cicilan.',
         owingNote: 'Bon pelanggan {amount} belum dihitung karena belum pasti kapan lunas.',
         settings: {
           title: 'Pengaturan perkiraan',
@@ -1832,6 +1833,7 @@ const source = {
         },
         closesSafe: 'Cukup untuk mencapai batas aman',
         openAt: 'Lihat di {store}',
+        loan: 'Cicilan pinjaman',
       },
       reports: {
         title: 'Laporan',
@@ -1842,6 +1844,7 @@ const source = {
           cashflow: 'Uang masuk & keluar',
           balance: 'Harta & utang',
           profit: 'Untung rugi',
+          months: 'Untung per bulan',
           stores: 'Toko',
           money: 'Cara bayar',
           sales: 'Penjualan',
@@ -1857,6 +1860,7 @@ const source = {
           cashflow: 'Uang masuk & keluar',
           balance: 'Harta & utang',
           profit: 'Untung rugi',
+          months: 'Untung per bulan',
           stores: 'Perbandingan toko',
           money: 'Cara bayar',
           sales: 'Penjualan',
@@ -1871,6 +1875,7 @@ const source = {
           cashflow: 'Arus kas',
           balance: 'Neraca',
           profit: 'Laba rugi',
+          months: 'Laba rugi',
           stores: 'Perbandingan toko',
           money: 'Cara bayar',
           sales: 'Penjualan',
@@ -1907,6 +1912,8 @@ const source = {
           methods:
             'Semua uang yang diterima dari pelanggan, termasuk DP, sebelum dikurangi pengembalian dana.',
           cashflow: 'Uang dari pelanggan sudah dikurangi pengembalian dana.',
+          months:
+            'Dalam rupiah. Kolom terakhir menjumlahkan semua bulan. Bulan yang sudah ditutup tetap seperti saat ditutup.',
           stockCard:
             'Tidak termasuk stok rusak. Stok awal termasuk hitungan pertama setiap barang.',
           stockCardStores:
@@ -2008,6 +2015,8 @@ const source = {
           stockLosses: 'Selisih stok',
           slowItems: 'Barang lama tidak keluar',
           profit: 'Rincian',
+          costs: 'Biaya toko per kategori',
+          months: 'Per bulan',
           unpriced: 'Belum ada harga beli',
           assets: 'Harta',
           debts: 'Utang',
@@ -2096,6 +2105,7 @@ const source = {
           assetsTotal: 'Total harta',
           debtsTotal: 'Total utang',
           netProfit: 'Laba bersih',
+          cost: { other: 'Lainnya', otherAndPay: 'Gaji dan biaya lain' },
           line: {
             revenue: 'Pendapatan servis',
             sales: 'Penjualan barang',
@@ -2247,6 +2257,7 @@ const source = {
         before: 'Sebelumnya {before}',
         unpricedBoth:
           'Modal dan laba belum lengkap: ada barang tanpa harga beli dan {count} servis di luar tanpa biaya.',
+        monthsHint: 'Bulan yang sudah ditutup tetap seperti saat ditutup.',
       },
       web: {
         push: {
@@ -4847,6 +4858,7 @@ export const resources = {
             salary: 'pay',
             thr: 'THR',
             recurring: 'recurring costs',
+            loan: 'loan instalments',
             outside: 'outside repairs',
             stock: 'buying stock',
             costs: 'daily costs',
@@ -4878,7 +4890,7 @@ export const resources = {
           stores: { two: '{first} and {second}', more: '{first} and {count} more' },
           coming: 'To pay',
           comingTotal: '30-day total',
-          comingNone: 'No bills, pay or recurring costs within 30 days.',
+          comingNone: 'No bills, pay, recurring costs or loan instalments within 30 days.',
           salary: 'Pay for {count} staff',
           thr: 'THR for {count} staff',
           bills: 'Bills: {count}',
@@ -4900,7 +4912,7 @@ export const resources = {
           weekCosts: 'Daily costs',
           weekStock: 'Buying stock',
           weekOwner: 'Taken by the owner',
-          weekHint: 'Pay, bills and recurring costs come on top.',
+          weekHint: 'Pay, bills, recurring costs and loan instalments come on top.',
           owingNote:
             'Customer debts of {amount} are not counted, as it is not certain when they will be paid.',
           settings: {
@@ -4936,6 +4948,7 @@ export const resources = {
           },
           closesSafe: 'Enough to reach the safe limit',
           openAt: 'See at {store}',
+          loan: 'Loan instalment',
         },
         reports: {
           title: 'Reports',
@@ -4947,6 +4960,7 @@ export const resources = {
             cashflow: 'Cash flow',
             balance: 'Balance',
             profit: 'Profit',
+            months: 'Profit by month',
             stores: 'Stores',
             money: 'Payments',
             sales: 'Sales',
@@ -4962,6 +4976,7 @@ export const resources = {
             cashflow: 'Cash flow',
             balance: 'Balance sheet',
             profit: 'Profit and loss',
+            months: 'Profit by month',
             stores: 'Store comparison',
             money: 'Payments',
             sales: 'Sales',
@@ -4976,6 +4991,7 @@ export const resources = {
             cashflow: 'Cash flow',
             balance: 'Balance sheet',
             profit: 'Profit and loss',
+            months: 'Profit and loss',
             stores: 'Store comparison',
             money: 'Payments',
             sales: 'Sales',
@@ -5011,6 +5027,8 @@ export const resources = {
               'Income counts when a repair is handed over or goods are sold, including what is paid later.',
             methods: 'All money received from customers, DP included, before refunds.',
             cashflow: 'Money from customers is after refunds.',
+            months:
+              'In rupiah. The last column adds up every month. A closed month stays as it was when closed.',
             stockCard:
               'Damaged stock is not counted. Opening stock includes each item’s first count.',
             stockCardStores:
@@ -5113,6 +5131,8 @@ export const resources = {
             stockLosses: 'Stock differences',
             slowItems: 'Slow parts',
             profit: 'Details',
+            costs: 'Store costs by category',
+            months: 'By month',
             unpriced: 'No buy price yet',
             assets: 'Assets',
             debts: 'Liabilities',
@@ -5201,6 +5221,7 @@ export const resources = {
             assetsTotal: 'Total assets',
             debtsTotal: 'Total liabilities',
             netProfit: 'Net profit',
+            cost: { other: 'Other', otherAndPay: 'Pay and other costs' },
             line: {
               revenue: 'Repair income',
               sales: 'Goods sold',
@@ -5353,6 +5374,7 @@ export const resources = {
           before: 'Was {before}',
           unpricedBoth:
             'Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost.',
+          monthsHint: 'A closed month stays as it was when closed.',
         },
         web: {
           push: {

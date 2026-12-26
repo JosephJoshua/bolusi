@@ -746,6 +746,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.reports.records')).toContainText('Selisih harga beli');
     await check(`reports-profit-stock-${size}`);
     await page.keyboard.press('Escape');
+    await page.getByTestId('desktop.reports.table.costs').scrollIntoViewIfNeeded();
+    await check(`reports-costs-${size}`);
+    await page.getByRole('tab', { name: 'Untung per bulan' }).click();
+    await page.getByTestId('desktop.reports.table.months').waitFor();
+    await check(`reports-months-${size}`);
     await page.getByRole('tab', { name: 'Harta & utang' }).click();
     await page.getByTestId('desktop.reports.table.equity').waitFor();
     await check(`reports-balance-${size}`);

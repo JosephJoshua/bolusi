@@ -21,7 +21,9 @@ import {
   reportPeriodOf,
   reportStoreText,
   reportTakesDays,
-  taxYears,
+  reportByYear,
+  reportValueText,
+  reportYears,
   type ReportFigure,
   type ReportModel,
   type ReportMonthModel,
@@ -125,6 +127,10 @@ export function ReportsScreen({
     [load, report.report, report.period, report.storeId],
   );
   const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
+  // Untung per bulan: the month whose lines are open, by its column.
+  const [monthShown, setMonthShown] = useState<string | null>(null);
+  const monthTable = shown?.tables.find((table) => table.id === 'months');
+  const monthColumn = monthTable?.columns.find((column) => column.key === monthShown);
   const monthForm = useMonthForm(controls.month, report.reload);
   const taxForm = useTaxForm(controls.tax, shown?.tax?.settings ?? null, report.reload);
   // The last report stays while the next loads: its rows are not the new store's or days' to open.
@@ -172,6 +178,12 @@ export function ReportsScreen({
       overlay={
         monthForm.asking !== null ? (
           <MonthSheet form={monthForm} />
+        ) : monthTable !== undefined && monthColumn !== undefined ? (
+          <MonthLinesSheet
+            table={monthTable}
+            column={monthColumn}
+            onClose={() => setMonthShown(null)}
+          />
         ) : records.figure !== null && shown !== null ? (
           <RecordsSheet figure={records.figure} records={records} range={shown.range} />
         ) : picking === 'period' ? (
@@ -212,19 +224,24 @@ export function ReportsScreen({
     >
       <View style={styles.page}>
         {sections}
-        {shown === null && stores.length === 0 ? null : report.report === 'tax' ? (
-          // Pajak counts a year: this one so far, or the whole of last year.
-          <SegmentedControl<string>
-            options={taxYears(storeDayOf(Date.now())).map((year) => ({
-              value: year.key,
-              label: year.label,
-            }))}
-            value={report.period}
-            onChange={report.setPeriod}
-            layout="fill"
-            size="compact"
-            testID="reports-tax-year"
-          />
+        {shown === null && stores.length === 0 ? null : reportByYear(report.report) ? (
+          // A year: this one so far, or the whole of last year. Pajak is every store's together.
+          <>
+            <SegmentedControl<string>
+              options={reportYears(storeDayOf(Date.now())).map((year) => ({
+                value: year.key,
+                label: year.label,
+              }))}
+              value={report.period}
+              onChange={report.setPeriod}
+              layout="fill"
+              size="compact"
+              testID="reports-tax-year"
+            />
+            {report.report === 'tax' || storeChoice.control === null ? null : (
+              <View style={styles.filters}>{storeChoice.control}</View>
+            )}
+          </>
         ) : (
           // Offline before any report came, a period alone would pick nothing to show.
           <View style={styles.filters} testID="reports-filters">
@@ -282,6 +299,7 @@ export function ReportsScreen({
                 key={`${shown.report}.${table.id}`}
                 table={table}
                 onOpen={openFigure}
+                onOpenMonth={setMonthShown}
                 file={{
                   title: `${t(`auth.reports.file.${shown.report}`)} ${table.title}`,
                   range: shown.range,
@@ -650,13 +668,57 @@ function RecordsSheet({
   );
 }
 
+/** The year Untung per bulan shows: its columns are that year's months. */
+const yearOf = (table: ReportTableModel): string => table.columns[0]!.key.slice(0, 4);
+
+/** One month of Untung per bulan, line by line, as the PC shows it in its column. */
+function MonthLinesSheet({
+  table,
+  column,
+  onClose,
+}: {
+  readonly table: ReportTableModel;
+  readonly column: ReportTableModel['columns'][number];
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const at = table.columns.indexOf(column);
+  const whole = at === table.columns.length - 1;
+  const title = `${whole ? (table.total?.label ?? '') : column.header} ${yearOf(table)}`;
+  const rows = [...table.rows, ...(table.total === null ? [] : [table.total])];
+  return (
+    <Sheet
+      title={title}
+      closeLabel={t('core.action.close')}
+      onClose={onClose}
+      testID="reports-month-lines"
+    >
+      <Rows>
+        {rows
+          .filter((row) => row === table.total || (row.cells[at]?.value ?? 0) !== 0)
+          .map((row) => (
+            <AmountRow
+              key={row.key || 'total'}
+              label={row.label}
+              value={row.cells[at]?.value ?? reportValueText('rupiah', null)}
+              strong={row === table.total}
+              testID={`reports-month-lines-${row.key || 'total'}`}
+            />
+          ))}
+      </Rows>
+    </Sheet>
+  );
+}
+
 function ReportTable({
   table,
   file,
   onOpen,
+  onOpenMonth,
 }: {
   readonly table: ReportTableModel;
   readonly file: ReportFile;
+  /** Untung per bulan: opens one month's lines. */
+  readonly onOpenMonth: (month: string) => void;
   /** Opens the records behind a figure. */
   readonly onOpen: (figure: ReportFigure) => void;
 }): React.JSX.Element {
@@ -735,6 +797,34 @@ function ReportTable({
       {noteFirst ? <Text style={styles.leadNote}>{table.note}</Text> : null}
       {table.rows.length === 0 ? (
         <Text style={styles.compared}>{t('auth.reports.emptyTable')}</Text>
+      ) : table.id === 'months' && table.total !== null ? (
+        // Twelve columns do not fit a phone: each month is a row with its profit, the newest first,
+        // and opens to its lines.
+        <>
+          <Rows>
+            {[
+              table.columns.length - 1,
+              ...table.columns
+                .map((_, at) => at)
+                .slice(0, -1)
+                .reverse(),
+            ].map((at) => {
+              const column = table.columns[at]!;
+              const whole = at === table.columns.length - 1;
+              return (
+                <AmountRow
+                  key={column.key}
+                  label={whole ? `${table.total!.label} ${yearOf(table)}` : column.header}
+                  value={reportValueText('rupiah', table.total!.cells[at]?.value ?? null)}
+                  strong={whole}
+                  onPress={() => onOpenMonth(column.key)}
+                  testID={`${testID}-${column.key}`}
+                />
+              );
+            })}
+          </Rows>
+          <Text style={styles.compared}>{t('auth.reports.monthsHint')}</Text>
+        </>
       ) : table.columns.length <= 2 ? (
         <>
           <Rows>

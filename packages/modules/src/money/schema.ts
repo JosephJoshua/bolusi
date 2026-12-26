@@ -114,6 +114,12 @@ export interface MoneyOwnerEntriesTable {
   interest: number | null;
   /** The loan a payment pays. */
   loanId: string | null;
+  /** A loan's: the day of the month its instalment is due, 1 to 28; null without a fixed day. */
+  dueDay: ColumnType<number | null, number | null | undefined, number | null>;
+  /** That instalment, interest included, integer IDR. */
+  installment: ColumnType<number | null, number | null | undefined, number | null>;
+  /** The store day instalments are asked for from, `2026-12-31`. */
+  dueFrom: ColumnType<string | null, string | null | undefined, string | null>;
   /** The bank account a move between accounts went to (bank-moves.ts). */
   toAccount: ColumnType<string | null, string | null | undefined, string | null>;
   /** The move a bank's charge was taken for. */

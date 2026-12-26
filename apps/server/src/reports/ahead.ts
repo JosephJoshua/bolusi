@@ -19,6 +19,7 @@ import {
   cashAdvice,
   cashForecast,
   paymentAccountRef,
+  loanInstallments,
   recurringUntil,
   suggestedSafe,
   type AdviceFacts,
@@ -154,9 +155,9 @@ async function pastDays(db: TenantDb, { storeIds, now }: Scope): Promise<PastDay
       case 'flow.advances':
         sums.costs -= amount;
         break;
-      // Paying a loan off goes on; a new loan is nothing to count on.
+      // Paying a loan off goes on, by its instalments when it has a day for them; a new loan is nothing to count on.
       case 'flow.loans':
-        sums.costs += Math.max(0, -amount);
+        if (!known) sums.costs += Math.max(0, -amount);
         break;
       // One store's payments to its Gudang; over the whole business the two sides meet at nothing.
       case 'flow.suppliers':
@@ -349,6 +350,25 @@ async function recurringToCome(
   return coming;
 }
 
+/** The loans' instalments, those already late included. */
+async function loansToCome(db: TenantDb, { storeIds, now }: Scope): Promise<Coming[]> {
+  const until = addDays(storeDayOf(now), FORECAST_DAYS);
+  const coming: Coming[] = [];
+  for (const storeId of storeIds) {
+    for (const one of await loanInstallments(db as never, storeId, now, until)) {
+      coming.push({
+        id: `${one.loanId}:${one.dueOn}`,
+        kind: 'loan',
+        dueOn: one.dueOn,
+        amount: one.amount,
+        storeId,
+        name: one.name,
+      });
+    }
+  }
+  return coming;
+}
+
 /**
  * Repairs these stores did for each other: what one owes another stays in the business. The
  * `outside` jobs it is owed on, and the `servisan` it is owed for.
@@ -469,7 +489,8 @@ function comingLines(known: readonly Coming[], today: string): AheadRes['coming'
   const lines = new Map<string, AheadRes['coming'][number]>();
   for (const { kind, dueOn, amount, name, storeId, id } of known) {
     if (dueOn > until) continue;
-    const key = kind === 'recurring' ? id : `${kind}:${dueOn}:${storeId}:${name ?? ''}`;
+    const key =
+      kind === 'recurring' || kind === 'loan' ? id : `${kind}:${dueOn}:${storeId}:${name ?? ''}`;
     const line = lines.get(key);
     lines.set(key, {
       kind,
@@ -492,6 +513,7 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
     ...(await billsToPay(db, scope)),
     ...(await payToCome(db, scope, settings.payday ?? PAYDAY_MONTH_END)),
     ...(await recurringToCome(db, scope)),
+    ...(await loansToCome(db, scope)),
     ...(await outsideToPay(db, scope)),
   ];
   const input: ForecastInput = {

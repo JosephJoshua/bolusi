@@ -12,6 +12,7 @@ import {
 } from '../src/sales/queries.js';
 import type { RepairHarness } from './support/repair-harness.js';
 import { runRaces, type RaceStep } from './support/races.js';
+import { refundedTwice } from './support/refunded-twice.js';
 
 const PIECES = 5;
 const PRICE = { case: 35_000, cable: 20_000 };
@@ -165,6 +166,7 @@ async function standing(h: RepairHarness, sold: Sold) {
       .reduce((sum, entry) => sum + entry.amount, 0),
     bill: money.charged - money.reduced,
     paid: money.paid,
+    refundedTwice: await refundedTwice(h, money),
     balance: money.balance,
     cases: await onHand(sold.caseId),
     cables: await onHand(sold.cableId),
@@ -194,8 +196,8 @@ function wrongWith(s: Standing, before: Standing, step: string): string[] {
     s.cases !== PIECES - 2 + back ? `${s.cases} cases in stock with ${back} back` : '',
     s.bill !== bill && s.bill !== bill - unheard ? `bills ${s.bill}` : '',
     // A swap moves the goods' value on, no money: with the payment cancelled meanwhile they owe it.
-    s.paid < 0 && step !== 'exchange' ? 'more given back than came in' : '',
-    step === GIVE_BACK && s.paid < before.paid && s.balance > 0
+    s.paid < 0 && step !== 'exchange' && !s.refundedTwice ? 'more given back than came in' : '',
+    step === GIVE_BACK && s.paid < before.paid && s.balance > 0 && !s.refundedTwice
       ? `the counter gave back ${s.balance} the customer still owes`
       : '',
     s.balance !== s.bill - s.paid ? `the balance is ${s.balance}` : '',

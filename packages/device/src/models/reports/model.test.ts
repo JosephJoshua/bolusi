@@ -18,7 +18,7 @@ import {
   reportRangeText,
   reportValueText,
   reportStoreText,
-  taxYears,
+  reportYears,
 } from './model.js';
 
 test('each quick period and a picked month cover store days up to today', () => {
@@ -444,7 +444,7 @@ test('Neraca saldo offers months and years, last year too, and a week open moves
 
 test('Pajak shows whole years: the one the picked period ends in', () => {
   const today = '2026-12-23';
-  expect(taxYears(today)).toStrictEqual([
+  expect(reportYears(today)).toStrictEqual([
     { key: 'thisYear', label: '2026' },
     { key: 'lastYear', label: '2025' },
   ]);
@@ -606,6 +606,7 @@ test('the demo reports agree with each other as the server’s do, and each figu
       return found.total?.[pick][at] ?? found.rows.reduce((sum, r) => sum + (r[pick][at] ?? 0), 0);
     };
     const line = (name: string) => figure('profit', 'profit', 'amount', `line.${name}`);
+    expect(figure('profit', 'costs', 'amount')).toBe(line('costs'));
     expect(figure('stores', 'stores', 'profit')).toBe(figure('profit', 'profit', 'amount'));
     expect(figure('stores', 'stores', 'income')).toBe(
       line('revenue') + line('sales') + line('otherIncome'),
