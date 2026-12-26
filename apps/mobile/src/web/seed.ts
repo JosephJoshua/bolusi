@@ -185,6 +185,7 @@ export function demoSyncInput(overrides: Partial<SyncStatusInput> = {}): SyncSta
     pendingOperationCount: 0,
     pendingMediaCount: 0,
     rejected: [],
+    colleagueRefusals: [],
     quarantined: [],
     media: [],
     isOffline: false,
@@ -245,6 +246,11 @@ const fastClock = () =>
     lastServerTimeReceivedAt: HARNESS_NOW,
   });
 
+const DEMO_COLLEAGUE_REFUSALS: SyncStatusInput['colleagueRefusals'] = [
+  { userId: 'u-rina', name: 'Rina', count: 4 },
+  { userId: 'u-yohanis', name: 'Yohanis Kristianus Wanggai', count: 12 },
+];
+
 /**
  * The meaningful sync-status shapes: healthy-and-synced, saved-here (ops pending), photos-pending
  * (ops sent but media still draining, FR-1138 — task 147), offline-but-safe, actively-syncing (the
@@ -287,6 +293,10 @@ export const SYNC_STATUS_STATES = {
   clockFastRefused: () => demoSyncInput({ state: fastClock(), rejected: DEMO_REJECTED }),
   // Synced, but held for the owner: calm, and not "everyone can see it".
   heldForOwner: () => demoSyncInput({ rejected: DEMO_HELD }),
+  // Colleagues whose refused work waits for them: the reader's own work is all sent.
+  colleagueRefused: () => demoSyncInput({ colleagueRefusals: DEMO_COLLEAGUE_REFUSALS }),
+  colleagueAndOwnRefused: () =>
+    demoSyncInput({ rejected: DEMO_REJECTED, colleagueRefusals: DEMO_COLLEAGUE_REFUSALS }),
   // The server no longer recognises this phone: work goes on, nothing sends until it is re-enrolled.
   unrecognised: () =>
     demoSyncInput({

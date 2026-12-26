@@ -8,6 +8,7 @@ import {
   translateRejection,
 } from '@bolusi/i18n';
 import {
+  colleagueRefusalLine,
   firstSyncLines,
   firstSyncPercent,
   heldForOwner,
@@ -332,6 +333,18 @@ function SyncStatusDialog({
             <p className="text-small text-text-muted">{t('sync.held.explain')}</p>
             <OpList rows={held} now={input.now} held />
           </section>
+        )}
+        {input.colleagueRefusals.length === 0 ? null : (
+          // Who and how much, never what: only their maker reads and redoes them.
+          <div className="flex flex-col gap-2" data-testid="desktop.sync.colleagueRefusals">
+            {input.colleagueRefusals.map((refusals) => (
+              <Banner
+                key={refusals.userId}
+                tone="warning"
+                message={colleagueRefusalLine(refusals)}
+              />
+            ))}
+          </div>
         )}
       </div>
     </Dialog>

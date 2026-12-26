@@ -63,6 +63,7 @@ import type { UpdateCheckResult } from '../../bootstrap/app-updates.js';
 import { syncChipAccessibilityLabels } from './chip-a11y.js';
 import {
   bannerCauses,
+  colleagueRefusalLine,
   firstSyncLines,
   firstSyncPercent,
   heldForOwner,
@@ -491,6 +492,24 @@ export function SyncStatusScreen({
           <Text style={styles.sectionText}>{t('sync.held.explain')}</Text>
           <OpRows rows={held} now={input.now} held onOpen={onOpenRejected} testID="sync-held" />
         </View>
+      )}
+
+      {input.colleagueRefusals.length === 0 ? null : (
+        // A colleague's refused work: who and how much, never what. Nothing here to open or redo.
+        <Rows style={[styles.rows, styles.section]} testID="sync-colleague-refusals">
+          {input.colleagueRefusals.map((refusals) => (
+            <ListRow
+              key={refusals.userId}
+              leading={
+                <View style={styles.rowIcon}>
+                  <Icon name="rejected" size={size.iconInline} color={color.danger} />
+                </View>
+              }
+              primaryText={keepNumbersWhole(colleagueRefusalLine(refusals))}
+              testID={`sync-colleague-refusals-${refusals.userId}`}
+            />
+          ))}
+        </Rows>
       )}
     </AppShell>
   );

@@ -77,6 +77,18 @@ export interface RejectedOpRow {
 }
 
 /**
+ * A colleague's refused changes on this device: that there are some, never what they were. Their
+ * maker may be off or gone, and work that never reached the records must not go unnoticed. It is not
+ * a `SyncProblem`: the person reading it has nothing to redo.
+ */
+export interface ColleagueRefusals {
+  readonly userId: string;
+  /** Null when this device no longer knows them. */
+  readonly name: string | null;
+  readonly count: number;
+}
+
+/**
  * A media row as the QUERY returns it — any `uploadStatus`, including `uploaded`.
  *
  * The input carries `uploaded` and the output does not, and that asymmetry is deliberate: §8.4's
@@ -120,7 +132,9 @@ export interface SyncStatusInput {
   readonly loopState: SyncLoopState;
   readonly pendingOperationCount: number;
   readonly pendingMediaCount: number;
+  /** The signed-in person's own. */
   readonly rejected: readonly RejectedOpRow[];
+  readonly colleagueRefusals: readonly ColleagueRefusals[];
   readonly quarantined: readonly QuarantinedOpRow[];
   readonly media: readonly MediaRow[];
   /** Connectivity (NetInfo). An INPUT, never a verdict — see the header. */
@@ -476,9 +490,14 @@ export const SYNC_TITLE_KEY = {
   attention: 'sync.status.titleAttention',
 } as const satisfies Record<SyncTitleState, string>;
 
-/** The page's title: a clock that is off is named when it is all there is to put right. */
+/**
+ * The page's title: a clock that is off is named when it is all there is to put right, and "all
+ * synced" speaks only of the reader's own work above a colleague's that was refused.
+ */
 export function syncTitleKey(input: SyncStatusInput) {
   const state = syncTitleState(input);
+  if (state === 'synced' && input.colleagueRefusals.length > 0)
+    return 'sync.status.titleYoursSynced';
   return state === 'attention' && onlyClockWrong(input)
     ? 'sync.clock.title'
     : SYNC_TITLE_KEY[state];
@@ -677,4 +696,9 @@ export function heldForOwner(input: Pick<SyncStatusInput, 'rejected'>): readonly
 /** Every refused op the rows on screen stand for, to mark checked together: never one not yet seen. */
 export function refusedOpIds(shown: readonly RejectedOpRow[]): readonly string[] {
   return shown.flatMap((row) => [row.opId, ...(row.with ?? [])]);
+}
+
+/** "Rina: 4 catatan ditolak", for whoever else is signed in on the device. */
+export function colleagueRefusalLine({ name, count }: ColleagueRefusals): string {
+  return t('sync.colleague.refused', { name: name ?? t('sync.colleague.unknown'), count });
 }

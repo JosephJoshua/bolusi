@@ -203,6 +203,8 @@ const MATRIX: readonly Row[] = [
   { screen: 'sync-status', state: 'attention', testId: 'sync-rejected-section' },
   { screen: 'sync-status', state: 'clockFast', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'clockFastRefused', testId: 'sync-clock' },
+  { screen: 'sync-status', state: 'colleagueRefused', testId: 'sync-colleague-refusals' },
+  { screen: 'sync-status', state: 'colleagueAndOwnRefused', testId: 'sync-colleague-refusals' },
   {
     screen: 'sync-status',
     state: 'unrecognised',
