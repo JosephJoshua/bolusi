@@ -157,6 +157,7 @@ const SPEC_TABLES = [
   'sales_price_history',
   'sales_price_rules',
   'sales_prices',
+  'sales_quote_down_payments',
   'sales_quote_lines',
   'sales_quotes',
   'sales_return_lines',
@@ -303,6 +304,7 @@ const SPEC_INDEXES = [
   'idx_sales_price_categories_tenant',
   'idx_sales_price_history_item',
   'idx_sales_price_rules_tenant',
+  'idx_sales_quote_down_payments_quote',
   'idx_sales_quotes_number',
   'idx_sales_quotes_written',
   'idx_sales_return_lines_sale',
@@ -403,7 +405,7 @@ describe('runClientMigrations against a fresh database', () => {
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
       103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
       122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,
-      141, 142, 143, 144, 145, 146,
+      141, 142, 143, 144, 145, 146, 147,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -548,7 +550,8 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 143, name: 'money_cost_months', applied_at: 1_700_000_000_000 },
       { version: 144, name: 'money_tax_paid', applied_at: 1_700_000_000_000 },
       { version: 145, name: 'money_bank_accounts', applied_at: 1_700_000_000_000 },
-      { version: 146, name: 'visited_people', applied_at: 1_700_000_000_000 },
+      { version: 146, name: 'sales_quote_down_payments', applied_at: 1_700_000_000_000 },
+      { version: 147, name: 'visited_people', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -565,12 +568,12 @@ describe('runner is idempotent', () => {
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
       103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
       122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,
-      141, 142, 143, 144, 145, 146,
+      141, 142, 143, 144, 145, 146, 147,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 139 }]);
+    expect(rows.rows).toEqual([{ c: 140 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);

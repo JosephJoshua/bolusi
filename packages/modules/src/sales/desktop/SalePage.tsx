@@ -69,7 +69,8 @@ import {
   typingInField,
   useScanner,
 } from '../../screen-kit/desktop/index.js';
-import { MAX_QUOTE_NOTE, MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
+import { lineCount } from '../cart-packs.js';
+import { MAX_QUOTE_NOTE, MAX_SALE_LINES } from '../constants.js';
 import { heldLines, heldWhen, paidLines } from '../held.js';
 import { paketItemsText } from '../paket-settings.js';
 import { overStock, pickStock } from '../pick-stock.js';
@@ -105,6 +106,8 @@ export interface SalePageProps {
   readonly onOpenPrinterSettings?: ((printer: PrinterKind) => void) | undefined;
   /** A sale to start for a customer picked on their page (`useSellTo`). */
   readonly sellTo?: SellTo | null | undefined;
+  /** Opens the sale of a struk scanned here; absent where this person sees no sales. */
+  readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
 }
 
 /** A dialog over the till: the till's own notes go, and one the dialog's step raises stays. */
@@ -122,12 +125,13 @@ export function SalePage({
   documentPrinter = null,
   onOpenPrinterSettings,
   sellTo = null,
+  onOpenSale,
 }: SalePageProps): React.JSX.Element {
   const sale = useSale(keeping);
   useSellTo(sale, sellTo);
   const fill = useOrderFill(sale);
   const newItem = useNewItem(sale);
-  const scanSell = useScanSell(sale);
+  const scanSell = useScanSell(sale, onOpenSale);
   // An item not in Barang yet: its form with the name searched for, then its price.
   const [addingItem, setAddingItem] = useState<string | null>(null);
   const [pricing, setPricing] = useState<{ itemId: string; name: string } | null>(null);
@@ -1073,6 +1077,7 @@ function CartPane({
                     : line.onHand !== null && overStock(line)
                       ? tsales('sales.checkout.overStock', { stock: stockText(line.onHand) })
                       : undefined;
+                const count = lineCount(line);
                 return (
                   <li
                     key={line.itemId}
@@ -1103,12 +1108,12 @@ function CartPane({
                       ) : (
                         <div className="min-w-0 flex-1">
                           <QtyField
-                            label={line.name}
+                            label={count.unit === 'piece' ? line.name : count.label}
                             labelHidden
-                            value={line.qty}
-                            onChange={(qty) => sale.setQty(line.itemId, qty)}
+                            value={count.value}
+                            onChange={(typed) => sale.setQty(line.itemId, count.pieces(typed))}
                             min={1}
-                            max={MAX_SALE_QTY}
+                            max={count.max}
                             testId={`${pane}.line.${line.itemId}.qty`}
                           />
                         </div>
@@ -1136,6 +1141,26 @@ function CartPane({
                         />
                       )}
                     </div>
+                    {sale.locked || count.units.length === 0 ? null : (
+                      <div className="mt-1 flex flex-wrap items-center gap-3">
+                        <Segmented
+                          label={tsales('sales.checkout.qtyOf', { name: line.name })}
+                          options={count.units}
+                          value={count.unit}
+                          onChange={(unit) => sale.setUnit(line.itemId, unit)}
+                          size="sm"
+                          testId={`${pane}.line.${line.itemId}.unit`}
+                        />
+                        {count.total === null ? null : (
+                          <span
+                            className="tabular text-small text-text-muted"
+                            data-testid={`${pane}.line.${line.itemId}.pieces`}
+                          >
+                            {count.total}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {lineHint === undefined ? null : (
                       <p
                         className="mt-1 text-small text-warning"

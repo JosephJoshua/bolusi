@@ -326,7 +326,56 @@ describe('Jual: a receipt with no printer picked yet', () => {
   });
 });
 
+describe('Jual: a struk that waits for paper', () => {
+  it('is still printing when its sale is opened again, so no second one goes out', async () => {
+    const printers = fakePrinters({ installed: ['Xprinter XP-Q80A'] });
+    let out: (result: { ok: true }) => void = () => undefined;
+    printers.printReceipt.mockReturnValueOnce(
+      new Promise((resolve) => {
+        out = resolve;
+      }),
+    );
+    setBridge(printers);
+    await openJual();
+    await add(OPPO);
+    await sellForCash();
+    await waitFor(() => expect(at(`${CART}.print`)).toHaveProperty('disabled', false));
+    press(`${CART}.print`);
+    await waitFor(() => expect(printers.printReceipt).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(navButton('Riwayat penjualan'));
+    fireEvent.click(
+      await screen.findByRole(
+        'row',
+        { name: (label) => /Oppo A57/.test(label) },
+        { timeout: 3_000 },
+      ),
+    );
+    const again = await screen.findByTestId('sales.desk.history.sale.print');
+    expect(again).toHaveProperty('disabled', true);
+    out({ ok: true });
+    await waitFor(() => expect(again).toHaveProperty('disabled', false));
+    expect(again.textContent).toContain('Cetak ulang');
+  });
+});
+
 describe('Jual: a USB scanner', () => {
+  it('opens the sale of a struk scanned, and the cart is there on the way back', async () => {
+    await openJual();
+    scan(BATTERY);
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    scan('J-DEMO-B1');
+    // The pane opens before its sale is read.
+    await waitFor(() =>
+      expect(screen.getByTestId('sales.desk.history.sale').textContent).toContain('J-DEMO-B1'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Kembali/ }));
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    // A number no sale here has stays in the search.
+    scan('J-DEMO-999');
+    await waitFor(() => expect(at(`${SELL}.search`)).toHaveProperty('value', 'J-DEMO-999'));
+  });
+
   it('adds its item with the cursor on a button, in a field, or nowhere', async () => {
     await openJual();
     const button = await screen.findByRole('button', { name: /^Tambah.*Charger Robot 10W/ });
