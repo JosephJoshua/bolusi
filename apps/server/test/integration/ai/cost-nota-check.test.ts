@@ -16,7 +16,7 @@ import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
 import { AiBudgetError, type AiCaller } from '../../../src/ai/budget.js';
 import { checkCostNotas, notaFlag, notaMismatch } from '../../../src/ai/cost-nota-check.js';
-import type { AiGateway } from '../../../src/ai/gateway.js';
+import { AiUnavailableError, type AiGateway } from '../../../src/ai/gateway.js';
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { LocalDiskBlobStore, mediaStorageKey } from '../../../src/media/blob-store.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
@@ -116,7 +116,8 @@ async function store(seed: number) {
       return { value: (await model.answer()) as never, model: 'scan-model', costMilliRp: 50_000 };
     },
   };
-  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => NOW });
+  const clock = { now: NOW };
+  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => clock.now });
   const surfaced: SurfacedConflict[] = [];
   const deps = {
     ...base,
@@ -210,6 +211,7 @@ async function store(seed: number) {
   return {
     world,
     calls,
+    clock,
     surfaced,
     model,
     cost,
@@ -330,13 +332,49 @@ test('a cost whose photo is still uploading waits, and a spent budget leaves it 
   await s.cost(0x51, 90_000);
   s.model.answer = () => Promise.reject(new AiBudgetError('business', s.world.tenantId));
   await s.run();
-  expect(await s.outcomes()).toEqual({});
+  expect(await s.outcomes()).toEqual({ [id(0x51)]: 'again' });
   expect(await s.flags()).toEqual([]);
 
   // The next month's budget: read and flagged.
   s.model.answer = () => Promise.resolve(NOTA);
   await s.run();
   expect((await s.flags()).map((row) => row.entityId)).toEqual([id(0x51)]);
+});
+
+test('a photo no model can read is asked about three times, never before the others, then flagged', async () => {
+  const s = await store(8108);
+  await s.cost(0x80, 40_000);
+  s.model.answer = () => Promise.reject(new AiUnavailableError('no reading', true));
+  await s.run();
+  // Not again at once, and not counted while no model can be asked at all.
+  await s.run();
+  expect(s.calls).toHaveLength(1);
+  s.clock.now += 11 * 60_000;
+  s.model.answer = () => Promise.reject(new AiUnavailableError('outage', false));
+  await s.run();
+  s.model.answer = () => Promise.reject(new AiUnavailableError('no reading', true));
+  await s.run();
+  expect(await s.outcomes()).toEqual({ [id(0x80)]: 'again' });
+  expect(await s.flags()).toEqual([]);
+
+  // Ten newer costs: all of them are read in one run, before the one that failed.
+  for (let n = 0; n < 10; n += 1) await s.cost(0x90 + n, 40_000);
+  s.clock.now += 11 * 60_000;
+  s.model.answer = () => Promise.resolve(NOTA);
+  await s.run();
+  const outcomes = await s.outcomes();
+  expect(outcomes[id(0x80)]).toBe('again');
+  expect(Object.values(outcomes).filter((one) => one === 'matches')).toHaveLength(10);
+
+  s.model.answer = () => Promise.reject(new AiUnavailableError('no reading', true));
+  await s.run();
+  expect((await s.flags()).map((row) => [row.entityId, row.notaJson])).toEqual([
+    [id(0x80), JSON.stringify({ totalRp: null, date: null })],
+  ]);
+  const asked = s.calls.length;
+  s.clock.now += 11 * 60_000;
+  await s.run();
+  expect(s.calls).toHaveLength(asked);
 });
 
 test('a voided cost is not read', async () => {

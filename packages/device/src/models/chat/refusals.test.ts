@@ -42,7 +42,7 @@ describe('what the server refused is told to the person', () => {
       'editWindowClosed',
     );
     expect(said(state)).toEqual([
-      'Perubahan “Lima.” gagal disimpan. Pesan hanya bisa diubah dalam 15 menit.',
+      'Gagal disimpan: perubahan “Lima.”. Pesan hanya bisa diubah dalam 15 menit.',
     ]);
     expect(said(state, DEMO_CHAT_DIRECT)).toHaveLength(1);
     expect(said(state, DEMO_CHAT_GROUP)).toEqual([]);
@@ -59,8 +59,9 @@ describe('what the server refused is told to the person', () => {
           'notAllowed',
         ),
       )[0]!;
-    expect(edit('Sepuluh menit lagi, sedang saya pasang.')).toContain('“Sepuluh menit lagi…”');
-    expect(edit('A'.repeat(40))).toContain(`“${'A'.repeat(24)}…”`);
+    const long = 'Sepuluh menit lagi, sedang saya pasang kembali layar pelanggan yang tadi.';
+    expect(edit(long)).toContain('“Sepuluh menit lagi, sedang saya pasang kembali layar…”');
+    expect(edit('A'.repeat(80))).toContain(`“${'A'.repeat(60)}…”`);
   });
 
   it('names a refused delete, but not the delete of a message already gone', () => {
@@ -70,7 +71,7 @@ describe('what the server refused is told to the person', () => {
       changeId: CHANGE,
       messageId: messageOf(before).id,
     };
-    expect(said(refuse(before, change, 'notAllowed'))[0]).toMatch(/gagal dihapus/);
+    expect(said(refuse(before, change, 'notAllowed'))[0]).toMatch(/^Gagal dihapus: /);
     expect(refuse(before, change, 'deleted').outbox).toEqual([]);
     expect(refuse(before, change, 'notFound').outbox).toEqual([]);
   });
@@ -109,6 +110,39 @@ describe('what the server refused is told to the person', () => {
       expect(text, change.type).toMatch(/gagal/i);
       expect(text, change.type).not.toMatch(/…|auth\./);
     }
+  });
+
+  it('names the group a message did not reach, and gives back every word of it', () => {
+    const before = start();
+    const body =
+      'Baris satu\nBaris dua yang panjang sekali supaya tidak muat di dalam pemberitahuan.';
+    const made = withChange(before, {
+      type: 'message.send',
+      changeId: CHANGE,
+      messageId: id(77_004),
+      conversationId: DEMO_CHAT_GROUP,
+      body,
+      media: [],
+      card: null,
+      replyTo: null,
+      mentions: [],
+      announcement: false,
+      sentAt: 1,
+    });
+    // Taken out of the group while it waited.
+    const state = withSyncResponse(made, syncRequestOf(made), {
+      cursor: made.cursor,
+      results: [{ changeId: CHANGE, status: 'refused', reason: 'notMember' }],
+      conversationIds: [DEMO_CHAT_DIRECT],
+      conversations: [],
+      messages: [],
+      opened: [],
+      tasks: [],
+      hasMore: false,
+    });
+    const [notice] = refusedNotices(state, namesOf(state));
+    expect(notice?.text).toContain('“Teknisi Papua Barat”');
+    expect(notice?.copy).toBe(body);
   });
 
   it('leaves a refused message in a chat the person sees to its own line', () => {

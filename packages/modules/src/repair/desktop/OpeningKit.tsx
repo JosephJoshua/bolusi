@@ -48,7 +48,10 @@ export function OpeningKitPanel(): React.JSX.Element {
     setOpen(null);
   };
   return (
-    <section className="flex flex-col gap-6 border-t border-border pt-6" data-testid={testId}>
+    <section
+      className="flex flex-col gap-6 border-t border-border pt-6 first:border-t-0 first:pt-0"
+      data-testid={testId}
+    >
       <div className="flex items-start justify-between gap-4">
         <header className="flex min-w-0 flex-col gap-1">
           <h2 className="text-title font-bold text-text">{tn('repair.opening.title')}</h2>

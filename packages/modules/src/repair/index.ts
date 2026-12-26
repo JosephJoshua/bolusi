@@ -20,7 +20,7 @@ export {
   type PlaceMapInput,
   type PlaceSections,
 } from './place-map.js';
-export { AHEAD_PERMISSIONS, opensAhead } from './ahead-access.js';
+export { AHEAD_PERMISSIONS, opensAhead, readableReports } from './ahead-access.js';
 export * from './constants.js';
 export * from './intake-options.js';
 export { builtInLabel, statusLabel } from './labels.js';
@@ -105,6 +105,7 @@ export {
   type OutsideJobMoney,
   type OutsideJobStage,
 } from './outside-jobs.js';
+export { currentHours } from './store-hours.js';
 export { asksToStop, dueMessages, ticketsMessagedAt, type DueMessage } from './auto-messages.js';
 export type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
 export type { CustomerRepliesReader } from './customer-replies.js';

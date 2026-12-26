@@ -168,9 +168,12 @@ describe('a count half typed when the phone locks', () => {
     await settle();
     expect(shown.get('money.count.discard')).not.toBeNull();
     await press(shown, 'money.count.discard.cancel');
-    // Saved from where it was left, as this sign-in's own work.
+    // Saved from where it was left, as this sign-in's own work: a drawer's first count shows what is
+    // written down as its opening money, then a second press saves it.
     await press(shown, 'money.count.primary');
     expect(await waitUntil(() => shown.query(COUNTED) === null)).toBe(true);
+    await press(shown, 'money.count.primary');
+    expect(await waitUntil(() => shown.query('money.count.primary') === null)).toBe(true);
     const counts = await fixture!.app.db.db
       .selectFrom('operations')
       .select(['userId', 'type'])

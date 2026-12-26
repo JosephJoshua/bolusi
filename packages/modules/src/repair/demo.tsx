@@ -366,12 +366,15 @@ export const DEMO_REPAIR_ROLES = {
   },
 } as const;
 
-/** A reseller's WhatsApp order ("Isi dari pesan"): one line the shop does not stock. */
+/**
+ * A reseller's WhatsApp order ("Isi dari pesan"): one line that says less than the item it may be,
+ * and one the shop does not stock.
+ */
 const DEMO_ORDER: OrderReading = {
   lines: [
     { said: 'tg a14', qty: 2, colour: null },
     { said: 'softcase iphone 13', qty: 3, colour: 'biru' },
-    { said: 'cas xiaomi 33w', qty: 1, colour: null },
+    { said: 'cas xiaomi 33w type c', qty: 1, colour: null },
     { said: 'kabel lightning 1m', qty: 2, colour: null },
   ],
 };
@@ -3803,6 +3806,14 @@ export function demoRepairRuntime(
   // A repaired phone that went home unpaid: the Kas unpaid list names its customer.
   const unpaid = tickets.find((t) => t.id === 't-9');
   const drawerChoice = memoryDrawerChoice();
+  let qrisPaidInto: string | null = null;
+  const statementQris = {
+    read: () => Promise.resolve(qrisPaidInto),
+    write: (paidInto: string) => {
+      qrisPaidInto = paidInto;
+      return Promise.resolve();
+    },
+  };
   /** Since when a servisan is owed on, as its money document says; null while it is in the store. */
   const owedSince = (documentId: string, chargedAt: number): number | null => {
     const t = tickets.find((one) => one.id === documentId);
@@ -4452,6 +4463,7 @@ export function demoRepairRuntime(
       },
       qris,
       statementElsewhere: demoStatementElsewhere(sharedBank),
+      statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
@@ -4785,6 +4797,7 @@ export function demoRepairRuntime(
       storeId: DEMO_STORE_ID,
       deviceId: 'd-demo',
       userId: actor.userId,
+      limitOf: (permission) => demoLimitOf(actor, permission),
     }),
     holds: may,
     permissionOf: (opType) =>

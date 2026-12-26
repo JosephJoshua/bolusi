@@ -35,12 +35,11 @@ import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { enforceBucket, ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
-import { lockTenantCounter } from '../oplog/server-seq.js';
 import { sendLinkOrder } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
 import { idOfRequest } from '../request-id.js';
 import { loadSystemIdentity } from '../sync/conflict-wiring.js';
-import { recordPublicWrite } from '../sync/public-write.js';
+import { writeAsServer } from '../sync/server-writes.js';
 
 /** Page loads per IP per minute: a reseller searching and reloading, many on one carrier address. */
 export const PUBLIC_ORDER_IP_PER_MINUTE = 120;
@@ -117,55 +116,55 @@ export function createPublicOrderRouter(deps: ServerDeps) {
           ? deps.newOpLogId()
           : idOfRequest(['order', link.code], request.key);
       try {
-        const answer = await deps.tenantPushQueue(tenantId, () =>
-          deps.forTenant(tenantId, async (db) => {
-            // The push pipeline's lock order: the tenant counter, then the system chain.
-            await lockTenantCounter(db, tenantId);
-            const keyStore = deps.systemKeyStore;
-            if (keyStore === undefined) throw new ApiError('INTERNAL');
-            const sent = await linkOrderNumber(
-              db as unknown as Parameters<typeof linkOrderNumber>[0],
-              link,
-              quoteId,
-            );
-            if (sent !== null) {
-              return { page: await readPage(db, link, deps.now()), number: sent, again: true };
-            }
-            const { systemDeviceId } = await loadSystemIdentity(db, tenantId, keyStore);
-            const write = await linkOrderWrite(
-              db as unknown as Parameters<typeof linkOrderWrite>[0],
-              link,
-              request,
-              { now: deps.now(), deviceId: systemDeviceId },
-            );
-            if (write.kind === 'missing') throw new ApiError('NOT_FOUND');
-            if (write.kind === 'refused') {
-              throw new Refused(write.reason, await readPage(db, link, deps.now()));
-            }
-            // Only orders that would be recorded count: fixing a refused cart is never held back.
-            enforceBucket(
-              deps.perIpStore,
-              `order-link:${link.code}`,
-              PUBLIC_ORDERS_PER_LINK_PER_MINUTE,
-              deps.now(),
-            );
-            const recorded = await recordPublicWrite(deps, db, tenantId, {
+        const answer = await writeAsServer(deps, tenantId, async (db, record) => {
+          const keyStore = deps.systemKeyStore;
+          if (keyStore === undefined) throw new ApiError('INTERNAL');
+          const sent = await linkOrderNumber(
+            db as unknown as Parameters<typeof linkOrderNumber>[0],
+            link,
+            quoteId,
+          );
+          if (sent !== null) {
+            return { page: await readPage(db, link, deps.now()), number: sent, again: true };
+          }
+          const { systemDeviceId } = await loadSystemIdentity(db, tenantId, keyStore);
+          const write = await linkOrderWrite(
+            db as unknown as Parameters<typeof linkOrderWrite>[0],
+            link,
+            request,
+            { now: deps.now(), deviceId: systemDeviceId },
+          );
+          if (write.kind === 'missing') throw new ApiError('NOT_FOUND');
+          if (write.kind === 'refused') {
+            throw new Refused(write.reason, await readPage(db, link, deps.now()));
+          }
+          // Only orders that would be recorded count: fixing a refused cart is never held back.
+          enforceBucket(
+            deps.perIpStore,
+            `order-link:${link.code}`,
+            PUBLIC_ORDERS_PER_LINK_PER_MINUTE,
+            deps.now(),
+          );
+          await record(
+            {
               storeId,
               entityType: SALES_QUOTE_ENTITY,
               schemaVersion: 1,
               type: SALES_OP.quoteOrdered,
               entityId: quoteId,
               payload: write.payload,
-            });
+            },
             // The link was turned off, or a record moved, between the read and the write.
-            if (!recorded) throw new Refused('notOffered', await readPage(db, link, deps.now()));
-            return {
-              page: await readPage(db, link, deps.now()),
-              number: write.payload.quoteNumber,
-              again: false,
-            };
-          }),
-        );
+            async () => {
+              throw new Refused('notOffered', await readPage(db, link, deps.now()));
+            },
+          );
+          return {
+            page: await readPage(db, link, deps.now()),
+            number: write.payload.quoteNumber,
+            again: false,
+          };
+        });
         const { again, ...body } = answer;
         if (!again) {
           announceChange(deps, [{ tenantId, storeId }]);
@@ -187,30 +186,27 @@ export function createPublicOrderRouter(deps: ServerDeps) {
       if (!UUID.test(quoteId)) throw new ApiError('NOT_FOUND');
       const { tenantId, storeId } = link;
       try {
-        const page = await deps.tenantPushQueue(tenantId, () =>
-          deps.forTenant(tenantId, async (db) => {
-            await lockTenantCounter(db, tenantId);
-            if (
-              !(await quoteOfLink(
-                db as unknown as Parameters<typeof quoteOfLink>[0],
-                link,
-                quoteId,
-              ))
-            ) {
-              throw new ApiError('NOT_FOUND');
-            }
-            const recorded = await recordPublicWrite(deps, db, tenantId, {
+        const page = await writeAsServer(deps, tenantId, async (db, record) => {
+          if (
+            !(await quoteOfLink(db as unknown as Parameters<typeof quoteOfLink>[0], link, quoteId))
+          ) {
+            throw new ApiError('NOT_FOUND');
+          }
+          await record(
+            {
               storeId,
               entityType: SALES_QUOTE_ENTITY,
               schemaVersion: 1,
               type: SALES_OP.quoteAgreed,
               entityId: quoteId,
               payload: {},
-            });
-            if (!recorded) throw new Refused('decided', await readPage(db, link, deps.now()));
-            return readPage(db, link, deps.now());
-          }),
-        );
+            },
+            async () => {
+              throw new Refused('decided', await readPage(db, link, deps.now()));
+            },
+          );
+          return readPage(db, link, deps.now());
+        });
         announceChange(deps, [{ tenantId, storeId }]);
         deps.deliveryDispatcher.dispatch(() =>
           sendLinkOrder(deps.pushDelivery, { tenantId, storeId, quoteId, kind: 'agreed' }),

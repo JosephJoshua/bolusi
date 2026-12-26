@@ -26,7 +26,12 @@ import {
 import type { SearchHit, SearchSource } from './everywhere.js';
 import type { CapturedVideo, PhotoCapture } from './media.js';
 import { recordPress, type RecordOpener } from './record-opener.js';
-import { useThumbnailState, type ThumbnailLoader, type ThumbnailState } from './thumbnail.js';
+import {
+  useThumbnailState,
+  type ThumbnailLoader,
+  type ThumbnailRef,
+  type ThumbnailState,
+} from './thumbnail.js';
 import { useVoice, type Voice, type VoiceClip, type VoiceRecorder } from './voice.js';
 
 /** Something that holds a state and says when it changed (the device's chat controller). */
@@ -55,6 +60,8 @@ export interface StaffChatRoomActions {
     },
   ): string;
   edit(messageId: string, body: string): void;
+  /** The words in the conversation's field, kept for when the person comes back; blank for none. */
+  setDraft(conversationId: string, text: string): void;
   markRead(conversationId: string): void;
   loadOlder(conversationId: string): Promise<string>;
 }
@@ -77,6 +84,8 @@ export interface StaffChatPhotos {
   readonly pick?: PhotoCapture | undefined;
   /** A photo by what the message says of it, checked against that before it is shown. */
   readonly load: ThumbnailLoader;
+  /** Hands a photo to the device to keep or send on (the share sheet); absent where it cannot. */
+  readonly share?: ((photo: ThumbnailRef) => Promise<'done' | 'failed'>) | undefined;
 }
 
 /** What the device gives the chat for short videos; a part it lacks is absent and not offered. */
@@ -399,6 +408,10 @@ export function useStaffChatVoice(
   }, [play, uri]);
 
   const failed = wanted && (state.kind === 'unavailable' || state.kind === 'mismatch');
+  // Said to be missing, it does not start by itself should it come in later.
+  useEffect(() => {
+    if (failed) startWhenHere.current = false;
+  }, [failed]);
   const press = useCallback(() => {
     if (uri === null) {
       startWhenHere.current = true;
@@ -430,13 +443,22 @@ export function useStaffChatVoice(
 }
 
 /** One photo of a message, as far as it is on this device. */
-export function useStaffChatPhoto(load: ThumbnailLoader, photo: ChatPhoto): ThumbnailState {
-  return useThumbnailState(load, {
-    kind: 'signed',
-    mediaId: photo.mediaId,
-    sha256: photo.sha256,
-    mime: photo.mime,
-  });
+export function useStaffChatPhoto(
+  load: ThumbnailLoader,
+  photo: ChatPhoto,
+  /** The device that sent it is still uploading it: it is asked for again once that is done. */
+  arriving = false,
+): ThumbnailState {
+  return useThumbnailState(
+    load,
+    {
+      kind: 'signed',
+      mediaId: photo.mediaId,
+      sha256: photo.sha256,
+      mime: photo.mime,
+    },
+    arriving,
+  );
 }
 
 /** Every photo of one message, each as far as it is on this device (the viewer pages over them). */
@@ -481,6 +503,34 @@ export interface StaffChatNaming {
   named(text: string): string[];
 }
 
+/** A message being put together in one conversation, all but its words. */
+interface StagedDraft {
+  readonly replying: StaffChatTarget | null;
+  readonly photos: readonly ChatPhoto[];
+  readonly video: ChatVideo | null;
+  readonly file: ChatDocument | null;
+  readonly card: SearchHit | null;
+  readonly announces: boolean;
+}
+
+const NOTHING_STAGED: StagedDraft = {
+  replying: null,
+  photos: [],
+  video: null,
+  file: null,
+  card: null,
+  announces: false,
+};
+
+/**
+ * What was staged in each conversation when the person left it, for as long as they stay signed in.
+ * Kept by the person's own controller, so nobody else is ever shown it.
+ */
+const stagedOf = new WeakMap<StaffChatRoomActions, Map<string, StagedDraft>>();
+
+/** How long after the last letter a draft is kept. */
+const DRAFT_KEEP_MS = 600;
+
 export interface StaffChatRoom {
   /** The next message goes out as an announcement. */
   readonly announcing: boolean;
@@ -497,7 +547,7 @@ export interface StaffChatRoom {
   readonly reply: (target: StaffChatTarget) => void;
   /** Puts the message's text in the field to change it. */
   readonly edit: (target: StaffChatTarget) => void;
-  /** Leaves the answer or the rewrite; a rewrite's text goes with it. */
+  /** Leaves the answer or the rewrite; what was being written before a rewrite comes back. */
   readonly cancel: () => void;
   readonly canSend: boolean;
   readonly submit: () => void;
@@ -533,12 +583,17 @@ export interface StaffChatRoom {
   readonly loadOlder: () => void;
 }
 
+const NO_PHOTOS: readonly ChatPhoto[] = [];
+
 const VOICE_LIMITS = { seconds: VOICE_NOTE_MAX_SECONDS, bytes: AUDIO_MAX_SIZE_BYTES };
 
 export function useStaffChatRoom({
   actions,
   conversationId,
+  draft,
   unread,
+  lastSeq,
+  seen,
   onSent,
   capture,
   pick,
@@ -555,8 +610,17 @@ export function useStaffChatRoom({
   readonly naming?: StaffChatNaming | undefined;
   readonly actions: StaffChatRoomActions;
   readonly conversationId: string;
-  /** Messages here the person has not seen: while the conversation is open they count as seen. */
+  /** The words left in this conversation's field before, to go on with. */
+  readonly draft: string;
+  /** Messages here the person has not seen. */
   readonly unread: number;
+  /** The place of the newest message here: one that comes while an earlier is marked is marked too. */
+  readonly lastSeq: number;
+  /**
+   * The newest line is on show in front of the person now: what is unread counts as seen. Not while
+   * the app is behind another window or the person has scrolled up from the end.
+   */
+  readonly seen: boolean;
   /** After a message is sent, so the screen can show its newest line. */
   readonly onSent?: (() => void) | undefined;
   /** The camera, and a picture from the device; absent where the device offers none. */
@@ -571,24 +635,66 @@ export function useStaffChatRoom({
   /** The microphone and the device's store for a recording; absent where there is none. */
   readonly voices?: Pick<StaffChatVoices, 'recorder' | 'keep'> | undefined;
 }): StaffChatRoom {
-  const [text, setText] = useState('');
-  const [replying, setReplying] = useState<StaffChatTarget | null>(null);
+  const [written, setWritten] = useState(draft);
+  // A rewrite has its own words and leaves the message being put together as it was.
   const [editing, setEditing] = useState<StaffChatTarget | null>(null);
+  const [rewritten, setRewritten] = useState('');
+  const [start] = useState(() => stagedOf.get(actions)?.get(conversationId) ?? NOTHING_STAGED);
+  const [replying, setReplying] = useState<StaffChatTarget | null>(start.replying);
   const [older, setOlder] = useState<StaffChatOlder>('idle');
-  const [photos, setPhotos] = useState<readonly ChatPhoto[]>([]);
-  const [video, setVideo] = useState<ChatVideo | null>(null);
-  const [file, setFile] = useState<ChatDocument | null>(null);
+  const [photos, setPhotos] = useState<readonly ChatPhoto[]>(start.photos);
+  const [video, setVideo] = useState<ChatVideo | null>(start.video);
+  const [file, setFile] = useState<ChatDocument | null>(start.file);
   const [fileTrouble, setFileTrouble] = useState<'tooLarge' | 'notKept' | null>(null);
-  const [card, setCard] = useState<SearchHit | null>(null);
+  const [card, setCard] = useState<SearchHit | null>(start.card);
   const [pickingCard, setPickingCard] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
-  const [announces, setAnnounces] = useState(false);
+  const [announces, setAnnounces] = useState(start.announces);
   // A rewrite is never turned into an announcement.
   const announcing = announces && canAnnounce && editing === null;
 
+  const text = editing === null ? written : rewritten;
+  const isEditing = editing !== null;
+  // Until the person writes here, the field shows what was kept, which may be read a moment later.
+  const touched = useRef(false);
+  const write = useCallback((next: string | ((was: string) => string)) => {
+    touched.current = true;
+    setWritten(next);
+  }, []);
   useEffect(() => {
-    if (unread > 0) actions.markRead(conversationId);
-  }, [actions, conversationId, unread]);
+    if (!touched.current) setWritten(draft);
+  }, [draft]);
+  const setText = useCallback(
+    (next: string) => (isEditing ? setRewritten(next) : write(next)),
+    [isEditing, write],
+  );
+
+  useEffect(() => {
+    // The search for a record to send stands over the conversation.
+    if (unread > 0 && seen && !pickingCard) actions.markRead(conversationId);
+  }, [actions, conversationId, unread, lastSeq, seen, pickingCard]);
+
+  useEffect(() => {
+    const kept = stagedOf.get(actions) ?? new Map<string, StagedDraft>();
+    stagedOf.set(
+      actions,
+      kept.set(conversationId, { replying, photos, video, file, card, announces }),
+    );
+  }, [actions, conversationId, replying, photos, video, file, card, announces]);
+  // The words are kept shortly after the last letter, and at once on the way out.
+  const writtenNow = useRef(written);
+  writtenNow.current = written;
+  useEffect(() => {
+    if (!touched.current) return undefined;
+    const timer = setTimeout(() => actions.setDraft(conversationId, written), DRAFT_KEEP_MS);
+    return () => clearTimeout(timer);
+  }, [actions, conversationId, written]);
+  useEffect(
+    () => () => {
+      if (touched.current) actions.setDraft(conversationId, writtenNow.current);
+    },
+    [actions, conversationId],
+  );
 
   const body = text.trim();
   // A rewrite changes the text only; a new message says something or shows something.
@@ -599,20 +705,23 @@ export function useStaffChatRoom({
 
   const submit = useCallback(() => {
     if (!canSend) return;
-    if (editing !== null) actions.edit(editing.messageId, body);
-    else {
-      actions.send(
-        conversationId,
-        body,
-        replying?.messageId ?? null,
-        card !== null ? [] : file !== null ? [file] : video === null ? photos : [video],
-        card === null ? null : sentCardOf(card),
-        { mentions: naming?.named(body) ?? [], announcement: announcing },
-      );
+    if (editing !== null) {
+      actions.edit(editing.messageId, body);
+      setEditing(null);
+      return;
     }
-    setText('');
+    actions.send(
+      conversationId,
+      body,
+      replying?.messageId ?? null,
+      card !== null ? [] : file !== null ? [file] : video === null ? photos : [video],
+      card === null ? null : sentCardOf(card),
+      { mentions: naming?.named(body) ?? [], announcement: announcing },
+    );
+    write('');
+    // At once: a restart right after sending must not bring back what was sent.
+    actions.setDraft(conversationId, '');
     setReplying(null);
-    setEditing(null);
     setPhotos([]);
     setVideo(null);
     setFile(null);
@@ -620,7 +729,7 @@ export function useStaffChatRoom({
     setFileTrouble(null);
     setPhotoFailed(false);
     setAnnounces(false);
-    if (editing === null) onSent?.();
+    onSent?.();
   }, [
     actions,
     announcing,
@@ -635,6 +744,7 @@ export function useStaffChatRoom({
     photos,
     replying,
     video,
+    write,
   ]);
 
   const full = photos.length >= CHAT_MEDIA_MAX;
@@ -766,43 +876,32 @@ export function useStaffChatRoom({
     // A rewrite keeps the names the message went out with, so none is offered there.
     naming: editing !== null || naming === undefined ? [] : naming.choices(text),
     name: useCallback(
-      (person: StaffChatNamed) => setText((was) => naming?.finish(was, person) ?? was),
-      [naming],
+      (person: StaffChatNamed) => write((was) => naming?.finish(was, person) ?? was),
+      [naming, write],
     ),
     text,
     setText,
-    replying,
+    replying: isEditing ? null : replying,
     editing,
     reply: useCallback((target: StaffChatTarget) => {
-      setEditing((was) => {
-        if (was !== null) setText('');
-        return null;
-      });
+      setEditing(null);
       setReplying(target);
     }, []),
     edit: useCallback((target: StaffChatTarget) => {
-      setReplying(null);
       setEditing(target);
-      setText(target.text);
-      setPhotos([]);
-      setVideo(null);
-      setFile(null);
-      setCard(null);
+      setRewritten(target.text);
     }, []),
     cancel: useCallback(() => {
-      setEditing((was) => {
-        if (was !== null) setText('');
-        return null;
-      });
-      setReplying(null);
-    }, []),
+      if (isEditing) setEditing(null);
+      else setReplying(null);
+    }, [isEditing]),
     canSend,
     submit,
-    photos,
-    video,
-    file,
+    photos: isEditing ? NO_PHOTOS : photos,
+    video: isEditing ? null : video,
+    file: isEditing ? null : file,
     fileTrouble,
-    card,
+    card: isEditing ? null : card,
     pickingCard,
     stageCard: useCallback((hit: SearchHit) => {
       setPickingCard(false);

@@ -1,7 +1,8 @@
 // "Unduh Excel": the workbook a list writes, read back as Excel would.
+import { initI18n } from '@bolusi/i18n';
 import { storeTime } from '@bolusi/schemas';
 import { strFromU8, unzipSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
   listDownload,
@@ -11,11 +12,16 @@ import {
   type Sheet,
 } from '../src/screen-kit/sheet.js';
 import { downloadsFor } from '../src/screen-kit/download.js';
+import { reportDownload } from '../src/screen-kit/reports.js';
 import {
   OWNER_ONLY_PERMISSIONS,
   PRESET_ROLE_ABILITIES,
   permissionsFor,
 } from '../src/role-abilities.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+});
 
 interface Row {
   readonly name: string;
@@ -88,6 +94,57 @@ describe('writeSheet', () => {
   it('names the file after the list and the minute, without characters Windows refuses', () => {
     expect(sheetFileName('Servisan - Siap/diambil', storeTime(2026, 12, 9, 8, 3))).toBe(
       'Servisan - Siap diambil 2026-12-09 08.03.xlsx',
+    );
+  });
+});
+
+describe('a report as a file', () => {
+  const NBSP = '\u00a0';
+  const table = {
+    title: 'Per barang',
+    label: { header: 'Barang' },
+    columns: [{ header: 'Terjual', unit: 'count' as const }],
+    rows: [
+      { label: `Kaca${NBSP}A54`, detail: null, cells: [{ value: 3 }] },
+      { label: '09.00\u2060–\u206010.00', detail: null, cells: [{ value: 2 }] },
+    ],
+    total: { label: 'Total', detail: null, cells: [{ value: 5 }] },
+    detailHeader: null,
+  };
+  const file = {
+    title: 'Penjualan Per barang',
+    range: `1\u2060–\u206030${NBSP}November${NBSP}2026`,
+    store: 'Toko Abepura',
+  };
+
+  it('keeps the total out of the filter, and no invisible characters', async () => {
+    const written = await reportDownload(table, file).write('note');
+    expect(written.rows).toBe(2);
+    const files = parts(written.bytes);
+    const sheet = files['xl/worksheets/sheet1.xml']!;
+    expect(sheet).toContain('<autoFilter ref="A2:B4"/>');
+    expect(files['xl/workbook.xml']).toContain('$A$2:$B$4<');
+    expect(sheet).toContain('<c r="B5" s="2"><v>5</v></c>');
+    expect(sheet).toContain('<dimension ref="A1:B5"/>');
+    expect(sheet).toContain('<t>Kaca A54</t>');
+    expect(sheet).toContain('<t>09.00–10.00</t>');
+  });
+
+  it('names its days and store after a long item name', () => {
+    const at = storeTime(2026, 12, 9, 8, 3);
+    const { title, about } = reportDownload(table, file);
+    expect(sheetFileName(title, at, about)).toBe(
+      'Penjualan Per barang 1–30 November 2026 Toko Abepura 2026-12-09 08.03.xlsx',
+    );
+    const long = sheetFileName(`Terjual · ${'LCD Samsung Galaxy '.repeat(10)}`, at, about);
+    expect(long).toMatch(/^Terjual · LCD Samsung.* 1–30 November 2026 Toko Abepura 2026-12-09/);
+    expect(long.length).toBeLessThan(110);
+  });
+
+  it('says a list cut at its limit is cut', () => {
+    expect(reportDownload(table, file).remark).toBeUndefined();
+    expect(reportDownload(table, { ...file, cut: true }).remark).toBe(
+      'Hanya 200 catatan terbaru yang ditampilkan.',
     );
   });
 });

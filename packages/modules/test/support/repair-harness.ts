@@ -33,6 +33,7 @@ import {
   type ModulePermissionManifest,
   type ModuleRuntime,
   type OpRuleContext,
+  type LimitAmounts,
 } from '@bolusi/core';
 
 import { APPROVAL_OP, APPROVAL_PERMISSION } from '../../src/approvals/constants.js';
@@ -302,6 +303,8 @@ export async function openRepairHarness(
     readonly decisionProven?: (userId: string) => boolean;
     /** The app's approval PIN prompt (core port.ts `retryAfterDecision`). */
     readonly askDecision?: DecisionPrompt;
+    /** What the Manajer role's limits are here, over `MANAGER_LIMITS`. */
+    readonly managerLimits?: Partial<LimitAmounts>;
     /** The device's own store, when it is only visiting the harness's (a store visit). */
     readonly homeStoreId?: string;
     /** Where the device is; nowhere known when left out. */
@@ -494,7 +497,7 @@ export async function openRepairHarness(
                   S.discount,
                   PLATFORM_PERMISSION.setLocale,
                 ]),
-                limits: new Map([[storeId, MANAGER_LIMITS]]),
+                limits: new Map([[storeId, { ...MANAGER_LIMITS, ...options.managerLimits }]]),
               },
             ],
           ]),

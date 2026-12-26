@@ -33,7 +33,6 @@ import {
   Icon,
   List,
   LoadingState,
-  PhotoViewer,
   SearchField,
   Text,
   TextButton,
@@ -51,7 +50,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-
 
 import { Entry } from './ChatRoom.js';
 import { ChatFaceView } from './parts.js';
-import { ChatPhoto } from './photos.js';
+import { ChatPhotoViewer } from './photos.js';
 import type { ChatVoices } from './voice.js';
 
 export interface ChatAllProps {
@@ -394,24 +393,13 @@ function Reading({
         </View>
       }
       overlay={
-        viewing !== null && loadPhoto !== undefined ? (
-          <PhotoViewer
-            photos={viewing.photos.map((photo) => ({ key: photo.mediaId, label: viewing.from }))}
+        viewing !== null && photos !== undefined ? (
+          <ChatPhotoViewer
+            photos={viewing.photos}
             initialIndex={viewing.index}
-            renderImage={(index) => {
-              const photo = viewing.photos[index];
-              return photo === undefined ? null : (
-                <ChatPhoto photo={photo} load={loadPhoto} full testID={`chat-viewer-${index}`} />
-              );
-            }}
+            from={viewing.from}
+            kit={photos}
             onClose={() => setViewing(null)}
-            labels={{
-              close: t('core.action.close'),
-              share: t('core.action.close'),
-              position: (index, total) => t('auth.chat.photo.position', { index, total }),
-              shareFailed: '',
-            }}
-            testID="chat-viewer"
           />
         ) : undefined
       }

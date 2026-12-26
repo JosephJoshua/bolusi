@@ -102,9 +102,10 @@ export interface OpRuleContext<DB> {
    * Whether the op's device had already pulled every change others made to these records when it
    * sent the op, whatever time the op says. Absent on a device. For a record a wrong clock could
    * slip past {@link unheard}: a device sends all it recorded before each pull, so what it sends
-   * after a pull it recorded after it, but for one made while a long pull was running.
+   * after a pull it recorded after it, but for one made while a long pull was running. With
+   * `types`, only changes of those types count.
    */
-  pulled?(entityIds: readonly string[]): Promise<boolean>;
+  pulled?(entityIds: readonly string[], types?: readonly string[]): Promise<boolean>;
   /**
    * When the first change of these types to these records that {@link unheard} would name was made,
    * by its own device's clock; null when there is none. Absent on a device. See {@link knownFrom}.
@@ -112,6 +113,8 @@ export interface OpRuleContext<DB> {
   unheardFrom?(types: readonly string[], entityIds: readonly string[]): Promise<number | null>;
   /** Told the reason an op stands despite a rule ({@link refuseUnlessUnheard}), for its flag. */
   stands?(refusal: string): void;
+  /** Told the reason an op stands without a record it names ({@link refuseUnlessHappened}). */
+  standsWithout?(refusal: string): void;
   /**
    * Whether the judging side holds the ops read with `permissionId`: a device holds only what its
    * people may read (least-privilege sync). Absent on the server, which holds everything. A rule
@@ -166,6 +169,21 @@ export async function refuseUnlessUnheard(
     return;
   }
   throw refusal;
+}
+
+/**
+ * Refuse an op naming a record that is not here, on the device, which offers only what it holds.
+ * The server takes it, since what it records already happened (cash handed over) whatever became
+ * of the other record, and flags it for an owner unless something else about it is flagged. While
+ * the record may still come (held for an owner, or lost with a restored backup) the op waits, as a
+ * refused one does (the server's oplog/pipeline.ts).
+ */
+export function refuseUnlessHappened(
+  ctx: Pick<OpRuleContext<never>, 'standsWithout'>,
+  refusal: RuleRefusal,
+): void {
+  if (ctx.standsWithout === undefined) throw refusal;
+  ctx.standsWithout(refusal.refusal);
 }
 
 /**

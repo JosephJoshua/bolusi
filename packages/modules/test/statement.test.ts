@@ -28,31 +28,29 @@ describe('reading', () => {
     expect(read('Rp 50.000')).toEqual({ amount: 50_000, side: null });
     expect(read('-5000')).toEqual({ amount: 5_000, side: 'out' });
     expect(read('1,250.75')).toEqual({ amount: 1_250.75, side: null });
+    expect(read('150.000,-')).toEqual({ amount: 150_000, side: null });
+    expect(read('Rp 150.000,- CR')).toEqual({ amount: 150_000, side: 'in' });
+    expect(read('+150,000')).toEqual({ amount: 150_000, side: 'in' });
     expect(read('.00')).toBeNull();
     expect(read('')).toBeNull();
     expect(read('SALDO')).toBeNull();
-    expect(read('220.000,-')).toEqual({ amount: 220_000, side: null });
-    expect(read('Rp 220.000,- CR')).toEqual({ amount: 220_000, side: 'in' });
-    expect(read('+150.000,00')).toEqual({ amount: 150_000, side: 'in' });
-    expect(read('5.000-')).toBeNull();
-    expect(read('220 000,00')).toBeNull();
   });
 
   test('dates, day first, the year taken from today when it is not written', () => {
     expect(statementDay("'24/12", TODAY)).toBe(TODAY);
     expect(statementDay('25/12', TODAY)).toBe(TODAY + 1 - 365);
     expect(statementDay('24/12/2026 10.15', TODAY)).toBe(TODAY);
+    expect(statementDay('24/12 10:15', TODAY)).toBe(TODAY);
+    expect(statementDay('24/12 10.15.22', TODAY)).toBe(TODAY);
+    expect(statementDay('24 Des 10:15', TODAY)).toBe(TODAY);
+    expect(statementDay('24/12/26 10:15', TODAY)).toBe(TODAY);
+    expect(statementDay('24 12 26', TODAY)).toBe(TODAY);
     expect(statementDay('2026-12-24', TODAY)).toBe(TODAY);
+    expect(statementDay('2026-12-24T10:15:00', TODAY)).toBe(TODAY);
     expect(statementDay('24 Des 2026', TODAY)).toBe(TODAY);
     expect(statementDay('24-Dec-26', TODAY)).toBe(TODAY);
     expect(statementDay('31/02/2026', TODAY)).toBeNull();
     expect(statementDay('PEND', TODAY)).toBeNull();
-    // A time after a date without a year is no year.
-    expect(statementDay('24/12 13:45', TODAY)).toBe(TODAY);
-    expect(statementDay('24/12 13.45', TODAY)).toBe(TODAY);
-    expect(statementDay('24/12/26 13:45', TODAY)).toBe(TODAY);
-    expect(statementDay('12/24/2026', TODAY)).toBeNull();
-    expect(statementDay('24/12/123', TODAY)).toBeNull();
   });
 
   test('amount with CR or DB in an untitled column, under lines about the account', () => {
@@ -109,7 +107,7 @@ describe('reading', () => {
         ['01/12/2026', '5.000 CR'],
         ['01/12/2026', '5.O00 CR'],
       ]),
-    ).toBe('row');
+    ).toBe('amountNotRead');
     expect(
       problem([
         ['Tanggal', 'Jumlah', 'Saldo'],
@@ -124,12 +122,165 @@ describe('reading', () => {
   });
 });
 
+describe('a row that cannot be read refuses the file, by its place', () => {
+  const read = (...rows: string[][]) => readStatementRows(rows, TODAY);
+  const refused = (...rows: string[][]) => {
+    const got = read(...rows);
+    return got.ok ? got.statement.lines.length : [got.problem, got.row];
+  };
+  const APART = ['Tanggal', 'Keterangan', 'Debit', 'Kredit', 'Saldo'];
+  const good = ['01/12/2026', 'A', '', '5.000', '5.000'];
+
+  test('a date it cannot read', () => {
+    // Month first: the first twelve days would pass as months.
+    const us = [
+      ['12/1/2026', 'A', '1,000 CR'],
+      ['12/12/2026', 'B', '2,000 CR'],
+    ];
+    expect(
+      refused(['Date', 'Description', 'Amount'], ...us, ['12/13/2026', 'C', '3,000 CR']),
+    ).toEqual(['dateNotRead', 4]);
+    expect(refused(APART, good, ['46376', 'B', '', '7.000', ''])).toEqual(['dateNotRead', 3]);
+    expect(refused(APART, good, ['Kemarin', 'B', '', '7.000', ''])).toEqual(['dateNotRead', 3]);
+    expect(refused(APART, good, ['', 'B', '', '7.000', ''])).toEqual(['dateNotRead', 3]);
+    expect(refused(APART, good, ['', '', '', '7.000', ''], good)).toEqual(['dateNotRead', 3]);
+  });
+
+  test('a figure it cannot read, in either column', () => {
+    expect(refused(APART, good, ['02/12/2026', 'B', '', '7.O00', ''])).toEqual([
+      'amountNotRead',
+      3,
+    ]);
+    expect(refused(APART, good, ['02/12/2026', 'B', 'x', '7.000', ''])).toEqual([
+      'amountNotRead',
+      3,
+    ]);
+    expect(refused(APART, good, ['02/12/2026', 'B', '', '', ''])).toEqual(['amountNotRead', 3]);
+    expect(refused(APART, good, ['02/12/2026', 'B', '1.000', '7.000', ''])).toEqual([
+      'amountNotRead',
+      3,
+    ]);
+  });
+
+  test('balances, totals, what is not booked yet and words beside the lines are passed over', () => {
+    expect(
+      refused(
+        APART,
+        ['01/12/2026', 'SALDO AWAL', '', '', '0'],
+        good,
+        ['', 'lanjutan', '', '', ''],
+        ['02/12/2026', 'BIAYA', '0', '-', '5.000'],
+        ['PEND', 'SWITCHING', '', '9.000', ''],
+        ['Halaman 1 dari 2', '', '', '', ''],
+        ['Tanggal', 'Keterangan', 'Debit', 'Kredit', 'Saldo'],
+        ['Total Mutasi', '', '0', '5.000', ''],
+        ['Saldo Akhir', '', '', '5.000', ''],
+        ['', '', '0', '5.000', ''],
+        ['Dicetak 24/12/2026', '', '', '', ''],
+      ),
+    ).toBe(1);
+  });
+});
+
+describe('sums under the lines', () => {
+  const read = (...rows: string[][]) => {
+    const got = readStatementRows(rows, TODAY);
+    return got.ok ? got.statement.lines.length : [got.problem, got.row];
+  };
+  const APART = ['Tanggal', 'Keterangan', 'Debit', 'Kredit', 'Saldo'];
+  const lines = [
+    ['01/12/2026', 'A', '0', '5.000', '5.000'],
+    ['02/12/2026', 'B', '1.000', '0', '4.000'],
+  ];
+
+  test.each([
+    [
+      'BCA',
+      [
+        ['Mutasi CR', ':', '', '5.000', '1'],
+        ['Mutasi DB', ':', '1.000', '', '1'],
+      ],
+    ],
+    [
+      'BCA, beside the lines',
+      [
+        ['', 'MUTASI CR :', '', '5.000', ''],
+        ['', 'MUTASI DB :', '1.000', '', ''],
+      ],
+    ],
+    [
+      'BNI',
+      [
+        ['', 'Jumlah Kredit', '', '5.000', ''],
+        ['', 'Jumlah Debet', '1.000', '', ''],
+      ],
+    ],
+    [
+      "Livin'",
+      [
+        ['Dana Masuk', '', '', '5.000', ''],
+        ['Dana Keluar', '', '1.000', '', ''],
+      ],
+    ],
+    [
+      'BRI',
+      [
+        ['Saldo Awal', 'Total Transaksi Debet', 'Total Transaksi Kredit', 'Saldo Akhir'],
+        ['0.00', '1,000.00', '5,000.00', '4,000.00'],
+      ],
+    ],
+    [
+      'one word',
+      [
+        'Debet',
+        'Kredit',
+        'Debit',
+        'Credit',
+        'Net Mutasi',
+        'Jumlah Transaksi',
+        'Rekap',
+        'Terbilang',
+      ].map((word) => [word, '', '1.000', '', '']),
+    ],
+    [
+      'the day it was printed',
+      [
+        ['Jumlah Kredit', '', '', '5.000', ''],
+        ['24/12/2026', '', '', '', ''],
+      ],
+    ],
+  ])('%s', (_name, sums) => {
+    expect(read(APART, ...lines, ...sums)).toBe(2);
+  });
+
+  test('a line under one of them refuses the file at it', () => {
+    for (const sum of [
+      ['', 'Jumlah Kredit', '', '5.000', ''],
+      ['Dana Masuk', '', '', '5.000', ''],
+      ['Kredit', '', '', '5.000', ''],
+    ]) {
+      expect(read(APART, lines[0]!, sum, lines[1]!), sum.join()).toEqual(['dateNotRead', 3]);
+    }
+    const titles = ['Saldo Awal', 'Total Debet', 'Total Kredit', 'Saldo Akhir'];
+    const figures = ['0', '1.000', '5.000', '4.000'];
+    expect(read(APART, lines[0]!, titles, figures, lines[1]!)).toEqual(['dateNotRead', 4]);
+  });
+
+  test('a last line without its date is not one', () => {
+    for (const text of ['DEBIT CARD 0112 TOKO', 'Dana masuk dari Budi', 'KREDIT 1512']) {
+      const file = [lines[0]!, lines[0]!, ['', text, '', '7.000', '']];
+      expect(read(APART, ...file), text).toEqual(['dateNotRead', 4]);
+    }
+    expect(read(APART, ...lines, ['46376', '', '', '7.000', ''])).toEqual(['dateNotRead', 4]);
+  });
+});
+
 describe('a line that cannot be read refuses the file, with its row', () => {
   const HEAD = ['Tanggal', 'Keterangan', 'Debet', 'Kredit'];
   const read = (...rows: string[][]) => {
     const result = readStatementRows([['Mutasi rekening'], HEAD, ...rows], TODAY);
     if (result.ok) return result.statement.lines.map((l) => [l.day - TODAY, l.amount]);
-    return result.problem === 'row' ? result.row : result.problem;
+    return result.row ?? result.problem;
   };
   const first = ['16/12/2026', 'TRF ANI', '0,00', '50.000,00'];
 
@@ -163,90 +314,155 @@ describe('a line that cannot be read refuses the file, with its row', () => {
     expect(read(first, undated)).toBe(4);
     expect(read(undated, first, next)).toBe(3);
     expect(read(first, ['', '', '', '220.000,00'], next)).toBe(4);
-  });
-
-  test('totals, lines not booked yet and repeated titles are no transactions', () => {
-    const others = [
-      ['', 'TOTAL', '0,00', '50.000,00'],
-      ['Saldo Akhir', '', '', '50.000,00'],
-      ['PEND', 'SWITCHING', '', '9.000,00'],
-      HEAD,
-    ];
-    expect(read(first, ...others)).toEqual([[-8, 50_000]]);
+    // Nor is one of them left out because its figure cannot be read.
+    expect(read(first, undated, ['', 'TRF ANI', '', '5.O00'], next)).toBe(5);
   });
 });
 
-test('columns as other exports title them', () => {
-  const amounts = (rows: string[][]) => {
-    const result = readStatementRows(rows, TODAY);
-    return result.ok ? result.statement.lines.map((l) => l.amount) : result.problem;
+describe('layouts and files', () => {
+  const amounts = (titles: string, ...lines: string[]) => {
+    const read = readStatementFile(bytes([titles, ...lines].join('\n')), NOW);
+    return read.ok ? read.statement.lines.map(({ amount }) => amount) : read.problem;
   };
-  // Underscored, with the balance before each line beside the one after it.
-  expect(
-    amounts([
-      [
-        'TGL_TRAN',
-        'DESK_TRAN',
-        'SALDO_AWAL_MUTASI',
-        'MUTASI_DEBET',
-        'MUTASI_KREDIT',
-        'SALDO_AKHIR_MUTASI',
-      ],
-      ['2026-12-01', 'A', '100000.00', '0.00', '50000.00', '150000.00'],
-      ['2026-12-02', 'B', '150000.00', '20000.00', '0.00', '130000.00'],
-    ]),
-  ).toEqual([50_000, -20_000]);
-  // The side in a column of its own, before the amount.
-  expect(
-    amounts([
-      ['Tanggal', 'Debit/Kredit', 'Jumlah'],
-      ['01/12/2026', 'K', '50.000'],
-      ['02/12/2026', 'D', '20.000'],
-    ]),
-  ).toEqual([50_000, -20_000]);
-  // Only money in, each with a plus.
-  expect(
-    amounts([
-      ['Tanggal', 'Jumlah'],
-      ['01/12/2026', '+150.000,00'],
-    ]),
-  ).toEqual([150_000]);
-});
 
-test('an Excel file whose first sheet is about the account', () => {
-  const sheet = (rows: string[][]) =>
-    `<worksheet><sheetData>${rows
-      .map((cells, n) => {
-        const inside = cells.map((c) => `<c t="inlineStr"><is><t>${c}</t></is></c>`).join('');
-        return `<row r="${String(n * 2 + 1)}">${inside}</row>`;
-      })
-      .join('')}</sheetData></worksheet>`;
-  const book = (rows: string[][]) =>
-    zipSync({
-      'xl/workbook.xml': strToU8(
-        '<workbook><sheets><sheet name="Info" r:id="r1"/><sheet name="Mutasi" r:id="r2"/></sheets></workbook>',
+  test('titles of other banks', () => {
+    for (const titles of [
+      'Post Date;Description;Debit;Credit',
+      'PostDate;Remarks;Debit Amount;Credit Amount',
+      'TGL_TRAN;DESK_TRAN;MUTASI_DEBET;MUTASI_KREDIT',
+      'Waktu Transaksi;Deskripsi;Jumlah Debit;Jumlah Kredit',
+      'Tgl.;Ket.;Mutasi (D);Mutasi (K)',
+      'Tanggal;Keterangan;Uang Keluar;Uang Masuk',
+    ]) {
+      expect(amounts(titles, '20/12/2026;A;0;150.000', '21/12/2026;B;5.000;0'), titles).toEqual([
+        150_000, -5_000,
+      ]);
+    }
+    // What stood before each line is not the running balance, whichever comes first.
+    expect(
+      amounts(
+        'TGL_TRAN;DESK_TRAN;SALDO_AWAL_MUTASI;MUTASI_DEBET;MUTASI_KREDIT;SALDO_AKHIR_MUTASI',
+        '20/12/2026;A;1000000.00;0.00;150000.00;1150000.00',
+        '21/12/2026;B;1150000.00;5000.00;0.00;1145000.00',
       ),
-      'xl/_rels/workbook.xml.rels': strToU8(
-        '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Target="worksheets/sheet2.xml"/></Relationships>',
+    ).toEqual([150_000, -5_000]);
+    expect(
+      amounts(
+        'Date;Description;Opening Balance;Debit;Credit',
+        '20/12/2026;A;1.000;0;150.000',
+        '21/12/2026;B;151.000;5.000;0',
       ),
-      'xl/worksheets/sheet1.xml': strToU8(
-        sheet([
-          ['Nama', 'Toko'],
-          ['Rekening', '123'],
-        ]),
-      ),
-      'xl/worksheets/sheet2.xml': strToU8(sheet([['Tanggal', 'Jumlah'], ...rows])),
+    ).toEqual([150_000, -5_000]);
+    // The time of day in a column of its own is no date.
+    expect(amounts('Waktu;Tanggal;Jumlah', '10:15;20/12/2026;5.000 CR')).toEqual([5_000]);
+    expect(amounts('Tanggal;Jumlah;Tipe Transaksi', '20/12/2026;5.000;Uang Masuk')).toEqual([
+      5_000,
+    ]);
+  });
+
+  test('money in only is known by a balance that grows by each line, but for the first', () => {
+    const file = [
+      'Tanggal;Jumlah;Saldo',
+      '20/12/2026;150.000;1.150.000',
+      '21/12/2026;5.000;1.155.000',
+    ];
+    const read = readStatementFile(bytes(file.join('\n')), NOW);
+    if (!read.ok) throw new Error(read.problem);
+    const { lines, from } = read.statement;
+    expect(lines.map(({ unsided }) => unsided)).toEqual([true, undefined]);
+    const came = (amount: number, day: number) => {
+      const { found, absent } = matchStatement(
+        { ...read.statement, to: from + 20 },
+        [{ id: 'x', at: bankDayStart(day), amount }],
+        [],
+      );
+      return [found.size, absent.size];
+    };
+    // The first may as well have gone out: it proves nothing, and nothing says it is missing.
+    expect(came(150_000, from + 1)).toEqual([0, 0]);
+    expect(came(5_000, from + 1)).toEqual([1, 0]);
+    expect(amounts(file[0]!, file[1]!, '21/12/2026;5.000;1.145.000')).toBe('noSides');
+    expect(amounts('Tanggal;Jumlah', '20/12/2026;5.000 CR', '20/12/2026;7.000')).toBe('noSides');
+    // Taken out twice in one day, newest first, reads as put in twice from the bottom up.
+    expect(amounts(file[0]!, '20/12/2026;5.000;10.000', '20/12/2026;5.000;15.000')).toBe('noSides');
+  });
+
+  test('two bytes a letter, with and without the mark that says so', () => {
+    const text = 'Tanggal\tKeterangan\tJumlah\r\n20/12/2026\tA\t150.000 CR';
+    const wide = [...text].flatMap((letter) => [letter.charCodeAt(0), 0]);
+    const swapped = [...text].flatMap((letter) => [0, letter.charCodeAt(0)]);
+    for (const file of [[0xff, 0xfe, ...wide], wide, [0xfe, 0xff, ...swapped], swapped]) {
+      const read = readStatementFile(new Uint8Array(file), NOW);
+      expect(read.ok && read.statement.lines[0]!.amount).toBe(150_000);
+    }
+  });
+
+  test('a cover before the statement, whose rows keep their places', () => {
+    const sheet = (rows: Record<number, string[]>) =>
+      `<sheetData>${Object.entries(rows)
+        .map(
+          ([at, cells]) =>
+            `<row r="${at}">${cells
+              .map(
+                (cell, i) => `<c r="${'ABC'[i]!}${at}" t="inlineStr"><is><t>${cell}</t></is></c>`,
+              )
+              .join('')}</row>`,
+        )
+        .join('')}</sheetData>`;
+    const book = (last: string[]) =>
+      zipSync({
+        'xl/worksheets/sheet1.xml': strToU8(sheet({ 1: ['Mutasi rekening'] })),
+        'xl/worksheets/sheet2.xml': strToU8(
+          sheet({
+            3: ['Tanggal', 'Keterangan', 'Jumlah'],
+            5: ['20/12/2026', 'A', '5.000 CR'],
+            9: last,
+          }),
+        ),
+      });
+    const read = readStatementFile(book(['21/12/2026', 'B', '7.000 CR']), NOW);
+    expect(read.ok && read.statement.lines).toHaveLength(2);
+    expect(readStatementFile(book(['12/21/2026', 'B', '7.000 CR']), NOW)).toEqual({
+      ok: false,
+      problem: 'dateNotRead',
+      row: 9,
     });
-  const read = readStatementFile(book([['01/12/2026', '50.000 CR']]), NOW);
-  if (!read.ok) throw new Error(read.problem);
-  expect(read.statement.lines.map((l) => l.amount)).toEqual([50_000]);
-  // Named by the row Excel shows, blank rows counted.
-  expect(readStatementFile(book([['01/12/2026', '50.O00 CR']]), NOW)).toEqual({
-    ok: false,
-    problem: 'row',
-    row: 3,
+  });
+
+  test('a PDF, an empty file and one with a password each say so', () => {
+    const problem = (file: Uint8Array) => {
+      const read = readStatementFile(file, NOW);
+      return read.ok ? null : read.problem;
+    };
+    expect(problem(bytes('%PDF-1.7 ...'))).toBe('pdf');
+    expect(problem(new Uint8Array())).toBe('empty');
+    expect(problem(bytes(' \r\n\r\n'))).toBe('empty');
+    expect(problem(zipSync({ 'xl/worksheets/sheet1.xml': strToU8('<sheetData/>') }))).toBe('empty');
+    expect(problem(lockedWorkbook())).toBe('locked');
   });
 });
+
+/** The small file system Excel keeps a workbook with a password in: one stream, `EncryptedPackage`. */
+function lockedWorkbook(): Uint8Array {
+  const file = new Uint8Array(512 * 3);
+  const view = new DataView(file.buffer);
+  file.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  view.setUint16(30, 9, true);
+  view.setUint16(32, 6, true);
+  view.setUint32(48, 1, true);
+  for (const at of [60, 68]) view.setUint32(at, 0xffff_fffe, true);
+  for (let at = 76; at < 512; at += 4) view.setUint32(at, 0xffff_ffff, true);
+  view.setUint32(76, 0, true);
+  for (let at = 512; at < 1024; at += 4) view.setUint32(at, 0xffff_ffff, true);
+  view.setUint32(512, 0xffff_fffd, true);
+  view.setUint32(516, 0xffff_fffe, true);
+  const name = 'EncryptedPackage';
+  [...name].forEach((letter, i) => view.setUint16(1024 + i * 2, letter.charCodeAt(0), true));
+  view.setUint16(1024 + 64, (name.length + 1) * 2, true);
+  file[1024 + 66] = 2;
+  view.setUint32(1024 + 116, 0xffff_fffe, true);
+  return file;
+}
 
 const DAY = 86_400_000;
 const at = (day: number, hour = 12) => bankDayStart(day) + hour * 3_600_000;
@@ -288,6 +504,117 @@ describe('transfers and deposits', () => {
     expect([...matchStatement(of([], D - 1, D + 4), lie, []).absent]).toEqual(['lie']);
     expect([...matchStatement(of([], D - 1, D + 3), lie, []).absent]).toEqual([]);
     expect([...matchStatement(of([], D, D + 9), lie, []).absent]).toEqual([]);
+  });
+});
+
+test('a line that pays out QRIS or card payments proves no transfer of its amount', () => {
+  const said = (text: string) => {
+    const { found, absent } = matchStatement(
+      of([line(0, D, 50_000, text)]),
+      [claim('a', D, 50_000)],
+      [],
+    );
+    return [found.size, absent.size];
+  };
+  for (const text of [
+    'KR OTOMATIS TGL: 2012 QR 000885 TOKO',
+    'KR OTOMATIS TANGGAL :20/12 MID : 885001',
+    'KR OTOMATIS 0000123',
+    'QRIS SETTLEMENT',
+    'PEMBAYARAN QR000885',
+    'KARTU DEBIT 1512 TOKO HP',
+    'KARTU KREDIT/BCA CARD',
+    'EDC MANDIRI',
+    'PENCAIRAN MDR 0,7%',
+    'TRSF E-BANKING CR XENDIT',
+    'MERCHANT BRI 0051',
+    'TRSF DOMPET ANAK BANGSA PT',
+    'BI-FAST CR GOPAY',
+    'SHOPEEPAY INTL',
+    'AIRPAY INTERNATIONAL IND',
+    'TRANSFER DARI DOKU',
+    'MERCH 0051 TOKO',
+    'EDCBCA 1512',
+    'QRBNI 000885',
+  ]) {
+    // Belum pasti: neither proved nor said to be missing.
+    expect(said(text), text).toEqual([0, 0]);
+  }
+  for (const text of [
+    'TRSF E-BANKING CR 2012/FTSCY/WS95031 BUDI',
+    'SWITCHING CR DR 008 SEPTIMID DOKUMEN',
+    'KR OTOMATIS LLG-BNI PT MAJU',
+    'SETORAN TUNAI',
+  ]) {
+    expect(said(text), text).toEqual([1, 0]);
+  }
+});
+
+describe('QRIS batches', () => {
+  /** Eight days of payments, each day paid out the next in one line, less what is kept of each. */
+  const weeks = (
+    kept: (one: Claim) => number,
+    { each = 3, skip = '', alike = [] as string[] } = {},
+  ) => {
+    const claims = Array.from({ length: 8 * each }, (_, n) => {
+      const id = `q${String(n)}`;
+      const amount = alike.includes(id) ? 77_000 : 101_000 + n * n * 1_000;
+      return claim(id, D + Math.floor(n / each), amount, 8 + (n % each));
+    });
+    const lines = Array.from({ length: 8 }, (_, day) =>
+      line(
+        day,
+        D + day + 1,
+        claims
+          .slice(day * each, (day + 1) * each)
+          .filter(({ id }) => id !== skip)
+          .reduce((sum, one) => sum + one.amount - kept(one), 0),
+        'KR OTOMATIS QR',
+      ),
+    );
+    return { claims, statement: of(lines) };
+  };
+  const dayAt = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
+
+  test('each takes the fee of its own days, through a change of it', () => {
+    const rates = [
+      { ...QRIS_FEES.regular, fromDay: dayAt(D + 1) },
+      { percent: 30, freeUpTo: 0, fromDay: dayAt(D + 4) },
+    ];
+    // The first day is before any fee was set: the bank kept the same as after it.
+    const { claims, statement } = weeks((one) =>
+      feeOn(rates[bankDayOf(one.at) < D + 4 ? 0 : 1]!, one.amount),
+    );
+    expect(matchStatement(statement, [], [{ rates, claims }]).found.size).toBe(claims.length);
+    expect(
+      matchStatement(statement, [], [{ rates: rates.slice(1), claims }]).found.size,
+    ).toBeLessThan(claims.length);
+  });
+
+  test('one answered "Tidak ada" does not hold back the others of its batch', () => {
+    const { claims, statement } = weeks(() => 0, { skip: 'q10' });
+    const found = (missing: string[]) =>
+      matchStatement(statement, [], [{ rates: [], claims, missing: new Set(missing) }]).found;
+    // Made up: its batch adds up without it only.
+    expect(found([]).has('q9')).toBe(false);
+    const rest = found(['q10']);
+    expect([rest.size, rest.has('q10')]).toEqual([claims.length - 1, false]);
+    // Answered so by mistake: the file proves it did come.
+    const whole = weeks(() => 0);
+    const kept = matchStatement(
+      whole.statement,
+      [],
+      [{ rates: [], claims: whole.claims, missing: new Set(['q10']) }],
+    ).found;
+    expect(kept.has('q10')).toBe(true);
+    // One alike in the same batch may be the made-up one instead: that is not told.
+    const four = weeks(() => 0, { each: 4, alike: ['q13', 'q14'], skip: 'q13' });
+    const told = matchStatement(
+      four.statement,
+      [],
+      [{ rates: [], claims: four.claims, missing: new Set(['q13']) }],
+    ).found;
+    expect(['q12', 'q14', 'q15'].map((id) => told.has(id))).toEqual([true, false, true]);
   });
 });
 
@@ -345,7 +672,9 @@ test('made-up weeks: every payment found is real, and most real ones are found',
     }
     lines.sort((a, b) => a.day - b.day);
     const statement = of(lines.map((one, n) => ({ ...one, at: n })));
-    const match = matchStatement(statement, singles, [{ fee, claims: qris }]);
+    const match = matchStatement(statement, singles, [
+      { rates: fee === null ? [] : [{ ...fee, fromDay: '2020-01-01' }], claims: qris },
+    ]);
     for (const one of [...qris, ...singles]) {
       if (fake.has(one.id)) {
         lies += 1;

@@ -4,7 +4,7 @@
  * with its reason; the books reverse it (money/applier.ts).
  */
 import { useVoidPayment } from '../void-ask.js';
-import { formatDay, formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDay, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Amount,
   AmountRow,
@@ -12,6 +12,8 @@ import {
   color,
   EmptyState,
   Fact,
+  Icon,
+  size,
   space,
   Text,
   TextButton,
@@ -51,10 +53,8 @@ import {
   WHOLE_DAY,
 } from '../day-records.js';
 import {
-  accountLabel,
   dayStart,
   factsLine,
-  bankRoute,
   historyLine,
   isPayout,
   recordTitle,
@@ -65,7 +65,9 @@ import {
   voidable,
   type DocumentOpener,
   type HistoryLine,
+  recordFacts,
 } from '../kas.js';
+import { useMoneyCategories } from '../category-settings.js';
 import type { MoneyEntryRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 import { useOnVoidDecided, useVoidRequests } from '../void-ask.js';
@@ -461,13 +463,22 @@ export function VoidPaymentStep({
   // A tap on a record opens it to read; cancelling it is a choice made here, never the landing.
   const [cancelling, setCancelling] = useState(startCancelling);
   const named = accounts.status === 'ready' ? accounts.data : [];
-  const method =
-    bankRoute(entry, named, drawers) ?? accountLabel(entry.account ?? '', named, drawers);
+  const categories = useMoneyCategories();
+  const runtime = useMoneyRuntime();
+  const mayCancel = voidable(
+    entry,
+    voidAbilities(
+      (id) => runtime.hasPermission(id),
+      (id) => runtime.limitOf(id),
+      runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
+    ),
+  );
+  const title = cancelling ? kind.title : recordTitle(entry);
 
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm(cancelling ? kind.title : recordTitle(entry))}
+      title={tm(title)}
       dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
@@ -485,12 +496,19 @@ export function VoidPaymentStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Amount value={entry.amount} size="title" testID={`${testID}.amount`} />
+      <Amount
+        value={entry.amount}
+        size="title"
+        tone={entry.voidedAt === null ? 'text' : 'struck'}
+        testID={`${testID}.amount`}
+      />
       <Text style={styles.muted}>
-        {[party?.name ?? customer, method, entry.documentLabel, formatDayTime(entry.createdAt)]
-          // What it opens has its own line below.
-          .filter((part) => part !== null && part !== '' && part !== link?.label)
-          .join(' · ')}
+        {recordFacts(
+          entry,
+          { accounts: named, drawers, categories, customer: party?.name ?? customer },
+          title,
+          link?.label,
+        )}
       </Text>
       {link === null ? null : (
         <View style={styles.gap}>
@@ -507,7 +525,7 @@ export function VoidPaymentStep({
           />
         </View>
       )}
-      {!cancelling ? (
+      {!cancelling && !mayCancel ? null : !cancelling ? (
         <View style={styles.gap}>
           <TextButton
             label={tm(kind.save)}
@@ -545,6 +563,16 @@ function CancelFields({
 }): React.JSX.Element {
   return (
     <>
+      {ask.warning === null ? null : (
+        <View style={styles.warning}>
+          <View style={styles.warningIcon}>
+            <Icon name="warning" size={size.iconChip} color={color.warning} />
+          </View>
+          <Text style={styles.warningText} accessibilityRole="alert" testID={`${testID}.matched`}>
+            {ask.warning}
+          </Text>
+        </View>
+      )}
       <Text style={styles.body}>{explain}</Text>
       {ask.limit === null ? null : (
         <Text style={styles.muted} testID={`${testID}.limit`}>
@@ -588,6 +616,10 @@ const styles = StyleSheet.create({
   receipt: { height: 360, marginBottom: space.md },
   more: { marginTop: space.lg },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  warning: { flexDirection: 'row', gap: space.sm, marginTop: space.lg },
+  // Level with the first line of text.
+  warningIcon: { paddingTop: space.xs },
+  warningText: { ...type.body, fontWeight: '600', color: color.warning, flex: 1 },
   body: { ...type.body, color: color.text, marginTop: space.lg },
   gap: { marginTop: space.lg },
 });

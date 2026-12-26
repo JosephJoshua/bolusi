@@ -28,6 +28,7 @@ import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
+  orderLineMissing,
   orderNote,
   orderFillStatus,
   orderSaidText,
@@ -82,7 +83,7 @@ export function OrderFillStep({
               onDone();
             }
       }
-      primaryDisabled={readFirst ? fill.textStage === 'reading' : fill.ready === 0 || fill.busy}
+      primaryDisabled={readFirst ? fill.textStage === 'reading' : !fill.canApply}
       primaryHint={
         fill.lines.length === 0 && fill.text.trim() === '' ? tsales('sales.order.start') : undefined
       }
@@ -194,10 +195,8 @@ function OrderLineRow({
   readonly onChange: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const name =
-    line.pick?.name ??
-    tsales(line.suggested === null ? 'sales.order.notFound' : 'sales.order.leftOut');
-  const learned = line.found === 'learned' && line.pick?.itemId === line.suggested;
+  const name = line.pick?.name ?? orderLineMissing(line);
+  const learned = line.found === 'learned' && !line.byHand;
   return (
     <View style={styles.line} testID={testID}>
       <ValueText

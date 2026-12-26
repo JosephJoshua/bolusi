@@ -73,13 +73,15 @@ export function KasBooks({
             >
               <div className="flex items-center justify-between gap-4">
                 <h2 className="text-heading font-semibold text-text">{section.title}</h2>
-                <Button
-                  label={section.addLabel}
-                  icon={Plus}
-                  variant="secondary"
-                  onClick={() => show({ kind: 'form', entry: section.add })}
-                  data-testid={`${testId}.${section.id}.add`}
-                />
+                {section.add === null ? null : (
+                  <Button
+                    label={section.addLabel}
+                    icon={Plus}
+                    variant="secondary"
+                    onClick={() => show({ kind: 'form', entry: section.add! })}
+                    data-testid={`${testId}.${section.id}.add`}
+                  />
+                )}
               </div>
               {section.rows.length === 0 ? (
                 <p className="text-body text-text-muted">{section.empty}</p>
@@ -273,7 +275,26 @@ function BookFormDialog({
 }): React.JSX.Element {
   const form = useBookForm(kind, books, loan);
   const testId = 'money.desk.bookForm';
-  const { noBank } = form;
+  // Another device recorded the last one while this dialog was open: nothing to fill in here.
+  if (form.noBank !== null) {
+    return (
+      <MoneyDialog
+        title={form.title}
+        runner={form.runner}
+        dirty={false}
+        onClose={onClose}
+        submitLabel={t('core.action.back')}
+        onSubmit={onClose}
+        nothingToKeep
+        size="sm"
+        testId={testId}
+      >
+        <p className="text-body text-text" data-testid={`${testId}.noBank`}>
+          {form.noBank}
+        </p>
+      </MoneyDialog>
+    );
+  }
   return (
     <MoneyDialog
       title={form.title}
@@ -282,8 +303,7 @@ function BookFormDialog({
       onClose={onClose}
       submitLabel={form.saveLabel}
       onSubmit={() => form.save(onDone)}
-      submitDisabled={noBank}
-      hint={noBank ? tm('money.book.noBank') : (form.summary ?? null)}
+      hint={form.summary ?? null}
       size="sm"
       testId={testId}
     >

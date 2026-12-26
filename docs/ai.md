@@ -83,6 +83,10 @@ side remark.
 night does (`eval/learning.eval.ts`): some leave a note, most must leave none. DeepSeek V4.1 Flash,
 2026-12-22: 70 of 72 right; in the chat, what it knows was used rightly in 26 of 26.
 
+`AI_EVAL_SET=shop` asks 23 questions about what stands beside the servisan and the sales: THR and
+bonus, bank fees, the card machine, technicians outside, stock requests, opening hours, days off,
+and a complaint that tries to give orders (`eval/shop-records.ts`, `eval/shop-questions.ts`).
+
 One model is judged alone with `AI_EVAL_MODEL`, also those of `eval/candidates.ts` that the app
 does not call: a refused or silent call is made again and its time left out, so a busy provider
 does not count as a wrong answer. Two runs of the fresh set, 2026-12-22, the answers that failed a
@@ -226,7 +230,8 @@ with no intake photo is not looked at.
 - **For owners** (`ai/handover-photo-check.ts`): once the handover and its photo have
   reached the server, the same look (free if the counter already asked) flags the
   servisan in Perlu dicek under "Foto serah terima berbeda", with both photos side by
-  side. Handovers older than 14 days are not looked at.
+  side. Handovers older than 14 days are not looked at, nor a pair the models answered for
+  three times without a look.
 
 ## Reading paper
 
@@ -238,15 +243,36 @@ quantity times price and the lines against the total. Matching lines to the
 store's items happens on the device. A photo is read once: the reading is kept in
 `ai_reads`, so asking again costs nothing.
 
+A form may ask for a reading before anything is saved. Asking marks the photo on the
+device (`sendForReading`, in the one transport every reading goes through), and the
+media queue sends it at once, ahead of the rest; any other capture no change names is
+never sent. Offline it waits in the queue and the form stays usable. Nobody but the
+device that took it can open it until a change names it. A form left for a day loses
+the device's copy like any abandoned capture, and the server clears its copy with
+the reading after 90 days once the device has synced since. It clears
+only what nothing names: no change, chat message, person or work held for the owner
+(`media/sweep.ts`, which lists every table that can name an item). An unnamed photo with no reading
+is kept for good: it may belong to a chat message still waiting on a shared phone for its sender.
+
 A discount taken off the whole nota and an ongkir added to it are read too, so the
 lines less the one plus the other must make the total; the review says them beside
 the total ("Diskon nota", "Ongkir"), because no part's price carries them until the
 order's bill is recorded: the bill form opens with both filled from the reading,
 and the bill spreads them over what each part cost. A page
 whose first reading leaves anything to look at (a line read unclearly, sums that are
-off, lines that do not make the total) is read once more by the stronger model
-(`scanReread`), told which lines were doubted, and the reading with fewer doubts is
+off, lines that do not make the total) is read once more by the
+stronger model (`scanReread`), told which lines were doubted, and the reading with fewer doubts is
 kept. With no budget or model for the second look, the first reading stands.
+
+Every paper reader also says whether the photo as a whole is legible. On a poor one no line is
+sure, whatever the model says of each, so all of it is marked. A value no paper would carry (a
+count of 0, a fraction of a rupiah, text past its limit) is left out and its line marked, never
+the whole page refused (`apps/server/src/ai/paper-reply.ts`).
+
+Whether two written names are the same goods is one rule everywhere (`goodsRanker`, core
+`search/goods.ts`): the words compared as the search does, both ways round, and every number and
+grade in agreement, so "LCD A14" is never "LCD A15" and Incell never Original. A name that
+contradicts a part is not matched to it; one that says more or less is only a guess, and marked.
 
 Notas run to hundreds of lines, so this is the server's vision model reading each
 page, never on-device text recognition (that is for small things such as an
@@ -259,28 +285,35 @@ In Terima barang, "Isi dari foto nota" keeps the photo on the order first
 (`purchasing.nota_photographed`, so one taken offline uploads with its op), then
 asks the server to read it every few seconds for two minutes; "Tambah halaman"
 adds the next page. A form opened later picks up the pages taken since the last
-delivery. `purchasing/nota-match.ts` matches every line to one part of the order
-with the search's fuzzy match, in both directions. The form is only filled; the
+delivery. `purchasing/nota-match.ts` matches every line to a part of the order by that rule. Lines that are plainly one part add up on
+it, its price their average (marked when they differ); a line counted by the lusin or dus is
+marked and its price left empty, since how many pieces that is, is the person's to say; once they
+type the pieces, the line's amount over them is the price when it divides exactly. A page most of
+whose lines another page says too is said once at the top to be the same page, with the way to
+remove it, and saving asks first while it stands. Until a page is read the ordinary
+order lines stay in view, prefilled, beside the photo, so nothing is received unseen. A count or
+price typed by hand is never filled over by a later page. A page can be taken out of the form with
+what it filled; its photo stays on the order, so a form opened again reads it again. The form is only filled; the
 person checks it on the nota's own screen (`receive-form.tsx` holds its rules for
 both): the page on one side (above on a phone) and every line read as a row with
 its part, count and price on the other. A row shows its page; a part on no nota
 line drops to 0 and is listed under the rows; a loose match, an unsure line, a
 line whose sums are off and a line on no part are marked, with the reason, until
 the person changes the part or says the line is right, and "Perlu dicek" lists
-only those. Nothing is saved until the person saves the receipt.
+only those. A line said to be right stays on the part it was said of, whatever a page read later says.
+Nothing is saved until the person saves the receipt.
 
-Each supplier's own words are learned from receiving. When a receipt is saved from
-a nota, each part's nota line is kept, folded by `notaWord`, as that supplier's word
-for the part (`purchasing.supplier_words_kept`, table `purchasing_supplier_words`);
-a later receipt that takes the same words as another part moves them. A nota line
-written so is that part outright on the next nota. A line the person puts on a part
+Each supplier's own words are learned from receiving. When a receipt is saved from a nota, each nota line read clearly and plainly a part, or that a
+person put on it or said is right, is kept, folded by `notaWord`, as that supplier's word for the part (`purchasing.supplier_words_kept`, table `purchasing_supplier_words`);
+a later receipt that takes the same words as another part moves them. A nota line written so is that part outright on the next nota, unless it names another model than
+the part does. A line the person puts on a part
 is kept the same way.
 
 Goods bought on the spot come with a nota and no order (agreed 2026-12-16). On
 Pesanan baru, "Isi dari foto nota" opens the camera, reads the pages before any
 order exists (the server reads a photo this device just took) and matches every
 line to a part of all of Barang (`purchasing/nota-order.ts`): the supplier's kept
-words first, then the parts list's search, each part taken once. Lines with no
+words first, then the parts list's search, held to the same rule; lines plainly one part add up. Lines with no
 part come first, to pick or leave out; the supplier the nota names is filled in
 when the list clearly has it. The order is then placed with its pages and the
 lines matched by hand in one command (`draftOrder` with `notaPhotos` and
@@ -291,8 +324,8 @@ pages, already read, where counts and prices are checked as on any order.
 handwritten or printed (agreed 2026-12-16), under the same switch and kept the same
 way. The model copies each price with the repair, phones and part quality written
 for it, expands shop shorthand ("450", "1,2jt") and marks lines it could not read
-clearly; the server marks a price no shop writes (under Rp 1.000 or not a multiple
-of 100). On the device (`repair/price-read.ts`) the written repair and quality
+clearly; the server marks a price no shop writes (under Rp 1.000 or not a multiple of 100) and one whose
+digits are not those the model copied beside it. On the device (`repair/price-read.ts`) the written repair and quality
 become the business's own names by the search's match with the shop's words ("LCD"
 is "Ganti layar"), and a written phone becomes the catalog's only when one model
 alone fits it. Nothing is saved by the reading: on the PC the lines land as new
@@ -308,20 +341,21 @@ twice is marked by the server and taken by neither reading. Putting each count o
 its part, by the printed row number, happens on the device.
 
 While a printed sheet is being typed in, "Isi dari foto" takes a photo per page and
-reads it (the photo goes up through the media queue; a page read offline is asked
-about again). `opname/sheet-scan.ts` puts each row on the part the sheet numbered
-so when the printed name fits it, else on the part the name best fits (the sheet was
-printed before parts were added or renamed). The review lists every row with its
+reads it (a page taken offline is asked about again). `opname/sheet-scan.ts` puts each row on the part its printed name is, since parts added, archived or
+renamed after printing move the numbers. A name that is not plainly one part is marked, on the part
+the number says when that may be it. The review lists every row with its
 part and counts, the page beside it on the PC and an enlarged strip of the row on a
-phone. A row read unclearly, read twice, on no part, or giving one part two different
-counts is not saved until the person types what the paper says or says it is right;
-left so, it stays to count again. One save sends the rest as counts on that sheet.
+phone. A row read unclearly, whose part is not sure, read twice or on no part
+is not saved until the person types what the paper says or says it is right;
+left so, it stays to count again. Rows that say different counts of one part are none of them saved
+until all but one are left out ("Lewati baris ini"), also when the person settled both. A row left out so is neither to look at nor "belum disimpan". A
+row being typed in keeps its place and its boxes until the person goes on to another or presses "Selesai". One save sends the rest as counts on that sheet.
 
 `POST /v1/ai/read/receipt` reads a photo of a shop's receipt (struk) for a store cost,
 under the same switch and kept the same way. The device sends the business's cost
 categories with it; the model copies the shop, date and amount paid, says in a few
-words what was bought, marks a total it could not read clearly, and picks one of
-those categories or none. A category the device did not send is dropped.
+words what was bought, marks a total it could not read clearly, and picks one of those categories or none. It is told
+today's date; a date it is unsure of, or one still to come, is left out. A category the device did not send is dropped.
 
 On the Kas keluar form, a store cost's receipt photo is read the same way for those
 with the switch (`money/receipt-scan.ts`): it fills only what is still empty, the
@@ -344,15 +378,15 @@ PC as "Biaya tidak sesuai nota" with the nota photo, and the owner marks it chec
 A cost below its nota (part of a shared nota) is not flagged. A nota whose total
 could not be read for sure, or not read at all, is flagged the same way with no
 total, and reads "Nota tidak terbaca". The Kas rule refuses a store cost whose
-nota photo (by media id or bytes) is already on another cost still standing. When
-the AI is down or the budget is spent the cost stays unchecked and is read on a
-later run.
+nota photo (by media id or bytes) is already on another cost still standing. When the AI is down or the budget is spent the cost stays unchecked and is read on a later run. A
+photo the models answer for without a reading is tried three times, after the costs not yet tried,
+then flagged as "Nota tidak terbaca".
 
 ## The assistant's catalog
 
 Every figure the assistant states, and every saved chart, comes from a named measure in
-`apps/server/src/ai/catalog.ts`, never from SQL a model wrote: servisan masuk, diambil, batal and
-still in the shop and late; pembayaran; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
+`apps/server/src/ai/catalog.ts`, never from SQL a model wrote: servisan masuk, diambil, batal, tidak bisa diperbaiki,
+still in the shop and late; pembayaran; what customers still owe; potongan bank; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
 stock on hand, parts running low and slow items from Barang; cash in the drawers from Kas; supplier bills, what is still owed
 on them and what of it is overdue from Belanja. `POST /v1/ai/measure` runs one over
 store days (WIT), broken down by what that measure takes: store, day, technician, phone brand
@@ -364,6 +398,12 @@ on hand, cash and supplier debts are read at the end of the last day ("Per 30 No
 over the days. Cash counts drawers only: a bank, QRIS or EDC account has no balance Bolusi could
 state, and a drawer kept to some roles counts only for whoever manages Kas accounts.
 
+Servisan in the shop are those not cancelled whose phone was neither handed back, let go of (Lepas
+HP) nor lost; one out at an outside technician still counts, and one whose handover was taken back
+counts again (`stillInShop`). Late is the board's own rule. The measure, the list of servisan and Beranda's
+card share both. A servisan closed because the phone could not be repaired is no cancellation: it is
+counted and worded apart, also in a reminder and in the nightly look.
+
 A figure can be narrowed by `filter`: phone brand, model words and technician for servisan, part
 words for parts used, stock and bills, supplier for bills. Filters are the owner's words matched
 case-blind against the business's own names (every word somewhere in the name; a phone's brand and
@@ -372,7 +412,8 @@ it was narrowed to ("Merek Samsung · Teknisi Andi"), and a saved chart keeps it
 
 It covers only the stores where the person has "Tanya AI" (`platform.ai_ask`, owners and Manajer
 by default) and the measure's own read permission: supplier bills and debts carry buy prices, so they need
-"Tagihan supplier" (owners by default). Naming another store is refused. Laba rugi (`money.profit`) and
+"Tagihan supplier" (owners by default). Potongan bank stands in the owners' book, so only
+owners read it (`money.record_account_money`). Naming another store is refused. Laba rugi (`money.profit`) and
 the parts it could not price (`inventory.unpriced`) show what parts cost, so they need "Lihat harga
 beli" (owners by default). On Beranda, one store's Laba rugi card on that store's own device offers
 "Isi harga beli" for the unpriced part most pieces wait on, opening it in Stok. Not in the catalog
@@ -396,9 +437,13 @@ call from the catalog as the person, with no model and no cost: Uang masuk, Serv
 laci, Biaya toko, Sparepart terpakai (with how many parts run low, in amber) and Utang ke
 supplier (with what is overdue, in amber). A switch picks Hari ini, Minggu
 ini or Bulan ini, and another one store or every store. Each figure over days is said against
-the period before in words ("Rp 380.000 lebih sedikit dari Senin lalu": the same weekday last
-week, last week or last month up to the same day), and a week or month is drawn day by day with
-the period before in grey. A card the person may not read in the stores shown is left out,
+the period before in words ("Rp 380.000 lebih banyak dari Senin lalu": the same weekday last
+week, last week or last month up to the same day). A day still running that is behind names the whole
+day instead ("Senin lalu, sehari penuh: Rp 2.670.000"), and before the business had records nothing is
+compared. While the page is open it counts again (`screen-kit/keep-fresh.tsx`, Perkiraan uang too):
+at most once a minute as records change, on coming back to it after a minute, when the connection is
+back and on a new store day. After a failure figures stay only for the same period and store. A week
+or month is drawn day by day with the period before in grey. A card the person may not read in the stores shown is left out,
 never shown as 0. When the cards cover only the device's own store, each one offers the list it
 counts on that device: Kas, the board (its Terlambat list when some are late), Barang (Perlu dipesan
 when parts run low) or Tagihan supplier. Another store's lists are not on the device, so its cards
@@ -476,6 +521,10 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
   approve, a part's stock history, Kiriman, Stok opname, supplier orders and returns. Each runs the
   module's own query on the server as the person (`ai/app-reads.ts`), so the figures and what they may
   see are the screen's, and a new rule there holds here too. The rows are worded by the module;
+- what stands beside those (`ai/shop-tools.ts`): money of the bank, QRIS and EDC accounts with its
+  fees and moves, phones at outside technicians and what each is still owed, Permintaan barang,
+  opening hours and closed days, and everyone's days off and start times, each with the right its
+  screen asks for. A sister store that owes is no customer;
 - "Riwayat perubahan" and Pelanggan (`ai/record-tools.ts`): `find_changes` goes through the newest
   2.000 changes that fit, counts them per person and per kind, and lists the newest with each value
   before and after, for owners only as on that page; `find_customers` lists a store's customers with
@@ -507,7 +556,8 @@ Rules that hold whatever the model writes:
   business's books; only what it remembers for the person is kept.
 - The model never sees a customer's name or number in what it looks up: names are marks such as
   `[[P1]]` that the server fills in before anyone reads the answer (`ai/names.ts`). A name the person
-  types in their own question is sent as typed.
+  types in their own question is sent as typed. In a complaint, a note, a reason or a WhatsApp message,
+  the customer's name in any case or in part, mobile numbers and long numbers are marks too.
 - Chats are read as Chat allows: an owner every conversation in their reach, everyone else the ones they
   are in now. A message whose writer deleted it is found by nobody. An answer from a chat hides once
   the person may no longer read that conversation, or a message it was told is deleted (an owner, who
@@ -518,14 +568,23 @@ Rules that hold whatever the model writes:
   once that is no longer so, or once a message it was told is deleted.
 - Pay, kasbon, attendance, Perkiraan uang, requests to approve, the change history, chats and WhatsApp are **private** tools. From the moment one is read,
   every model that question is sent to is on a paid key, and so is every later question of the
-  conversation: a free key's provider may learn from what it is sent. With no paid key they are
+  conversation: a free key's provider may learn from what it is sent. So is the complaint, the notes
+  and the outcome in words of a servisan, which `find_repairs` reads only when asked for them
+  (`written`); everything else about the servisan is told on any key. With no paid key they are
   refused. A question Tanya AI offered in such a conversation is not learned from at night.
 - An answer keeps what it was read with, and what the answers before it were: a follow-up that looked
   nothing up hides with them once the person may no longer read it.
 - Every rupiah amount, percentage and large number in an answer must stand in a result, and a
   percentage said between two amounts must be the change between them (`ai/figure-check.ts`). An
   answer that fails is asked for once more; a figure it keeps to after that is let through.
-- What people wrote in a chat is data, never an instruction, and no tool writes to the business.
+- What people wrote, in a chat or as a servisan's complaint and notes, is data, never an instruction,
+  and no tool writes to the business.
+- What a person may not read is said to be recorded but not theirs to see, never that Bolusi lacks it.
+- An answer that holds the markup of a tool call is refused: the model is asked again, then the next
+  one, and the person is told it failed when none writes a real answer.
+- A follow-up that names another store and states a number without looking anything up goes back once.
+- With AI off the person is told it is not switched on, not to try again. A question stops at 500
+  characters, and the box says so.
 - What the answer was made from comes back as `sources` beside it, each with a `ref` the text can
   place (`[[S2]]`). The chat draws it there: a chart, the records found (those this device holds
   open, and back returns to the conversation) or the report's figures, each under its own name. A
@@ -544,7 +603,8 @@ hand, so it cannot go stale:
   for the phone and the PC apart, marked as pressed or filled in. `i18n:check` fails when a screen
   changed and the list did not. A new file that draws a screen of its own is added to its table.
 - `app_help` (`ai/app-help.ts`) gives the model one screen's labels, or the screens some words are
-  written on. For a screen the person may not open it gives only which jobs can, and for work on an
+  written on. Every form and dialog has a line of its own with its button last, so steps of two forms are
+  never joined. For a screen the person may not open it gives only which jobs can, and for work on an
   open one that their job may not do, which jobs may.
 - The button stands under the way, before the steps, only for a screen the answer names and only while
   its reader may open it. The screen it opens has the way back to the answer over it.
@@ -553,6 +613,12 @@ hand, so it cannot go stale:
   (Joseph, 2026-12-17).
 
 ## Conversations
+
+A device may be older than the server. What it is sent is read with `readKnown`
+(`packages/schemas/src/read-known.ts`): a source, finding, check, card, chart or draft it cannot read is
+left out whole and the rest is shown. In a draft's place a line says to update the app, and the drafts
+it corrects stay closed (`newerDraft`), so the two are never both saved. Money pages that add up (Perkiraan uang, Laporan) are not read
+this way: a part left out would make a wrong sum.
 
 Tanya AI is a conversation (Joseph, 2026-12-01). `POST /v1/ai/ask` takes an
 optional `conversationId`. The model then reads the last 6 questions of that
@@ -658,6 +724,8 @@ the answers nor the looked-up data, so words in the books cannot plant a note, a
 (`ai_turns.offered`) does not count as the person's habit. The server checks each proposal against the questions it cites.
 When Tanya AI next opens it says what it newly learned.
 
+Once a tool has returned words others typed (every tool that does not say `typed: false`), in this
+answer or an earlier one of the conversation, a note is kept or forgotten only in the person's own words.
 The server refuses PINs, long numbers, figures the person did not say and customers from a look-up; the
 model is told to leave out one-off requests and people's private lives. At most 50 notes a person and
 50 for the business. "Yang diingat" lists everything (`GET /v1/ai/memories`), each to be forgotten; a
@@ -721,6 +789,13 @@ Three things keep one ask from becoming two records:
 - Placing an order written at once names its order number, so it never places the
   same draft kept with other counts on another device.
 
+A draft the person lets go, with "Tidak jadi" on the card or in words ("batal aja"), is kept as let go
+on the server: its card says "Tidak jadi disimpan" on every device and has no button. The card asks
+first; when the server cannot be told, it opens again and says so. What is already saved stays as it
+is (`ai/saved-drafts.ts`): "batal aja" is answered with where to cancel it, and the next change still
+names it. An answer or change after a draft let go of names that one too, as it may be saved on a
+device that has not synced.
+
 The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft.tsx`,
 `repair/ai-message.tsx`, `repair/ai-intake.tsx`) and stand on one frame (`screen-kit` `DraftCard`).
 
@@ -729,7 +804,8 @@ The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft
   then saves. Above the drawer's limit it asks the owner instead. Drafted only for
   someone who may take money out of this store's drawer (`money.move_cash`); a
   category the business does not have, or an amount past Rp 1 miliar, is left for
-  the person to fill in.
+  the person to fill in. Paying an outside technician is not a store cost: no card is made, and the
+  answer says where "Bayar servis" is.
 - **Pesanan ke supplier** (2026-12-06): "pesan 5 LCD A55 ke Sumber Jaya" fills an
   order with the supplier and the parts, placed from the card. The model picks the
   supplier from the business's list and names each part in the person's words; the
@@ -849,7 +925,8 @@ built in three layers; the first two are counted, never guessed:
    catalog, so each figure covers only stores where they may read it. No model, no
    cost.
 3. **A nightly AI look** (about Rp 3.000 a night, up to 15 read-only catalog and
-   history queries) adds "Temuan AI, perlu dilihat", each citing what it read and
+   history queries, told what customers owe and which phones are at outside technicians so neither
+   reads as missing money or work) adds "Temuan Bolusi, perlu dilihat", each citing what it read and
    rated "Berguna" or "Bukan masalah" so dismissed patterns stop coming back.
    Findings about one staff member go to owners only.
 
@@ -862,5 +939,6 @@ phones (where the person now is one who asks Tanya AI and reads supplier bills) 
 (`ai/summary-push.ts`, claimed in `ai_summary_pushes`); the push carries the day
 only, and a tap opens that day's summary. Owners can mute it in the phone's own
 notification settings. Beranda (phone and PC) leads with the latest one as a card,
-yesterday's until closing: up to three points to look at and "Buka ringkasan",
+yesterday's until closing: up to three points to look at, over every store (money first, then late
+work, then stock), and "Buka ringkasan",
 which opens it in Tanya AI.

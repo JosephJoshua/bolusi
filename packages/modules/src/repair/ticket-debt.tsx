@@ -56,6 +56,8 @@ export function useTicketDebt(
       customer: owing.customerName,
       balance: owed,
       since,
+      // The customer owes here, so nothing waits to be given back.
+      awaiting: null,
     },
     detail:
       due === null

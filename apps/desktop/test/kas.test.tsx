@@ -238,10 +238,14 @@ describe('Kas on the PC', () => {
         within(drawers).getByRole('radio', { name: 'Laci aksesoris' }).getAttribute('aria-checked'),
       ).toBe('true'),
     );
-    const held = Number(
-      (await screen.findByTestId('money.desk.kas.expected')).textContent!.replace(/\D/g, ''),
+    // Its first count finds what it started with: nobody's difference.
+    await countDrawer('50000');
+    await waitFor(() => expect(text('money.desk.kas.expected')).toBe('Rp50.000'));
+    expect(screen.queryByTestId('money.desk.kas.differences')?.textContent ?? '').not.toContain(
+      'Laci aksesoris',
     );
-    await countDrawer(String(held + 3_000));
+    expect(text('money.desk.kas.moves')).toContain('Uangawallaci');
+    await countDrawer('53000');
     fireEvent.click(within(drawers).getByRole('radio', { name: 'Laci utama' }));
     const differences = await screen.findByTestId('money.desk.kas.differences');
     await waitFor(() => expect(differences.textContent).toContain('Laci aksesoris'));
@@ -304,6 +308,37 @@ describe('Kas on the PC', () => {
       fireEvent.click(within(row).getByRole('button', { name: 'Lihat nota' }));
     });
     expect((await screen.findByTestId('photoViewer')).textContent).toContain('Nota');
+  });
+
+  it('waits while a bank fee cannot be read, and says so under the field', async () => {
+    await openKas('Andi Pratama');
+    fireEvent.click(byTestId('money.desk.kas.move'));
+    await screen.findByTestId('money.desk.move');
+    fireEvent.click(within(byTestId('money.desk.move.kind')).getByText('Pindah dari rekening'));
+    const unclear = 'Jumlah belum jelas. Tulis lengkap, contoh 50.000.';
+    // The amount itself: the form does not ask for what is already typed.
+    expect(byTestId('money.desk.move.hint').textContent).toBe('Isi jumlah.');
+    fireEvent.change(byTestId('money.desk.move.amount'), { target: { value: '1.5' } });
+    expect(screen.queryByTestId('money.desk.move.hint')).toBeNull();
+    expect(await screen.findByText(unclear, undefined, { timeout: 3000 })).toBeTruthy();
+    fireEvent.change(byTestId('money.desk.move.amount'), { target: { value: '500k' } });
+    expect(byTestId('money.desk.move.amount')).toHaveProperty('value', '500.000');
+    expect(screen.queryByText(unclear)).toBeNull();
+    fireEvent.click(within(byTestId('money.desk.move.bankFrom')).getByText('Transfer BRI'));
+    await waitFor(() =>
+      expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', false),
+    );
+    // The fee may be left empty, so the form alone would save the move without it.
+    const fee = byTestId('money.desk.move.bankFee');
+    fireEvent.change(fee, { target: { value: '6.5' } });
+    expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', true);
+    fireEvent.submit(fee.closest('form')!);
+    expect(await screen.findByText(unclear, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(byTestId('money.desk.move')).toBeTruthy();
+    fireEvent.change(fee, { target: { value: '6.500' } });
+    expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', false);
+    fireEvent.click(byTestId('money.desk.move.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.move')).toBeNull());
   });
 
   it('an owner pays a cost from the bank, leaving the drawer as it was', async () => {
@@ -737,6 +772,25 @@ describe('payment methods in PC Settings', () => {
     expect(await screen.findByText('QRIS Pusat disimpan.')).toBeTruthy();
     const row = within(byTestId('money.desk.methods.list')).getByText('QRIS Pusat').closest('li')!;
     expect(row.textContent).toContain('Bolusi Manokwari, Bolusi Sorong');
+  });
+
+  it('shows since when a fee counts, and moves that day alone', async () => {
+    await openMethods('Andi Pratama');
+    const from = 'money.desk.methodForm.fee.from';
+    const since = async () => {
+      fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a001.open'));
+      return (await screen.findByTestId(`${from}.value`)).textContent;
+    };
+    const before = await since();
+    fireEvent.click(byTestId(from));
+    const days = within(byTestId(`${from}.month`)).getAllByRole<HTMLButtonElement>('button');
+    const other = days.find(
+      (day) => day.getAttribute('aria-pressed') === 'false' && !day.disabled,
+    )!;
+    fireEvent.click(other);
+    fireEvent.click(byTestId('money.desk.methodForm.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
+    expect(await since()).not.toBe(before);
   });
 
   it('connects a QRIS method to Xendit with its secret key, and disconnects it after asking', async () => {

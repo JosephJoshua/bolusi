@@ -2,7 +2,8 @@
 // up"): pay, attendance, requests to approve, stock movements, Kiriman, Stok opname, supplier orders
 // and returns. Each runs the screen's own query as the person (app-reads.ts), and its rows are
 // worded as that screen words them.
-import { formatNumber } from '@bolusi/i18n';
+import type { TenantDb } from '@bolusi/db-server';
+import { formatMoney, formatNumber } from '@bolusi/i18n';
 import { approvalsModule, inventoryModule, payModule, purchasingModule } from '@bolusi/modules';
 import {
   APPROVAL_PERMISSION,
@@ -29,6 +30,8 @@ import {
   ownStatement,
   PAY_PERMISSION,
   tpay,
+  type ThrDue,
+  type ThrHoliday,
   type PayKey,
   type PersonDay,
 } from '@bolusi/modules/pay';
@@ -125,6 +128,7 @@ const taxFigure = (amount: number): Figure =>
 const LEFT = 'Sudah tidak bekerja';
 const COMMISSION_OWED = 'Komisi belum dibayar';
 const TOTAL_PAID = 'Total dibayar';
+const BONUS = 'Bonus';
 
 /** A store's staff now, and those who left: a last pay or a kasbon may still be theirs. */
 interface StoreStaff {
@@ -132,9 +136,87 @@ interface StoreStaff {
   readonly former: readonly Staff[];
 }
 
+const holidayName = (holiday: ThrHoliday): string => tpay(`pay.thr.holiday.${holiday}`);
+
+/** A THR or bonus given and not taken back, as the pay tables keep it. */
+interface Extra {
+  readonly kind: string;
+  readonly amount: number;
+  /** Null for a bonus that goes with a month's pay. */
+  readonly account: string | null;
+  readonly note: string | null;
+  readonly holiday: string | null;
+  readonly holidayDay: string | null;
+  readonly createdAt: number;
+}
+
+/** "THR Natal 2026 Rp 3.000.000 sudah dibayar 5 Des", "Bonus: lembur Rp 100.000, ikut gaji". */
+function extraSaid(one: Extra, now: number): string {
+  const what =
+    one.kind === 'thr' && one.holiday !== null
+      ? tpay('pay.thr.given', {
+          holiday: holidayName(one.holiday as ThrHoliday),
+          year: (one.holidayDay ?? '').slice(0, 4),
+        })
+      : tpay('pay.bonus.given', { reason: one.note ?? '' });
+  const when =
+    one.account === null ? 'ikut gaji bulanan' : `sudah dibayar ${shortDay(one.createdAt, now)}`;
+  return `${what} ${formatMoney(one.amount)}, ${when}`;
+}
+
+/** A THR this close is one to pay; one further off is only the next. */
+const THR_NEAR_MS = 180 * 86_400_000;
+
+/** The next THR to pay: its amount under its holiday and year, and by when. */
+function thrToPay(
+  due: ThrDue | null,
+  set: boolean,
+  now: number,
+): { readonly figures: Figure[]; readonly facts: string[] } {
+  if (due === null) return { figures: [], facts: set ? [] : [tpay('pay.thr.unset')] };
+  const name = tpay('pay.thr.given', {
+    holiday: holidayName(due.holiday),
+    year: due.day.slice(0, 4),
+  });
+  const by = tpay(due.late ? 'pay.thr.late' : 'pay.thr.dueBy', {
+    date: shortDay(dayStart(due.deadline), now),
+  });
+  // Paid this year, the next one is a year off: nothing is waiting to be paid.
+  if (dayStart(due.deadline) - now > THR_NEAR_MS) {
+    return { figures: [], facts: [`Berikutnya ${name}: ${by}`] };
+  }
+  return { figures: [figure(`${name} belum dibayar`, due.amount)], facts: [`${name}: ${by}`] };
+}
+
+/** The THR given in the year up to `at` and the bonuses of its month, by person, newest first. */
+async function extrasGiven(
+  db: TenantDb,
+  storeId: string,
+  at: number,
+): Promise<ReadonlyMap<string, readonly Extra[]>> {
+  const day = storeDayOf(at);
+  const month = dayStart(`${day.slice(0, 7)}-01`);
+  const rows = await db
+    .selectFrom('payExtras')
+    .select(['userId', 'kind', 'amount', 'account', 'note', 'holiday', 'holidayDay', 'createdAt'])
+    .where('storeId', '=', storeId)
+    .where('voidedAt', 'is', null)
+    .where('createdAt', '>=', String(dayStart(`${day.slice(0, 4)}-01-01`)))
+    .where('createdAt', '<=', String(at))
+    .orderBy('createdAt', 'desc')
+    .execute();
+  const byPerson = new Map<string, Extra[]>();
+  for (const { userId, ...row } of rows) {
+    const one = { ...row, amount: Number(row.amount), createdAt: Number(row.createdAt) };
+    if (one.kind !== 'thr' && one.createdAt < month) continue;
+    byPerson.set(userId, [...(byPerson.get(userId) ?? []), one]);
+  }
+  return byPerson;
+}
+
 /** What each person earned and owes at a store, for whoever reads everyone's pay. */
 async function payRows(
-  { db }: ToolRun,
+  { db, now }: ToolRun,
   app: AppReads,
   storeId: string,
   { staff, former }: StoreStaff,
@@ -149,7 +231,11 @@ async function payRows(
   const left = new Set(former.map((one) => one.id));
   // Gaji shows the salary as it is set now; a month gone by had its own.
   const then = when.current ? null : await salariesAt(db, storeId, when.at);
+  const extras = await extrasGiven(db, storeId, when.at);
   return page.rows[0]!.people.flatMap((one): EntryOf[] => {
+    const given = extras.get(one.userId) ?? [];
+    const thr =
+      when.current && !left.has(one.userId) ? thrToPay(one.thrDue, one.thrSet, now) : null;
     const salary =
       then === null
         ? (one.terms?.salary ?? null)
@@ -160,7 +246,12 @@ async function payRows(
       ? one.paid !== null ||
         (when.current &&
           formerStillListed(one.lastPayRecord, { kasbon: kasbon ?? 0, commission: owed }, when.at))
-      : one.paid !== null || salary !== null || owed !== 0 || (kasbon ?? 0) !== 0 || when.named;
+      : one.paid !== null ||
+        salary !== null ||
+        owed !== 0 ||
+        (kasbon ?? 0) !== 0 ||
+        given.length > 0 ||
+        when.named;
     if (!listed) return [];
     return [
       {
@@ -171,6 +262,8 @@ async function payRows(
         facts: facts(
           left.has(one.userId) ? LEFT : null,
           salary === null ? tpay('pay.board.noTerms') : null,
+          ...given.map((extra) => extraSaid(extra, now)),
+          ...(thr?.facts ?? []),
         ),
         // The first three stand for everyone, so they can be compared down the list.
         figures: [
@@ -187,12 +280,15 @@ async function payRows(
             : [
                 ...said(
                   figure(COMMISSION_OWED, owed),
+                  figure(BONUS, one.paid.bonus),
                   figure('Dipotong kasbon', one.paid.deduction),
                   figure(tpay('pay.payout.bpjs'), one.paid.bpjs),
                   taxFigure(one.paid.pph21),
                 ),
                 figure(TOTAL_PAID, one.paid.paid),
               ]),
+          ...(when.current ? said(figure('Bonus ikut gaji berikutnya', one.extras.bonus)) : []),
+          ...(thr?.figures ?? []),
         ],
       },
     ];
@@ -243,19 +339,29 @@ async function ownPay(on: ToolRun, app: AppReads): Promise<ToolOutcome> {
     (await whereaboutsAt(db, person.storeId, [person.userId])).get(person.userId)?.away,
   );
   const standing = own.payouts.filter((one) => one.voidedAt === null);
+  const thr = own.terms === null ? null : thrToPay(own.thrDue, own.thrTerms !== null, now);
   return entries(on, app, 'pay', [
     {
       id: `${person.storeId}:${person.userId}`,
       storeId: person.storeId,
       title: 'Gaji Anda',
       status: paid(own.paidThisMonth),
-      facts: facts(own.terms === null ? tpay('pay.board.noTerms') : null),
+      facts: facts(
+        own.terms === null ? tpay('pay.board.noTerms') : null,
+        ...own.given
+          .filter((one) => one.voidedAt === null)
+          .slice(0, 6)
+          .map((one) => extraSaid(one, now)),
+        ...(thr?.facts ?? []),
+      ),
       figures: [
         ...(own.terms === null ? [] : [figure(tpay('pay.terms.salary'), own.terms.salary)]),
         ...said(
           figure(COMMISSION_OWED, own.commission.owed),
           kasbonFigure(own.kasbon?.balance ?? 0),
+          figure('Bonus ikut gaji berikutnya', own.extras.bonus),
         ),
+        ...(thr?.figures ?? []),
       ],
     },
     ...standing.slice(0, 6).map((one): EntryOf => ({
@@ -267,6 +373,7 @@ async function ownPay(on: ToolRun, app: AppReads): Promise<ToolOutcome> {
       figures: said(
         figure(tpay('pay.payout.salary'), one.salary),
         figure(tpay('pay.payout.commission'), one.commission),
+        figure(BONUS, one.bonus),
         figure('Dipotong kasbon', one.deduction),
         figure(tpay('pay.payout.bpjs'), one.bpjs),
         taxFigure(one.pph21),
@@ -284,7 +391,7 @@ function monthName(of: string): string {
 }
 
 /** "18 Des", or "18 Des 2025" in another year: a day inside a row's words. */
-function shortDay(ms: number, now: number): string {
+export function shortDay(ms: number, now: number): string {
   const [year = '', index = '', date = ''] = storeDayOf(ms).split('-');
   const short = `${String(Number(date))} ${monthOnly(index).slice(0, 3)}`;
   return year === storeDayOf(now).slice(0, 4) ? short : `${short} ${year}`;
@@ -524,7 +631,7 @@ async function opnamesOf(app: AppReads, storeId: string, during: ReturnType<type
 }
 
 /** Every store's name: a Kiriman may come from one the person does not ask about. */
-async function everyStore({ db }: ToolRun): Promise<ReadonlyMap<string, string>> {
+export async function everyStore({ db }: ToolRun): Promise<ReadonlyMap<string, string>> {
   const rows = await db.selectFrom('stores').select(['id', 'name']).execute();
   return new Map(rows.map((row) => [row.id, row.name]));
 }
@@ -532,7 +639,7 @@ async function everyStore({ db }: ToolRun): Promise<ReadonlyMap<string, string>>
 export const APP_TOOLS = {
   staff_pay: tool({
     description:
-      "Read staff pay (Gaji) of one month: monthly salary, unpaid commission, kasbon still owed, whether that month is paid and what was paid. mine = the person's own pay slips. Someone who only keeps kasbon sees only kasbon. Use it for gaji, komisi, kasbon.",
+      "Read staff pay (Gaji) of one month: monthly salary, unpaid commission, kasbon still owed, whether that month is paid and what was paid; THR and bonus given (each with its day), and the next THR still to pay. A THR said to be paid is never paid again. mine = the person's own pay slips. Someone who only keeps kasbon sees only kasbon. Use it for gaji, komisi, kasbon, THR, bonus.",
     args: z.object({
       whose: z.enum(['staff', 'mine']).describe('"mine" only for the pay of the person asking'),
       name: z.string().optional().describe("a staff member's name"),
@@ -774,7 +881,7 @@ export const APP_TOOLS = {
 
   find_transfers: tool({
     description:
-      'List goods sent between stores (Kiriman): number, from and to, pieces, what has not arrived. open = still on the way, short or over; all = the finished and cancelled ones too.',
+      'List goods sent between stores (Kiriman): number, from and to, pieces, what has not arrived. open = still on the way, short or over; all = the finished and cancelled ones too. It holds only goods already sent: what a store asked for (permintaan barang, "minta barang") is stock_requests.',
     args: z.object({
       which: z.enum(['open', 'all']),
       words: z.string().optional().describe('Kiriman number or a store name'),

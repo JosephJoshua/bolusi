@@ -4,6 +4,7 @@
 import {
   createSilentVoiceDeck,
   hushable,
+  LeftAsProvider,
   SignInAgainContext,
   voicePlaybackOf,
   type StaffChatFiles,
@@ -478,7 +479,8 @@ function LiveApp({
   })();
   const drawn = counter?.state.session ?? null;
   return (
-    <>
+    // Above the lock, so whoever unlocks again finds their pages as they left them.
+    <LeftAsProvider personId={activeUserId}>
       {gate}
       {waiting && unsaved ? <div hidden data-unsaved="true" /> : null}
       {counter === null || drawn === null ? null : (
@@ -499,7 +501,7 @@ function LiveApp({
           </Activity>
         </PortalHost>
       )}
-    </>
+    </LeftAsProvider>
   );
 }
 
@@ -792,6 +794,15 @@ function LiveCounter({
                   conversationId,
                   turnId,
                   helpful,
+                )
+                .catch((): ChartsFailure => 'unavailable'),
+            dropDraft: (conversationId, turnId) =>
+              client
+                .call<'dropped' | ChartsFailure>(
+                  'assistant.dropDraft',
+                  userId,
+                  conversationId,
+                  turnId,
                 )
                 .catch((): ChartsFailure => 'unavailable'),
             judgeFinding: (findingId, verdict) =>
@@ -1344,48 +1355,50 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     );
   }
   return (
-    <RepairRuntimeProvider runtime={visit?.runtime ?? runtime}>
-      <Counter
-        key={`${person.userId}:${visit?.store.id ?? 'home'}`}
-        stores={stores}
-        visitLanding={visitLanding}
-        onVisitLanding={setVisitLanding}
-        storeName={DEMO_STORE.name}
-        storeKind={DEMO_STORE.kind}
-        person={shownAs}
-        nameOf={demoNameOf}
-        menuHeader={
-          <span className="text-small font-semibold text-text-muted">
-            {t('core.account.switchUser')}
-          </span>
-        }
-        menuItems={DEMO_PEOPLE.filter((other) => other.userId !== person.userId).map((other) => ({
-          key: other.userId,
-          label: other.name,
-          onSelect: () => {
-            setVisit(null);
-            setPerson(other);
-          },
-        }))}
-        {...drafts}
-        onPractice={setPractising}
-        pushOpened={pushOpened}
-        onPushOpened={donePushOpened}
-        settings={settings}
-        chat={demoChat}
-        chatVoices={DEMO_CHAT_VOICES}
-        chatFiles={DEMO_CHAT_FILES}
-        assistant={
-          person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF
-            ? undefined
-            : demoAssistant
-        }
-        overview={
-          person.role === 'counter' || person.role === 'technician' ? undefined : demoAssistant
-        }
-      />
-      {decision.prompt}
-    </RepairRuntimeProvider>
+    <LeftAsProvider personId={person.userId}>
+      <RepairRuntimeProvider runtime={visit?.runtime ?? runtime}>
+        <Counter
+          key={`${person.userId}:${visit?.store.id ?? 'home'}`}
+          stores={stores}
+          visitLanding={visitLanding}
+          onVisitLanding={setVisitLanding}
+          storeName={DEMO_STORE.name}
+          storeKind={DEMO_STORE.kind}
+          person={shownAs}
+          nameOf={demoNameOf}
+          menuHeader={
+            <span className="text-small font-semibold text-text-muted">
+              {t('core.account.switchUser')}
+            </span>
+          }
+          menuItems={DEMO_PEOPLE.filter((other) => other.userId !== person.userId).map((other) => ({
+            key: other.userId,
+            label: other.name,
+            onSelect: () => {
+              setVisit(null);
+              setPerson(other);
+            },
+          }))}
+          {...drafts}
+          onPractice={setPractising}
+          pushOpened={pushOpened}
+          onPushOpened={donePushOpened}
+          settings={settings}
+          chat={demoChat}
+          chatVoices={DEMO_CHAT_VOICES}
+          chatFiles={DEMO_CHAT_FILES}
+          assistant={
+            person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF
+              ? undefined
+              : demoAssistant
+          }
+          overview={
+            person.role === 'counter' || person.role === 'technician' ? undefined : demoAssistant
+          }
+        />
+        {decision.prompt}
+      </RepairRuntimeProvider>
+    </LeftAsProvider>
   );
 }
 

@@ -45,6 +45,7 @@ export async function stillHeld(
       storeId: store.id,
       userId: acting.userId,
       hasPermission: () => false,
+      limitOf: () => 0,
       rolesHeld: () => [],
     };
     const servisan = seesServisan.includes(store.id)

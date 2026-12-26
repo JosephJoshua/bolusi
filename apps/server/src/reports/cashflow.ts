@@ -77,8 +77,11 @@ export interface DayFlow {
   readonly day: string;
   readonly flow: Flow;
   readonly amount: number;
-  /** Paid for a Biaya rutin, so known ahead rather than usual. */
-  readonly recurring: boolean;
+  /**
+   * Paid for a Biaya rutin or an outside technician's repair, so known ahead rather than usual. A
+   * repair another of these stores did is neither: what one paid, the other took in.
+   */
+  readonly known: boolean;
 }
 
 /** Every flow of the stores' money over the days, by store day. */
@@ -116,9 +119,13 @@ export async function dayFlows(
     .select([
       'm.day',
       'c.other',
-      sql<boolean>`EXISTS (SELECT 1 FROM money_recurring_settled s WHERE s.entry_id = m.entry_id)`.as(
-        'recurring',
-      ),
+      sql<boolean>`EXISTS (SELECT 1 FROM money_recurring_settled s WHERE s.entry_id = m.entry_id)
+        OR EXISTS (
+          SELECT 1 FROM money_entries e
+            JOIN repair_outside_jobs j ON j.id = e.related_entry_id
+            LEFT JOIN repair_store_jobs s ON s.id = j.store_job_id
+          WHERE e.id = m.entry_id AND e.kind = 'cash_moved'
+            AND (s.to_store_id IS NULL OR s.to_store_id <> ALL(${[...ids]}::uuid[])))`.as('known'),
       sql<string>`SUM(m.amount)`.as('amount'),
     ])
     .groupBy(['m.day', 'c.other', sql`3`])
@@ -130,8 +137,26 @@ export async function dayFlows(
     // left is always the money Neraca holds.
     flow: (row.other === null ? undefined : FLOW_OF_ACCOUNT[row.other]) ?? 'flow.other',
     amount: Number(row.amount),
-    recurring: row.recurring,
+    known: row.known,
   }));
+}
+
+/**
+ * What these stores paid a Gudang among them over the days (below zero). No Gudang keeps a drawer, so
+ * read as one business it went to the owner, as neraca saldo has it (accountant.ts).
+ */
+async function paidWithin(db: TenantDb, ids: readonly string[], period: Period): Promise<number> {
+  const row = await db
+    .selectFrom(ledgerLines(db))
+    .innerJoin('purchasingGudangPayments as p', 'p.id', 'l.entryId')
+    .select(sql<string>`COALESCE(SUM(l.debit - l.credit), 0)`.as('paid'))
+    .where('l.storeId', 'in', [...ids])
+    .where('p.gudangId', 'in', [...ids])
+    .where(isMoney)
+    .where('l.at', '>=', String(period.fromMs))
+    .where('l.at', '<', String(period.beforeMs))
+    .executeTakeFirst();
+  return Number(row?.paid ?? 0);
 }
 
 async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
@@ -139,6 +164,9 @@ async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
   for (const { flow, amount } of await dayFlows(db, ids, period)) {
     flows.set(flow, flows.get(flow)! + amount);
   }
+  const drawn = await paidWithin(db, ids, period);
+  flows.set('flow.gudang', flows.get('flow.gudang')! - drawn);
+  flows.set('flow.ownerOut', flows.get('flow.ownerOut')! + drawn);
   return flows;
 }
 

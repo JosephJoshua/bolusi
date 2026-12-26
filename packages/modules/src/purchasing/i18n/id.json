@@ -201,7 +201,7 @@
       "camera": "Foto nota supplier",
       "reading": "Membaca nota…",
       "readingHint": "Foto dikirim saat ada internet.",
-      "later": "Nota belum terbaca karena tidak ada internet. Foto sudah disimpan di pesanan.",
+      "later": "Foto belum selesai dikirim, jadi nota belum terbaca. Foto sudah disimpan di pesanan.",
       "again": "Baca lagi",
       "add": "Tambah halaman",
       "budget": "Kuota AI bulan ini habis. Isi manual dari nota.",
@@ -260,7 +260,33 @@
       "settled": "Sudah dicek",
       "undo": "Batalkan",
       "suggest": "Mungkin: {name}",
-      "addShort": "Tambah"
+      "addShort": "Tambah",
+      "whyPack": "Isi jumlah dan harga per pcs",
+      "whyPrices": "Harga baris berbeda, diisi rata-rata",
+      "together": "Gabungan baris {rows}",
+      "togetherOn": "Sudah dihitung di baris {number}",
+      "and": "{first} dan {last}",
+      "whyRepeats": "Mungkin halaman yang sama difoto dua kali",
+      "whyTyped": "Jumlah di nota {count} pcs",
+      "notReadMany": "{count} halaman belum terbaca. Fotonya sudah disimpan di pesanan.",
+      "poor": "Foto kurang jelas. Foto ulang.",
+      "poorPages": "Foto halaman {pages} kurang jelas. Foto ulang.",
+      "poorMany": "Foto {count} halaman kurang jelas. Foto ulang.",
+      "waiting": "Tunggu sampai nota selesai dibaca.",
+      "stopWaiting": "Lanjut tanpa menunggu",
+      "stopped": "Nota belum terbaca.",
+      "emptyPages": "Halaman {pages} tidak terbaca. Foto ulang.",
+      "emptyMany": "{count} halaman tidak terbaca. Foto ulang.",
+      "repeat": "Halaman {page} sama dengan halaman {of}.",
+      "repeatMessage": "Halaman {page} sama dengan halaman {of}, jadi barangnya dihitung dua kali.",
+      "repeatTitle": {
+        "receive": "Tetap terima barang?",
+        "order": "Tetap masukkan ke pesanan?"
+      },
+      "repeatConfirm": {
+        "receive": "Tetap terima",
+        "order": "Tetap masukkan"
+      }
     },
     "complete": "Sudah lengkap: {names}"
   },
@@ -457,7 +483,9 @@
     "owner": "Uang pribadi pemilik",
     "reference": "No. referensi transfer",
     "amountFirst": "Isi dulu jumlah yang dibayar.",
-    "aboveDrawer": "Isi {drawer} hanya {amount}.",
+    "drawerShort": "Uang di laci kurang.",
+    "aboveOnlyDrawer": "Isi {drawer} hanya {amount}. Kurangi jumlahnya dulu.",
+    "aboveDrawer": "Isi {drawer} hanya {amount}. Pilih sumber lain.",
     "aboveBalance": "Lebih dari sisa tagihan. Kelebihannya menjadi kredit supplier.",
     "payments": "Pembayaran",
     "line": "{date} · {source}",
@@ -777,7 +805,7 @@
     "page": "Halaman {number}",
     "removePage": "Hapus halaman {number}",
     "budget": "Kuota AI bulan ini habis. Isi pesanan manual.",
-    "later": "Tidak ada internet. Nota belum bisa dibaca.",
+    "later": "Foto belum selesai dikirim. Nota belum bisa dibaca.",
     "unavailable": "AI sedang gangguan. Coba lagi nanti atau isi manual.",
     "lines": "Barang di nota",
     "supplier": "Supplier di nota: {name}",
@@ -792,7 +820,10 @@
     "kept": "Foto nota: {count} halaman",
     "place": "Pesan dan terima barang",
     "skipped": "{count} baris nota tidak ikut dipesan.",
-    "lineQty": "Di nota: {text} · {qty} pcs"
+    "lineQty": "Di nota: {text} · {qty} pcs",
+    "removeTitle": "Hapus halaman {number}?",
+    "removeMessage": "Barang yang dibaca dari halaman ini dan hasil pengecekan Anda ikut terhapus.",
+    "whyPack": "Dihitung per lusin atau dus. Isi jumlah pcs di pesanan"
   },
   "consignment": {
     "title": "Titip jual",

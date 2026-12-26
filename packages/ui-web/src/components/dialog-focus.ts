@@ -38,8 +38,11 @@ function startOf(dialog: HTMLElement): HTMLElement | undefined {
   return inView && first.matches(TYPED) ? first : undefined;
 }
 
-/** For a Radix dialog's content. `open` is whether the dialog shows. */
-export function useDialogFocus(open: boolean): {
+/** For a Radix dialog's content. `open` is whether the dialog shows; `named`, what to start on. */
+export function useDialogFocus(
+  open: boolean,
+  named?: RefObject<HTMLElement | null>,
+): {
   readonly ref: (dialog: HTMLElement | null) => void;
   readonly onOpenAutoFocus: (event: Event) => void;
   readonly onCloseAutoFocus: (event: Event) => void;
@@ -60,7 +63,7 @@ export function useDialogFocus(open: boolean): {
       const dialog = event.currentTarget;
       if (!(dialog instanceof HTMLElement)) return;
       event.preventDefault();
-      const start = startOf(dialog);
+      const start = named?.current ?? startOf(dialog);
       (start ?? dialog).focus({ preventScroll: true });
       if (start instanceof HTMLInputElement) start.select();
     },

@@ -4,7 +4,7 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { clsx } from 'clsx';
 import { X } from 'lucide-react';
-import type { ReactNode, SyntheticEvent } from 'react';
+import type { ReactNode, RefObject, SyntheticEvent } from 'react';
 
 import { ActionRow, type ActionRowProps } from './ActionRow.js';
 import { useDialogFocus } from './dialog-focus.js';
@@ -30,6 +30,8 @@ export interface DialogProps {
   /** It holds something typed or taken, for whatever must know before it is lost. */
   readonly unsaved?: boolean | undefined;
   readonly children?: ReactNode;
+  /** What has the cursor as it opens, such as a search's field; else where `useDialogFocus` starts. */
+  readonly initialFocus?: RefObject<HTMLElement | null> | undefined;
   readonly testId?: string | undefined;
 }
 
@@ -59,10 +61,11 @@ export function Dialog({
   aside,
   unsaved = false,
   children,
+  initialFocus,
   testId,
 }: DialogProps): React.JSX.Element {
   const portalHost = usePortalHost();
-  const focus = useDialogFocus(open);
+  const focus = useDialogFocus(open, initialFocus);
   // A dialog that only asks (a confirm) has no body: its question ends at the footer.
   const hasBody = children !== undefined && children !== null;
   return (

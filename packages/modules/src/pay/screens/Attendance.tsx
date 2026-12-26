@@ -50,6 +50,7 @@ import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { ListDownloadLink } from '../../screen-kit/screens/list-tools.js';
+import { Shown } from '../../screen-kit/screens/leave-step.js';
 import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
 import {
   ActionErrorBanner,
@@ -454,7 +455,7 @@ export function AttendanceSurface({
   return (
     <>
       {/* The list stays under an open step, so its month, filter and place are kept. */}
-      <View style={open === null ? styles.fill : styles.hidden}>
+      <Shown when={open === null}>
         <AttendanceList
           chrome={chrome}
           place={place}
@@ -483,7 +484,7 @@ export function AttendanceSurface({
           }}
           onNotice={setNotice}
         />
-      </View>
+      </Shown>
       {open}
     </>
   );
@@ -1311,8 +1312,6 @@ function AttendanceSettingStep({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
   mine: { gap: space.xs },
   unclosed: { marginBottom: space.lg },
   mineTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

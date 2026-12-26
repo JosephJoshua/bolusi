@@ -22,6 +22,12 @@ test('an owner moves money out of a bank account', async ({ page }) => {
   await fill(page, 'money.move.amount', '500000');
   await page.getByTestId('money.move.bankFrom').getByText('Transfer BRI').click();
   await shoot(page, 'form-empty-fee');
+  // A fee that cannot be read holds the save back: the form alone would leave it out.
+  await fill(page, 'money.move.bankFee', '7.5');
+  await expect(page.getByText('Jumlah belum jelas.', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('money.move.primary')).toBeDisabled();
+  await page.getByText('Jumlah belum jelas.', { exact: false }).scrollIntoViewIfNeeded();
+  await shoot(page, 'form-unclear-fee');
   await fill(page, 'money.move.bankFee', '7500');
   await page.getByTestId('money.move.bankFee').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('money.move.leaves')).toContainText('507.500');

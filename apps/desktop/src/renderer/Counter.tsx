@@ -58,6 +58,7 @@ import { AuditPage } from '@bolusi/modules/audit/desktop';
 import {
   keptIntakeDraft,
   placeMap,
+  readableReports,
   placesAt,
   customerIntakeDraft,
   emptyIntakeDraft,
@@ -121,6 +122,7 @@ import {
   NO_STORE_VISITS,
   PERSON_RECORD_KIND,
   RecordHistoryProvider,
+  LeftAsProvider,
   RecordOpenerProvider,
   TableViewProvider,
   useStoreSwitch,
@@ -345,8 +347,8 @@ type Page =
       readonly kind: 'kas';
       /** Tutup kas from Mulai, or a monthly cost's Uang keluar, filled in to check and save. */
       readonly open?: PlaceOpen<KasOpenTarget> | undefined;
-      /** Opens on where the money sits, with what the store owed before Bolusi under it. */
-      readonly positions?: true;
+      /** Opens on where the money sits, or there on what the store owed before Bolusi. */
+      readonly positions?: true | 'beforeBolusi';
     }
   | { readonly kind: 'pay'; readonly userId?: string | undefined }
   | { readonly kind: 'attendance' }
@@ -531,9 +533,15 @@ export function Counter(props: CounterProps): React.JSX.Element {
   const practising = props.practiceBar !== undefined;
   // A practice remembers its tables no longer than itself.
   const [store] = useState(() => (practising ? forgottenTableStore() : TABLE_STORE));
+  const pages = <CounterPages {...props} />;
   return (
     <TableViewProvider personId={props.person.userId} store={store}>
-      <CounterPages {...props} />
+      {practising ? (
+        // Nor what the real pages were left on.
+        <LeftAsProvider personId={props.person.userId}>{pages}</LeftAsProvider>
+      ) : (
+        pages
+      )}
     </TableViewProvider>
   );
 }
@@ -587,9 +595,8 @@ function CounterPages({
   useEffect(() => {
     if (visitLanding !== null && (visiting || storeSwitch.problem !== null)) onVisitLanding(null);
   }, [visitLanding, visiting, storeSwitch.problem, onVisitLanding]);
-  const switchesStore =
-    stores !== undefined &&
-    (visiting || (storeSwitch.list.status === 'ready' && storeSwitch.list.stores.length > 1));
+  const otherStores = storeSwitch.list.status === 'ready' && storeSwitch.list.stores.length > 1;
+  const switchesStore = stores !== undefined && (visiting || otherStores);
   const assistant = visiting ? undefined : assistantHere;
   const overview = visiting ? undefined : overviewHere;
   // Someone who left an intake half done comes back to it, as on the phone. One a colleague left
@@ -1033,6 +1040,7 @@ function CounterPages({
         go({ kind: 'sell' });
         return;
       case 'kasDifference':
+      case 'kasOpening':
         // Kas settles the drawer's difference.
         go({ kind: 'kas' });
         return;
@@ -1266,7 +1274,7 @@ function CounterPages({
         go({ kind: 'kas' });
         return;
       case 'oldDebts':
-        go({ kind: 'kas', positions: true });
+        go({ kind: 'kas', positions: 'beforeBolusi' });
         return;
       case 'resellerPrices':
         go({ kind: 'settings', section: 'priceCategories' });
@@ -2087,6 +2095,7 @@ function CounterPages({
       ) : page.kind === 'beranda' && overview !== undefined ? (
         <BerandaPage
           controls={overview}
+          live={{ changes: repair, offline }}
           assistant={assistant}
           onAsk={() => go({ kind: 'assistant' })}
           onOpen={openFromBeranda}
@@ -2094,9 +2103,19 @@ function CounterPages({
           onOpenAhead={showsAhead ? () => go({ kind: 'ahead' }) : undefined}
         />
       ) : page.kind === 'ahead' && showsAhead && overview !== undefined ? (
-        <AheadPage controls={overview} onOpen={(place) => openFromBeranda(place, null, null)} />
+        <AheadPage
+          controls={overview}
+          live={{ changes: repair, offline }}
+          onOpen={(place) => openFromBeranda(place, null, null)}
+        />
       ) : page.kind === 'reports' && overview !== undefined ? (
-        <ReportsPage key={visit} controls={overview} report={page.report} lead={page.table} />
+        <ReportsPage
+          key={visit}
+          controls={overview}
+          reports={readableReports(repair, otherStores)}
+          report={page.report}
+          lead={page.table}
+        />
       ) : page.kind === 'settings' ? (
         settingsPage
       ) : page.kind === 'parts' && showsParts ? (
@@ -2238,6 +2257,20 @@ function CounterPages({
           onOpenPay={
             visiting || !showsPay ? undefined : (userId) => jump(() => go({ kind: 'pay', userId }))
           }
+          onOpenEntry={
+            visiting
+              ? undefined
+              : (entry, opensTo) =>
+                  jump(() =>
+                    go({
+                      kind: 'kas',
+                      open: {
+                        nonce: Date.now(),
+                        target: { kind: opensTo === 'read' ? 'record' : 'void', entry },
+                      },
+                    }),
+                  )
+          }
           onOpenReport={
             visiting || overview === undefined
               ? undefined
@@ -2315,7 +2348,8 @@ function CounterPages({
           beforeBolusi={canUseOpeningKit(repair) ? <OpeningKitPanel /> : undefined}
           open={page.open}
           visiting={visiting}
-          onPositions={landsOnKas || page.positions === true}
+          onPositions={landsOnKas || page.positions !== undefined}
+          beforeBolusiFirst={page.positions === 'beforeBolusi'}
           openDocument={records}
         />
       ) : page.kind === 'pay' && showsPay && pay !== null ? (

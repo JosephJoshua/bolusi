@@ -714,6 +714,7 @@ export async function ownStatement(
     storeId: scope.storeId,
     userId: scope.userId,
     hasPermission: (permission) => permission === PAY_PERMISSION.advances,
+    limitOf: () => 0,
     rolesHeld: () => [],
   };
   const history =

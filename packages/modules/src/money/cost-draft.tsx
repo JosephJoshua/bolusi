@@ -6,7 +6,7 @@ import type { MediaRef } from '@bolusi/schemas';
 import { useEffect, useState } from 'react';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
-import type { DraftStanding } from '../screen-kit/draft.js';
+import { draftEndSaid, type DraftStanding } from '../screen-kit/draft.js';
 
 import { useCashMove } from './cash-forms.js';
 import { cashMoveHint, requestOf } from './cash-out.js';
@@ -190,8 +190,11 @@ export function useCostDraftCard(draft: CostDraftInput): {
     };
   }
   if (read.status === 'loading') return { entryId, land, card: { kind: 'reading' } };
-  if (draft.corrected === true) {
-    const outcome = { said: tm('money.aiDraft.corrected'), tone: 'muted' } as const;
+  if (draft.corrected !== undefined) {
+    const outcome = {
+      said: draftEndSaid(draft.corrected, tm('money.aiDraft.corrected')),
+      tone: 'muted',
+    } as const;
     return { entryId, land, card: closed({ outcome }) };
   }
   if (draft.elsewhere === true) {

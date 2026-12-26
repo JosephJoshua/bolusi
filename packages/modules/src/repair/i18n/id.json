@@ -1468,9 +1468,16 @@
       "changes": "{count} perubahan"
     },
     "kasDifference": "Selisih kas belum diselesaikan",
+    "kasOpening": "Uang awal laci belum dikonfirmasi",
     "paidAfterCancel": {
       "title": "Dibayar setelah batal",
       "note": "Atur biaya pembatalan atau kembalikan uangnya di servisan."
+    },
+    "paidTwice": {
+      "title": "Pembayaran mungkin tercatat dua kali",
+      "note": "Pembayaran {amount} juga dicatat oleh {name} ({time}). Cek apakah pelanggan benar membayar dua kali. Jika tidak, batalkan salah satu di Kas.",
+      "other": "Pembayaran lain",
+      "someone": "Karyawan lain"
     },
     "countRedone": {
       "title": "Selisih kas berkurang tanpa diselesaikan",
@@ -1488,6 +1495,10 @@
     "takenOffTwice": {
       "title": "Tagihan dipotong dua kali",
       "note": "Barang kembali sebelum kasir tahu tagihannya sudah dipotong. Periksa penjualan ini."
+    },
+    "outsideJobMissing": {
+      "title": "Bayar servis luar tidak cocok",
+      "note": "Uang sudah keluar, tetapi tidak tercatat di servisannya. Cek servisan ini sebelum membayar lagi."
     },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
@@ -1542,6 +1553,7 @@
     "openItem": "Buka barang",
     "openTransfer": "Buka Kiriman",
     "openPay": "Buka Gaji",
+    "openEntry": "Buka di Kas",
     "orderOver": {
       "title": "Belanja diterima lebih",
       "value": "Lebih {count}",
@@ -1676,6 +1688,23 @@
     "cardAfterMatch": {
       "title": "EDC berubah setelah dicocokkan",
       "note": "Settlement EDC dicocokkan sebelum perubahan ini. Cek lagi di mutasi."
+    },
+    "voidedAfterMatch": {
+      "title": "Batal setelah cocok",
+      "note": "Pembayaran ini sudah ditandai cocok sebelum dibatalkan. Cek lagi di mutasi.",
+      "by": "Dibatalkan oleh"
+    },
+    "recurringTwice": {
+      "title": "Biaya rutin tercatat lagi",
+      "paid": "{name} sudah mencatat biaya ini. Jika hanya dibayar sekali, batalkan satu.",
+      "skipped": "{name} sudah melewati bulan ini. Batalkan jika tidak jadi dibayar.",
+      "other": "Catatan lain",
+      "someone": "Karyawan lain"
+    },
+    "cashOutBackdated": {
+      "title": "Tanggal mundur",
+      "note": "Tanggal di perangkat {name} salah, dan uang keluarnya melebihi batas harian. Cek uang di laci.",
+      "someone": "karyawan"
     },
     "unrepairable": {
       "title": "Tidak bisa diperbaiki",
@@ -1813,7 +1842,7 @@
       "more": "Foto halaman lain",
       "start": "Foto daftar harga toko, termasuk tulisan tangan. Cek hasilnya di sini sebelum disimpan.",
       "reading": "Membaca foto…",
-      "later": "Tidak ada internet. Foto belum bisa dibaca.",
+      "later": "Foto belum selesai dikirim, jadi belum bisa dibaca.",
       "budget": "Kuota AI bulan ini habis. Ketik harganya dari kertas.",
       "unavailable": "AI sedang gangguan. Coba lagi nanti atau ketik manual.",
       "denied": "Jabatan Anda tidak bisa baca foto dengan AI.",

@@ -20,6 +20,7 @@ import {
   attentionLists,
   rankedAttention,
   rankedKinds,
+  rankedRowId,
   type AttentionListRow,
   type RankedRow,
 } from '../src/repair/attention-rank.js';
@@ -96,6 +97,19 @@ describe('one ranked list', () => {
     ).toEqual([['other', ['case', 'clock', 'uncollected']]]);
     expect(order([])).toEqual([]);
   });
+});
+
+test('one servisan waiting for several things has a row of its own for each', () => {
+  const flagged = (section: AttentionSection, conflictId: string): RankedRow =>
+    ({ section, id: 't-1', flagged: { conflictId } }) as unknown as RankedRow;
+  const rows = [
+    ...group('requests', [['t-1', null, 1]]).items,
+    ...group('wrongGrades', [['t-1', null, 1]]).items,
+    flagged('cash', 'c-1'),
+    flagged('cash', 'c-2'),
+    list('missing'),
+  ];
+  expect(new Set(rows.map(rankedRowId)).size).toBe(rows.length);
 });
 
 describe('a store’s own records', () => {

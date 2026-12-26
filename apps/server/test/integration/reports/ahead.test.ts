@@ -447,6 +447,7 @@ test("December's pay still to come early in January is what Bayar gaji pays, its
     storeId: storeA,
     userId: p.ownerUserId,
     hasPermission: () => true,
+    limitOf: () => null,
     rolesHeld: () => [],
   };
   const read = async (month: string) => {
@@ -619,8 +620,9 @@ test('spending that would leave too little is warned of, for owners only', async
 
 test('what an outside technician is still owed is due now, less what was paid', async () => {
   const shop = await setup();
-  const { tenantId, storeA, id, p } = shop;
+  const { tenantId, storeA, id, p, moved } = shop;
   await usualWeeks(shop, storeA, 300_000, 100_000);
+  const usually = (await shop.ahead()).body.week;
   const ticketId = id();
   await h.idb.db
     .insertInto('repairTickets')
@@ -689,6 +691,24 @@ test('what an outside technician is still owed is due now, less what was paid', 
       storeId: storeA,
     },
   ]);
+
+  // Paid last week, it was known ahead: no part of what a usual week costs.
+  const paid = await moved(storeA, NOW - 7 * DAY, -3_000_000, 'expense');
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: paid,
+      tenantId,
+      storeId: storeA,
+      kind: 'cash_moved',
+      subKind: 'expense',
+      amount: '3000000',
+      relatedEntryId: jobId,
+      createdAt: String(NOW - 7 * DAY),
+      createdBy: p.ownerUserId,
+    })
+    .execute();
+  expect((await shop.ahead()).body.week).toEqual(usually);
 });
 
 test('what one store owes another for a repair leaves that store, not the business', async () => {

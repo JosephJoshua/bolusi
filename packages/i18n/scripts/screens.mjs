@@ -309,17 +309,26 @@ function* keysIn(text) {
 const PRESSED = /(?:Button|Link|ListRow|MenuRow|Fab|Action)$/;
 const FILLED = /(?:Field|Input|Picker|Select|Toggle|Switch|Stepper|Choice|ChoiceList|Checkbox)$/;
 
+/** The words of a form's or dialog's own button, handed to the part that draws it. */
+const PRESSED_LABEL = /^(?:confirm|action|primary|submit|save|add)Label$/;
+
+/** Those of them that save or send what a form holds. */
+const OWN_BUTTON = /^(?:primary|submit|save)Label$/;
+
+/** The attribute or field a key is written in. */
+const attributeAt = (text, at) =>
+  /(\w+)\s*(?:=\s*\{|:)[^{}<>]*$/.exec(text.slice(0, at))?.[1] ?? '';
+
 /** What a label is: `!` pressed, `=` filled in, `#` a heading, or nothing known. */
 function kindAt(text, at) {
   const before = text.slice(0, at);
-  const attribute = /(\w+)\s*(?:=\s*\{|:)[^{}<>]*$/.exec(before)?.[1] ?? '';
+  const attribute = attributeAt(text, at);
   if (/^(?:title|heading|header)$/.test(attribute)) return '#';
   if (/^(?:hint|summary|message|secondaryText|placeholder|empty\w*)$/.test(attribute)) return '';
   const part = [...before.matchAll(/<([A-Z]\w*)/g)].at(-1)?.[1] ?? '';
-  if (/Label$/.test(attribute) && attribute !== 'confirmLabel' && attribute !== 'actionLabel') {
-    return '';
-  }
-  if (/^(?:confirmLabel|actionLabel)$/.test(attribute) || PRESSED.test(part)) return '!';
+  if (PRESSED_LABEL.test(attribute)) return '!';
+  if (/Label$/.test(attribute)) return '';
+  if (PRESSED.test(part)) return '!';
   if (FILLED.test(part)) return '=';
   // An entry of a menu, or an action handed to the part that draws it.
   return attribute === 'label' && /^[^{}]*\bon(?:Press|Select|Click)\b/.test(text.slice(at))
@@ -327,9 +336,9 @@ function kindAt(text, at) {
     : '';
 }
 
-/** What went wrong, and what a screen reader is told, is not what to tap. */
+/** What went wrong or is still missing, and what a screen reader is told, is not what to tap. */
 const NOT_A_LABEL =
-  /(?:^|\.)(?:errors?|rejection|failed|failure|problems?|a11y|loading)\b|(?:Failed|Error|Problem|Aria|A11y)$/;
+  /(?:^|\.)(?:needs[A-Z]\w*|errors?|rejection|failed|failure|problems?|a11y|loading)\b|(?:Failed|Error|Problem|Aria|A11y)$/;
 /** An owner reading the store's chats is not told to the staff, on a screen or in an answer. */
 const NOT_TOLD = /^auth\.chat\.(?:oversee|all)/;
 
@@ -384,47 +393,70 @@ const homeOf = (path) =>
 /** The files some screen's labels were read from. */
 const reached = new Set();
 
-/** The keys of the labels an entry draws, file by file, in the order the screen reaches them. */
+/** A part that is a page, a form or a question of its own: a component other files may draw. */
+const isPart = ({ text, name }) =>
+  /^[A-Z]\w*[a-z]/.test(name) && new RegExp(`^export [^\\n]*\\b${name}\\b`).test(text);
+
+/**
+ * The keys of the labels an entry draws, a line for each part of it in the order the screen reaches
+ * them: what a part draws through its own helpers is on its line, so no two forms are told as one.
+ */
 function labelsOf(entries) {
   const own = new Set(entries.map((entry) => entry.split('#')[0]));
-  const elsewhere = (file) => ENTRIES.has(file) && !own.has(file);
-  const seen = new Set();
-  const labels = new Map();
+  const lines = new Map();
+  /** Where a name is declared, among the files that are this screen's own. */
+  const declared = (at, home) => {
+    const { parts, from } = parsed(at.file);
+    if (homeOf(at.file) !== home || (ENTRIES.has(at.file) && !own.has(at.file))) return null;
+    const text = parts.get(at.name);
+    if (text !== undefined) return { ...at, text, id: `${at.file}#${at.name}` };
+    return from.has(at.name) ? declared(from.get(at.name), home) : null;
+  };
   for (const entry of entries) {
     const [path, only] = entry.split('#');
     const home = homeOf(path);
-    const start = only === undefined ? [...parsed(path).parts.keys()] : [only];
-    if (start.some((name) => !parsed(path).parts.has(name))) throw new Error(`no ${entry}`);
-    const queue = start.map((name) => ({ file: path, name }));
-    for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
-      const id = `${at.file}#${at.name}`;
-      if (seen.has(id) || homeOf(at.file) !== home || elsewhere(at.file)) continue;
-      seen.add(id);
-      const { parts, from } = parsed(at.file);
-      const text = parts.get(at.name);
-      if (text === undefined) {
-        if (from.has(at.name)) queue.push(from.get(at.name));
-        continue;
+    const names = only === undefined ? [...parsed(path).parts.keys()] : [only];
+    const start = names.map((name) => declared({ file: path, name }, home));
+    if (start.includes(null)) throw new Error(`no ${entry}`);
+    // What no part of the file draws is a line of its own, last.
+    const waiting = [...start.filter(isPart), ...start.filter((one) => !isPart(one))];
+    const drawn = new Set();
+    for (let part = waiting.shift(); part !== undefined; part = waiting.shift()) {
+      if (lines.has(part.id) || drawn.has(part.id)) continue;
+      const keys = new Map();
+      /** The part's own button: under its fields on the screen, wherever its source names it. */
+      const ends = [];
+      lines.set(part.id, keys);
+      const inside = [part];
+      const seen = new Set([part.id]);
+      for (let at = inside.shift(); at !== undefined; at = inside.shift()) {
+        drawn.add(at.id);
+        reached.add(at.file);
+        for (const { key, index } of keysIn(at.text)) {
+          if (NOT_A_LABEL.test(key) || NOT_TOLD.test(key)) continue;
+          const kind = kindAt(at.text, index);
+          if (kind !== '' || !keys.has(key)) keys.set(key, kind);
+          if (at === part && OWN_BUTTON.test(attributeAt(at.text, index))) ends.push(key);
+        }
+        const { parts, from } = parsed(at.file);
+        for (const [name] of at.text.matchAll(/[A-Za-z_]\w*/g)) {
+          if (!parts.has(name) && !from.has(name)) continue;
+          const next = declared({ file: at.file, name }, home);
+          if (next === null || seen.has(next.id)) continue;
+          seen.add(next.id);
+          (isPart(next) ? waiting : inside).push(next);
+        }
       }
-      const keys = labels.get(at.file) ?? new Map();
-      for (const { key, index } of keysIn(text)) {
-        if (NOT_A_LABEL.test(key) || NOT_TOLD.test(key)) continue;
-        const kind = kindAt(text, index);
-        if (kind !== '' || !keys.has(key)) keys.set(key, kind);
-      }
-      labels.set(at.file, keys);
-      reached.add(at.file);
-      for (const [name] of text.matchAll(/[A-Za-z_]\w*/g)) {
-        if (parts.has(name)) queue.push({ file: at.file, name });
-        else if (from.has(name)) queue.push(from.get(name));
+      for (const key of ends) {
+        const kind = keys.get(key);
+        keys.delete(key);
+        keys.set(key, kind);
       }
     }
   }
-  if ([...labels.values()].every((keys) => keys.size === 0))
-    throw new Error(`no labels: ${entries}`);
-  return [...labels.values()]
-    .filter((keys) => keys.size > 0)
-    .map((keys) => [...keys].map(([key, kind]) => `${kind}${key}`).join(' '));
+  const told = [...lines.values()].filter((keys) => keys.size > 0);
+  if (told.length === 0) throw new Error(`no labels: ${entries}`);
+  return told.map((keys) => [...keys].map(([key, kind]) => `${kind}${key}`).join(' '));
 }
 
 export async function renderScreens() {
@@ -450,7 +482,7 @@ export async function renderScreens() {
 import type { AppScreen } from '@bolusi/schemas';
 
 /**
- * The labels of each screen, as catalog keys: one line for each part of it. A key after "!" is
+ * The labels of each screen, as catalog keys: one line for each page, form or question of it. A key after "!" is
  * pressed, after "=" filled in, after "#" a heading.
  */
 export const SCREEN_LABELS: Readonly<

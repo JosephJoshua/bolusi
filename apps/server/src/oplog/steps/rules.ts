@@ -19,14 +19,20 @@ import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { allowanceWithDirectory, evaluateWithDirectory } from '../../auth/permissions.js';
-import type { DeviceRecord, OpRegistry } from '../types.js';
+import type { DeviceRecord, OpRegistry, Standing } from '../types.js';
 import { isDecisionPermission } from './decision.js';
 import type { AuthorLookup } from './permission.js';
 import { actingStoreOf, storeKindIn } from './scope.js';
 
-/** `stands`: accepted, though this refusal would hold had its device heard of everything. */
+/** `stands`: accepted, though a rule would refuse it, for this reason. */
 export type RuleOutcome =
-  { readonly refused: string } | { readonly refused: null; readonly stands: string | null };
+  | { readonly refused: string }
+  | {
+      readonly refused: null;
+      readonly stands: Standing | null;
+      /** It names a record that is not here but may still come, so it waits while it may. */
+      readonly lacks: boolean;
+    };
 
 /**
  * Of `entityIds`, those another device changed that `op`'s device had not heard of: changed by an op
@@ -46,12 +52,13 @@ async function changedUnheard(
   return new Set(rows.map((row) => row.entityId));
 }
 
-/** Whether the device's pull cursor is past every change others made to these records (`pulled`). */
+/** Whether the device's pull cursor is past every such change others made (`pulled`). */
 async function pulledAll(
   db: TenantDb,
   op: SignedOperation,
   cursor: number,
   entityIds: readonly string[],
+  types?: readonly string[],
 ): Promise<boolean> {
   if (cursor === 0) return false;
   const ahead = await db
@@ -60,6 +67,7 @@ async function pulledAll(
     .where('entityId', 'in', [...entityIds])
     .where('deviceId', '!=', op.deviceId)
     .where('serverSeq', '>', String(cursor))
+    .$if(types !== undefined, (query) => query.where('type', 'in', [...types!]))
     .limit(1)
     .executeTakeFirst();
   return ahead === undefined;
@@ -176,7 +184,8 @@ export async function checkRules(
   // The store the op is judged in: the device's, or the one a store visit writes into.
   const storeId = actingStoreOf(op, device);
   const knewUntil = await knewWhenMade(db, op, storeId, device.knewUntil ?? null);
-  let stands: string | null = null;
+  let stands: Standing | null = null;
+  let lacks = false;
   try {
     await registry.checkRule(op, {
       db,
@@ -185,11 +194,15 @@ export async function checkRules(
       // Up to when the device knew what the server held when it made the op.
       deviceSyncedAt: knewUntil,
       unheard: (entityIds) => changedUnheard(db, op, knewUntil, entityIds),
-      pulled: (entityIds) => pulledAll(db, op, device.lastPullCursor ?? 0, entityIds),
+      pulled: (entityIds, types) => pulledAll(db, op, device.lastPullCursor ?? 0, entityIds, types),
       unheardFrom: (types, entityIds) => changedUnheardFrom(db, op, knewUntil, types, entityIds),
       // One op carries one flag: its rule asks the gravest first.
       stands: (refusal) => {
-        stands ??= refusal;
+        if (stands?.lacks !== false) stands = { refusal, lacks: false };
+      },
+      standsWithout: (refusal) => {
+        stands ??= { refusal, lacks: true };
+        lacks = true;
       },
       // Someone the op names (an assigned technician) must work at this store and hold the
       // permission there, by the server's directory: the same test the author passed.
@@ -243,7 +256,7 @@ export async function checkRules(
         );
       },
     });
-    return { refused: null, stands };
+    return { refused: null, stands, lacks };
   } catch (error) {
     if (error instanceof DomainError) return { refused: refusalKeyOf(error) ?? error.message };
     throw error;

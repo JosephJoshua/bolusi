@@ -9,10 +9,11 @@ import {
   registerMoneyCatalog,
   type MoneyRuntime,
 } from '@bolusi/modules/money/desktop';
+import { DraftDropContext, useDraftEnds, type DraftDrop } from '@bolusi/modules/screen-kit';
 import type { MediaRef } from '@bolusi/schemas';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const FIRST = '01920000-0000-7000-8000-00000000e001';
 const SECOND = '01920000-0000-7000-8000-00000000e002';
@@ -80,21 +81,24 @@ function ledger() {
 function show(
   runtime: MoneyRuntime,
   draft: Partial<Parameters<typeof CostDraftCard>[0]['draft']> = {},
+  drop: DraftDrop | null = null,
 ) {
   return render(
     <TooltipProvider>
       <MoneyRuntimeProvider runtime={runtime}>
-        <CostDraftCard
-          draft={{
-            amountRp: 350_000,
-            reason: 'Token listrik',
-            categoryId: 'utilities',
-            turnId: FIRST,
-            store: { id: 'here', name: 'Toko Sorong Kota' },
-            ...draft,
-          }}
-          onOpenKas={() => undefined}
-        />
+        <DraftDropContext.Provider value={drop}>
+          <CostDraftCard
+            draft={{
+              amountRp: 350_000,
+              reason: 'Token listrik',
+              categoryId: 'utilities',
+              turnId: FIRST,
+              store: { id: 'here', name: 'Toko Sorong Kota' },
+              ...draft,
+            }}
+            onOpenKas={() => undefined}
+          />
+        </DraftDropContext.Provider>
       </MoneyRuntimeProvider>
     </TooltipProvider>,
   );
@@ -154,9 +158,68 @@ describe('a drafted store cost', () => {
   });
 
   it('corrected by a later answer, has nothing to press', async () => {
-    show(ledger().runtime, { corrected: true });
+    show(ledger().runtime, { corrected: 'corrected' });
     expect((await card()).textContent).toContain('Sudah diganti catatan di bawah');
     expect(primary()).toBeNull();
+  });
+
+  it('can be let go of until it is saved, and then has nothing to press', async () => {
+    const ask = vi.fn();
+    const drop: DraftDrop = { ask, failure: null };
+    show(ledger().runtime, {}, drop);
+    await card();
+    fireEvent.click(screen.getByText('Tidak jadi'));
+    expect(ask).toHaveBeenCalledOnce();
+    cleanup();
+    show(ledger().runtime, { corrected: 'dropped' }, drop);
+    expect((await card()).textContent).toContain('Tidak jadi disimpan');
+    expect(primary()).toBeNull();
+    expect(screen.queryByText('Tidak jadi')).toBeNull();
+  });
+
+  it('let go of asks first, and opens again with why when the server was not told', async () => {
+    let answer: (how: 'dropped' | 'offline') => void = () => undefined;
+    const save = vi.fn(() => new Promise<'dropped' | 'offline'>((done) => (answer = done)));
+    const kas = ledger().runtime;
+    const none = new Map();
+    function Talk(): React.JSX.Element {
+      const { dropOf, endOf, asked, drop } = useDraftEnds(none, save);
+      return (
+        <TooltipProvider>
+          <MoneyRuntimeProvider runtime={kas}>
+            <DraftDropContext.Provider value={dropOf(FIRST)}>
+              <CostDraftCard
+                draft={{
+                  amountRp: 350_000,
+                  reason: 'Token listrik',
+                  categoryId: 'utilities',
+                  turnId: FIRST,
+                  store: { id: 'here', name: 'Toko Sorong Kota' },
+                  corrected: endOf(FIRST),
+                }}
+                onOpenKas={() => undefined}
+              />
+            </DraftDropContext.Provider>
+            {asked === null ? null : <button onClick={drop}>Ya</button>}
+          </MoneyRuntimeProvider>
+        </TooltipProvider>
+      );
+    }
+    render(<Talk />);
+    await card();
+    const letGo = async (how: 'dropped' | 'offline'): Promise<void> => {
+      fireEvent.click(screen.getByText('Tidak jadi'));
+      expect(primary()).not.toBeNull();
+      fireEvent.click(screen.getByText('Ya'));
+      await waitFor(() => expect(primary()).toBeNull());
+      await act(async () => answer(how));
+    };
+    await letGo('offline');
+    expect(primary()).not.toBeNull();
+    expect((await card()).textContent).toContain('Tidak ada internet. Ini belum dibatalkan.');
+    await letGo('dropped');
+    expect(primary()).toBeNull();
+    expect((await card()).textContent).toContain('Tidak jadi disimpan');
   });
 
   it('that corrects a cost already in Kas opens once that one is cancelled', async () => {

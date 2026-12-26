@@ -37,6 +37,7 @@ import {
   MediaDrainLoop,
   recoverInterruptedUploads,
   findMediaItem,
+  markReadingAsked,
   type ClockPort,
   type CryptoPort,
   type MediaDrainTrigger,
@@ -227,6 +228,11 @@ export interface MediaClient {
   hasLocal(mediaId: string): Promise<boolean>;
   /** 06 §5.2 (b): an append attached captures to its op, so they are drainable now. */
   notifyAttached(): void;
+  /**
+   * A form is about to have the server read this capture: it goes up now, ahead of the queue, even
+   * though no change names it yet. The readings in `bootstrap/ai-transport.ts` call it.
+   */
+  sendForReading(mediaId: string): Promise<void>;
   /** 06 §5.2 (e). */
   requestManual(): void;
   /** 06 §7. Exposed so a caller can force one; the client already runs it at start and after drains. */
@@ -504,6 +510,13 @@ class MediaClientImpl implements MediaClient {
 
   notifyAttached(): void {
     this.triggers.notifyCapture();
+  }
+
+  async sendForReading(mediaId: string): Promise<void> {
+    const waiting = await this.deps.db.transaction(() =>
+      markReadingAsked(this.deps.db.db, mediaId, this.deps.clock.now()),
+    );
+    if (waiting && !this.stopped) this.request('reading');
   }
 
   requestManual(): void {

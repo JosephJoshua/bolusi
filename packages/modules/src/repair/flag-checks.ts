@@ -18,7 +18,7 @@ import { opensAttention } from './flows.js';
 
 type ValueOf<T> = T[keyof T];
 
-/** The repair changes two devices made at once: Perlu dicek lists none of them. */
+/** The repair changes two devices made at once: Perlu dicek lists some, and tells nobody. */
 type SameTimeRepairKey = (typeof REPAIR_CONFLICT_KEY)[
   'outcome' | 'location' | 'technician' | 'customer' | 'downPayment' | 'repairTypes' | 'details'];
 
@@ -44,6 +44,11 @@ const NEEDS: Readonly<Record<FlagKey, readonly string[]>> = {
   [MONEY_CONFLICT_KEY.accountClosed]: money,
   [MONEY_CONFLICT_KEY.refundedUnheard]: money,
   [MONEY_CONFLICT_KEY.takenOffTwice]: money,
+  [MONEY_CONFLICT_KEY.outsideJobMissing]: money,
+  [MONEY_CONFLICT_KEY.paidTwice]: money,
+  [MONEY_CONFLICT_KEY.voidedAfterMatch]: money,
+  [MONEY_CONFLICT_KEY.recurringTwice]: money,
+  [MONEY_CONFLICT_KEY.cashOutBackdated]: money,
   [INVENTORY_CONFLICT_KEY.stockLowered]: stock,
   [INVENTORY_CONFLICT_KEY.intoRusak]: stock,
   [INVENTORY_CONFLICT_KEY.transferLost]: stock,

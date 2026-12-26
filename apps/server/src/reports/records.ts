@@ -35,6 +35,7 @@ import {
   type PartFlow,
   type ProfitPart,
 } from '../ai/profit.js';
+import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
 import { groupBy } from '../group-by.js';
 import { profitStores, seesPay } from './profit.js';
@@ -42,7 +43,14 @@ import { AGES, ageOf, customersInDebt } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
-import { COUNTED_AT, NOT_PRICE_DROPS, saleCancelledFor, saleReturnedFor } from './staff.js';
+import { lineTakenAt, takenAt, takenIn, type Stretch } from './months.js';
+import {
+  COUNTED_AT,
+  NOT_PRICE_DROPS,
+  openingMoney,
+  saleCancelledFor,
+  saleReturnedFor,
+} from './staff.js';
 import { flowColumn, flowRange, itemNames } from './stock.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 
@@ -51,11 +59,12 @@ type Open = NonNullable<ReportReq['open']>;
 /** One record behind a figure. */
 interface Found {
   readonly key: string;
-  readonly at: number;
+  /** Null for what has no moment of its own (`sinceClose`). */
+  readonly at: number | null;
   /** Its number or name ("K-0123", a part), or, with none, what it is (`term`). A claim has both: why it came back. */
   readonly label: string;
   readonly term?: ReportTerm;
-  /** Where and who, already worded from the stores' and people's own names. */
+  /** Where and who, already worded from the stores' and people's own names; `BY_BOLUSI` for itself. */
   readonly store: string;
   readonly person: string | null;
   readonly what?: string | null;
@@ -68,6 +77,18 @@ interface Listed {
   readonly found: readonly Found[];
 }
 
+/** Which records a cell of Laba rugi lists, and what they must come to while months are closed. */
+export interface ProfitBooks {
+  readonly stretches: readonly Stretch[];
+  /** The figure opened; absent where the records are counted as they are now. */
+  readonly comesTo?: number;
+}
+
+/** The person of a record Bolusi made itself: no name of anyone is empty. */
+const BY_BOLUSI = '';
+/** Who made a record, by the `users` row joined as `u`. */
+const personName = sql<string | null>`CASE WHEN u.is_system THEN ${BY_BOLUSI} ELSE u.name END`;
+
 const NONE = 'none';
 /** One more than shown, to know the list was cut. */
 const LIMIT = REPORT_MAX_RECORDS + 1;
@@ -75,7 +96,7 @@ const LIMIT = REPORT_MAX_RECORDS + 1;
 function inPeriod<DB, TB extends keyof DB, O>(
   query: SelectQueryBuilder<DB, TB, O>,
   column: string,
-  period: Period,
+  period: Pick<Period, 'fromMs' | 'beforeMs'>,
 ): SelectQueryBuilder<DB, TB, O> {
   return query
     .where(sql.ref(column), '>=', String(period.fromMs))
@@ -113,7 +134,7 @@ async function payments(db: TenantDb, scope: ReportScope, open: Open): Promise<L
       'e.createdAt as at',
       'e.amount',
       'e.documentLabel',
-      'u.name as person',
+      personName.as('person'),
     ])
     .where('e.storeId', 'in', ids)
     .where('e.kind', '=', 'payment_received')
@@ -165,6 +186,8 @@ async function tickets(
   query = inPeriod(query, atColumn, scope.now);
   // A servisan handed back counts as work done only when it was not cancelled.
   if (ended === 'returned') query = query.where('t.cancelledAt', 'is', null);
+  // Kontrol staf counts servisan taken back, not those nobody could repair (staff.ts).
+  if (open.table === 'staff') query = query.where('t.unrepairableReason', 'is', null);
   if (open.row !== '') {
     switch (open.table) {
       case 'stores':
@@ -209,16 +232,18 @@ async function tickets(
 
 /** Kas counts an owner settled short or over: a store's, or those one person counted. */
 async function cashCounts(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
-  const ids = await storesWith(scope, MONEY_PERMISSION.read);
+  const ids = await storesWith(scope, SEES_DRAWER);
   let query = db
     .selectFrom('moneyEntries as a')
     .leftJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
     .leftJoin('users as u', (join) =>
       join.on(sql<boolean>`u.id = COALESCE(c.created_by, a.created_by)`),
     )
-    .select(['a.id', 'a.storeId', COUNTED_AT.as('at'), 'a.amount', 'u.name as person'])
+    .select(['a.id', 'a.storeId', COUNTED_AT.as('at'), 'u.name as person'])
+    .select(sql<string>`a.amount - ${openingMoney}`.as('amount'))
     .where('a.storeId', 'in', ids)
     .where('a.kind', '=', 'cash_adjusted')
+    .where(sql<boolean>`a.amount <> ${openingMoney}`)
     .where('a.voidedAt', 'is', null)
     .where(COUNTED_AT, '>=', String(scope.now.fromMs))
     .where(COUNTED_AT, '<', String(scope.now.beforeMs));
@@ -261,7 +286,7 @@ async function kasBy(
       sql<string>`${sql.ref(atColumn)}`.as('at'),
       'e.amount',
       'e.documentLabel',
-      'u.name as person',
+      personName.as('person'),
     ])
     .where('e.storeId', 'in', ids);
   query = inPeriod(query, atColumn, scope.now);
@@ -303,7 +328,9 @@ async function discounts(db: TenantDb, scope: ReportScope, open: Open): Promise<
   const sold = ids.length === 0 ? [] : (await salesBy(db, ids, scope, open, 'discounts')).found;
   return {
     figures: [rupiah('discounts')],
-    found: [...reduced, ...sold].sort((a, b) => b.at - a.at).slice(0, LIMIT),
+    found: [...reduced, ...sold]
+      .sort((a, b) => (b.at ?? 0) - (a.at ?? 0) || (a.key < b.key ? -1 : 1))
+      .slice(0, LIMIT),
   };
 }
 
@@ -335,6 +362,7 @@ async function salesBy(
               's.saleNumber',
               'r.returnedAt as at',
               'r.amount',
+              'r.reason',
               'u.name as person',
             ])
             .where('s.storeId', 'in', [...ids])
@@ -357,6 +385,7 @@ async function salesBy(
               's.saleNumber',
               sql<string>`${sql.ref(atColumn[which])}`.as('at'),
               which === 'discounts' ? 's.discount as amount' : 's.total as amount',
+              which === 'discounts' ? 's.discountReason as reason' : 's.cancelReason as reason',
               'u.name as person',
             ])
             .where('s.storeId', 'in', [...ids])
@@ -379,6 +408,7 @@ async function salesBy(
       label: row.saleNumber,
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
+      what: row.reason,
       values: [Number(row.amount)],
     })),
   };
@@ -759,18 +789,184 @@ async function stockChanges(
   };
 }
 
-/** What one line of Laba rugi counts, or every line's for the total, as the report counts it. */
-async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
-  if (open.row !== '' && !(PROFIT_LINES as readonly string[]).includes(open.row)) {
-    throw new ApiError('VALIDATION_FAILED');
+/** A payout's kind by what it held: "Gaji", "Gaji dan komisi", "Bonus". */
+function payoutTerm(held: { salary: number; commission: number; bonus: number }): ReportTerm {
+  if (held.commission !== 0 && held.bonus !== 0) return 'record.salaryCommissionBonus';
+  if (held.salary === 0 && held.commission !== 0) return 'record.commission';
+  if (held.salary === 0 && held.bonus !== 0) return 'record.bonus';
+  if (held.commission !== 0) return 'record.salaryCommission';
+  return held.bonus !== 0 ? 'record.salaryBonus' : 'record.salary';
+}
+
+/** Whom each pay record paid and what for, by the money record's id, which is the pay record's too. */
+async function paidTo(
+  db: TenantDb,
+  entryIds: readonly string[],
+): Promise<ReadonlyMap<string, { readonly person: string | null; readonly term: ReportTerm }>> {
+  if (entryIds.length === 0) return new Map();
+  const ids = [...entryIds];
+  const payouts = await db
+    .selectFrom('payPayouts as p')
+    .leftJoin('users as u', 'u.id', 'p.userId')
+    .select(['p.id', 'p.salary', 'p.commission', 'p.bonus', 'u.name as person'])
+    .where('p.id', 'in', ids)
+    .execute();
+  const extras = await db
+    .selectFrom('payExtras as x')
+    .leftJoin('users as u', 'u.id', 'x.userId')
+    .select(['x.id', 'x.kind', 'u.name as person'])
+    .where('x.id', 'in', ids)
+    .execute();
+  const repayments = await db
+    .selectFrom('payRepayments as r')
+    .leftJoin('users as u', 'u.id', 'r.userId')
+    .select(['r.id', 'u.name as person'])
+    .where('r.id', 'in', ids)
+    // One written off is a store cost, no pay.
+    .where('r.via', '=', 'salary')
+    .execute();
+  return new Map([
+    ...payouts.map(({ id, person, ...held }) => {
+      const term = payoutTerm({
+        salary: Number(held.salary),
+        commission: Number(held.commission),
+        bonus: Number(held.bonus),
+      });
+      return [id, { person, term }] as const;
+    }),
+    ...extras.map(({ id, person, kind }) => {
+      const term: ReportTerm = kind === 'thr' ? 'record.thr' : 'record.bonus';
+      return [id, { person, term }] as const;
+    }),
+    ...repayments.map(({ id, person }) => [id, { person, term: 'record.payKasbon' }] as const),
+  ]);
+}
+
+/** Equipment as it wore down over the days, by what of it the server had taken in the stretch. */
+async function wornIn(
+  db: TenantDb,
+  ids: readonly string[],
+  stretch: Stretch,
+): Promise<
+  {
+    readonly id: string;
+    readonly storeId: string;
+    readonly name: string;
+    readonly amount: number;
+  }[]
+> {
+  if (stretch.after === undefined && stretch.upTo === undefined) {
+    return (await equipmentOf(db, ids, stretch.beforeMs)).map((equipment) => ({
+      ...equipment,
+      amount: wornDown(equipment, stretch.fromMs) - wornDown(equipment, stretch.beforeMs),
+    }));
   }
-  const { ids, combined } = await profitStores(scope);
+  const rows = await db
+    .selectFrom('moneyOwnerEntries as e')
+    .select([
+      'e.id',
+      'e.storeId',
+      'e.name',
+      'e.amount',
+      'e.lifeMonths',
+      'e.createdAt',
+      'e.voidedBy',
+      sql<string | null>`(SELECT MIN(o.received_at) FROM operations o
+        WHERE o.entity_id = e.id AND o.type NOT LIKE '%voided')`.as('taken'),
+      sql<string | null>`(SELECT MIN(o.received_at) FROM operations o
+        WHERE o.entity_id = e.id AND o.type LIKE '%voided')`.as('undone'),
+    ])
+    .where('e.storeId', 'in', [...ids])
+    .where('e.kind', '=', 'equipment_bought')
+    .where('e.createdAt', '<', String(stretch.beforeMs))
+    .execute();
+  return rows.map((row) => {
+    const equipment = {
+      amount: Number(row.amount),
+      lifeMonths: Number(row.lifeMonths ?? 1),
+      at: Number(row.createdAt),
+    };
+    // Whether it stood once the server had taken everything up to `moment`.
+    const stood = (moment: number) =>
+      Number(row.taken ?? 0) <= moment &&
+      (row.voidedBy === null || Number(row.undone ?? 0) > moment)
+        ? 1
+        : 0;
+    const standing =
+      stood(stretch.upTo ?? Infinity) - (stretch.after === undefined ? 0 : stood(stretch.after));
+    return {
+      id: row.id,
+      storeId: row.storeId,
+      name: row.name ?? '',
+      amount:
+        standing * (wornDown(equipment, stretch.fromMs) - wornDown(equipment, stretch.beforeMs)),
+    };
+  });
+}
+
+/**
+ * What one line of Laba rugi counts, or every line's for the total, as the report counts it. A
+ * closed month lists what it closed with, and Koreksi bulan lalu what came after (`ProfitBooks`);
+ * what a late price or count moved in records already there is one line of its own, so the list
+ * always comes to the figure.
+ */
+async function profitLines(
+  db: TenantDb,
+  scope: ReportScope,
+  open: Open,
+  { stretches, comesTo }: ProfitBooks,
+): Promise<Listed> {
+  const known = [...PROFIT_LINES, 'correction', ''] as readonly string[];
+  if (!known.includes(open.row)) throw new ApiError('VALIDATION_FAILED');
+  const { ids } = await profitStores(scope);
   if (ids.length === 0) throw new ApiError('PERMISSION_DENIED');
+  if (open.row === 'correction' && comesTo === undefined)
+    return { figures: [rupiah('amount')], found: [] };
+  const found: (Found & { readonly at: number })[] = [];
+  for (const stretch of stretches) {
+    const records = await profitRecords(db, scope, open, stretch, comesTo !== undefined);
+    // One record may be in both: counted in its month, then cancelled after it closed.
+    const late = stretch.after === undefined ? '' : 'late:';
+    found.push(...records.map((one) => ({ ...one, key: `${late}${one.key}` })));
+  }
+  found.sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1));
+  const missing =
+    comesTo === undefined ? 0 : comesTo - found.reduce((sum, one) => sum + (one.values[0] ?? 0), 0);
+  const rest: Found[] =
+    missing === 0
+      ? []
+      : [
+          {
+            key: 'sinceClose',
+            at: null,
+            label: '',
+            term: 'record.sinceClose',
+            store: '',
+            person: null,
+            values: [missing],
+          },
+        ];
+  // First, so a list cut short still says it.
+  return { figures: [rupiah('amount')], found: [...rest, ...found].slice(0, LIMIT) };
+}
+
+/** The records of Laba rugi's line (or of every one) in one stretch; `all` leaves none out. */
+async function profitRecords(
+  db: TenantDb,
+  scope: ReportScope,
+  open: Open,
+  stretch: Stretch,
+  all: boolean,
+): Promise<(Found & { readonly at: number })[]> {
+  const limit = all ? Number.MAX_SAFE_INTEGER : LIMIT;
+  const late = stretch.after !== undefined || stretch.upTo !== undefined;
+  const { ids, combined } = await profitStores(scope);
   // Someone who does not see pay reads it inside Biaya toko, and no payout on its own.
   const pay = await seesPay(scope);
   if (!pay && open.row === 'salaries') throw new ApiError('PERMISSION_DENIED');
   const asked = (line: ProfitLine) =>
-    (open.row === '' || open.row === line) && (pay || line !== 'salaries');
+    (open.row === '' || open.row === 'correction' || open.row === line) &&
+    (pay || line !== 'salaries');
   const accounts = [...PROFIT_ACCOUNTS].filter(([, line]) => asked(line)).map(([id]) => id);
 
   // The ledger's lines, one per Kas record, netted over the days (a void reverses in its month).
@@ -787,20 +983,30 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
               'l.storeId',
               'e.documentLabel',
               'e.reason',
-              'u.name as person',
+              'e.kind',
+              personName.as('person'),
               sql<string>`MAX(l.at)`.as('at'),
               sql<string>`SUM(l.credit) - SUM(l.debit)`.as('amount'),
             ])
             .where('l.storeId', 'in', ids)
-            .where('l.account', 'in', accounts),
+            .where('l.account', 'in', accounts)
+            .where(late ? takenIn(lineTakenAt, stretch) : sql<boolean>`TRUE`),
           'l.at',
-          scope.now,
+          stretch,
         )
-          .groupBy(['l.entryId', 'l.storeId', 'e.documentLabel', 'e.reason', 'u.name'])
+          .groupBy([
+            'l.entryId',
+            'l.storeId',
+            'e.documentLabel',
+            'e.reason',
+            'e.kind',
+            'u.name',
+            'u.isSystem',
+          ])
           .having(sql<boolean>`SUM(l.credit) - SUM(l.debit) <> 0`)
           .orderBy(sql`MAX(l.at)`, 'desc')
           .orderBy('l.entryId')
-          .limit(LIMIT)
+          .limit(limit)
           .execute();
 
   // The owners' book: interest paid on a loan, named by the loan (money books.ts), and what a bank
@@ -823,42 +1029,60 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
               'l.entryId',
               'l.storeId',
               sql<string | null>`COALESCE(loan.name, e.name, method.name)`.as('name'),
-              'u.name as person',
+              'e.kind',
+              personName.as('person'),
               sql<string>`MAX(l.at)`.as('at'),
               sql<string>`SUM(l.credit) - SUM(l.debit)`.as('amount'),
             ])
             .where('l.storeId', 'in', ids)
-            .where('l.account', 'in', accounts),
+            .where('l.account', 'in', accounts)
+            .where(late ? takenIn(lineTakenAt, stretch) : sql<boolean>`TRUE`),
           'l.at',
-          scope.now,
+          stretch,
         )
-          .groupBy(['l.entryId', 'l.storeId', 'loan.name', 'e.name', 'method.name', 'u.name'])
+          .groupBy([
+            'l.entryId',
+            'l.storeId',
+            'loan.name',
+            'e.name',
+            'method.name',
+            'e.kind',
+            'u.name',
+            'u.isSystem',
+          ])
           .having(sql<boolean>`SUM(l.credit) - SUM(l.debit) <> 0`)
           .orderBy(sql`MAX(l.at)`, 'desc')
-          .limit(LIMIT)
+          .limit(limit)
           .execute();
 
   // Equipment worn down over the days, each piece on its own.
   const worn = asked('depreciation')
-    ? (await equipmentOf(db, ids, scope.now.beforeMs)).flatMap((equipment) => {
-        const amount =
-          wornDown(equipment, scope.now.fromMs) - wornDown(equipment, scope.now.beforeMs);
-        return amount === 0 ? [] : [{ equipment, amount }];
-      })
+    ? (await wornIn(db, ids, stretch)).filter(({ amount }) => amount !== 0)
     : [];
 
   // Stock's records at the moving average, as Laba rugi counts them.
   const parts: ProfitPart[] = [];
   if (PROFIT_LINES.some((line) => isStockLine(line) && asked(line))) {
-    await storeProfits(db, ids, scope.now, {
+    await storeProfits(db, ids, stretch, {
       combined,
       sink: (part) => {
         if (asked(part.line) && part.amount !== 0) parts.push(part);
       },
     });
   }
-  parts.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
-  const stock = parts.slice(0, LIMIT);
+  const taken = late
+    ? await takenAt(
+        db,
+        parts.map((part) => part.id),
+      )
+    : new Map<string, number>();
+  const stock = parts
+    .filter((part) => {
+      const at = taken.get(part.id) ?? 0;
+      return at > (stretch.after ?? -1) && at <= (stretch.upTo ?? Infinity);
+    })
+    .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))
+    .slice(0, limit);
   const itemIds = [...new Set(stock.flatMap((part) => part.itemId ?? []))];
   const movementIds = stock.filter((part) => part.kind === 'used' || part.kind === 'sold');
   const items =
@@ -888,7 +1112,16 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
       ? `line.${part.line}`
       : STOCK_TERMS[part.kind as keyof typeof STOCK_TERMS];
 
-  const found: Found[] = [
+  // The person paid, not the one who recorded it; these lines are read only with pay's own permission.
+  const isPay = (kind: string | null) => kind === 'salary_paid' || kind === 'kasbon_settled';
+  const paid = pay
+    ? await paidTo(
+        db,
+        [...ledger, ...owners].filter((row) => isPay(row.kind)).map((row) => row.entryId),
+      )
+    : new Map<string, never>();
+
+  return [
     ...ledger.map((row) => ({
       key: row.entryId,
       at: Number(row.at),
@@ -896,6 +1129,7 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
       ...(row.documentLabel === null ? { term: 'record.kas' as const } : {}),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
+      ...paid.get(row.entryId),
       what: row.reason,
       values: [Number(row.amount)],
     })),
@@ -906,15 +1140,16 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
       ...(row.name === null ? { term: 'line.interest' as const } : {}),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
+      ...paid.get(row.entryId),
       what: null,
       values: [Number(row.amount)],
     })),
-    ...worn.map(({ equipment, amount }) => ({
-      key: equipment.id,
-      // Worn down through the days: dated at their end, or now while they run.
-      at: Math.min(scope.now.beforeMs, scope.nowMs),
-      label: equipment.name,
-      store: scope.stores.get(equipment.storeId) ?? '',
+    ...worn.map(({ id, storeId, name, amount }) => ({
+      key: id,
+      // Worn down through the days: dated at the end of their last one, or now while they run.
+      at: Math.min(stretch.beforeMs - 1, scope.nowMs),
+      label: name,
+      store: scope.stores.get(storeId) ?? '',
       person: null,
       what: null,
       values: [amount],
@@ -933,8 +1168,6 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
       };
     }),
   ];
-  found.sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1));
-  return { figures: [rupiah('amount')], found: found.slice(0, LIMIT) };
 }
 
 /** What a technician's servisan were charged in the days, as Servisan counts Pendapatan. */
@@ -1116,7 +1349,12 @@ const KEYED_BY_ID: ReadonlySet<Open['table']> = new Set([
   'stockCard',
 ]);
 
-async function listOf(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+async function listOf(
+  db: TenantDb,
+  scope: ReportScope,
+  open: Open,
+  books: ProfitBooks,
+): Promise<Listed> {
   if (RETURNS.has(open.table)) return returned(db, scope, open);
   if (
     KEYED_BY_ID.has(open.table) &&
@@ -1132,7 +1370,9 @@ async function listOf(db: TenantDb, scope: ReportScope, open: Open): Promise<Lis
   switch (open.column) {
     case 'payments':
     case 'amount':
-      return open.table === 'profit' ? profitLines(db, scope, open) : payments(db, scope, open);
+      return open.table === 'profit'
+        ? profitLines(db, scope, open, books)
+        : payments(db, scope, open);
     case 'returned':
       return tickets(db, scope, open, 'returned');
     case 'cancelled':
@@ -1186,9 +1426,10 @@ export async function recordsOf(
   db: TenantDb,
   scope: ReportScope,
   open: Open,
+  books: ProfitBooks,
 ): Promise<{ readonly table: ReportTable; readonly cut: boolean }> {
   if (!drillable(open.table, open.column)) throw new ApiError('VALIDATION_FAILED');
-  const listed = await listOf(db, scope, open);
+  const listed = await listOf(db, scope, open, books);
   const shown = listed.found.slice(0, REPORT_MAX_RECORDS);
   const cut = listed.found.length > REPORT_MAX_RECORDS;
   // What the figure's row already names (its store, its person) is not repeated on each record.
@@ -1213,6 +1454,7 @@ export async function recordsOf(
       label: found.label,
       ...(found.term === undefined ? {} : { term: found.term }),
       ...(detail === '' ? {} : { detail }),
+      ...(found.person === BY_BOLUSI && !onePerson ? { automatic: true } : {}),
       values: [found.at, ...found.values],
       before: [null, ...found.values.map(() => null)],
     };

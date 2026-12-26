@@ -6,31 +6,19 @@
 // refused or changed: the owner looks at the two photos and decides.
 //
 // It runs after the tenant's own uploads complete and after a push brings a handover, never on a
-// timer. A pair the AI could not look at now (no key, the budget spent, every model failing) stays
-// unchecked and is tried on a later run. The calls are charged to the servisan's store and the
+// timer. A pair no model could be asked about (no key, the budget spent, an outage) stays unchecked
+// for a later run; one a model answered for without a look is tried three times, then left unread. The calls are charged to the servisan's store and the
 // business, never to a person, so no person's limit can switch the check off.
-import {
-  PLATFORM_ENTITY,
-  PLATFORM_OP,
-  type CryptoPort,
-  type ProjectionRegistry,
-} from '@bolusi/core';
-import {
-  createServerProjectionEngine,
-  type DB,
-  type ForTenant,
-  type TenantDb,
-} from '@bolusi/db-server';
+import { PLATFORM_ENTITY, PLATFORM_OP } from '@bolusi/core';
+import type { TenantDb } from '@bolusi/db-server';
 import { REPAIR_CONFLICT_KEY, REPAIR_OP, REPAIR_TICKET_ENTITY } from '@bolusi/modules/repair';
 import { CheckHandoverPhotoRes, type HandoverPhotoVerdict } from '@bolusi/schemas';
+import { sql } from 'kysely';
 
 import { streamToBytes, type BlobStore } from '../media/blob-store.js';
-import { lockTenantCounter } from '../oplog/server-seq.js';
-import { appendSystemOp } from '../oplog/system-op.js';
 import { announceChange, type AnnounceDeps } from '../realtime/announce.js';
-import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import { loadSystemIdentity, type SystemKeyStore } from '../sync/conflict-wiring.js';
-import type { TenantQueue } from '../sync/tenant-queue.js';
+import { writeAsServer, type ServerWriteDeps } from '../sync/server-writes.js';
 
 import { AiBudgetError, type AiCaller } from './budget.js';
 import { AiUnavailableError, type AiGateway } from './gateway.js';
@@ -40,22 +28,18 @@ import { handoverPhotoRequest, handoverPhotoVerdict } from './handover-photo.js'
 export const HANDOVER_CHECK_WINDOW_MS = 14 * 86_400_000;
 /** At most this many handovers are looked at per run, so one run stays short. */
 const BATCH = 10;
+/** How often a pair is asked about when the answers are no look. */
+const TRIES = 3;
+/** How long such a pair waits before it is asked about again. */
+const AGAIN_AFTER_MS = 10 * 60_000;
 /** A claim older than this was dropped mid-look (a restart); the handover is looked at again. */
 const STALE_CLAIM_MS = 10 * 60_000;
 const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 /** The intake photo held against the handover's: the front, else the first other one there is. */
 const INTAKE_SLOT_ORDER = ['front', 'back', 'left', 'right', 'top', 'bottom'];
 
-export interface HandoverPhotoCheckDeps extends AnnounceDeps {
-  readonly forTenant: ForTenant;
-  readonly tenantPushQueue: TenantQueue;
-  readonly now: () => number;
-  readonly serverCrypto: CryptoPort;
-  readonly newOpLogId: () => string;
-  readonly projections: ProjectionRegistry<DB>;
+export interface HandoverPhotoCheckDeps extends AnnounceDeps, ServerWriteDeps {
   readonly ai?: AiGateway | undefined;
-  readonly systemKeyStore?: SystemKeyStore | undefined;
-  readonly onConflictSurfaced?: ((conflict: SurfacedConflict) => Promise<void>) | undefined;
   readonly blobStore: BlobStore;
 }
 
@@ -153,6 +137,8 @@ interface Candidate {
   readonly storeId: string;
   readonly handover: PhotoToLookAt;
   readonly returnedBy: string | null;
+  /** Times a model answered for it and gave no look. */
+  readonly tries: number;
 }
 
 /**
@@ -174,22 +160,32 @@ export async function checkHandoverPhotos(
     try {
       await checkOne(deps, ai, keyStore, tenantId, one);
     } catch (error) {
-      // Not looked at: give the claim back so a later run tries again.
-      await deps
-        .forTenant(tenantId, (db) =>
-          db
-            .deleteFrom('handoverPhotoChecks')
-            .where('ticketId', '=', one.ticketId)
-            .where('mediaId', '=', one.handover.mediaId)
-            .where('outcome', '=', 'reading')
-            .execute(),
-        )
-        .catch(() => undefined);
+      const answered = error instanceof AiUnavailableError && error.answered;
       if (!(error instanceof AiBudgetError) && !(error instanceof AiUnavailableError)) {
         console.error('handover photo check failed', { tenantId, ticketId: one.ticketId, error });
       }
+      // Not looked at: a later run tries again, unless this was the last try.
+      await deps
+        .forTenant(tenantId, (db) => giveBack(db, one, answered ? deps.now() : null))
+        .catch(() => undefined);
     }
   }
+}
+
+/** The claim given back; `failedAt` counts a try that was answered and came to nothing. */
+async function giveBack(db: TenantDb, one: Candidate, failedAt: number | null): Promise<void> {
+  const tries = failedAt === null ? one.tries : one.tries + 1;
+  await db
+    .updateTable('handoverPhotoChecks')
+    .set({
+      outcome: tries >= TRIES ? 'unread' : 'again',
+      tries,
+      checkedAt: String(failedAt ?? 0),
+    })
+    .where('ticketId', '=', one.ticketId)
+    .where('mediaId', '=', one.handover.mediaId)
+    .where('outcome', '=', 'reading')
+    .execute();
 }
 
 /**
@@ -198,7 +194,8 @@ export async function checkHandoverPhotos(
  */
 async function claim(db: TenantDb, tenantId: string, now: number): Promise<readonly Candidate[]> {
   await db
-    .deleteFrom('handoverPhotoChecks')
+    .updateTable('handoverPhotoChecks')
+    .set({ outcome: 'again', checkedAt: '0' })
     .where('outcome', '=', 'reading')
     .where('checkedAt', '<', String(now - STALE_CLAIM_MS))
     .execute();
@@ -221,16 +218,27 @@ async function claim(db: TenantDb, tenantId: string, now: number): Promise<reado
     .where('p.addedAt', '>=', String(now - HANDOVER_CHECK_WINDOW_MS))
     .where('t.returnedAt', 'is not', null)
     .where('m.status', '=', 'complete')
-    .where('k.ticketId', 'is', null)
+    .where('m.storageKey', 'is not', null)
+    .where('m.mimeType', 'in', [...READABLE_MIME])
+    .where((eb) =>
+      eb.or([
+        eb('k.ticketId', 'is', null),
+        eb.and([
+          eb('k.outcome', '=', 'again'),
+          eb('k.checkedAt', '<', String(now - AGAIN_AFTER_MS)),
+        ]),
+      ]),
+    )
+    // Those tried before come last, so a pair no model can look at never holds up the rest.
+    .orderBy(sql`coalesce(k.tries, 0)`)
     .orderBy('p.addedAt')
     .limit(BATCH)
     .execute();
-  const lookable = rows.filter((row) => row.storageKey !== null && READABLE_MIME.has(row.mimeType));
-  if (lookable.length === 0) return [];
+  if (rows.length === 0) return [];
   const taken = await db
     .insertInto('handoverPhotoChecks')
     .values(
-      lookable.map((row) => ({
+      rows.map((row) => ({
         tenantId,
         ticketId: row.ticketId,
         mediaId: row.mediaId,
@@ -238,17 +246,23 @@ async function claim(db: TenantDb, tenantId: string, now: number): Promise<reado
         checkedAt: String(now),
       })),
     )
-    .onConflict((oc) => oc.columns(['tenantId', 'ticketId', 'mediaId']).doNothing())
-    .returning(['ticketId', 'mediaId'])
+    .onConflict((oc) =>
+      oc
+        .columns(['tenantId', 'ticketId', 'mediaId'])
+        .doUpdateSet({ outcome: 'reading', checkedAt: String(now) })
+        .where('handoverPhotoChecks.outcome', '=', 'again'),
+    )
+    .returning(['ticketId', 'mediaId', 'tries'])
     .execute();
-  const mine = new Set(taken.map((row) => `${row.ticketId}|${row.mediaId}`));
-  return lookable
+  const mine = new Map(taken.map((row) => [`${row.ticketId}|${row.mediaId}`, row.tries]));
+  return rows
     .filter((row) => mine.has(`${row.ticketId}|${row.mediaId}`))
     .map((row) => ({
       ticketId: row.ticketId,
       storeId: row.storeId,
       handover: { mediaId: row.mediaId, mimeType: row.mimeType, storageKey: row.storageKey! },
       returnedBy: row.returnedBy,
+      tries: mine.get(`${row.ticketId}|${row.mediaId}`)!,
     }));
 }
 
@@ -285,73 +299,52 @@ async function checkOne(
   const conflictKey = FLAG_KEY[look.verdict];
 
   // The flag: a significant conflict on the servisan, signed by the system device like any other.
-  const conflictId = await deps.tenantPushQueue(tenantId, () =>
-    deps.forTenant(tenantId, async (db) => {
-      // The push pipeline's lock order: the tenant counter, then the system chain (system-op.ts).
-      await lockTenantCounter(db, tenantId);
-      const still = await db
-        .selectFrom('repairTicketPhotos')
-        .select('mediaId')
-        .where('ticketId', '=', one.ticketId)
-        .where('slot', '=', 'handover')
-        .where('mediaId', '=', one.handover.mediaId)
-        .executeTakeFirst();
-      const recorded = await db
-        .selectFrom('operations')
-        .select('id')
-        .where('entityId', '=', one.ticketId)
-        .where('type', '=', REPAIR_OP.deviceReturned)
-        .orderBy('serverSeq', 'desc')
-        .executeTakeFirst();
-      // The handover was taken back while the photos were looked at: nothing is left to check.
-      if (still === undefined || recorded === undefined) {
-        await settle(db, one, 'fine', deps.now());
-        return null;
-      }
-      const identity = await loadSystemIdentity(db, tenantId, keyStore);
-      const { op } = await appendSystemOp(
-        db,
-        { crypto: deps.serverCrypto, now: deps.now, newId: deps.newOpLogId },
-        {
-          tenantId,
-          ...identity,
-          storeId: one.storeId,
-          otherStoreId: null,
-          type: PLATFORM_OP.conflictDetected,
-          entityType: PLATFORM_ENTITY.conflict,
-          entityId: deps.newOpLogId(),
-          schemaVersion: 4,
-          payload: {
-            entityType: REPAIR_TICKET_ENTITY,
-            entityId: one.ticketId,
-            conflictKey,
-            severity: 'significant',
-            opAId: recorded.id,
-            opBId: recorded.id,
-            authors: one.returnedBy === null ? [] : [one.returnedBy],
-            nota: null,
-            deviceSyncedAt: null,
-          },
-          timestamp: deps.now(),
+  const flagged = await writeAsServer(deps, tenantId, async (db, record) => {
+    const still = await db
+      .selectFrom('repairTicketPhotos')
+      .select('mediaId')
+      .where('ticketId', '=', one.ticketId)
+      .where('slot', '=', 'handover')
+      .where('mediaId', '=', one.handover.mediaId)
+      .executeTakeFirst();
+    const recorded = await db
+      .selectFrom('operations')
+      .select('id')
+      .where('entityId', '=', one.ticketId)
+      .where('type', '=', REPAIR_OP.deviceReturned)
+      .orderBy('serverSeq', 'desc')
+      .executeTakeFirst();
+    // The handover was taken back while the photos were looked at: nothing is left to check.
+    if (still === undefined || recorded === undefined) {
+      await settle(db, one, 'fine', deps.now());
+      return false;
+    }
+    await record(
+      {
+        storeId: one.storeId,
+        type: PLATFORM_OP.conflictDetected,
+        entityType: PLATFORM_ENTITY.conflict,
+        entityId: deps.newOpLogId(),
+        schemaVersion: 4,
+        payload: {
+          entityType: REPAIR_TICKET_ENTITY,
+          entityId: one.ticketId,
+          conflictKey,
+          severity: 'significant',
+          opAId: recorded.id,
+          opBId: recorded.id,
+          authors: one.returnedBy === null ? [] : [one.returnedBy],
+          nota: null,
+          deviceSyncedAt: null,
         },
-      );
-      const engine = createServerProjectionEngine<DB>(db, tenantId, deps.projections, {
-        batchWatermarks: true,
-      });
-      await engine.applyPulledOp(op);
-      await engine.advancePulledWatermarks();
-      await settle(db, one, 'flagged', deps.now());
-      return op.entityId;
-    }),
-  );
-  if (conflictId === null) return;
-  announceChange(deps, [{ tenantId, storeId: one.storeId }]);
-  await deps.onConflictSurfaced?.({
-    conflictId,
-    tenantId,
-    storeId: one.storeId,
-    category: 'conflict',
+      },
+      'unjudged',
+    );
+    await settle(db, one, 'flagged', deps.now());
+    return true;
   });
+  if (!flagged) return;
+  announceChange(deps, [{ tenantId, storeId: one.storeId }]);
 }
 
 async function settle(

@@ -116,6 +116,18 @@ export default tseslint.config(
     rules: { 'bolusi/no-row-divider': 'error' },
   },
   {
+    name: 'bolusi/hidden-in-place',
+    files: [
+      'packages/modules/src/**/*.tsx',
+      'packages/ui/src/**/*.tsx',
+      'apps/mobile/src/**/*.tsx',
+      'apps/mobile/App.tsx',
+    ],
+    // `Shown` itself.
+    ignores: ['packages/modules/src/**/desktop/**', 'packages/ui/src/back.tsx'],
+    rules: { 'bolusi/hidden-in-place': 'error' },
+  },
+  {
     name: 'bolusi/no-text-in-view',
     files: ['apps/mobile/**/*.tsx', 'packages/ui/src/**/*.tsx', 'packages/modules/src/**/*.tsx'],
     rules: { 'bolusi/no-text-in-view': 'error' },
@@ -535,6 +547,33 @@ export default tseslint.config(
     files: ['packages/modules/src/screen-kit/paper-dates.ts'],
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', { paths: [FONT_SCALED_TEXT] }],
+    },
+  },
+  {
+    // An op the server writes itself is flagged and followed up like a pushed one, which
+    // sync/server-writes.ts does; appending one directly would skip both.
+    name: 'bolusi/server-writes',
+    files: ['apps/server/src/**/*.ts'],
+    ignores: [
+      'apps/server/src/oplog/**',
+      'apps/server/src/sync/server-writes.ts',
+      'apps/server/src/sync/system-writes.ts',
+      'apps/server/src/sync/conflict-detection.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/oplog/system-op.js', '**/oplog/index.js'],
+              importNames: ['appendSystemOp'],
+              message:
+                'Record server ops through writeAsServer (sync/server-writes.ts), so conflict detection and the follow-ups run on them.',
+            },
+          ],
+        },
+      ],
     },
   },
   {

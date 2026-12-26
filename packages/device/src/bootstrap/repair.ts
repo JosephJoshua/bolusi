@@ -12,7 +12,7 @@ import {
   type QrisPort,
   type ReceiptReader,
   type SpendCheck,
-  type StatementElsewhereRead,
+  type StatementServerRead,
 } from '@bolusi/modules/money';
 import { DEPOSIT_DOCUMENT_KIND } from '@bolusi/modules/money';
 import {
@@ -135,8 +135,8 @@ export function createSessionRepairRuntime(deps: {
   /** Other stores' stock read live for a user (`ai-transport.ts`); absent ⇒ none is shown. */
   readonly stockElsewhere?:
     ((userId: string) => NonNullable<InventoryRuntime['stockElsewhere']>) | undefined;
-  /** Other stores' money on a shared account, for a user (`ai-transport.ts`); absent ⇒ not read. */
-  readonly statementElsewhere?: ((userId: string) => StatementElsewhereRead) | undefined;
+  /** What stores recorded into an account, for a user (`ai-transport.ts`); absent ⇒ not read. */
+  readonly statementElsewhere?: ((userId: string) => StatementServerRead) | undefined;
   /** The server's price-list reader for a user (`ai-transport.ts`); absent ⇒ none is read. */
   readonly readPriceList?:
     ((userId: string) => (mediaId: string) => Promise<PriceListReadOutcome>) | undefined;

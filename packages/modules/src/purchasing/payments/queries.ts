@@ -363,7 +363,10 @@ export const paymentSourcesQuery = {
     qctx: Qctx,
   ): Promise<QueryPage<PaymentSourceRow>> => {
     const moneyCtx = qctx as unknown as QueryContext<MoneyDatabase>;
-    const seesCash = seesExpected((permission) => qctx.hasPermission(permission));
+    const seesCash = seesExpected(
+      (permission) => qctx.hasPermission(permission),
+      (permission) => qctx.limitOf(permission),
+    );
     const drawers = (await keepsDrawers(qctx))
       ? (await drawersHandler({ includeInactive: false }, moneyCtx)).rows.filter(
           (drawer) => drawer.usable && drawer.active,

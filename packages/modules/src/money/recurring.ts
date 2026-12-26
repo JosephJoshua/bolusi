@@ -16,14 +16,17 @@ import type {
 } from '@bolusi/core';
 import { storeMonth, zMoneyIdr, zUuid, type SignedOperation } from '@bolusi/schemas';
 
+import { userNames } from '../shared/user-names.js';
 import { zCategoryId } from './categories.js';
 import { MAX_AMOUNT, MONEY_PERMISSION, MONEY_RECURRING_ENTITY } from './constants.js';
 import {
   addMonths,
   RECURRING_MONTHS_BACK,
   recurringDueOn,
+  restartsRecurring,
   recurringMonthStage,
   recurringMonthStepRefusal,
+  recurringNextMonth,
   type RecurringSettled,
 } from './recurring-machine.js';
 import { MONEY_REFUSALS } from './rules.js';
@@ -103,6 +106,19 @@ export const recurringCostSavedApplier: Applier = async (db, op) => {
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };
+  // Switched on again, it is listed anew: the months it was off are not asked for (`createdAt`,
+  // recurring-machine.ts). On again the same store day it was only a slip, and nothing changes.
+  const before = await db
+    .selectFrom('moneyRecurringCosts')
+    .select(['active', 'updatedAt'])
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  const restarted =
+    before !== undefined &&
+    restartsRecurring(
+      { active: Number(before.active) === 1, updatedAt: Number(before.updatedAt) },
+      { active: payload.active, at: op.timestamp },
+    );
   await db
     .insertInto('moneyRecurringCosts')
     .values({
@@ -112,7 +128,9 @@ export const recurringCostSavedApplier: Applier = async (db, op) => {
       createdAt: op.timestamp,
       ...values,
     })
-    .onConflict((oc) => oc.column('id').doUpdateSet(values))
+    .onConflict((oc) =>
+      oc.column('id').doUpdateSet({ ...values, ...(restarted ? { createdAt: op.timestamp } : {}) }),
+    )
     .execute();
 };
 
@@ -163,7 +181,9 @@ export const recurringCostSavedRule: Rule = async (op, { db }) => {
 
 /**
  * A month done: by the store cost recorded for it in the same command (a cost of this store, not
- * cancelled), or skipped by whoever keeps the store's accounts.
+ * cancelled, paying no other month), or skipped by whoever keeps the store's accounts. A month after
+ * the next one to pay is not settled yet. What was paid is not compared with the usual amount: a
+ * bill differs every month.
  */
 export const recurringCostSettledRule: Rule = async (op, ctx) => {
   const saved = await recurringOf(ctx.db, op);
@@ -204,21 +224,38 @@ export const recurringCostSettledRule: Rule = async (op, ctx) => {
     });
   }
   if (entryId === null) return;
+  if (month > recurringNextMonth(Number(saved.dueDay), op.timestamp)) {
+    throw refuse('recurringNotDue', {
+      code: 'INVALID_TRANSITION',
+      details: { entityType: MONEY_RECURRING_ENTITY, entityId: op.entityId, stage },
+    });
+  }
   const entry = await ctx.db
     .selectFrom('moneyEntries')
-    .select(['storeId', 'subKind', 'voidedAt'])
+    .select(['storeId', 'subKind', 'voidedAt', 'createdBy', 'createdAt'])
     .where('id', '=', entryId)
     .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  const paidAnother = await ctx.db
+    .selectFrom('moneyRecurringSettled')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('entryId', '=', entryId)
+    .where('id', '!=', op.id)
     .executeTakeFirst();
   if (
     entry === undefined ||
     entry.storeId !== op.storeId ||
     entry.subKind !== 'expense' ||
-    entry.voidedAt !== null
+    entry.voidedAt !== null ||
+    // One command records the cost and the month it pays, by one person at one time.
+    entry.createdBy !== op.userId ||
+    Number(entry.createdAt) !== op.timestamp ||
+    paidAnother !== undefined
   ) {
     throw refuse('recurringEntryMismatch', {
       code: 'VALIDATION_FAILED',
-      details: { field: 'entryId', issue: 'not a store cost of this store' },
+      details: { field: 'entryId', issue: 'not the store cost recorded for this month' },
     });
   }
 };
@@ -234,6 +271,7 @@ export interface RecurringCost {
   readonly amount: number;
   readonly dueDay: number;
   readonly active: boolean;
+  /** Since when it is asked for: when it was listed, or last switched on again. */
   readonly createdAt: number;
 }
 
@@ -333,6 +371,75 @@ export const recurringCostsQuery = {
     rows: await costsOf(qctx),
     nextCursor: null,
   }),
+} as const;
+
+/** What else stands for the month a flagged cost paid (`MONEY_CONFLICT_KEY.recurringTwice`). */
+export interface RecurringTwice {
+  /** The flagged cost, which came in second. */
+  readonly entryId: string;
+  /** "Sewa ruko". */
+  readonly name: string;
+  /** `2026-12`. */
+  readonly month: string;
+  /** The other costs recorded for that month and not cancelled, first to come in first. */
+  readonly others: readonly string[];
+  /** Someone else had skipped the month; their name is null when the device does not know them. */
+  readonly skipped: { readonly byName: string | null } | null;
+}
+
+/** For each of these costs that paid a month of a monthly cost, what else stands for that month. */
+export const recurringTwiceQuery = {
+  name: 'recurringTwice',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({ entryIds: z.array(zUuid).min(1).max(RECURRING_MAX) }).strict(),
+  handler: async (
+    input: { readonly entryIds: readonly string[] },
+    qctx: Qctx,
+  ): Promise<QueryPage<RecurringTwice>> => {
+    const own = await qctx.db
+      .selectFrom('moneyRecurringSettled as s')
+      .innerJoin('moneyRecurringCosts as c', 'c.id', 's.recurringId')
+      .select(['s.entryId', 's.recurringId', 's.month', 's.settledBy', 'c.name'])
+      .where('s.tenantId', '=', qctx.tenantId)
+      .where('s.storeId', '=', qctx.storeId ?? '')
+      .where('s.entryId', 'in', input.entryIds)
+      .execute();
+    if (own.length === 0) return { rows: [], nextCursor: null };
+    const same = await qctx.db
+      .selectFrom('moneyRecurringSettled as s')
+      .leftJoin('moneyEntries as e', 'e.id', 's.entryId')
+      .select(['s.recurringId', 's.month', 's.entryId', 's.settledBy', 'e.voidedAt'])
+      .where('s.tenantId', '=', qctx.tenantId)
+      .where('s.storeId', '=', qctx.storeId ?? '')
+      .where('s.recurringId', 'in', [...new Set(own.map((row) => row.recurringId))])
+      .orderBy('s.settledAt')
+      .orderBy('s.id')
+      .execute();
+    const names = await userNames(
+      qctx.db,
+      same.map((row) => row.settledBy),
+    );
+    const rows = own.flatMap(({ entryId, recurringId, month, settledBy, name }) => {
+      if (entryId === null) return [];
+      const rest = same.filter(
+        (row) => row.recurringId === recurringId && row.month === month && row.entryId !== entryId,
+      );
+      const others = rest.flatMap((row) =>
+        row.entryId !== null && row.voidedAt === null ? [row.entryId] : [],
+      );
+      const skip = rest.find((row) => row.entryId === null && row.settledBy !== settledBy);
+      return [
+        {
+          entryId,
+          name,
+          month,
+          others,
+          skipped: skip === undefined ? null : { byName: names.get(skip.settledBy) ?? null },
+        },
+      ];
+    });
+    return { rows, nextCursor: null };
+  },
 } as const;
 
 /** The months of the store's monthly costs still to pay at `at`, oldest first. */

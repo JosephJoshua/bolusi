@@ -77,6 +77,7 @@ export function receiptNote(
     case 'reading':
       return { key: 'money.receiptScan.reading', warning: false };
     case 'later':
+    case 'stopped':
       return { key: 'money.receiptScan.later', warning: false };
     case 'budget':
       return { key: 'money.receiptScan.budget', warning: true };

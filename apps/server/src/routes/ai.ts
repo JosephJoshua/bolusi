@@ -113,6 +113,7 @@ import { keepsAllBooks, saveTaxSettings, taxSettings } from '../reports/tax.js';
 import {
   conversationHistory,
   deleteConversation,
+  dropDrafts,
   holdConversation,
   keepSummary,
   keepTurn,
@@ -156,6 +157,7 @@ import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { streamToBytes, type BlobStore } from '../media/blob-store.js';
 import { mayReadMedia } from '../media/reads.js';
+import { sweepUnnamedMedia } from '../media/sweep.js';
 import { personalDeviceReadSet } from '../sync/read-set.js';
 import { mediaBlobStore } from '../media/config.js';
 import { appendAudit } from '../identity/audit.js';
@@ -167,6 +169,9 @@ import { statementElsewhere } from '../money/statement-elsewhere.js';
 import { stockElsewhere } from '../stock/elsewhere.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 import { uuidv7 } from '../uuidv7.js';
+
+/** No AI is set up on this server, so asking again later changes nothing. */
+const AI_OFF = { off: true } as const;
 
 const toRp = (milli: number): number => Math.ceil(milli / 1000);
 
@@ -204,7 +209,7 @@ export function createAiRouter(deps: ServerDeps) {
     options?: AiRunOptions,
   ): Promise<T> {
     const ai = deps.ai;
-    if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
+    if (ai === undefined) throw new ApiError('AI_UNAVAILABLE', AI_OFF);
     try {
       return (await ai.run(caller, feature, request, options)).value;
     } catch (error) {
@@ -311,7 +316,7 @@ export function createAiRouter(deps: ServerDeps) {
     if (found.kept !== undefined) return c.json(reader.res.parse(found.kept));
 
     const ai = deps.ai;
-    if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
+    if (ai === undefined) throw new ApiError('AI_UNAVAILABLE', AI_OFF);
     const bytes = await streamToBytes(await blobStore.getStream(found.media.storageKey!));
     const photo = {
       kind: 'image',
@@ -364,6 +369,13 @@ export function createAiRouter(deps: ServerDeps) {
         .onConflict((oc) => oc.columns(['tenantId', 'mediaId', 'kind']).doNothing())
         .execute(),
     );
+    // Old photos nothing names go meanwhile; a failed sweep is retried by the next reading.
+    try {
+      const files = await withTenant(c, (db) => sweepUnnamedMedia(db, tenantId, deps.now()));
+      for (const key of files) await blobStore.delete(key);
+    } catch (error) {
+      console.error('unnamed media not cleared', { tenantId, error });
+    }
     return c.json(reader.res.parse(body));
   }
 
@@ -619,7 +631,7 @@ export function createAiRouter(deps: ServerDeps) {
           // Nothing to hold it against: nothing to say.
           if (found.intake === null) throw new ApiError('NOT_FOUND');
           const ai = deps.ai;
-          if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
+          if (ai === undefined) throw new ApiError('AI_UNAVAILABLE', AI_OFF);
           try {
             const look = await lookAtHandoverPhoto(
               { forTenant: deps.forTenant, now: deps.now, blobStore },
@@ -702,21 +714,20 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
-      // A shared account's statement (money/statement-elsewhere.ts): what every store using it
+      // A bank account's statement (money/statement-elsewhere.ts): what every store using it
       // recorded into it, for someone who may tick payments at all of them.
       .post('/statement/elsewhere', zJson(StatementElsewhereReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             const scope = await askingScope(c, db, MONEY_PERMISSION.checkPayments);
-            return c.json(
-              await statementElsewhere(
-                db,
-                scope,
-                c.req.valid('json'),
-                deps.now(),
-                requireDevice(c).deviceId,
-              ),
+            const answer = await statementElsewhere(
+              db,
+              scope,
+              c.req.valid('json'),
+              deps.now(),
+              requireDevice(c),
             );
+            return c.json(answer);
           }),
         ),
       )
@@ -1156,6 +1167,7 @@ export function createAiRouter(deps: ServerDeps) {
               followUps: [...answered.followUps],
               ...(answered.choices.length === 0 ? {} : { choices: [...answered.choices] }),
               ...(answered.drafts.length === 0 ? {} : { drafts: [...answered.drafts] }),
+              ...(answered.dropped.length === 0 ? {} : { dropped: [...answered.dropped] }),
               ...(kept.remembered.length === 0 ? {} : { remembered: [...kept.remembered] }),
               ...(kept.forgot.length === 0 ? {} : { forgot: [...kept.forgot] }),
             } satisfies AskRes;
@@ -1432,6 +1444,24 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
+      // The person no longer wants what an answer filled in: its card closes on every device.
+      .delete('/conversations/:id/turns/:turnId/draft', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const id = c.req.param('id');
+            const turnId = c.req.param('turnId');
+            if (
+              !UUID.test(id) ||
+              !UUID.test(turnId) ||
+              (await dropDrafts(db, scope.userId, id, [turnId])) === 0
+            ) {
+              throw new ApiError('NOT_FOUND');
+            }
+            return c.body(null, 204);
+          }),
+        ),
+      )
       // A buyer's order for the cart: a screenshot is read once and kept like any paper; pasted
       // text is read each time, since nothing names it.
       .post('/read/order', zJson(ReadOrderReq), (c) => {
@@ -1452,7 +1482,7 @@ export function createAiRouter(deps: ServerDeps) {
         return withIdentityErrors(c, () =>
           readPhoto(c, mediaId, {
             kind: 'receipt',
-            request: (photo) => receiptRequest(photo, categories),
+            request: (photo) => receiptRequest(photo, categories, storeDayOf(deps.now())),
             check: (reading) => checkReceipt(reading, categories),
             res: ReadReceiptRes,
           }),

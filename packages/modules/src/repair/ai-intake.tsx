@@ -5,7 +5,7 @@ import { DomainError } from '@bolusi/core';
 import { formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
-import type { DraftStanding } from '../screen-kit/draft.js';
+import { draftEndSaid, type DraftStanding } from '../screen-kit/draft.js';
 
 import { emptyIntakeDraft, phoneText, ticketStatus, type IntakeDraft } from './flows.js';
 import { tn } from './i18n.js';
@@ -152,8 +152,12 @@ export function useNewServisanCard({
       press: () => onOpenTicket(saved.id),
     };
   }
-  if (draft.corrected === true) {
-    return { kind: 'closed', said: tn('repair.aiIntake.corrected'), tone: 'muted' };
+  if (draft.corrected !== undefined) {
+    return {
+      kind: 'closed',
+      said: draftEndSaid(draft.corrected, tn('repair.aiIntake.corrected')),
+      tone: 'muted',
+    };
   }
   if (draft.elsewhere === true) {
     const said = tn('repair.aiIntake.elsewhere', { store: draft.store?.name ?? '' });

@@ -17,15 +17,15 @@ import { useState } from 'react';
 import { SpendWarningNote } from '../../money/desktop/SpendWarningNote.js';
 import { draftOrders, useOrderSpendWarning } from '../order-spend.js';
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
-import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../../inventory/constants.js';
+import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { PartDialog } from '../../inventory/desktop/dialogs.js';
 import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
-import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { NotaOrderDialog } from './NotaOrderDialog.js';
 import { FaultyNote } from './FaultyNote.js';
 import { NotaReview } from './nota-review.js';
+import { OrderedLines } from './ordered-lines.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm, useVoidReceipt } from '../actions.js';
 import { MAX_WARRANTY_DAYS } from '../claims/claimable.js';
@@ -48,8 +48,6 @@ import {
   fromNota,
   receiptChoiceLabel,
   receiptItemsLine,
-  receiveHint,
-  receiveLines,
   removeLine,
   setLineUnit,
   setQty,
@@ -62,9 +60,15 @@ import {
 import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { useOftenFaulty } from '../often-faulty.js';
 import type { OrderDetailRow, ReceiptRow, SupplierRow } from '../queries.js';
-import { notaGap, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';
+import {
+  notaGap,
+  notaUnchecked,
+  receivedRp,
+  useReceiveForm,
+  type ReceiveForm,
+} from '../receive-form.js';
+import { useRepeatAsk } from './repeat-page.js';
 import { usePurchasingQuery } from '../runtime.js';
-import { parseRupiah } from '../../shared/rupiah.js';
 
 function orderDiscardCopy(): DiscardCopy {
   return {
@@ -340,15 +344,23 @@ export interface ReceiveDialogProps {
  */
 /** What the receive dialog says beside its buttons: what is missing, else what is left to look at. */
 function receiveDialogHint(form: ReceiveForm, reviewing: boolean): string | null {
+  if (form.waiting !== null) return form.waiting;
   if (form.total === 0) return tp('purchasing.receive.nothing');
   if (!reviewing || form.nota === null) return null;
-  return notaGap(form.nota.summary);
+  const { summary } = form.nota;
+  const left = [notaGap(summary), notaUnchecked(summary)].filter((one) => one !== null);
+  return left.length === 0 ? null : left.join(' · ');
 }
 
 export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): React.JSX.Element {
   const form = useReceiveForm(order, onDone);
-  const lines = receiveLines(order.lines, form.counts);
   const reviewing = form.nota !== null && form.nota.pages.length > 0;
+  const saving = useRepeatAsk(
+    form.nota?.repeat ?? null,
+    'receive',
+    form.save,
+    'purchasing.desk.receive.nota',
+  );
   return (
     <TaskDialog
       title={tp('purchasing.receive.title')}
@@ -358,8 +370,8 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
       discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.receive.save')}
-      onSubmit={form.save}
-      submitDisabled={form.total === 0}
+      onSubmit={saving.go}
+      submitDisabled={form.total === 0 || form.waiting !== null}
       hint={receiveDialogHint(form, reviewing)}
       summary={
         reviewing ? (
@@ -376,6 +388,7 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
       size={reviewing ? 'xl' : 'md'}
       testId="purchasing.desk.receive"
     >
+      {saving.dialog}
       {reviewing ? (
         <NotaReview
           form={form}
@@ -396,49 +409,12 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
               data-testid="purchasing.desk.receive.nota.take"
             />
           )}
-          {lines.shown.map((line, index) => (
-            // The count and its price side by side: the price waits until something came. Someone
-            // who only counts it in sees the count alone.
-            <div
-              key={line.itemId}
-              className={
-                form.pricesShown
-                  ? 'grid grid-cols-[minmax(0,1fr)_12rem] items-start gap-4'
-                  : 'grid grid-cols-1'
-              }
-            >
-              <QtyField
-                label={line.name}
-                value={form.counts[line.itemId] ?? 0}
-                onChange={(qty) => form.setCount(line.itemId, qty)}
-                max={MAX_LINE_QTY}
-                autoFocus={index === 0 && form.nota === null}
-                hint={receiveHint(line, form.counts[line.itemId] ?? 0)}
-                testId={`purchasing.desk.receive.line.${line.itemId}`}
-              />
-              {form.pricesShown ? (
-                <MoneyField
-                  label={tp('purchasing.receive.price')}
-                  prefix={tp('purchasing.desk.currency')}
-                  value={parseRupiah(form.prices[line.itemId] ?? '', MAX_UNIT_COST)}
-                  onChange={(price) =>
-                    form.setPrice(line.itemId, price === null ? '' : String(price))
-                  }
-                  max={MAX_UNIT_COST}
-                  disabled={(form.counts[line.itemId] ?? 0) === 0}
-                  data-testid={`purchasing.desk.receive.line.${line.itemId}.price`}
-                />
-              ) : null}
-            </div>
-          ))}
-          {lines.complete === null ? null : (
-            <p
-              className="text-small text-text-muted"
-              data-testid="purchasing.desk.receive.complete"
-            >
-              {lines.complete}
-            </p>
-          )}
+          <OrderedLines
+            order={order}
+            form={form}
+            autoFocus={form.nota === null}
+            testId="purchasing.desk.receive"
+          />
           <TextArea
             label={tp('purchasing.receive.note')}
             value={form.note}

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { answerSoFar, daysText, parseAnswer } from './ask.js';
+import { answerSoFar, daysText, parseAnswer, storesNamed } from './ask.js';
 
 test('the answer shown as it comes stops before the line that starts the follow-ups', () => {
   expect(answerSoFar('Minggu ini 12')).toBe('Minggu ini 12');
@@ -35,4 +35,30 @@ test('each period word is given its days, over the start of a week, a month and 
     'bulan lalu: 2026-12-01 to 2026-12-31',
     'tahun ini: 2027-01-01 to 2027-01-03',
   ]);
+});
+
+test('a tool call written out as words is no answer, and none of it is shown', () => {
+  for (const markup of [
+    '<｜DSML｜tool_calls>\n<｜DSML｜invoke name="count">',
+    '<|tool_calls_begin|>count',
+    '<function_calls><invoke name="count"><parameter name="measure">',
+    'Saya cek dahulu.\n</invoke>',
+  ]) {
+    expect(() => parseAnswer(markup), markup).toThrow('tool call written as text');
+  }
+  expect(answerSoFar('Saya cek dahulu.\n<｜DSML｜tool_calls>\n<')).toBe('Saya cek dahulu.');
+  // Words that only look a little like it are an answer.
+  expect(parseAnswer('Stok < 5 buah, parameter lain normal.').answer).toMatch(/^Stok/);
+});
+
+test('a store is named by a word only its own name has', () => {
+  const stores = [{ name: 'Sorong Kota' }, { name: 'Sorong Timur' }, { name: 'Sentani' }];
+  expect(storesNamed('yang di sentani saja', stores)).toEqual(['Sentani']);
+  expect(storesNamed('Toko Sorong Timur?', stores)).toEqual(['Sorong Timur']);
+  expect(storesNamed('di sorong berapa? toko kota lain?', stores)).toEqual([]);
+  // Every word of it is shared, but the whole name is only its own.
+  expect(storesNamed('kalau sorong kota?', stores)).toEqual(['Sorong Kota']);
+  expect(storesNamed('sorong kota dan sentani', stores)).toEqual(['Sorong Kota', 'Sentani']);
+  const more = [...stores, { name: 'Sorong Kota Baru' }];
+  expect(storesNamed('kalau sorong kota baru?', more)).toEqual(['Sorong Kota Baru']);
 });

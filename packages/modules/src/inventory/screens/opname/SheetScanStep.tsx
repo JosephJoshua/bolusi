@@ -6,6 +6,7 @@
  */
 import {
   Chip,
+  ChipRow,
   SegmentedControl,
   Text,
   TextButton,
@@ -30,6 +31,7 @@ import type { OpnameRow, OpnameSheetPrintRow } from '../../opname/queries.js';
 import {
   sheetScanIssueText,
   sheetScanStatus,
+  sheetScanStep,
   useSheetScanForm,
   type SheetScanForm,
   type SheetScanRowView,
@@ -126,14 +128,13 @@ function ScanBody({
 }): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const load = runtime.loadPhoto ?? NO_PHOTO;
-  const toCheck = form.rows.filter((row) => !row.saves);
   const [filter, setFilter] = useState<'all' | 'check'>('all');
-  const rows = filter === 'check' ? toCheck : form.rows;
+  const rows = filter === 'check' ? form.rows.filter((row) => row.listed) : form.rows;
   const status = sheetScanStatus(form.pages, form.summary);
   return (
     <View style={styles.body}>
       {form.pages.length > 1 ? (
-        <View style={styles.pages}>
+        <ChipRow testID={`${testID}.pages`}>
           {form.pages.map((page) => {
             const problem = page.stage !== 'read' && page.stage !== 'reading';
             return (
@@ -147,7 +148,7 @@ function ScanBody({
               </View>
             );
           })}
-        </View>
+        </ChipRow>
       ) : null}
       {/* The rows shown, and another page of the sheet: one bar. */}
       <View style={styles.bar}>
@@ -163,11 +164,14 @@ function ScanBody({
                 },
                 {
                   value: 'check',
-                  label: ti('inventory.opname.scan.filterCheck', { count: toCheck.length }),
+                  label: ti('inventory.opname.scan.filterCheck', { count: form.summary.left }),
                 },
               ]}
               value={filter}
-              onChange={setFilter}
+              onChange={(next) => {
+                form.leave();
+                setFilter(next);
+              }}
               size="compact"
               layout="inline"
               testID={`${testID}.filter`}
@@ -246,7 +250,8 @@ function ScanRow({
   readonly testID: string;
 }): React.JSX.Element {
   const why = sheetScanIssueText(row);
-  const check = !row.saves;
+  const step = sheetScanStep(row, form);
+  const { check } = row;
   const counts = [
     row.countText === '' ? null : row.countText,
     row.damagedText === '' ? null : `${ti('inventory.opname.scan.colRusak')} ${row.damagedText}`,
@@ -267,7 +272,7 @@ function ScanRow({
             </Text>
           )}
         </View>
-        {check && row.editable ? null : (
+        {row.open ? null : (
           <Text style={styles.counts} testID={`${testID}.counts`}>
             {counts === '' ? '–' : counts}
           </Text>
@@ -280,18 +285,18 @@ function ScanRow({
             icon={check ? 'warning' : 'success'}
             tone={check ? 'warning' : 'neutral'}
           />
-          {check && row.editable && row.issue !== 'twice' ? (
+          {step === null ? null : (
             <TextButton
-              label={ti('inventory.opname.scan.confirm')}
-              icon="success"
+              label={step.label}
+              icon={step.kind === 'skip' ? 'close' : 'success'}
               edge="start"
-              onPress={() => form.confirm(row.key)}
-              testID={`${testID}.confirm`}
+              onPress={step.run}
+              testID={`${testID}.${step.kind}`}
             />
-          ) : null}
+          )}
         </View>
       )}
-      {check && row.editable ? (
+      {row.open ? (
         <>
           {strip}
           <View style={styles.boxes}>
@@ -300,6 +305,7 @@ function ScanRow({
                 label={ti('inventory.opname.scan.colCount')}
                 value={row.countText}
                 onChangeText={(text) => form.edit(row.key, 'count', text)}
+                onFocus={() => form.enter(row.key)}
                 keyboardType="number-pad"
                 selectTextOnFocus
                 testID={`${testID}.count`}
@@ -310,6 +316,7 @@ function ScanRow({
                 label={ti('inventory.opname.scan.colRusak')}
                 value={row.damagedText}
                 onChangeText={(text) => form.edit(row.key, 'damaged', text)}
+                onFocus={() => form.enter(row.key)}
                 keyboardType="number-pad"
                 selectTextOnFocus
                 testID={`${testID}.rusak`}
@@ -324,7 +331,6 @@ function ScanRow({
 
 const styles = StyleSheet.create({
   body: { gap: space.md },
-  pages: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   fill: { flexGrow: 1, flexShrink: 1 },
   page: {

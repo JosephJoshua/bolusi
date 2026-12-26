@@ -76,6 +76,8 @@ interface Happened {
   readonly amount: number;
   /** What it was on or for: a number, a category with its reason. */
   readonly about: string | null;
+  /** A servisan closed because the phone could not be repaired, not cancelled. */
+  readonly unrepairable?: boolean;
 }
 
 /** Everything of the kind that happened since, the reminder was not yet told, oldest first. */
@@ -100,7 +102,7 @@ async function happened(
     const rows = await db
       .selectFrom('repairTickets as t')
       .select(['t.id', 't.storeId', 't.cancelledAt', 't.ticketNumber'])
-      .select(['t.deviceBrand', 't.deviceModel'])
+      .select(['t.deviceBrand', 't.deviceModel', 't.unrepairableReason'])
       .where('t.storeId', 'in', stores)
       .where('t.cancelledAt', '>=', since)
       .where(untold('t.id'))
@@ -112,6 +114,7 @@ async function happened(
       at: Number(row.cancelledAt),
       amount: 0,
       about: `${row.ticketNumber} (${row.deviceBrand} ${row.deviceModel})`,
+      unrepairable: row.unrepairableReason !== null,
     }));
   }
   if (record === 'saleCancelled') {
@@ -155,6 +158,15 @@ async function happened(
              AND again.drawer IS NOT DISTINCT FROM e.drawer
              AND again.created_at > e.created_at AND again.created_at <= e.created_at + ${RECOUNT_MS})`,
       )
+      // A drawer's first count that finds more than the book finds the money it started with.
+      .where(
+        sql<boolean>`(e.amount < e.expected_seen OR EXISTS (
+          SELECT 1 FROM money_entries first
+           WHERE first.store_id = e.store_id AND first.kind = 'cash_counted'
+             AND first.drawer IS NOT DISTINCT FROM e.drawer
+             AND first.created_at < e.created_at
+             AND first.id IS DISTINCT FROM e.related_entry_id))`,
+      )
       // The count that follows a check stands for both, and what they settled themselves is no news.
       .where(
         sql<boolean>`NOT EXISTS (
@@ -193,7 +205,7 @@ async function happened(
 }
 
 /** One record in words, without its place and time. */
-function worded(record: ReminderRecord, { amount, about }: Happened): string {
+function worded(record: ReminderRecord, { amount, about, unrepairable }: Happened): string {
   const rp = `**${formatMoney(Math.abs(amount))}**`;
   const of = about === null || about === '' ? '' : `, ${about}`;
   switch (record) {
@@ -204,7 +216,7 @@ function worded(record: ReminderRecord, { amount, about }: Happened): string {
     case 'cashDifference':
       return `Uang kas ${amount < 0 ? 'kurang' : 'lebih'} ${rp} saat dihitung`;
     case 'repairCancelled':
-      return `Servisan **${about ?? ''}** dibatalkan`;
+      return `Servisan **${about ?? ''}** ${unrepairable === true ? 'ditandai tidak bisa diperbaiki' : 'dibatalkan'}`;
     case 'saleCancelled':
       return `Penjualan ${about ?? ''} seharga ${rp} dibatalkan`;
   }

@@ -3,7 +3,7 @@
 // order however often the conversation is opened again.
 import { useState } from 'react';
 
-import type { DraftStanding } from '../screen-kit/draft.js';
+import { draftEndSaid, type DraftStanding } from '../screen-kit/draft.js';
 import { useSaveOrder } from './actions.js';
 import { useOftenFaulty } from './often-faulty.js';
 import { orderMessage, type SendToSupplier } from './order-message.js';
@@ -79,8 +79,12 @@ export function useOrderDraftCard(draft: OrderDraftInput, orderId: string): Orde
   const order = read.status === 'ready' ? read.data.order : null;
   if (order !== null) return { kind: 'saved', order };
   const closed = { kind: 'closed', earlier: null } as const;
-  if (draft.corrected === true) {
-    return { ...closed, said: tp('purchasing.aiDraft.corrected'), tone: 'muted' };
+  if (draft.corrected !== undefined) {
+    return {
+      ...closed,
+      said: draftEndSaid(draft.corrected, tp('purchasing.aiDraft.corrected')),
+      tone: 'muted',
+    };
   }
   if (draft.elsewhere === true) {
     const said = tp('purchasing.aiDraft.elsewhere', { store: draft.store?.name ?? '' });

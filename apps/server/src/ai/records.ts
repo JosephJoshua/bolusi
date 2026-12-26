@@ -16,9 +16,8 @@ import { DEFAULT_SYNONYMS, FuzzyIndex } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 import { itemDocument } from '@bolusi/modules/inventory';
 import {
-  DEFAULT_LATE_DAYS,
-  LATE_OUTCOMES,
   modelNumbersMatch,
+  outsideJobsMoney,
   parseModels,
   priceDocument,
   priceModelLabel,
@@ -30,13 +29,15 @@ import { loadPrices, ownPrice, rulePercent, sellPrice } from '@bolusi/modules/sa
 import REPAIR_ID_CATALOG from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
 import { sql } from 'kysely';
 
-import { customersInDebt } from '../reports/reports.js';
+import { customersInDebt } from '../reports/owing.js';
 import { stockElsewhere } from '../stock/elsewhere.js';
 import {
   cashMovesReadable,
   categoryLabels,
+  lateAt,
   openDrawers,
   standingBills,
+  stillInShop,
   wordsIn,
 } from './catalog.js';
 import type { AskPerson } from './tool-kit.js';
@@ -92,9 +93,38 @@ export const REPAIR_STATES = [
   'outside',
   'returned',
   'cancelled',
+  'unrepairable',
   'unpaid',
 ] as const;
 export type RepairState = (typeof REPAIR_STATES)[number];
+
+/** States a servisan has reached and left the shop's work with, listed the newest first. */
+const OVER: readonly RepairState[] = ['returned', 'cancelled', 'unrepairable', 'unpaid'];
+/** The most characters read of one text the counter wrote. */
+const WRITTEN_MAX = 300;
+
+/** A servisan with what was written on it, which the model reads and the list does not show. */
+export interface FoundRepair extends AskRepair {
+  readonly written: {
+    readonly complaint: string;
+    readonly intakeNotes: string;
+    /** "Mesin rusak"; null when it was not marked as one that cannot be repaired. */
+    readonly unrepairableReason: string | null;
+    readonly outcomeNote: string;
+  };
+  /** Each repair by someone outside, with its cost and what was paid; null when money is not read. */
+  readonly outsideRepairs:
+    | readonly {
+        readonly by: string;
+        readonly backAt: number;
+        readonly price: number | null;
+        readonly paid: number;
+      }[]
+    | null;
+}
+
+const unrepairableReason = (reason: string): string =>
+  (REPAIR_ID_CATALOG.unrepairable.reason as Record<string, string | undefined>)[reason] ?? reason;
 
 /** Servisan, the longest waiting first when still in the shop, else the newest first. */
 export async function findRepairs(
@@ -108,16 +138,13 @@ export async function findRepairs(
     /** The stores among them where the person reads the money too. */
     readonly moneyIds: readonly string[];
   },
-): Promise<FoundRecords<AskRepair>> {
+): Promise<FoundRecords<FoundRepair>> {
   if (where.storeIds.length === 0) return none();
   const owing = new Map(
     (await customersInDebt(db, where.moneyIds, where.now + 1)).map((one) => [one.key, one.owed]),
   );
-  const isLate = sql<boolean>`(t.outcome IN (${sql.join([...LATE_OUTCOMES])}) AND t.location = 'in_store'
-    AND t.returned_at IS NULL AND t.cancelled_at IS NULL
-    AND t.created_at < ${where.now}::bigint - COALESCE(l.days, ${DEFAULT_LATE_DAYS})::bigint * ${DAY_MS}::bigint)`;
-  const waiting =
-    where.state !== undefined && !['returned', 'cancelled', 'unpaid'].includes(where.state);
+  const isLate = lateAt(where.now);
+  const waiting = where.state !== undefined && !OVER.includes(where.state);
   let query = db
     .selectFrom('repairTickets as t')
     .innerJoin('repairCustomers as c', 'c.id', 't.customerId')
@@ -125,6 +152,7 @@ export async function findRepairs(
     .leftJoin('repairStoreLate as l', 'l.storeId', 't.storeId')
     .select([
       't.id',
+      't.tenantId',
       't.storeId',
       't.ticketNumber',
       'c.name as customerName',
@@ -134,7 +162,11 @@ export async function findRepairs(
       't.outcome',
       't.location',
       't.unrepairableReason',
+      't.outcomeNote',
+      't.complaint',
+      't.intakeNotes',
       't.outAt',
+      't.outTo',
       't.quoteTotal',
       't.createdAt',
       't.returnedAt',
@@ -147,7 +179,7 @@ export async function findRepairs(
   if (words !== '') {
     query = query.where(
       wordsIn(
-        sql`concat_ws(' ', t.ticket_number, c.name, c.phone, t.device_brand, t.device_model)`,
+        sql`concat_ws(' ', t.ticket_number, c.name, c.phone, t.device_brand, t.device_model, t.out_to)`,
         words,
       ),
     );
@@ -159,7 +191,7 @@ export async function findRepairs(
     case undefined:
       break;
     case 'in_shop':
-      query = query.where('t.location', '=', 'in_store').where('t.outAt', 'is', null);
+      query = query.where(stillInShop(where.now + 1));
       break;
     case 'outside':
       query = query.where('t.location', '=', 'in_store').where('t.outAt', 'is not', null);
@@ -181,7 +213,12 @@ export async function findRepairs(
       query = query.where('t.location', '=', 'returned').where('t.cancelledAt', 'is', null);
       break;
     case 'cancelled':
-      query = query.where('t.cancelledAt', 'is not', null);
+      query = query
+        .where('t.cancelledAt', 'is not', null)
+        .where('t.unrepairableReason', 'is', null);
+      break;
+    case 'unrepairable':
+      query = query.where('t.unrepairableReason', 'is not', null);
       break;
     case 'unpaid':
       if (owing.size === 0) return none();
@@ -191,7 +228,7 @@ export async function findRepairs(
     const at =
       where.state === 'returned'
         ? sql.ref('t.returned_at')
-        : where.state === 'cancelled'
+        : where.state === 'cancelled' || where.state === 'unrepairable'
           ? sql.ref('t.cancelled_at')
           : sql.ref('t.created_at');
     query = query.where(
@@ -203,6 +240,10 @@ export async function findRepairs(
     .orderBy('t.id')
     .limit(ASK_RECORDS_MAX)
     .execute();
+  const outside = await outsideRepairsOf(
+    db,
+    rows.filter((row) => where.moneyIds.includes(row.storeId)),
+  );
   return {
     found: Number(rows[0]?.found ?? 0),
     rows: rows.map((row) => {
@@ -224,9 +265,39 @@ export async function findRepairs(
         returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
         total: money ? Number(row.quoteTotal) : null,
         owed: money ? (owing.get(row.id) ?? 0) : null,
+        // Where it is while someone outside has it.
+        ...(row.location === 'in_store' && row.outAt !== null && row.outTo !== null
+          ? { outside: { with: row.outTo, since: Number(row.outAt) } }
+          : {}),
+        written: {
+          complaint: row.complaint.slice(0, WRITTEN_MAX),
+          intakeNotes: row.intakeNotes.slice(0, WRITTEN_MAX),
+          unrepairableReason:
+            row.unrepairableReason === null ? null : unrepairableReason(row.unrepairableReason),
+          outcomeNote: (row.outcomeNote ?? '').slice(0, WRITTEN_MAX),
+        },
+        outsideRepairs: money ? (outside.get(row.id) ?? []) : null,
       };
     }),
   };
+}
+
+/** What outside technicians asked for on these servisan and were paid, by servisan. */
+async function outsideRepairsOf(
+  db: TenantDb,
+  tickets: readonly { readonly id: string; readonly tenantId: string; readonly storeId: string }[],
+): Promise<ReadonlyMap<string, NonNullable<FoundRepair['outsideRepairs']>>> {
+  const ids = new Set(tickets.map((one) => one.id));
+  const found = new Map<string, NonNullable<FoundRepair['outsideRepairs']>[number][]>();
+  const stores = new Map(tickets.map(({ storeId, tenantId }) => [storeId, tenantId]));
+  for (const [storeId, tenantId] of stores) {
+    for (const job of await outsideJobsMoney(db as never, { tenantId, storeId })) {
+      if (!ids.has(job.ticketId)) continue;
+      const { technician: by, backAt, price, paid } = job;
+      found.set(job.ticketId, [...(found.get(job.ticketId) ?? []), { by, backAt, price, paid }]);
+    }
+  }
+  return found;
 }
 
 // ── sales ───────────────────────────────────────────────────────────────────────────────────
@@ -296,13 +367,31 @@ export async function findSales(
 
 // ── who still owes ──────────────────────────────────────────────────────────────────────────
 
-/** Customers who still owe the stores (Bayar nanti, bon), the largest debt first. */
+/**
+ * Customers who still owe the stores (Bayar nanti, bon), the largest debt first. The business's own
+ * store that sent a phone here to be repaired is no customer: what it owes is `byOwnStores`.
+ */
 export async function findOwing(
   db: TenantDb,
   where: FoundIn & { readonly words?: string },
-): Promise<FoundRecords<AskOwing> & { readonly totalRp: number }> {
-  const owing = await customersInDebt(db, where.storeIds, where.now + 1);
-  if (owing.length === 0) return { ...none<AskOwing>(), totalRp: 0 };
+): Promise<
+  FoundRecords<AskOwing> & {
+    readonly totalRp: number;
+    readonly byOwnStores: readonly {
+      readonly storeId: string;
+      readonly toStoreId: string;
+      readonly owed: number;
+    }[];
+  }
+> {
+  const all = await customersInDebt(db, where.storeIds, where.now + 1);
+  const byOwnStores = all.flatMap((one) =>
+    one.byStoreId === null
+      ? []
+      : [{ storeId: one.byStoreId, toStoreId: one.storeId, owed: one.owed }],
+  );
+  const owing = all.filter((one) => one.byStoreId === null);
+  if (owing.length === 0) return { ...none<AskOwing>(), totalRp: 0, byOwnStores };
   const keys = owing.map((one) => one.key);
   const named = new Map<
     string,
@@ -357,6 +446,7 @@ export async function findOwing(
   return {
     found: kept.length,
     totalRp: kept.reduce((sum, one) => sum + one.owed, 0),
+    byOwnStores,
     rows: kept.slice(0, ASK_RECORDS_MAX),
   };
 }

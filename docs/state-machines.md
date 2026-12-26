@@ -94,12 +94,14 @@ history, clearing the cancel and its fee. Every work step needs `location = in_s
 and becomes `in_repair`. Until `repair.device_came_back` nothing done to the phone itself is
 accepted (`atHand` in `machine.ts`). It is out while its history holds more trips out than back, so
 the order they arrive in does not matter. A return names the trip it ends, so two devices recording
-the same one offline end one trip.
+the same one offline end one trip. A return from a device that had not heard the phone was recorded
+lost stands too: the trip ends and gets its row, and the servisan stays `lost`.
 
 Each trip back is a row in `repair_outside_jobs` with the price asked, or none yet. Its stage is worked
 out, never stored: `unpriced`, `owed` (price above what the standing store costs that name it paid),
 `settled`, or `overpaid`. `repair.outside_priced` sets the price; `money.cash_moved` with `outsideJob`
-pays; `money.cash_move_voided` takes a payment back.
+pays, and stands flagged when the server has no such row, since the cash is gone;
+`money.cash_move_voided` takes a payment back.
 
 A repair by another store of the business is one row in `repair_store_jobs`, held by both stores. Each op
 fills only its own columns, so the order they arrive in does not matter: sent (`repair.store_job_sent`,
@@ -342,6 +344,14 @@ one unit). The settling entry names the deposit in `related_entry_id`; while it
 stands, the deposit leaves Cocokkan mutasi and refuses a new tick or a cancel
 (`depositSettled`). Cancelling that kasbon opens it again. A bank deposit is
 outside the cash-out day limit.
+
+A month of a monthly cost (Biaya rutin) is settled by the store cost recorded in the same
+command, at most one month ahead, or skipped by an owner. The server also flags for Perlu
+dicek (`sync/money-conflicts.ts`): the second cost recorded for a month already paid, or
+skipped by someone else; a payment cancelled after it or its settlement was ticked
+`matched`; a count that shrinks an unsettled difference, also when the earlier count
+comes in later; and cash out dated before a day its device had already reached, once what
+came in from that person and drawer that day is above the drawer's day limit.
 
 **QRIS charge** (server): `open` (10 min) → `paid` (webhook, sweep or device
 check records the payment as the system device), `cancelled` by the counter

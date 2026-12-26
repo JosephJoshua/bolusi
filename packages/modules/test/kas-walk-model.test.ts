@@ -28,8 +28,13 @@ const LIMIT = 300_000;
 const PRICE = 100_000;
 
 // An owner settling the count their phone has, while a later count of the same drawer is still on its
-// way: the later one, which shows the difference again, is left to settle. Every other refusal is a finding.
-const EXPECTED_REFUSALS = new Set(['money.cash_adjusted: money.refusal.countSuperseded']);
+// way: the later one, which shows the difference again, is left to settle. And the counter's first count
+// of a drawer the owner put money into before, unheard here: the count stands, but is no opening money.
+// Every other refusal is a finding.
+const EXPECTED_REFUSALS = new Set([
+  'money.cash_adjusted: money.refusal.countSuperseded',
+  'money.drawer_opened: money.refusal.openingNotFirst',
+]);
 
 const open: RepairHarness[] = [];
 afterEach(async () => {

@@ -19,6 +19,8 @@ import {
   size,
   space,
   RailFrame,
+  TapGuard,
+  useScreenBack,
   useSheetBack,
   useTabsAsRail,
   type TabBarTab,
@@ -104,6 +106,7 @@ import {
   type VoiceRecorder,
   staffChatCardsOf,
   useLeftChat,
+  LeftAsProvider,
   type HeldRecords,
   type StaffChatCards,
   type StaffChatFiles,
@@ -164,6 +167,7 @@ import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen, type DraftCards } from './src/screens/assistant/AssistantScreen.js';
 import { BackToAnswer } from './src/screens/assistant/BackToAnswer.js';
 import { TaskDraftCard } from './src/screens/assistant/TaskDraftCard.js';
+import { copyText } from './src/screens/chat/copy-text.js';
 import { ChatHome, type ChatAsked } from './src/screens/chat/ChatHome.js';
 import type { ChatVoices } from './src/screens/chat/voice.js';
 import { AheadScreen } from './src/screens/assistant/AheadScreen.js';
@@ -237,6 +241,7 @@ import {
   parseIntakeDraft,
   parseRepairDraft,
   placeMap,
+  readableReports,
   jobsOf,
   placesAt,
   sectionsOf,
@@ -614,7 +619,16 @@ export interface AppProps {
   readonly notificationPermission?: PermissionPort | undefined;
 }
 
+/** The app, and how each screen was left: kept over a lock, and gone once somebody else signs in. */
 export default function App(props: AppProps): React.JSX.Element {
+  return (
+    <LeftAsProvider personId={props.session?.userId ?? null}>
+      <AppScreens {...props} />
+    </LeftAsProvider>
+  );
+}
+
+function AppScreens(props: AppProps): React.JSX.Element {
   // Live system insets from the entry's SafeAreaProvider; null where there is none (tests, web).
   const safeArea = useContext(SafeAreaInsetsContext);
   const bottomInset = useBottomInset();
@@ -1437,6 +1451,7 @@ export default function App(props: AppProps): React.JSX.Element {
   // Photos in chat ride the same camera, gallery and checked download as every other photo.
   const chatPhotoSource = props.repair ?? props.notes;
   const chatPick = props.repair?.pickPhoto;
+  const chatShare = props.repair?.sharePhoto;
   const chatPhotos = useMemo<StaffChatPhotos | undefined>(
     () =>
       chatPhotoSource === undefined
@@ -1445,8 +1460,9 @@ export default function App(props: AppProps): React.JSX.Element {
             capture: chatPhotoSource.capturePhoto,
             pick: chatPick,
             load: chatPhotoSource.loadThumbnail,
+            share: chatShare,
           },
-    [chatPhotoSource, chatPick],
+    [chatPhotoSource, chatPick, chatShare],
   );
   // And in a question to Tanya AI, sent as a small copy; the file stays on this phone.
   const base64Of = props.fileBase64;
@@ -1524,13 +1540,19 @@ export default function App(props: AppProps): React.JSX.Element {
   // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
   const showsBeranda = shows(placesShown, 'beranda');
   // Beranda's sections: the cards (Ringkasan), Perkiraan uang, and Laporan.
-  const [pickedSection, setBerandaSection] =
-    useState<Exclude<BerandaSection, 'attention'>>('summary');
+  const [picked, setPicked] = useState<{
+    readonly section: Exclude<BerandaSection, 'attention'>;
+    /** Opened from Ringkasan's card, which back returns to. */
+    readonly fromSummary?: true;
+  }>({ section: 'summary' });
+  const pickedSection = picked.section;
+  const setBerandaSection = useCallback(
+    (section: Exclude<BerandaSection, 'attention'>): void => setPicked({ section }),
+    [],
+  );
   // The table a report was opened for from Perlu dicek, until another section is picked.
   const [reportLead, setReportLead] = useState<string | undefined>(undefined);
   const showsAhead = shows(placesShown, 'beranda', 'ahead');
-  // The next person on this phone may not read what the last one left open.
-  const berandaSection = pickedSection === 'ahead' && !showsAhead ? 'summary' : pickedSection;
   const homeTabs: readonly HomeTab[] = [
     // Tim is no tab: it opens from the account menu.
     ...placesShown.flatMap((place) => (place.key === 'team' ? [] : [place.key])),
@@ -1551,6 +1573,13 @@ export default function App(props: AppProps): React.JSX.Element {
     props.stores !== undefined &&
     storeSwitch.list.status === 'ready' &&
     storeSwitch.list.stores.length > 1;
+  const reports = props.repair === undefined ? [] : readableReports(props.repair, otherStores);
+  // The next person on this phone may not read what the last one left open.
+  const berandaSection =
+    pickedSection === 'summary' ||
+    (pickedSection === 'ahead' ? showsAhead : reports.includes(pickedSection))
+      ? pickedSection
+      : 'summary';
   const [pickingStore, setPickingStore] = useState(false);
   // A tapped request of another store opens that store first (a store visit), then the request;
   // one that cannot be opened (offline, no longer theirs) is left to the store switch.
@@ -1685,12 +1714,20 @@ export default function App(props: AppProps): React.JSX.Element {
   const backToPage = useRef<(() => void) | null>(null);
   // The place that was under Tanya AI then: closing the answer returns to it.
   const tabUnderAnswer = useRef<HomeTab | null>(null);
-  // The place an answer of Tanya AI opened, until the person goes elsewhere.
-  const [fromAnswer, setFromAnswer] = useState<HomeTab | null>(null);
+  // Whether an answer of Tanya AI opened the place shown, until the person goes elsewhere.
+  const [fromAnswer, setFromAnswer] = useState(false);
+  // All of that is of one person's page: whoever signs in next was never in it.
+  const wayBackOwner = useRef<string | null>(null);
+  if (currentUser !== null && wayBackOwner.current !== currentUser.id) {
+    wayBackOwner.current = currentUser.id;
+    backToPage.current = null;
+    tabUnderAnswer.current = null;
+    if (fromAnswer) setFromAnswer(false);
+  }
   const selectTab = useCallback(
     (next: HomeTab, returnTo: HomeTab | null = null): void => {
       backToPage.current = null;
-      setFromAnswer(null);
+      setFromAnswer(false);
       setHomeTab({ userId: currentUser?.id ?? '', tab: next, returnTo });
     },
     [currentUser],
@@ -1707,6 +1744,11 @@ export default function App(props: AppProps): React.JSX.Element {
   ) {
     setHomeTab({ userId: currentUser.id, tab: 'repair', returnTo: null });
   }
+  useScreenBack(
+    route === 'home' && tab === 'beranda' && picked.fromSummary === true
+      ? () => setBerandaSection('summary')
+      : undefined,
+  );
   // Beranda's tab comes back to the section it was left on, Perlu dicek included.
   const [berandaOnAttention, setBerandaOnAttention] = useState(true);
   useEffect(() => {
@@ -1719,6 +1761,20 @@ export default function App(props: AppProps): React.JSX.Element {
     else backToPage.current = null;
     setRoute('assistant');
   }, [selectTab]);
+  /**
+   * The one way out of an answer of Tanya AI to a place: `open` picks the place and what it shows
+   * there. Back and the strip over the place ("Kembali ke Tanya AI") both return to the answer.
+   */
+  const openFromAnswer = useCallback(
+    (open: () => void): void => {
+      tabUnderAnswer.current = tab;
+      setRoute('home');
+      open();
+      backToPage.current = backToAssistant;
+      setFromAnswer(true);
+    },
+    [tab, backToAssistant],
+  );
   const selectBarTab = useCallback(
     (next: HomeTab): void =>
       selectTab(
@@ -1731,6 +1787,7 @@ export default function App(props: AppProps): React.JSX.Element {
       value={tab === 'attention' ? 'attention' : berandaSection}
       attentionLabel={attentionInBeranda ? tn('repair.attention.title') : undefined}
       ahead={showsAhead}
+      reports={reports}
       onChange={(next) => {
         if (next === 'attention') {
           selectTab('attention');
@@ -2172,13 +2229,10 @@ export default function App(props: AppProps): React.JSX.Element {
       readonly messageId: string;
     }) => {
       chatTaps.current += 1;
-      tabUnderAnswer.current = tab;
       setChatOpen({ conversationId, messageId, nonce: chatTaps.current });
-      setRoute('home');
-      selectTab('chat');
-      backToPage.current = backToAssistant;
+      openFromAnswer(() => selectTab('chat'));
     },
-    [selectTab, tab, backToAssistant],
+    [openFromAnswer, selectTab],
   );
   /** A screen an answer of Tanya AI is about. Back returns to the answer, a place's by the strip over it. */
   const openScreen = (screen: AppScreen): void => {
@@ -2188,12 +2242,7 @@ export default function App(props: AppProps): React.JSX.Element {
       setJumped({ to, back: 'assistant' });
       setRoute(to);
     };
-    const place = (key: HomeTab): void => {
-      tabUnderAnswer.current = tab;
-      setRoute('home');
-      selectTab(key);
-      setFromAnswer(key);
-    };
+    const place = (key: HomeTab): void => openFromAnswer(() => selectTab(key));
     const team = (section: PlaceSections['team']): void => {
       setTeamOpen({ section });
       page('team');
@@ -2308,8 +2357,7 @@ export default function App(props: AppProps): React.JSX.Element {
         nonce: askNonce.current,
         target: { section: 'orders', orders: 'open', ...target },
       });
-      setRoute('home');
-      selectTab('items');
+      openFromAnswer(() => selectTab('items'));
     };
     switch (draft.kind) {
       case 'money.cost':
@@ -2319,8 +2367,7 @@ export default function App(props: AppProps): React.JSX.Element {
               draft={{ ...draft, turnId, corrected, receipt }}
               onOpenKas={() => {
                 leave();
-                setRoute('home');
-                selectTab('kas');
+                openFromAnswer(() => selectTab('kas'));
               }}
             />
           </MoneyRuntimeProvider>
@@ -2356,8 +2403,7 @@ export default function App(props: AppProps): React.JSX.Element {
           leave();
           askNonce.current += 1;
           setItemsOpen({ nonce: askNonce.current, target: { section: 'transfers', ...target } });
-          setRoute('home');
-          selectTab('items');
+          openFromAnswer(() => selectTab('items'));
         };
         return itemsRuntime !== undefined &&
           itemsRuntime.hasPermission(INVENTORY_PERMISSION.transfer) ? (
@@ -2376,8 +2422,7 @@ export default function App(props: AppProps): React.JSX.Element {
           leave();
           askNonce.current += 1;
           setRepairOpen({ nonce: askNonce.current, target });
-          setRoute('home');
-          selectTab('repair');
+          openFromAnswer(() => selectTab('repair'));
         };
         return repair === undefined || !repairAbilities(repair.hasPermission).intake ? null : (
           <RepairRuntimeProvider runtime={repair}>
@@ -2433,15 +2478,12 @@ export default function App(props: AppProps): React.JSX.Element {
             opener: {
               kinds: chatCards.opener.kinds,
               open: (record) => {
-                tabUnderAnswer.current = tab;
-                setRoute('home');
-                chatCards.opener?.open(record);
-                backToPage.current = backToAssistant;
+                openFromAnswer(() => chatCards.opener?.open(record));
               },
             },
           }),
     }),
-    [chatCards, homeTabs, openChatAt, tab, backToAssistant],
+    [chatCards, homeTabs, openChatAt, openFromAnswer],
   );
   // Barang mounts on its first visit and then stays, like Servisan; it unmounts with the session.
   const [itemsOpenedBy, setItemsOpenedBy] = useState<string | null>(null);
@@ -2474,14 +2516,9 @@ export default function App(props: AppProps): React.JSX.Element {
   backTabRef.current = backTab;
   const selectTabRef = useRef(selectTab);
   selectTabRef.current = selectTab;
-  const answerBehind = fromAnswer !== null && fromAnswer === tab && route === 'home';
+  const answerBehind = fromAnswer && route === 'home';
   const backToAnswer = useRef<(() => void) | null>(null);
-  backToAnswer.current = answerBehind
-    ? () => {
-        if (tabUnderAnswer.current !== null) selectTab(tabUnderAnswer.current);
-        setRoute('assistant');
-      }
-    : null;
+  backToAnswer.current = answerBehind ? backToAssistant : null;
   const syncHomeNav = useCallback((): void => {
     const shown = tabRef.current;
     const placeNav = (): SurfaceNav | null =>
@@ -2597,6 +2634,8 @@ export default function App(props: AppProps): React.JSX.Element {
       // A month of a monthly cost opens Kas's store-cost form filled in.
       if (target.place === 'kas' && target.cost !== undefined) {
         setKasOpen({ nonce, target: { kind: 'move', prefill: target.cost } });
+      } else if (target.place === 'kas' && target.entry !== undefined) {
+        setKasOpen({ nonce, target: { kind: 'void', entry: target.entry } });
       }
       if (target.place === 'kas' || target.place === 'sell') {
         selectTab(target.place, 'attention');
@@ -4075,6 +4114,10 @@ export default function App(props: AppProps): React.JSX.Element {
                                           <ShellTabsProvider tabs={bottomTabs('beranda')}>
                                             <AheadScreen
                                               controls={props.overview}
+                                              live={{
+                                                changes: props.repair,
+                                                offline: props.sync.isOffline,
+                                              }}
                                               syncChip={homeSyncChip}
                                               avatar={homeAvatar}
                                               sections={berandaSections}
@@ -4108,6 +4151,10 @@ export default function App(props: AppProps): React.JSX.Element {
                                             <BerandaScreen
                                               sections={berandaSections}
                                               controls={props.overview}
+                                              live={{
+                                                changes: props.repair,
+                                                offline: props.sync.isOffline,
+                                              }}
                                               assistant={props.assistant}
                                               syncChip={homeSyncChip}
                                               avatar={homeAvatar}
@@ -4116,7 +4163,11 @@ export default function App(props: AppProps): React.JSX.Element {
                                               visit={storeSwitch}
                                               onOpenAhead={
                                                 showsAhead
-                                                  ? () => setBerandaSection('ahead')
+                                                  ? () =>
+                                                      setPicked({
+                                                        section: 'ahead',
+                                                        fromSummary: true,
+                                                      })
                                                   : undefined
                                               }
                                               onOpenSummary={(day) =>
@@ -4253,6 +4304,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           <ShellTabsProvider tabs={bottomTabs('chat')}>
                                             <ChatHome
                                               controller={props.chat}
+                                              copyText={copyText}
                                               now={props.clock ?? systemClock.now}
                                               offline={props.sync.isOffline}
                                               syncChip={homeSyncChip}
@@ -4490,6 +4542,7 @@ export default function App(props: AppProps): React.JSX.Element {
         />
       ) : null}
       {modal === null ? null : <View style={[StyleSheet.absoluteFill, shellStyle]}>{modal}</View>}
+      <TapGuard />
     </View>
   );
 }

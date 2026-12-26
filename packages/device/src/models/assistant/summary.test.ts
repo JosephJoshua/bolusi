@@ -66,3 +66,49 @@ test('a figure that stood out leads, said against its top; the rest against thei
     'biasanya tidak ada',
   ]);
 });
+
+test('looks are ranked over every store: money, then late work, then stock', () => {
+  const store = (id: string, name: string, checks: Record<string, number>) => ({
+    id,
+    name,
+    figures: [],
+    checks: Object.entries(checks).map(([measure, value]) => ({
+      measure: measure as 'repair.late',
+      value,
+    })),
+  });
+  const view = summaryView({
+    day: '2026-12-24',
+    stores: [
+      store('a', 'Manokwari', { 'repair.late': 1, 'inventory.low': 1 }),
+      store('b', 'Sentani', { 'repair.late': 6, 'purchasing.overdue': 900_000 }),
+      store('c', 'Sorong Kota', { 'inventory.low': 9, 'purchasing.overdue': 4_200_000 }),
+    ],
+  });
+  expect(view.looks.map((look) => look.key)).toStrictEqual([
+    'c:purchasing.overdue',
+    'b:purchasing.overdue',
+    'b:repair.late',
+    'a:repair.late',
+    'c:inventory.low',
+    'a:inventory.low',
+  ]);
+});
+
+test('a day before the business had records is blank; a quiet day of a working store is not', () => {
+  const day = (value: number, usual: { median: number; low: number; high: number } | null) =>
+    summaryView({
+      day: '2026-12-24',
+      stores: [
+        {
+          id: STORE,
+          name: 'Sentani',
+          figures: [{ measure: 'money.payments', unit: 'rupiah', value, usual, stands: null }],
+          checks: [{ measure: 'repair.late', value: 0 }],
+        },
+      ],
+    }).blank;
+  expect(day(0, null)).toBe(true);
+  expect(day(50_000, null)).toBe(false);
+  expect(day(0, { median: 0, low: 0, high: 100_000 })).toBe(false);
+});

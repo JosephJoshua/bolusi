@@ -16,6 +16,7 @@ import {
   registerMoneyCatalog,
   useQrisCheckout,
 } from '@bolusi/modules/money/desktop';
+import { UnreadFields } from '@bolusi/modules/screen-kit';
 import type { QrisCharge } from '@bolusi/schemas';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useRef, useState } from 'react';
@@ -137,15 +138,17 @@ function Checkout({
       <p data-testid="paidHere">{String(qris.paidHere)}</p>
       <p data-testid="due">{DUE - qris.pending}</p>
       <p data-testid="complete">{String(entry.complete)}</p>
-      <PaymentLines
-        lines={qris.lines}
-        entry={entry}
-        accounts={[ACCOUNT]}
-        onChange={setLines}
-        newKey={() => 'line9'}
-        qris={qris}
-        testId="pay"
-      />
+      <UnreadFields>
+        <PaymentLines
+          lines={qris.lines}
+          entry={entry}
+          accounts={[ACCOUNT]}
+          onChange={setLines}
+          newKey={() => 'line9'}
+          qris={qris}
+          testId="pay"
+        />
+      </UnreadFields>
       {qris.open === null ? null : (
         <QrisDialog
           open={qris.open}

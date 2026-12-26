@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
-import type { MethodFee } from './bank-fees.js';
+import type { Fee } from './bank-fees.js';
 import { MONEY_PERMISSION, type PaymentAccountKind } from './constants.js';
 import { feeSummary, useFeeForm, type FeeForm } from './fee-form.js';
 import { tm, type MoneyKey } from './i18n.js';
@@ -38,7 +38,7 @@ export function methodStores(account: PaymentAccountRow, stores: readonly MoneyS
 /** What the list says a method costs, or that its QR is Xendit's, which reports its own fee. */
 export function methodFeeText(
   account: PaymentAccountRow,
-  fees: ReadonlyMap<string, MethodFee> | null,
+  fees: ReadonlyMap<string, Fee> | null,
   xendit: ReadonlySet<string>,
 ): string | null {
   return xendit.has(account.id) ? tm('money.methods.xendit') : feeSummary(account, fees);
@@ -48,7 +48,7 @@ export function methodFeeText(
 export function methodSummary(
   account: PaymentAccountRow,
   stores: readonly MoneyStore[],
-  fees: ReadonlyMap<string, MethodFee> | null,
+  fees: ReadonlyMap<string, Fee> | null,
   xendit: ReadonlySet<string>,
 ): string {
   return [
