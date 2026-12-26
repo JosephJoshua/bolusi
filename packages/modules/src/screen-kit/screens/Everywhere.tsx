@@ -54,7 +54,8 @@ export function EverywhereSearch({
         placeholder={words?.placeholder ?? t('core.everywhere.placeholder')}
         accessibilityLabel={words?.title ?? t('core.everywhere.title')}
         clearLabel={t('core.action.clearSearch')}
-        autoFocus
+        // Back on what was found, no keyboard covers it.
+        autoFocus={initialText === ''}
         testID={`${testID}.field`}
       />
       {found.status === 'idle' ? (

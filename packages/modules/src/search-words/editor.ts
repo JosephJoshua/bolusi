@@ -13,6 +13,8 @@ export interface WordsRow {
   /** Stable while the row is on screen; never saved. */
   readonly key: string;
   readonly text: string;
+  /** The saved group the row started as; absent for a row added here. */
+  readonly saved?: string;
 }
 
 export interface WordsEditorState {
@@ -44,9 +46,39 @@ export function rowMembers(text: string): string[] {
 
 export function editorFrom(groups: SynonymGroups): WordsEditorState {
   return {
-    rows: groups.map((group, index) => ({ key: `r${String(index)}`, text: group.join(', ') })),
+    rows: groups.map((group, index) => {
+      const text = group.join(', ');
+      return { key: `r${String(index)}`, text, saved: text };
+    }),
     next: groups.length,
   };
+}
+
+/**
+ * The rows when the saved groups change from `before` to `after` underneath them (another device's
+ * save): a group added there joins them, one removed there goes unless it was edited here, and what
+ * was typed, added or removed here stays. Rows keep their keys, so the one being typed in keeps the
+ * cursor.
+ */
+export function rebaseWords(
+  state: WordsEditorState,
+  before: SynonymGroups,
+  after: SynonymGroups,
+): WordsEditorState {
+  const was = new Set(before.map((group) => group.join(', ')));
+  const now = after.map((group) => group.join(', '));
+  const typed = state.rows.filter(
+    (row) => row.saved === undefined || (row.text !== row.saved && !now.includes(row.saved)),
+  );
+  let next = state.next;
+  const saved = now.flatMap((text): WordsRow[] => {
+    const row = state.rows.find((one) => one.saved === text);
+    if (row !== undefined) return [row];
+    // Removed here.
+    if (was.has(text)) return [];
+    return [{ key: `r${String(next++)}`, text, saved: text }];
+  });
+  return { rows: [...typed, ...saved], next };
 }
 
 /** What the rows save as: the cleaned groups, empty rows gone. */
@@ -101,7 +133,7 @@ export function addRow(state: WordsEditorState): { state: WordsEditorState; key:
 }
 
 export function updateRow(state: WordsEditorState, key: string, text: string): WordsEditorState {
-  return { ...state, rows: state.rows.map((row) => (row.key === key ? { key, text } : row)) };
+  return { ...state, rows: state.rows.map((row) => (row.key === key ? { ...row, text } : row)) };
 }
 
 export function removeRow(state: WordsEditorState, key: string): WordsEditorState {

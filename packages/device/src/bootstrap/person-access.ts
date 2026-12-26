@@ -185,6 +185,8 @@ export interface PersonAccess {
    * DECISION_LIVE_MS, or until they leave.
    */
   openDecision(userId: string, approvalPin: string): Promise<DecisionOpening>;
+  /** Run `reload` whenever the people of a visited store arrive, or their visit ends. */
+  onVisitPeople(reload: () => Promise<void>): void;
   status(): PersonAccessStatus;
   /** The signed-in person this access is for, or null. */
   userId(): string | null;
@@ -414,6 +416,11 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       return rows.rows.length > 0;
     });
 
+  const peopleReloads: (() => Promise<void>)[] = [];
+  const reloadPeople = async (): Promise<void> => {
+    for (const reload of peopleReloads) await reload();
+  };
+
   const storeDeps = {
     db: deps.db.db as never,
     transaction: <T>(fn: () => Promise<T>) => deps.db.transaction(() => fn()),
@@ -424,6 +431,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     invalidation: deps.invalidation,
     knowsOp: deps.knowsOp,
     deviceHolds: (read: string) => deps.deviceReads.holdsRead(read),
+    onPeople: () => reloadPeople(),
   };
 
   /**
@@ -446,7 +454,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
   };
 
   const drop = async (target: Person): Promise<void> => {
-    const { store, token } = target;
+    const { store, token, visiting } = target;
     target.store = null;
     target.complete = false;
     target.reopen = null;
@@ -458,6 +466,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     if (token !== null && transport !== null) {
       void transport.end(token).catch(() => undefined);
     }
+    if (visiting !== null) await reloadPeople();
   };
 
   /**
@@ -978,6 +987,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         target.homeReads !== null && target.homeReads.length > 0 ? target.homeReads : null;
       target.homeReads = null;
       await store?.close();
+      await reloadPeople();
       notify();
       void access.sync();
     },
@@ -1035,6 +1045,10 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         return;
       }
       person.nextPin = newPin;
+    },
+
+    onVisitPeople(reload) {
+      peopleReloads.push(reload);
     },
 
     status: () => person?.status ?? 'none',

@@ -132,8 +132,10 @@ const source = {
         PIN_LOCKED: 'PIN terkunci. Minta pemilik membuka atau membuat PIN baru.',
         LAST_ADMIN_PROTECTED: 'Harus selalu ada minimal satu pemilik utama yang aktif.',
         ROLE_IN_USE: 'Jabatan ini masih digunakan karyawan.',
-        CLOCK_AHEAD: 'Jam perangkat terlalu cepat. Aktifkan jam otomatis, lalu coba lagi.',
-        CLOCK_BEHIND: 'Jam perangkat tertinggal. Aktifkan jam otomatis, lalu coba lagi.',
+        CLOCK_AHEAD:
+          'Jam perangkat terlalu cepat. Aktifkan jam otomatis, lalu coba lagi. Perkiraan jam yang benar ada di Status data.',
+        CLOCK_BEHIND:
+          'Jam perangkat tertinggal. Aktifkan jam otomatis, lalu coba lagi. Perkiraan jam yang benar ada di Status data.',
         NOT_ON_DEVICE: 'Perlu internet untuk membuka ini.',
         PIN_REFUSED: 'PIN ditolak server.',
         HOME_STORE_ONLY: 'Hanya bisa dilakukan di perangkat toko ini.',
@@ -322,7 +324,7 @@ const source = {
         pick: 'Pilih toko',
         here: 'Perangkat ini',
         visitHint: 'Di toko lain Anda hanya bisa menyetujui dan memeriksa.',
-        visiting: 'Membuka {store} dari perangkat ini.',
+        visiting: 'Anda sedang melihat {store} dari perangkat ini.',
         back: 'Ke toko saya',
         offline: 'Tidak ada internet. Toko lain bisa dibuka setelah terhubung.',
         failed: 'Toko ini gagal dibuka. Coba lagi.',
@@ -343,7 +345,12 @@ const source = {
         nextYear: 'Tahun berikutnya',
         pickEnd: 'Pilih tanggal akhir',
       },
-      count: { most: 'Paling banyak {count}.', least: 'Paling sedikit {count}.' },
+      count: {
+        most: 'Paling banyak {count}.',
+        least: 'Paling sedikit {count}.',
+        barcode: 'Ini barcode, bukan jumlah. Hapus, lalu isi jumlahnya.',
+        notNumber: 'Isi dengan angka saja, paling banyak {max}.',
+      },
       discard: {
         title: 'Keluar tanpa menyimpan?',
         message: 'Data yang belum disimpan akan hilang.',
@@ -1017,6 +1024,8 @@ const source = {
         offlineHint: 'Daftar perangkat muncul saat ada internet.',
         failure: {
           offline: 'Tidak ada internet. Daftar perangkat belum bisa dibuka.',
+          offlineBlock: 'Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.',
+          offlineDecide: 'Tidak ada internet. Keputusan mungkin sudah tersimpan. Coba lagi.',
           denied: 'Hanya pemilik yang bisa memblokir perangkat.',
           deniedDecide: 'Hanya pemilik yang bisa menyetujui browser.',
           rateLimited: 'Terlalu banyak perangkat diblokir jam ini. Coba lagi nanti.',
@@ -2332,6 +2341,7 @@ const source = {
         deviceNameField: 'Nama browser',
         deviceNamePlaceholder: 'Contoh: Chrome di laptop',
         nameDeviceFirst: 'Beri nama browser ini dulu.',
+        renameTitle: 'Ganti nama browser',
         signOut: 'Keluar',
         thisBrowser: 'Browser ini',
         signOutTitle: 'Keluar dari browser ini?',
@@ -2928,6 +2938,17 @@ const source = {
         firstSyncInstalling: 'Langkah 2/2 · Mengunduh ke komputer ini',
         firstSyncExplain: 'Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti.',
       },
+      clock: {
+        title: 'Jam perangkat ini salah',
+        fastPhone:
+          'Jam HP ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Aktifkan jam otomatis di pengaturan HP agar pekerjaan bisa disimpan saat internet mati.',
+        slowPhone:
+          'Jam HP ini tertinggal. Sekarang sebenarnya {time} atau lebih. Aktifkan jam otomatis di pengaturan HP agar pekerjaan bisa disimpan saat internet mati.',
+        fastComputer:
+          'Jam komputer ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Aktifkan jam otomatis di pengaturan komputer agar pekerjaan bisa disimpan saat internet mati.',
+        slowComputer:
+          'Jam komputer ini tertinggal. Sekarang sebenarnya {time} atau lebih. Aktifkan jam otomatis di pengaturan komputer agar pekerjaan bisa disimpan saat internet mati.',
+      },
       updateNeeded: {
         title: 'Perbarui aplikasi',
         body: 'Perangkat lain sudah versi baru. Perbarui aplikasi agar data terbaru masuk.',
@@ -3271,9 +3292,9 @@ export const resources = {
           ROLE_IN_USE:
             'This role is still assigned to users, so it can’t be removed yet. Unassign it from everyone first.',
           CLOCK_AHEAD:
-            'This device’s clock is ahead. Turn on automatic date and time in settings, then try again.',
+            'This device’s clock is ahead. Set it right, then try again. Sync status shows about what time it is.',
           CLOCK_BEHIND:
-            'This device’s date and time are behind. Turn on automatic date and time in settings, then try again.',
+            'This device’s date and time are behind. Set them right, then try again. Sync status shows about what time it is.',
           NOT_ON_DEVICE: 'Needs internet to open this.',
           PIN_REFUSED: 'The server did not accept your PIN.',
           HOME_STORE_ONLY: 'This can only be done on that store’s own devices.',
@@ -3475,7 +3496,7 @@ export const resources = {
           pick: 'Choose a store',
           here: 'This device',
           visitHint: 'Other stores: approvals and checks only.',
-          visiting: 'You opened {store} from this device.',
+          visiting: 'You are looking at {store} from this device.',
           back: 'My store',
           offline: 'Not connected to the internet. Other stores open once connected.',
           failed: 'This store could not be opened. Try again.',
@@ -3496,7 +3517,12 @@ export const resources = {
           nextYear: 'Next year',
           pickEnd: 'Pick the end date',
         },
-        count: { most: 'At most {count}.', least: 'At least {count}.' },
+        count: {
+          most: 'At most {count}.',
+          least: 'At least {count}.',
+          barcode: 'That is a barcode, not a number. Clear it, then type how many.',
+          notNumber: 'Type digits only, at most {max}.',
+        },
         discard: {
           title: 'Discard this?',
           message: 'Anything not saved will be lost.',
@@ -4180,6 +4206,8 @@ export const resources = {
           offlineHint: 'The device list opens once this phone is online.',
           failure: {
             offline: 'The device list needs the internet. Connect this device, then try again.',
+            offlineBlock: 'No internet. The device may already be blocked. Try again.',
+            offlineDecide: 'No internet. The decision may already be saved. Try again.',
             denied: 'Only the store owner can block devices.',
             deniedDecide: 'Only the store owner can approve browsers.',
             rateLimited: 'Too many devices blocked in one hour. Try again later.',
@@ -5508,6 +5536,7 @@ export const resources = {
           deviceNameField: 'Browser name',
           deviceNamePlaceholder: 'For example: Chrome on the laptop',
           nameDeviceFirst: 'Name this browser first.',
+          renameTitle: 'Rename browser',
           signOut: 'Sign out',
           thisBrowser: 'This browser',
           signOutTitle: 'Sign out of this browser?',
@@ -6102,6 +6131,17 @@ export const resources = {
           firstSyncInstalling: 'Step 2 of 2 · Downloading and installing on this computer',
           firstSyncExplain:
             'A new computer downloads the store history. If it stops, it picks up where it left off.',
+        },
+        clock: {
+          title: 'This device’s clock is wrong',
+          fastPhone:
+            'This phone’s clock is fast. It is really about {time}. Turn on automatic time in its settings so work can be saved while the internet is down.',
+          slowPhone:
+            'This phone’s clock is slow. It is really {time} or later. Turn on automatic time in its settings so work can be saved while the internet is down.',
+          fastComputer:
+            'This computer’s clock is fast. It is really about {time}. Turn on automatic time in its settings so work can be saved while the internet is down.',
+          slowComputer:
+            'This computer’s clock is slow. It is really {time} or later. Turn on automatic time in its settings so work can be saved while the internet is down.',
         },
         updateNeeded: {
           title: 'Update the app',

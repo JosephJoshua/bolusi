@@ -85,7 +85,7 @@ import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { PartDialog } from './dialogs.js';
 import { ArchiveItemsDialog, MoveItemsDialog } from './ItemsBulk.js';
-import { MAX_SHEET_ITEMS, type PricedItem } from '../price-sheet.js';
+import { MAX_SHEET_ITEMS, nextToPrice, type PricedItem } from '../price-sheet.js';
 import { useItemsBulk } from '../item-bulk.js';
 import { PartPane } from './PartPane.js';
 import { LabelDialog } from './LabelDialog.js';
@@ -111,6 +111,8 @@ export interface PartsPageProps {
   readonly onImportOlsera?: (() => void) | undefined;
   /** The sheet of these items' sell prices; absent for whoever sets none. */
   readonly onPrices?: ((items: readonly PricedItem[], more: boolean) => void) | undefined;
+  /** Items a saved price sheet held: Isi harga goes on past them. */
+  readonly pricesShown: Set<string>;
   /** A part to open in the side pane; a new object opens it again. */
   readonly openPart?: { readonly itemId: string } | undefined;
   /** Opens the servisan or sale a stock movement was for. */
@@ -153,6 +155,7 @@ export function PartsPage({
   onBulkAdd,
   onImportOlsera,
   onPrices,
+  pricesShown,
   openPart,
   openRecord,
   onOrderLow,
@@ -329,11 +332,13 @@ export function PartsPage({
     onPrices !== undefined && shownFilter.stock === 'unpriced' && (loaded?.rows.length ?? 0) > 0;
   const fillPrices = async (): Promise<void> => {
     const now = runtime.now?.() ?? Date.now();
-    const page = await runtime.query('listItems', {
-      ...listInput(shownFilter, searchText, { limit: MAX_SHEET_ITEMS, offset: 0 }, now),
-      sort,
-    });
-    onPrices?.(page.rows, page.nextCursor !== null);
+    const { items, more } = await nextToPrice(
+      (window) =>
+        runtime.query('listItems', { ...listInput(shownFilter, searchText, window, now), sort }),
+      MAX_SHEET_ITEMS,
+      pricesShown,
+    );
+    onPrices?.(items, more);
   };
   const leads = ordersLow || fillsPrices;
   // Every item the view lets through, on all pages.

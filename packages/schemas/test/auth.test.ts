@@ -200,7 +200,7 @@ describe('DeviceBundleSchema — the server→client bundle boundary (task 161; 
     expect(DeviceBundleSchema.safeParse(noStore).success).toBe(false);
   });
 
-  test('a wrong-shaped field is rejected: bad status enum, non-permission-id, unknown key (.strict)', () => {
+  test('a wrong-shaped field is rejected: bad status enum, non-permission-id', () => {
     expect(
       DeviceBundleSchema.safeParse({
         ...VALID_BUNDLE,

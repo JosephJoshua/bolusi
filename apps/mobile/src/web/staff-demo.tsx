@@ -27,7 +27,7 @@ import { StaffScreen } from '../screens/staff/StaffScreen.js';
 import { StoresScreen } from '../screens/staff/StoresScreen.js';
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import { PracticeProgress, RepairRuntimeProvider } from '@bolusi/modules/repair/screens';
-import { PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
+import { flipSwitches, PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
 
 const ROLES: readonly StaffRole[] = [
   {
@@ -367,7 +367,9 @@ export function LimitsDemo({
         latest.current = {
           ...latest.current,
           roles: latest.current.roles.map((role) =>
-            role.id === roleId ? { ...role, limits } : role,
+            role.id === roleId && role.limits !== null
+              ? { ...role, limits: { ...role.limits, ...limits } }
+              : role,
           ),
         };
       }}
@@ -436,9 +438,11 @@ export function RolesDemo({
               : {
                   ...role,
                   ...(change.name === undefined ? {} : { key: change.name }),
-                  ...(change.permissionIds === undefined
-                    ? {}
-                    : { permissionIds: change.permissionIds }),
+                  permissionIds:
+                    flipSwitches(role.permissionIds, {
+                      on: change.switchOn ?? [],
+                      off: change.switchOff ?? [],
+                    }) ?? role.permissionIds,
                   ...(change.limited === undefined
                     ? {}
                     : {

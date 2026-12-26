@@ -33,8 +33,11 @@ export interface SyncChipProps {
    * `@bolusi/ui` (08-stack §3.3) — callers build the map (see `syncChipAccessibilityLabels`).
    */
   readonly accessibilityLabels: Readonly<Record<SyncChipState, string>>;
-  /** §8.1: tap → Sync Status screen. */
-  readonly onPress: () => void;
+  /**
+   * §8.1: tap → Sync Status screen. Absent where nobody is signed in to open it: the chip then only
+   * shows the state, and is no button.
+   */
+  readonly onPress?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -89,12 +92,14 @@ function SyncIcon({
   state,
   settled,
   tint,
+  glyph,
   testID,
 }: {
   readonly state: SyncChipState;
   /** It just went from syncing or pending to synced. Read once: the icon remounts per state. */
   readonly settled: boolean;
   readonly tint: string;
+  readonly glyph: number;
   readonly testID: string;
 }): React.JSX.Element {
   const still = useReducedMotion();
@@ -154,7 +159,7 @@ function SyncIcon({
 
   return (
     <Animated.View style={motionStyle}>
-      <Icon testID={testID} name={STATE_ICON[state]} size={size.iconInline} color={tint} />
+      <Icon testID={testID} name={STATE_ICON[state]} size={glyph} color={tint} />
     </Animated.View>
   );
 }
@@ -176,22 +181,16 @@ export function SyncChip({
     previous.current = state;
   }, [state]);
 
-  return (
-    <Pressable
-      testID={testID}
-      // The state is in the testID so a screen test can assert WHICH state is showing without
-      // reading copy (testing-guide T-4).
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabels[state]}
-      onPress={onPress}
-      style={styles.base}
-    >
+  const shown = (
+    <>
       <SyncIcon
         // A new state is a new icon: its motion starts from rest.
         key={state}
         state={state}
         settled={settled}
         tint={tint}
+        // Drawn smaller where it cannot be pressed, unlike the icons that can.
+        glyph={onPress === undefined ? size.iconChip : size.iconInline}
         testID={`${testID}.icon.${state}`}
       />
 
@@ -209,6 +208,29 @@ export function SyncChip({
 
       {/* §8.1: `attention` is a danger DOT alongside the icon — colour is never the only signal (§6.3). */}
       {state === 'attention' ? <View testID={`${testID}.dot`} style={styles.dot} /> : null}
+    </>
+  );
+  // The state is in the icon's testID so a screen test can assert WHICH state is showing without
+  // reading copy (testing-guide T-4).
+  return onPress === undefined ? (
+    <View
+      testID={testID}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={accessibilityLabels[state]}
+      style={styles.base}
+    >
+      {shown}
+    </View>
+  ) : (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabels[state]}
+      onPress={onPress}
+      style={styles.base}
+    >
+      {shown}
     </Pressable>
   );
 }

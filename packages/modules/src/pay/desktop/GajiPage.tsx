@@ -172,7 +172,7 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (overlayOpen()) return;
-      if (event.key === 'F2' && can.kasbon) {
+      if (event.key === 'F2' && can.givesKasbon) {
         event.preventDefault();
         setTask({ kind: 'kasbon', userId: kasbonFor });
       } else if (event.key === 'Escape' && selectedId !== null && !typingInField(event.target)) {
@@ -181,7 +181,7 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [selectedId, can.kasbon, kasbonFor]);
+  }, [selectedId, can.givesKasbon, kasbonFor]);
 
   const bpjsOn = ready?.bpjs?.on === true;
   const taxOn = ready?.taxOn === true;
@@ -227,7 +227,7 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
               />
             ) : null}
             {/* With a person open, their kasbon is given from their own pane (or F2). */}
-            {can.kasbon && selectedId === null ? (
+            {can.givesKasbon && selectedId === null ? (
               <Button
                 label={tpay('pay.board.giveKasbon')}
                 variant="primary"
@@ -915,7 +915,7 @@ function PersonPane({
                       payable && offersKasbon ? () => setTask({ kind: 'kasbon' }) : undefined
                     }
                     onRepay={
-                      can.kasbon
+                      can.givesKasbon
                         ? () => setTask({ kind: 'repay', balance: kasbon.balance })
                         : undefined
                     }
@@ -1699,6 +1699,7 @@ function Payouts({
 const READ_ONLY: PayAbilities = {
   view: true,
   kasbon: false,
+  givesKasbon: false,
   pay: false,
   manage: false,
   bpjs: false,

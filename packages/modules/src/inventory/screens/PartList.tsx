@@ -55,7 +55,7 @@ import { ListSearchBar, type ListNarrowing } from '../../screen-kit/screens/list
 import type { ItemRow } from '../queries.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
-import type { PricedItem } from '../price-sheet.js';
+import { nextToPrice, type PricedItem } from '../price-sheet.js';
 import { PHONE_SHEET_ITEMS } from './PriceSheetStep.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { stockViewFacts } from '../reorder-view.js';
@@ -82,6 +82,8 @@ export interface PartListProps {
   readonly onOrderLow?: (() => void) | undefined;
   /** The step that fills in these items' sell prices; absent for whoever sets none. */
   readonly onPrices?: ((items: readonly PricedItem[], more: boolean) => void) | undefined;
+  /** Items a saved price sheet held: Isi harga goes on past them. */
+  readonly pricesShown: Set<string>;
   /**
    * The part open beside the list on a wide screen: its row is marked, and adding one steps back to
    * an outlined button so the open part's next step is the one filled action on screen.
@@ -128,6 +130,7 @@ export function PartList({
   onImportOlsera,
   onOrderLow,
   onPrices,
+  pricesShown,
   narrowing,
   selectedId = null,
   ticks,
@@ -264,9 +267,12 @@ export function PartList({
   /** Isi harga: the first items on Belum ada harga, a step's worth at a time. */
   const fillPrices = async (): Promise<void> => {
     const now = runtime.now?.() ?? Date.now();
-    const window = { limit: PHONE_SHEET_ITEMS, offset: 0 };
-    const page = await runtime.query('listItems', listInput(filter, searchText, window, now));
-    onPrices?.(page.rows, page.nextCursor !== null);
+    const { items, more } = await nextToPrice(
+      (window) => runtime.query('listItems', listInput(filter, searchText, window, now)),
+      PHONE_SHEET_ITEMS,
+      pricesShown,
+    );
+    onPrices?.(items, more);
   };
   const ticking = useListTicking(ticks, {
     enabled: canManage || printsLabels || pricesTicked,

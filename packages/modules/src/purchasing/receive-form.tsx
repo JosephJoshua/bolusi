@@ -13,6 +13,7 @@ import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useOddCostCheck, type OddCostCheck } from '../inventory/odd-cost-check.js';
+import { useAskOnce } from '../screen-kit/ask-once.js';
 import { parseRupiah } from '../shared/rupiah.js';
 import { MAX_UNIT_COST } from '../inventory/constants.js';
 import {
@@ -41,7 +42,7 @@ import {
 } from './nota-match.js';
 import type { NotaOrderItem } from './nota-order.js';
 import { usePlainItems } from './nota-sources.js';
-import { receivedTotal, receiveStart } from './order-form.js';
+import { farOverOrdered, receivedTotal, receiveStart } from './order-form.js';
 import { isUnordered, stillToCome, type OrderDetailRow, type OrderLineRow } from './queries.js';
 import { usePurchasingRuntime } from './runtime.js';
 
@@ -195,7 +196,7 @@ export interface ReceiveForm {
   readonly setNote: (note: string) => void;
   readonly total: number;
   readonly dirty: boolean;
-  /** Which prices stand far from the last ones. */
+  /** Which prices stand far from the last ones; its question also covers counts far over the order. */
   readonly odd: OddCostCheck;
   /**
    * Why it cannot be saved yet: a page still being read may list parts that would be received as 0.
@@ -222,6 +223,21 @@ export const SLOW_READING_MS = 15_000;
  * (`kept`). Laid over every match, so no page read later moves the line.
  */
 export type NotaPick = readonly [key: string, itemId: string | null, kept?: boolean];
+
+function manyAsk(
+  lines: readonly OrderLineRow[],
+  counts: Readonly<Record<string, number>>,
+): string | null {
+  const [first] = lines;
+  if (first === undefined) return null;
+  return lines.length > 1
+    ? tp('purchasing.receive.manyAskMany', { count: lines.length })
+    : tp('purchasing.receive.manyAsk', {
+        name: first.name,
+        ordered: first.qty,
+        count: first.received - first.returned + (counts[first.itemId] ?? 0),
+      });
+}
 
 /** A count or price typed by hand, and the nota lines its part had then. */
 export interface Typed<T> {
@@ -304,7 +320,7 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
   );
   const counts = { ...filled.counts, ...typedNow(typedCounts, match) };
   const prices = { ...filled.prices, ...typedNow(typedPrices, match) };
-  const odd = useOddCostCheck(
+  const oddCost = useOddCostCheck(
     goods.map((line) => ({
       itemId: line.itemId,
       name: line.name,
@@ -314,6 +330,18 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
           : null,
     })),
   );
+  const many = order.lines.filter((line) => farOverOrdered(line, counts[line.itemId] ?? 0));
+  const manyKey =
+    many.length === 0
+      ? null
+      : many.map((line) => `${line.itemId}:${String(counts[line.itemId])}`).join(',');
+  const once = useAskOnce();
+  // A count far over the order is asked about first, then a price far from the last one.
+  const odd: OddCostCheck = {
+    noteOf: oddCost.noteOf,
+    message: oddCost.message ?? (once.asked(manyKey) ? manyAsk(many, counts) : null),
+    passes: () => once.passes(manyKey) && oddCost.passes(),
+  };
 
   const setCount = (itemId: string, value: number): void =>
     setTypedCounts((now) => ({ ...now, [itemId]: { value, on: keysOn(match, itemId) } }));

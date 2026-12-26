@@ -1,7 +1,7 @@
 // Barang on the counter PC: the parts list, and the two places it leads to for those who keep it,
 // the categories page, the sheet for entering many items at once and the Olsera import. Each is a page of its own
 // with a way back; the list's search, filters and page wait for the person's return.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { WithPurchasing, type PurchasingRuntime } from '../../purchasing/runtime.js';
 import { useOnChange } from '../../screen-kit/index.js';
@@ -62,6 +62,7 @@ function PartsPages({
   }, [openPart]);
   useEffect(() => setView('list'), [home]);
   const back = (): void => setView('list');
+  const pricesShown = useRef(new Set<string>()).current;
   const priceList = usePriceSheetList();
   if (typeof view === 'object' && priceList !== null) {
     return (
@@ -70,6 +71,10 @@ function PartsPages({
         more={view.more}
         list={priceList}
         onBack={back}
+        onSaved={() => {
+          for (const item of view.prices) pricesShown.add(item.id);
+          back();
+        }}
         onRegisterLeaveGuard={onRegisterLeaveGuard}
       />
     );
@@ -91,6 +96,7 @@ function PartsPages({
           onBulkAdd={() => setView('bulk')}
           onImportOlsera={() => setView('olsera')}
           onPrices={priceList === null ? undefined : (prices, more) => setView({ prices, more })}
+          pricesShown={pricesShown}
           openPart={openPart}
           openRecord={openRecord}
           onOrderLow={onOrderLow}

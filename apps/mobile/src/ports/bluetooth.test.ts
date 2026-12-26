@@ -13,6 +13,8 @@ const phone = vi.hoisted(() => ({
   states: ['PoweredOn'] as string[],
   scan: null as ((listen: unknown) => void) | null,
   stop: vi.fn(async () => undefined),
+  services: [] as string[],
+  written: [] as string[],
 }));
 
 vi.mock('react-native', async (original) => ({
@@ -41,6 +43,21 @@ vi.mock('react-native-ble-plx', () => ({
     startDeviceScan = async (_ids: unknown, _options: unknown, listen: unknown): Promise<void> =>
       phone.scan?.(listen);
     stopDeviceScan = phone.stop;
+    connectToDevice = async () => ({
+      mtu: 185,
+      discoverAllServicesAndCharacteristics: async () => undefined,
+      services: async () =>
+        phone.services.map((uuid) => ({
+          uuid,
+          characteristics: async () => [
+            {
+              isWritableWithResponse: true,
+              writeWithResponse: async () => void phone.written.push(uuid),
+            },
+          ],
+        })),
+    });
+    cancelDeviceConnection = async () => undefined;
   },
 }));
 
@@ -101,5 +118,27 @@ describe('looking for printers', () => {
     expect(await scanned()).toEqual([{ id: 'a1', name: 'RPP02N' }]);
     phone.states = ['Unknown', 'PoweredOff'];
     expect(await problemOf(scanned())).toBe('bluetoothOff');
+  });
+});
+
+describe('sending a receipt', () => {
+  const NAME = '00001800-0000-1000-8000-00805f9b34fb';
+  const OTHER = '0000fee7-0000-1000-8000-00805f9b34fb';
+  const PRINT = '000018F0-0000-1000-8000-00805F9B34FB';
+  const sent = async (services: string[]): Promise<unknown> => {
+    phone.os.Version = 31;
+    phone.services = services;
+    phone.written = [];
+    const problem = await problemOf(blePrinterPort.send('a1', Uint8Array.of(1, 2, 3)));
+    return problem ?? phone.written;
+  };
+
+  test('goes to the print service, not to the first that takes writes', async () => {
+    expect(await sent([NAME, OTHER, PRINT])).toEqual([PRINT]);
+    expect(await sent([NAME, OTHER])).toEqual([OTHER]);
+  });
+
+  test('is never written over the name of a device that is no printer', async () => {
+    expect(await sent([NAME])).toBe('failed');
   });
 });

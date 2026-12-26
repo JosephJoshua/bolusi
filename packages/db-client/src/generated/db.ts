@@ -2032,6 +2032,14 @@ export interface UserWork {
   work: string;
 }
 
+export interface VisitedPeople {
+  grants: string;
+  id: string | null;
+  name: string;
+  status: string;
+  whereabouts: string;
+}
+
 export interface DB {
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
@@ -2198,4 +2206,5 @@ export interface DB {
   userRolesDirectory: UserRolesDirectory;
   usersDirectory: UsersDirectory;
   userWork: UserWork;
+  visitedPeople: VisitedPeople;
 }

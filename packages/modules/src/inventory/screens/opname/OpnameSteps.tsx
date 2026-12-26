@@ -26,6 +26,7 @@ import { FlowScreen, Section, type ScreenChrome } from '../../../screen-kit/scre
 import { ti } from '../../i18n.js';
 import {
   approveText,
+  missingAsZeroCaption,
   useApproveOpname,
   useAskOpnameRecount,
   usePrintOpnameSheet,
@@ -361,7 +362,7 @@ export function ApproveStep({
       : form.blocked === 'ownCount' || form.blocked === 'overLimit'
         ? ti(`inventory.opname.approve.${form.blocked}`)
         : ti(`inventory.opname.approve.problem.${form.blocked}`);
-  const uncounted = ready?.review?.uncountedWithStock ?? 0;
+  const zeroCaption = missingAsZeroCaption(ready?.review);
   const review = ready?.review ?? null;
   const says = approveText(form);
   return (
@@ -412,11 +413,11 @@ export function ApproveStep({
           {ti('inventory.opname.approve.limit', { amount: formatMoney(limit) })}
         </Text>
       )}
-      {uncounted === 0 && !missingAsZero ? null : (
+      {zeroCaption === null && !missingAsZero ? null : (
         <View style={styles.block}>
           <SwitchRow
             label={ti('inventory.opname.approve.missingAsZero')}
-            caption={ti('inventory.opname.approve.missingAsZeroCaption', { count: uncounted })}
+            caption={zeroCaption ?? undefined}
             value={missingAsZero}
             onValueChange={setMissingAsZero}
             testID={`${testID}.missingAsZero`}

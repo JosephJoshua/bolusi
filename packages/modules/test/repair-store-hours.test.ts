@@ -11,6 +11,7 @@ import {
   storeDayOf,
   zStoreWeek,
   type StoreHours,
+  type StoreWeek,
 } from '@bolusi/schemas';
 
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
@@ -22,6 +23,11 @@ import { bookingMessage } from '../src/repair/booking-message.js';
 import { bookingFlag, bookingMoves, listedBooking } from '../src/repair/bookings-view.js';
 import type { BookingRow } from '../src/repair/bookings.queries.js';
 import { storeClosureAddedPayload } from '../src/repair/operations.js';
+import {
+  rebaseWeek,
+  STORE_WEEKDAYS as WEEKDAYS,
+  weekDraftOf,
+} from '../src/repair/store-hours-form.js';
 import { NO_HOURS_SET, openForHour, type StoreHoursRecord } from '../src/repair/store-hours.js';
 
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -302,5 +308,47 @@ describe('bookings', () => {
     const { lead, others } = bookingMoves(listed, may);
     expect(lead?.move).toBe('propose');
     expect(others).not.toContain('confirm');
+  });
+});
+
+describe('the hours being typed when another device saves', () => {
+  const nine = 9 * 60;
+  const ten = 22 * 60;
+  const every = (open: number, close: number): StoreWeek =>
+    DEFAULT_STORE_WEEK.map(() => ({ open, close }));
+  const before = every(8 * 60, ten);
+
+  test('a closing typed here stays, and the opening saved there comes in', () => {
+    const draft = weekDraftOf(before);
+    const typed = { ...draft, shared: { ...draft.shared, close: '21.0' } };
+    const next = rebaseWeek(typed, before, every(nine, ten));
+    expect(next.shared).toEqual({ open: '09.00', close: '21.0' });
+    expect(rebaseWeek(draft, before, every(nine, ten))).toEqual(weekDraftOf(every(nine, ten)));
+  });
+
+  test('a day closed here stays closed, and one closed there closes', () => {
+    const draft = { ...weekDraftOf(before), closed: new Set([WEEKDAYS[0]!]) };
+    const after = before.map((day, index) => (index === 6 ? null : day));
+    expect([...rebaseWeek(draft, before, after).closed]).toEqual([WEEKDAYS[0], WEEKDAYS[6]]);
+  });
+
+  test('typed for every day, it stays when the days get their own hours there, and the other way', () => {
+    const draft = weekDraftOf(before);
+    const typed = { ...draft, shared: { ...draft.shared, close: '21.00' } };
+    const perDay = before.map((day, index) => (index === 5 ? { open: nine, close: ten } : day));
+    const next = rebaseWeek(typed, before, perDay);
+    expect(next.mode).toBe('perDay');
+    expect(next.days.map((day) => day.close)).toEqual(before.map(() => '21.00'));
+    expect(next.days[5]!.open).toBe('09.00');
+
+    const own = weekDraftOf(perDay);
+    const day3 = {
+      ...own,
+      days: own.days.map((day, index) => (index === 3 ? { ...day, close: '20.00' } : day)),
+    };
+    const back = rebaseWeek(day3, perDay, every(nine, ten));
+    expect(back.mode).toBe('perDay');
+    expect(back.days[3]).toEqual({ open: '09.00', close: '20.00' });
+    expect(back.days[5]).toEqual({ open: '09.00', close: '22.00' });
   });
 });

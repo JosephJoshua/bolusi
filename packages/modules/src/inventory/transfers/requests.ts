@@ -33,7 +33,7 @@ import { partsHere } from '../queries.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { InventoryDatabase } from '../schema.js';
 import { requireParts } from './rules.js';
-import { loadTransferState } from './state.js';
+import { loadTransferState, loadTransferStates } from './state.js';
 
 const { refuse } = INVENTORY_REFUSALS;
 const P = INVENTORY_PERMISSION;
@@ -391,6 +391,8 @@ export interface StockRequestRow {
   readonly fromStoreId: string;
   readonly lineCount: number;
   readonly qty: number;
+  /** How many of them the Kiriman that answered it took along; null when none did. */
+  readonly sentQty: number | null;
   readonly note: string | null;
   readonly createdAt: number;
   readonly createdByName: string | null;
@@ -407,6 +409,8 @@ export interface StockRequestLine {
   readonly qty: number;
   /** This store's stock of it now. */
   readonly onHand: number;
+  /** How many the Kiriman that answered it took along; null when none did. */
+  readonly sentQty: number | null;
 }
 
 export interface StockRequestDetailRow extends StockRequestRow {
@@ -435,7 +439,33 @@ function linesOf(record: RequestRecord): readonly { itemId: string; qty: number 
   return JSON.parse(record.linesJson) as { itemId: string; qty: number }[];
 }
 
-async function requestRows(qctx: Qctx, records: readonly RequestRecord[]) {
+/** What the Kiriman that answered each request took along, by part. */
+async function sentParts(
+  qctx: Qctx,
+  records: readonly RequestRecord[],
+): Promise<ReadonlyMap<string, ReadonlyMap<string, number>>> {
+  const answered = records.flatMap(({ id, transferId, waits: open }) =>
+    transferId === null || Number(open) !== 0 ? [] : [{ id, transferId }],
+  );
+  const states = await loadTransferStates(
+    qctx.db,
+    qctx.tenantId,
+    answered.map((one) => one.transferId),
+  );
+  return new Map(
+    answered.flatMap(({ id, transferId }) => {
+      const state = states.get(transferId);
+      if (state === undefined) return [];
+      return [[id, new Map(state.lines.map((line) => [line.itemId, line.sent]))] as const];
+    }),
+  );
+}
+
+async function requestRows(
+  qctx: Qctx,
+  records: readonly RequestRecord[],
+  sentOf: Awaited<ReturnType<typeof sentParts>>,
+) {
   const names = await userNames(
     qctx.db,
     records.flatMap((record) =>
@@ -446,6 +476,7 @@ async function requestRows(qctx: Qctx, records: readonly RequestRecord[]) {
     const lines = linesOf(record);
     // Waiting again reads as never answered: the Kiriman it was sent is cancelled.
     const closed = Number(record.waits) === 0;
+    const sent = sentOf.get(record.id);
     return {
       id: record.id,
       direction: record.storeId === qctx.storeId ? 'out' : 'in',
@@ -453,6 +484,10 @@ async function requestRows(qctx: Qctx, records: readonly RequestRecord[]) {
       fromStoreId: record.fromStoreId,
       lineCount: lines.length,
       qty: lines.reduce((sum, line) => sum + line.qty, 0),
+      sentQty:
+        sent === undefined
+          ? null
+          : lines.reduce((sum, line) => sum + (sent.get(line.itemId) ?? 0), 0),
       note: record.note,
       createdAt: Number(record.createdAt),
       createdByName: names.get(record.createdBy) ?? null,
@@ -513,10 +548,11 @@ export const listStockRequestsQuery = {
   handler: async (
     input: z.output<typeof listStockRequestsInput>,
     qctx: Qctx,
-  ): Promise<QueryPage<StockRequestRow>> => ({
-    rows: await requestRows(qctx, await requestRecords(qctx, input.now)),
-    nextCursor: null,
-  }),
+  ): Promise<QueryPage<StockRequestRow>> => {
+    const records = await requestRecords(qctx, input.now);
+    const rows = await requestRows(qctx, records, await sentParts(qctx, records));
+    return { rows, nextCursor: null };
+  },
 } as const;
 
 export const getStockRequestInput = z.object({ requestId: z.string().min(1) }).strict();
@@ -531,7 +567,9 @@ export const getStockRequestQuery = {
   ): Promise<QueryPage<StockRequestDetailRow>> => {
     const record = (await requestRecords(qctx, 0, input.requestId))[0];
     if (record === undefined) return { rows: [], nextCursor: null };
-    const [row] = await requestRows(qctx, [record]);
+    const sentOf = await sentParts(qctx, [record]);
+    const sent = sentOf.get(record.id);
+    const [row] = await requestRows(qctx, [record], sentOf);
     const lines = linesOf(record);
     const parts = await partsHere(
       qctx,
@@ -546,6 +584,7 @@ export const getStockRequestQuery = {
             name: parts.get(line.itemId)?.name ?? '',
             qty: line.qty,
             onHand: parts.get(line.itemId)?.onHand ?? 0,
+            sentQty: sent === undefined ? null : (sent.get(line.itemId) ?? 0),
           })),
         },
       ],

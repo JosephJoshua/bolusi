@@ -67,14 +67,18 @@ export function requestTitle(
 
 /**
  * A part on the request: how many were asked, right-aligned on its row, and for the store asked its
- * own stock under the name, saying how many it is short ("Stok di sini 1 · kurang 1").
+ * own stock under the name, saying how many it is short ("Stok di sini 1 · kurang 1"). Once closed
+ * the stock no longer matters: an answered one says how many of those asked were sent.
  */
 export function requestLineText(
-  row: Pick<StockRequestRow, 'direction'>,
-  line: Pick<StockRequestLine, 'qty' | 'onHand'>,
+  row: Pick<StockRequestRow, 'direction' | 'closedAs'>,
+  line: Pick<StockRequestLine, 'qty' | 'onHand' | 'sentQty'>,
 ): { readonly qty: string; readonly meta: string | null; readonly short: boolean } {
-  const qty = ti('inventory.request.qty', { count: line.qty });
-  if (row.direction === 'out') return { qty, meta: null, short: false };
+  const qty =
+    line.sentQty === null || line.sentQty >= line.qty
+      ? ti('inventory.request.qty', { count: line.qty })
+      : ti('inventory.request.qtyOf', { sent: line.sentQty, count: line.qty });
+  if (row.direction === 'out' || row.closedAs !== null) return { qty, meta: null, short: false };
   const here = ti('inventory.request.detail.line', { onHand: line.onHand });
   const short = line.qty - Math.max(0, line.onHand);
   return short > 0
@@ -175,11 +179,13 @@ export function requestSearch(stores: readonly StoreChoice[]): {
   };
 }
 
-/** The request's size: "3 barang · 7 pcs". */
-export const requestSize = (row: Pick<StockRequestRow, 'lineCount' | 'qty'>): string =>
+/** The request's size: "3 barang · 7 pcs", or "3 barang · 3 dari 7 pcs dikirim" when partly sent. */
+export const requestSize = (row: Pick<StockRequestRow, 'lineCount' | 'qty' | 'sentQty'>): string =>
   joinFactsWhole([
     ti('inventory.transfer.list.parts', { count: row.lineCount }),
-    ti('inventory.request.qty', { count: row.qty }),
+    row.sentQty === null || row.sentQty >= row.qty
+      ? ti('inventory.request.qty', { count: row.qty })
+      : ti('inventory.request.sentOf', { sent: row.sentQty, count: row.qty }),
   ]);
 
 /**

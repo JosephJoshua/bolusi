@@ -83,6 +83,7 @@ import type { QuoteDetail, QuoteRow } from './quotes.js';
 import { underUmum } from './pricing.js';
 import { normalizePhone, sameCustomer } from '../repair/contact.js';
 import type { DemoClock } from '../shared/demo-clock.js';
+import type { ChargedPrice } from '../inventory/commands.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import { phoneOf } from '../shared/same-customer.js';
 import {
@@ -379,8 +380,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   customerOf: (documentId: string) => string | null;
   /** Keeps the Umum prices an imported list names: the business's, and this store's own. */
   takePrices: (prices: readonly DemoImportedPrice[]) => void;
-  /** What an item or product is set to pay in a category, on the business's list or in this store. */
-  readonly priceSet: (id: string, categoryId: string, own: boolean) => number | null;
+  /** What a product charges in each category, on the business's list or in this store. */
+  readonly productPrices: (productId: string, own: boolean) => readonly ChargedPrice[];
   /** Whether Umum has a price for the item here. */
   readonly priced: (itemId: string) => boolean;
 } {
@@ -1112,10 +1113,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
 
   const port: ReturnType<typeof demoSalesPort> = {
     takePrices,
-    priceSet: (id, categoryId, own) =>
-      own
-        ? (pricesOf(id).find((price) => price.categoryId === categoryId)?.price ?? null)
-        : (list.get(key(id, categoryId)) ?? null),
+    productPrices: (productId, own) =>
+      pricesOf(productId).map(({ categoryId, listPrice, storePrice }) => ({
+        categoryId,
+        isUmum: categoryId === deps.tenantId,
+        price: own ? (storePrice ?? listPrice) : listPrice,
+        percent:
+          priceRules.get(key(deps.categoryOf?.(productId) ?? deps.tenantId, categoryId)) ?? null,
+      })),
     priced: (itemId) =>
       pricesOf(itemId).some((row) => row.categoryId === deps.tenantId && row.price !== null),
     customerOf: (documentId) =>

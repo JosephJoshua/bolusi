@@ -14,7 +14,6 @@ import {
   Icon,
   InlineAction,
   numeric,
-  QuantityStepper,
   SegmentedControl,
   SearchField,
   size,
@@ -33,7 +32,7 @@ import {
 } from '@bolusi/ui';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { limitText } from '../../screen-kit/index.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -269,7 +268,6 @@ export function TakePartStep({
       max={MAX_MOVEMENT_QTY}
       decreaseLabel={ti('inventory.stepper.decrease')}
       increaseLabel={ti('inventory.stepper.increase')}
-      limitLabel={limitText}
       caption={overStockHint(part, qty) ?? (showStock ? stockLabel(part.onHand) : undefined)}
       testID={`${testID}.qty`}
     />
@@ -538,7 +536,6 @@ export function PutBackStep({
           max={part.out}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
-          limitLabel={limitText}
           caption={ti('inventory.use.out', { count: part.out })}
           testID={`${testID}.qty`}
         />

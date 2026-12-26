@@ -125,6 +125,10 @@ const headingKey = (text: string): string =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
+/** A row's name as pasted: brackets, "+" and "-" tell items apart, so only case and spaces do not. */
+const nameKey = (text: string): string =>
+  text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+
 /**
  * When the block's first line is a heading row (at least two of its cells name columns, and none
  * is a number), which column each pasted column goes to; otherwise null. That lets a sheet with its
@@ -158,6 +162,15 @@ export function headingMap(
   return map;
 }
 
+const readOnlyHeading = (columns: readonly PasteColumn[], heading: string): boolean =>
+  columns.some(
+    (column) =>
+      column.readOnly === true &&
+      [column.label, ...(column.aliases ?? [])].some(
+        (label) => headingKey(label) === headingKey(heading),
+      ),
+  );
+
 export interface PasteResult {
   readonly rows: readonly GridRow[];
   /** The block the paste filled, to select afterwards. */
@@ -168,6 +181,8 @@ export interface PasteResult {
   readonly unmatched: readonly string[];
   /** Pasted names of one row that say different things, whose lines were left out. */
   readonly repeated: readonly string[];
+  /** Nothing landed: the block names its rows but not which column its other cells are for. */
+  readonly needsHeadings: boolean;
 }
 
 /** For a sheet whose rows are set: a pasted line goes to the row its name says. */
@@ -176,6 +191,51 @@ export interface RowMatch {
   readonly column: string;
   /** The names a row goes by, such as an item's name and its code. */
   readonly names: (row: GridRow) => readonly string[];
+  /** What a pasted value says, so one price written two ways is no difference. */
+  readonly same?: ((value: string) => string) | undefined;
+}
+
+/**
+ * Where each cell of a block without a known heading row goes, when its first cells say which row a
+ * line is for: null when they do not. One value goes to the column selected (the first to type in,
+ * from a column that is only read); a block as wide as the sheet's own goes back as it was copied;
+ * several values go to as many selected columns. Anything else could put a price in a column nobody
+ * pointed at, so it is placed nowhere (`needsHeadings`).
+ */
+function placesByName(
+  block: readonly (readonly string[])[],
+  columns: readonly PasteColumn[],
+  bounds: Bounds,
+  match: RowMatch,
+  isRow: (name: string) => boolean,
+): { readonly places: readonly (string | null)[] | null; readonly headed: boolean } | null {
+  const width = Math.max(...block.map((line) => line.length));
+  const names = block.map((line) => (line[0] ?? '').trim()).filter((name) => name !== '');
+  if (width < 2 || names.length === 0) return null;
+  const isText = (cell: string): boolean => /\p{L}/u.test(cell) && !/^\s*(rp|idr)\b/i.test(cell);
+  if (!names.some(isText) && !names.every(isRow)) return null;
+  const first = block[0]!;
+  const headed =
+    block.length > 1 &&
+    !isRow(first[0] ?? '') &&
+    first.slice(1).some((cell) => cell.trim() !== '') &&
+    first.slice(1).every((cell) => !/\d/.test(cell));
+  if (headed) return { places: null, headed };
+  const at = columns.findIndex((column) => column.id === match.column);
+  if (columns.length - at === width && columns.slice(at + 1).some((c) => c.readOnly === true)) {
+    return { places: columns.slice(at).map((column) => column.id), headed };
+  }
+  const typed = columns.filter((column) => column.readOnly !== true);
+  const picked = columns
+    .slice(bounds.left, bounds.right + 1)
+    .filter((column) => column.readOnly !== true);
+  const values = width - 1;
+  const into =
+    picked.length === values ? picked : values === 1 ? (picked.length > 0 ? picked : typed) : [];
+  return {
+    places: into.length === 0 ? null : [match.column, ...into.slice(0, values).map((c) => c.id)],
+    headed,
+  };
 }
 
 /**
@@ -183,7 +243,8 @@ export interface RowMatch {
  * column; otherwise the block lands with its top left on the selection's top left. One value
  * pasted over a selected block fills the whole block, as in Excel. Rows are added as needed, or
  * without `newRow` lines past the last row are left out; columns past the last one, and read-only
- * columns, are left alone. With `match`, a block that brings its names lands by name.
+ * columns, are left alone. With `match`, a block that brings its names lands by name, wherever the
+ * selection is.
  */
 export function pasteBlock({
   rows,
@@ -220,27 +281,41 @@ export function pasteBlock({
       ? []
       : block[0]!
           .filter((_, index) => headings[index] === null)
+          .filter((heading) => !readOnlyHeading(columns, heading))
           .map((heading) => heading.trim())
           .filter((heading) => heading !== '');
 
   if (match !== undefined) {
-    // Named by its heading, or by starting on the names' own column.
-    const width = Math.max(...block.map((line) => line.length));
-    const onNames = columns[bounds.left]?.id === match.column && width > 1;
-    const places =
-      headings ??
-      (onNames
-        ? Array.from({ length: width }, (_, i) => columns[bounds.left + i]?.id ?? null)
-        : null);
+    const rowOf = new Map<string, number | null>();
+    rows.forEach((row, index) => {
+      for (const name of new Set(match.names(row).map(nameKey))) {
+        // Two rows of one name: neither is meant for sure.
+        if (name !== '') rowOf.set(name, rowOf.has(name) ? null : index);
+      }
+    });
+    // Named by its heading, or by lines that start with the names of rows.
+    const unheaded =
+      headings === null
+        ? placesByName(block, columns, bounds, match, (name) => rowOf.has(nameKey(name)))
+        : null;
+    if (unheaded !== null && unheaded.places === null) {
+      return {
+        rows,
+        range: selection,
+        ignored: unheaded.headed
+          ? block[0]!
+              .slice(1)
+              .map((heading) => heading.trim())
+              .filter((heading) => heading !== '' && !readOnlyHeading(columns, heading))
+          : [],
+        unmatched: [],
+        repeated: [],
+        needsHeadings: true,
+      };
+    }
+    const places = headings ?? unheaded?.places ?? null;
     const nameAt = places?.indexOf(match.column) ?? -1;
     if (places !== null && nameAt >= 0) {
-      const rowOf = new Map<string, number | null>();
-      rows.forEach((row, index) => {
-        for (const name of new Set(match.names(row).map(headingKey))) {
-          // Two rows of one name: neither is meant for sure.
-          if (name !== '') rowOf.set(name, rowOf.has(name) ? null : index);
-        }
-      });
       const named = (headings === null ? block : block.slice(1)).flatMap((line) => {
         const name = (line[nameAt] ?? '').trim();
         if (name === '') return [];
@@ -251,14 +326,14 @@ export function pasteBlock({
           if (column !== undefined && column.readOnly !== true && value.trim() !== '')
             cells.set(column.id, value.trim());
         });
-        return [{ name, at: rowOf.get(headingKey(name)) ?? null, cells }];
+        return [{ name, at: rowOf.get(nameKey(name)) ?? null, cells }];
       });
       // Two lines of one row that say different things: neither is meant for sure.
       const said = new Map<string, Set<string>>();
       for (const { at, cells } of named) {
         for (const [id, value] of cells) {
           const key = `${String(at)}:${id}`;
-          said.set(key, (said.get(key) ?? new Set()).add(value));
+          said.set(key, (said.get(key) ?? new Set()).add(match.same?.(value) ?? value));
         }
       }
       const unmatched: string[] = [];
@@ -283,6 +358,7 @@ export function pasteBlock({
         ignored: ignoredHeadings,
         unmatched,
         repeated: [...repeated],
+        needsHeadings: false,
       };
     }
   }
@@ -303,6 +379,7 @@ export function pasteBlock({
       ignored: ignoredHeadings,
       unmatched: [],
       repeated: [],
+      needsHeadings: false,
       range: {
         anchor: { row: bounds.top, col: Math.min(...used) },
         focus: { row: bounds.top + body.length - 1, col: Math.max(...used) },
@@ -319,7 +396,14 @@ export function pasteBlock({
         if (column !== null) setCell(r, column.id, value);
       }
     }
-    return { rows: next, range: selection, ignored: [], unmatched: [], repeated: [] };
+    return {
+      rows: next,
+      range: selection,
+      ignored: [],
+      unmatched: [],
+      repeated: [],
+      needsHeadings: false,
+    };
   }
 
   const width = Math.max(...block.map((line) => line.length));
@@ -334,6 +418,7 @@ export function pasteBlock({
     ignored: [],
     unmatched: [],
     repeated: [],
+    needsHeadings: false,
     range: {
       anchor: { row: bounds.top, col: bounds.left },
       focus: {

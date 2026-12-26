@@ -134,6 +134,7 @@ import {
   lostOutsideNote,
   outsideFact,
   outsideFrom,
+  technicianLabel,
 } from '../labels.js';
 import {
   useDueReviewLink,
@@ -914,7 +915,7 @@ export function TicketPane({
           {renderClaimLinks(row)}
           <Fact
             label={tn('repair.ticket.technician')}
-            value={row.technicianName ?? tn('repair.ticket.unassigned')}
+            value={technicianLabel(row)}
             action={contextual('assign', row)}
             // Its action ends at the pane's right edge, with every other "Ubah".
             wide

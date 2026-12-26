@@ -830,6 +830,26 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: id(0x632),
         payload: { reason: 'Ternyata diganti' },
       },
+      // The other part was never billed, which brought nothing in: undone without a stock change.
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x635),
+        schemaVersion: 2,
+        payload: {
+          returnId: id(0x630),
+          outcome: 'unbilled',
+          note: null,
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
+      {
+        type: 'purchasing.return_answer_voided',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x635),
+        schemaVersion: 2,
+        payload: { reason: 'Ternyata diganti', unbilled: true },
+      },
     ];
   };
   /** A transfer sent and cancelled, one sent and settled back, and one from the other store that

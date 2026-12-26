@@ -229,3 +229,37 @@ test('an Olsera file read asks before its preview is left', async ({ page }) => 
   await expect(at(page, 'inventory.olsera.preview')).toBeVisible();
   await asksThenLeaves(page, 'inventory.olsera', 'olsera');
 });
+
+test('a tapped notification asks before it takes a half-given kasbon, and closes Cari', async ({
+  page,
+}) => {
+  const notification = () =>
+    page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent('demo-tap', {
+          detail: { category: 'part', route: 'servisan', params: { ticketId: 't-8' } },
+        }),
+      ),
+    );
+  await open(page);
+  await page.getByTestId('ui.avatarButton').filter({ visible: true }).first().click();
+  await tap(page, 'account-menu-team');
+  await tap(page, 'team.sections.pay');
+  await tap(page, 'pay.list.giveKasbon');
+  await tap(page, 'pay.kasbon.person.u-maria');
+  await field(page, 'pay.kasbon.amount').fill('100000');
+  await notification();
+  await expect(at(page, 'pay.kasbon.discard.sheet')).toBeVisible();
+  await shoot(page, 'notification');
+  await tap(page, 'pay.kasbon.discard.cancel');
+  await expect(field(page, 'pay.kasbon.amount')).toHaveValue('100.000');
+  await notification();
+  await tap(page, 'pay.kasbon.discard.confirm');
+  await expect(at(page, 'repair.ticket')).toBeVisible();
+
+  await back(page);
+  await at(page, 'everywhere.open').first().click();
+  await notification();
+  await expect(at(page, 'repair.ticket')).toBeVisible();
+  await expect(page.getByTestId('everywhere')).toHaveCount(0);
+});

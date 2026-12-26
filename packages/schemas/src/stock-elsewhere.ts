@@ -13,30 +13,24 @@ export const StockElsewhereReq = z
   .strict();
 export type StockElsewhereReq = z.infer<typeof StockElsewhereReq>;
 
-export const StockElsewhereRes = z
-  .object({
-    stores: z.array(
-      z
-        .object({
-          id: z.string(),
-          name: z.string(),
-          kind: z.string(),
-          /** Pieces on the shelf per part asked; a part it never held is 0. */
-          items: z.array(
-            z
-              .object({
-                itemId: z.string(),
-                onHand: z.number().int(),
-                /** Asked of that store on requests it has not answered yet: spoken for. */
-                asked: z.number().int().nonnegative().default(0),
-                /** On the shelf there and nothing happened to it for `SLOW_DAYS`: "Lama tidak keluar". */
-                idle: z.boolean(),
-              })
-              .strict(),
-          ),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
+export const StockElsewhereRes = z.object({
+  stores: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      kind: z.string(),
+      /** Pieces on the shelf per part asked; a part it never held is 0. */
+      items: z.array(
+        z.object({
+          itemId: z.string(),
+          onHand: z.number().int(),
+          /** Asked of that store on requests it has not answered yet: spoken for. */
+          asked: z.number().int().nonnegative().default(0),
+          /** On the shelf there and nothing happened to it for `SLOW_DAYS`: "Lama tidak keluar". */
+          idle: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+});
 export type StockElsewhereRes = z.infer<typeof StockElsewhereRes>;

@@ -28,8 +28,7 @@ test('the header search finds a servisan and an item, and opens each in its plac
   await shoot(page, 'ticket');
   await page.getByTestId('repair.ticket.back').first().click();
 
-  // The search opens on what was searched, so the next result is one tap away.
-  await page.getByTestId('everywhere.open').first().click();
+  // Back shows what was found again, so the next result is one tap away.
   await expect(page.getByTestId('everywhere.field.field').first()).toHaveValue('samsung');
   await expect(ticket).toBeVisible();
   await shoot(page, 'again');

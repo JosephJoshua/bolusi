@@ -215,8 +215,12 @@ export const OWNER_FUNDS = 'owner' as const;
  * What came of returned parts: the supplier sent the same part back as a replacement (into stock),
  * refused the return (back where they were kept), or gave credit for them (a credit note).
  */
-export const RETURN_OUTCOMES = ['replaced', 'refused', 'credited'] as const;
+export const RETURN_OUTCOMES = ['replaced', 'refused', 'credited', 'unbilled'] as const;
 export type ReturnOutcome = (typeof RETURN_OUTCOMES)[number];
+/** The answers that bring goods back into the store. */
+export type StockOutcome = Extract<ReturnOutcome, 'replaced' | 'refused'>;
+export const bringsStock = (outcome: ReturnOutcome): outcome is StockOutcome =>
+  outcome === 'replaced' || outcome === 'refused';
 
 /**
  * Who sends parts back to a supplier and notes how they travel: whoever buys for the store

@@ -14,6 +14,7 @@ function input(overrides: Partial<ZoneInput> = {}): ZoneInput {
     locked: false,
     pinFor: null,
     reenrolling: false,
+    nobodyLeft: false,
     switching: false,
     route: 'home',
     ...overrides,
@@ -32,6 +33,19 @@ test('an IDLE LOCK beats re-enrolling', () => {
   const zone = resolveZone(input({ reenrolling: true, locked: true }));
   expect(zone.kind).toBe('switcher');
   expect(zone).toMatchObject({ mode: 'lock' });
+});
+
+test('a lock nobody is left to open gives way: the last person here was moved or deactivated', () => {
+  const alone = { reenrolling: true, locked: true, nobodyLeft: true };
+  expect(resolveZone(input(alone))).toEqual({
+    kind: 'enrollment',
+    revoked: false,
+    voluntary: true,
+  });
+  // Only once asked for, and never over a pending PIN or an open session.
+  expect(resolveZone(input({ ...alone, reenrolling: false }))).toMatchObject({ mode: 'lock' });
+  expect(resolveZone(input({ ...alone, pinFor: 'user-a' })).kind).toBe('pin');
+  expect(resolveZone(input({ ...alone, session: { userId: 'user-a' } })).kind).toBe('shell');
 });
 
 test('a pending PIN beats re-enrolling', () => {

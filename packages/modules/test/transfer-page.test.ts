@@ -230,6 +230,14 @@ test('more accounted for than sent says how that came about', () => {
   );
 });
 
+test('settling beside a decision on broken pieces says what it settles, as leading with it does', () => {
+  const lines = [line({ arrived: 4, broken: 1, missing: -1 })];
+  const page = pageOf(row('out', 'over', { lines, brokenQty: 1, missingQty: 0 }));
+  expect(offered(page)).toMatchObject({ primary: 'decide', quiet: 'settleQuiet' });
+  const alone = pageOf(row('out', 'over', { lines: [line({ arrived: 5, missing: -1 })] }));
+  expect(linesOf(page).action?.label).toBe(alone.primary?.label);
+});
+
 test('a finished Kiriman does not lead with receiving: parts that turn up wait in the menu', () => {
   const lines = [line({ arrived: 3, lost: 1, missing: 0 })];
   expect(offered(pageOf(row('in', 'done', { lines, arrivals: [arrival] })))).toEqual({

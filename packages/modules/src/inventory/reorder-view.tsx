@@ -155,6 +155,8 @@ export function reorderLines(
   pack: ItemPack | null,
 ): { readonly value: string; readonly facts: readonly string[] } {
   const lasts = daysLeftText(row);
+  // Under "Pesan saat sisa", only what is on its way makes it enough.
+  const coversWithComing = row.coming > 0 && row.onHand < row.orderAt;
   const value =
     row.needed && row.qty > 0
       ? orderText(row.qty, pack)
@@ -163,11 +165,16 @@ export function reorderLines(
         : row.set === 0
           ? ti('inventory.reorder.neverState')
           : row.perDay === 0 && row.set === null
-            ? ti('inventory.reorder.unused', { days: REORDER_USE_DAYS })
-            : (lasts ?? ti('inventory.reorder.enough'));
+            ? isNew(row)
+              ? ti('inventory.reorder.notYetUsed')
+              : ti('inventory.reorder.unused', { days: REORDER_USE_DAYS })
+            : (lasts ?? (coversWithComing ? comingEnough(row) : ti('inventory.reorder.enough')));
   const facts = [
     // At zero the stock and its chip already say "Stok habis".
     row.needed && row.onHand > 0 && lasts !== null ? lasts : '',
+    row.coming > 0 && value !== comingEnough(row)
+      ? ti('inventory.reorder.coming', { count: row.coming })
+      : '',
     row.used > 0 ? ti('inventory.reorder.used', { count: row.used, days: REORDER_USE_DAYS }) : '',
     row.set === 0 && !row.needed ? '' : sourceFact(row),
     row.archivedPin === null ? '' : ti('inventory.reorder.pinArchived', { name: row.archivedPin }),
@@ -178,14 +185,25 @@ export function reorderLines(
   return { value, facts };
 }
 
-/** "Dari Gudang Jakarta, sampai sekitar 10 hari", or how long a supply takes when its source is unknown. */
+const comingEnough = (row: ReorderRow): string =>
+  ti('inventory.reorder.comingEnough', { count: row.coming });
+
+/** Never bought and not on the shelf for all of the days counted: too new to say it goes unused. */
+const isNew = (row: ReorderRow): boolean =>
+  row.lastSource === null && row.shelfDays < REORDER_USE_DAYS;
+
+/**
+ * "Dari Gudang Jakarta, datang dalam sekitar 10 hari", or how long an order takes when its source is
+ * unknown; nothing for a part with no source that nobody uses, which has no order to wait for.
+ */
 function sourceFact(row: ReorderRow): string {
+  if (row.source?.name == null && row.used === 0 && !row.needed) return '';
   const days =
     row.arrival.from === 'set'
       ? ti('inventory.reorder.arrivesSet', { count: row.arrival.days })
       : ti('inventory.reorder.arrives', { count: row.arrival.days });
   return row.source?.name == null
-    ? days
+    ? ti('inventory.reorder.fromUnknown', { arrives: days })
     : ti('inventory.reorder.from', { name: row.source.name, arrives: days });
 }
 

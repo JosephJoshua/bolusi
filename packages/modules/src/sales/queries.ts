@@ -720,7 +720,10 @@ export interface ItemPricesRow {
   readonly productId: string | null;
 }
 
-export const itemPricesInput = z.object({ itemIds: z.array(zUuid).max(500) }).strict();
+/** Items one `itemPrices` read takes. */
+export const MAX_ITEMS_ASKED = 500;
+
+export const itemPricesInput = z.object({ itemIds: z.array(zUuid).max(MAX_ITEMS_ASKED) }).strict();
 
 async function itemPricesHandler(
   input: z.output<typeof itemPricesInput>,

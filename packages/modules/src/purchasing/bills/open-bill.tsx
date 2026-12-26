@@ -7,17 +7,19 @@ import { repeatedPages } from '../nota-match.js';
 import { orderGoods, type OrderDetailRow } from '../queries.js';
 import type { PurchasingRuntime } from '../runtime.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
-import { billDraftFromOrder, type BillDraft } from './bill-form.js';
+import { billDraftAgain, billDraftFromOrder, type BillDraft } from './bill-form.js';
 import { linePieces } from './landed.js';
+import type { BillDetailRow } from './queries.js';
 
 /** How long opening a bill waits for the nota's reading before it opens without it. */
 const NOTA_ADDS_WAIT_MS = 3_000;
 
 /**
  * The first bill of an order starts at the prices typed when its parts arrived, for whoever reads
- * costs, with the ongkir and the discount AI read off the order's nota photos (docs/ai.md). Once it
- * has a bill, those costs carry its charges, so a later bill starts with no prices, at the pieces no
- * bill counts yet.
+ * costs, with the ongkir and the discount AI read off the order's nota photos (docs/ai.md). A price
+ * a bill set since carries that bill's ongkir, so it is never one to start from: a later bill starts
+ * with no prices, at the pieces no bill counts yet, and one after a voided bill starts as that bill
+ * was typed, with the goods as they are now.
  */
 export async function billDraftForOrder(
   rt: PurchasingRuntime,
@@ -37,10 +39,19 @@ export async function billDraftForOrder(
         billedBefore: { rest: draft.lines.length > 0, billId: bills.at(-1)?.billId },
       };
     }
+    const voided = await lastVoidedBill(rt, order.id);
+    if (voided !== null) return billDraftAgain(voided, order, packs, Date.now());
     if (!rt.hasPermission(INVENTORY_PERMISSION.readCost))
       return billDraftFromOrder(order, [], packs);
     const costs = (await rt.query('orderCosts', { orderId: order.id })).rows;
-    const draft = billDraftFromOrder(order, costs, packs);
+    const set = await billTimes(rt, order.supplierId);
+    const draft = billDraftFromOrder(
+      order,
+      costs.map((cost) =>
+        cost.pricedAt !== null && set.has(cost.pricedAt) ? { ...cost, unitCost: null } : cost,
+      ),
+      packs,
+    );
     const adds = await notaAdds(rt, order);
     const filled = (rp: number): string => (rp > 0 ? groupedRupiah(String(rp)) : '');
     return adds === null
@@ -49,6 +60,36 @@ export async function billDraftForOrder(
   } catch {
     return billDraftFromOrder(order, [], packs);
   }
+}
+
+/**
+ * When the supplier's bills were recorded or last corrected. A command stamps all it records with
+ * one time, so a price of the same time is a bill's: one that was on this order and moved away.
+ */
+async function billTimes(rt: PurchasingRuntime, supplierId: string): Promise<ReadonlySet<number>> {
+  const { rows } = await rt.query('listBills', {
+    filter: 'all',
+    supplierIds: [supplierId],
+    limit: 500,
+  });
+  return new Set(rows.flatMap((bill) => [bill.createdAt, bill.updatedAt]));
+}
+
+/** The order's bill voided last, or null when none was. */
+async function lastVoidedBill(
+  rt: PurchasingRuntime,
+  orderId: string,
+): Promise<BillDetailRow | null> {
+  const { rows } = await rt.query('listBills', { filter: 'all', orderId });
+  const voided = await Promise.all(
+    rows
+      .filter((bill) => bill.status === 'void')
+      .map(async (bill) => (await rt.query('getBill', { billId: bill.id })).rows[0]),
+  );
+  const [last] = voided
+    .filter((bill) => bill !== undefined)
+    .sort((a, b) => (b.voidedAt ?? 0) - (a.voidedAt ?? 0));
+  return last ?? null;
 }
 
 /** Each of the order's parts that the supplier sells in packs, by part. */

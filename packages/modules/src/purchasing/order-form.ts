@@ -6,6 +6,7 @@ import type { MediaRef } from '@bolusi/schemas';
 import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../inventory/constants.js';
 import type { PickOption } from '../screen-kit/pick-options.js';
 import { parseRupiah } from '../shared/rupiah.js';
+import { wholeParts } from '../shared/whole-parts.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, buysParts, type OrderStage } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import type { ItemPack } from '../inventory/item-pack.js';
@@ -371,6 +372,12 @@ export function receiveLines<L extends Pick<OrderLineRow, 'itemId' | 'name' | 'q
   };
 }
 
+/** Whether a count brings a part to twice what was ordered or more: more likely a slip than extras. */
+export const farOverOrdered = (
+  line: Pick<OrderLineRow, 'qty' | 'received' | 'returned'>,
+  count: number,
+): boolean => count > 0 && line.qty > 0 && line.received - line.returned + count >= line.qty * 2;
+
 export function receiveHint(
   line: Pick<OrderLineRow, 'qty' | 'received'> & { readonly inPack?: ItemPack | null },
   count: number,
@@ -489,11 +496,14 @@ export function receiptItemsLine(receipt: {
  * A delivery as the choice of which to void names it, when more than one can be: when it came and
  * its size ("21/07/2026 03.01 · 2 barang"), each fact kept on one line.
  */
-export function receiptChoiceLabel(receipt: Pick<ReceiptRow, 'at' | 'lines'>): string {
-  return tp('purchasing.receiptVoid.choice', {
-    when: receiptWhen(receipt),
-    count: receiptCount(receipt),
-  });
+export function receiptChoiceLabel(receipt: Pick<ReceiptRow, 'at' | 'lines' | 'userName'>): string {
+  return wholeParts([
+    tp('purchasing.receiptVoid.choice', {
+      when: receiptWhen(receipt),
+      count: receiptCount(receipt),
+    }),
+    receipt.userName,
+  ]);
 }
 
 /** Suppliers as a form offers them: the name, and the number orders go to. */
