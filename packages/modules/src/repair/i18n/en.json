@@ -983,6 +983,7 @@
     "belowList": "The price is below the price list. A price comes down only with a discount.",
     "released": "This phone was already released.",
     "notUncollected": "This phone has not waited past the uncollected days yet.",
+    "otherStorePhone": "Another store sent this phone. Hand it back to that store, or mark it lost.",
     "lost": "This phone is already marked lost.",
     "closedDownPayment": "This repair is closed. Give the customer money back through Cash.",
     "claimNoFollowUp": "A warranty claim is not followed up.",

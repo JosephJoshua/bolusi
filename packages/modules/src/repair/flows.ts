@@ -770,6 +770,7 @@ export function ticketActions(
     | 'returnedAt'
     | 'readyAt'
     | 'claims'
+    | 'forStore'
   >,
   can: RepairAbilities,
   userId: string,
@@ -1739,6 +1740,7 @@ export function staleStep(
     | 'returnedAt'
     | 'readyAt'
     | 'claims'
+    | 'forStore'
   >,
   can: RepairAbilities,
   userId: string,

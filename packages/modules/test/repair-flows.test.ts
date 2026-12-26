@@ -437,6 +437,7 @@ describe('ticket actions', () => {
       returnedAt: null,
       readyAt: null,
       claims: [],
+      forStore: null,
       reduced: 0,
       ...ticket,
     });
@@ -533,6 +534,7 @@ describe('ticket actions', () => {
         returnedAt: null,
         readyAt: null,
         claims: [],
+        forStore: null,
         reduced: 0,
         ...ticket,
       };
@@ -891,6 +893,7 @@ describe('an open step after the ticket changed elsewhere', () => {
     returnedAt: null,
     readyAt: null,
     claims: [],
+    forStore: null,
     ...ticket,
   });
 

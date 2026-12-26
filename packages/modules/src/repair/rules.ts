@@ -232,6 +232,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'followUpAlreadySent',
     'released',
     'notUncollected',
+    'otherStorePhone',
     'lost',
     'outside',
     'notOutside',
@@ -2250,7 +2251,17 @@ export const deviceReleasedRule: Rule = async (op, ctx) => {
   const at = Math.min(op.timestamp, ctx.receivedAt ?? op.timestamp);
   const days = await storeUncollectedDays(ctx.db, { tenantId: op.tenantId, storeId: storeOf(op) });
   // The same line the board's "Belum diambil" draws (flows.ts `uncollectedDays`).
-  requireStep(ticket, 'release', { ...ticket, waitedFrom: uncollectedBefore(days, at) }, op.type);
+  const forStore = await storeJobHere(ctx.db, {
+    tenantId: op.tenantId,
+    storeId: storeOf(op),
+    ticketId: ticket.id,
+  });
+  requireStep(
+    ticket,
+    'release',
+    { ...ticket, forStore, waitedFrom: uncollectedBefore(days, at) },
+    op.type,
+  );
 };
 
 /**

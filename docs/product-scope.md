@@ -1469,7 +1469,8 @@ Agreed with the owner on 2026-12-09.
 
 - **Pelanggan:** a customer list (search by name or number) and a customer page with
   all their servisan, purchases and bon owed. Owner or Manajer sets the price category
-  and bon limit there and fixes the name or number. Each store keeps its own list.
+  there and fixes the name or number; only owners set the bon limit (2026-11-29). Each
+  store keeps its own list.
 - **Titipan pays for servisan** (2026-12-22): a customer's Titipan can pay the DP, the
   pickup and anything still owed on their own servisan, at the store that holds the money,
   never past what is left. The slip and the WhatsApp text show it, and Kas lists every use
@@ -2210,6 +2211,9 @@ earns and pays the other.
 - What the other store changes after handing it back reaches the first store by itself: a reduced
   bill, a handover taken back (nothing is owed until it is handed back again) and a lost phone
   (2026-12-25). The other store is told when the first one says it already has the phone.
+- The work on a phone the first store recorded as HP hilang is still owed: the other store's bill is
+  what it costs, though the phone never comes back. Lepas HP is for a customer's phone: another
+  store's goes back to it, or is recorded lost.
 - A phone the customer brings back under warranty, sent to the same store again, is offered there as
   a warranty claim on its own earlier servisan while that warranty runs: free.
 - Only the servisan opened when that phone is taken in goes on the first store's bill; one the store

@@ -12,6 +12,7 @@ import { sql } from 'kysely';
 import { monthOf } from '../src/pay/index.js';
 import { readTakenBackStoreJobs } from '../src/repair/below-list-flags.js';
 import { REPAIR_OP } from '../src/repair/constants.js';
+import { repairAbilities, ticketActions } from '../src/repair/flows.js';
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
@@ -868,6 +869,29 @@ describe('what the other store hears after the phone is handed back', () => {
     }
     expect(seen[0]).toMatchObject([[{ price: PRICE, lost: true }], [{ technician: 'Toko B' }]]);
     for (const one of seen) expect(one).toEqual(seen[0]);
+  });
+
+  test('a phone of theirs that nobody fetches is not let go of there', async () => {
+    const { first, second, sync } = await stores(7431);
+    await sent(first, second.storeId);
+    await sync(first);
+    const theirs = await taken(second);
+    await repaired(second, theirs);
+    second.advance(61 * DAY);
+    const step = { ticketId: theirs, reason: 'Tidak diambil', photo: second.photo(30) };
+    expect(await refusal(second.run('releaseDevice', step, second.ownerId))).toBe(
+      'repair.refusal.otherStorePhone',
+    );
+    const can = repairAbilities((permission) => second.hasPermission(second.ownerId, permission));
+    const offered = ticketActions(
+      await ticketOf(second, theirs),
+      can,
+      second.ownerId,
+      second.now(),
+      60,
+    );
+    expect(offered).not.toContain('release');
+    expect(offered).toContain('markLost');
   });
 
   test('a phone fetched before its handover was recorded is said to the store that repairs it', async () => {
