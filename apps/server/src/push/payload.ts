@@ -115,10 +115,13 @@ export type ReorderPushData = {
   readonly params: { readonly storeId: string };
 };
 
-/** The money is expected to run short: opens Perkiraan uang. Never a day or an amount. */
+/**
+ * The owners' money: it is expected to run short (opens Perkiraan uang), or last month's PPh final is
+ * to be paid (opens Pajak). Never an amount.
+ */
 export type AheadPushData = {
   readonly category: 'ahead';
-  readonly route: 'ahead';
+  readonly route: 'ahead' | 'tax';
   readonly params: Readonly<Record<string, never>>;
 };
 
@@ -317,7 +320,7 @@ const zReorderData = z.strictObject({
 
 const zAheadData = z.strictObject({
   category: z.literal('ahead'),
-  route: z.literal('ahead'),
+  route: z.enum(['ahead', 'tax']),
   params: z.strictObject({}),
 });
 
@@ -618,6 +621,16 @@ export function composeAhead(locale: Locale): ComposedPush {
     data: { category: 'ahead', route: 'ahead', params: {} },
     title: pushString(locale, 'push.ahead.title'),
     body: pushString(locale, 'push.ahead.body'),
+    channelId: pushChannelId('ahead'),
+  };
+}
+
+/** `ahead` — visible; last month's PPh final is not paid yet, due soon or today, deep link to Pajak. */
+export function composeTaxDue(due: 'soon' | 'today', locale: Locale): ComposedPush {
+  return {
+    data: { category: 'ahead', route: 'tax', params: {} },
+    title: pushString(locale, 'push.tax.title'),
+    body: pushString(locale, due === 'soon' ? 'push.tax.soonBody' : 'push.tax.todayBody'),
     channelId: pushChannelId('ahead'),
   };
 }
