@@ -7,8 +7,8 @@
 //     grants scoped to THIS bundle's store. A multi-store user's store-2-only grant NEVER reaches
 //     the store-1 device.
 //   - VERIFIER MINIMIZATION (§5.1, security-guide §5.2): only this store's ACTIVE users carry a
-//     verifier; deactivated users appear with pinVerifier: null; a user unassigned from the store
-//     disappears entirely.
+//     verifier; deactivated users appear with pinVerifier: null; a user moved
+//     to another store appears the same way, with no grants.
 import { canonicalizeJcs, isOwnerRoleOf, NO_LIMIT_AMOUNTS, type JsonValue } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 
@@ -21,6 +21,7 @@ import {
   type PinVerifier,
 } from '@bolusi/schemas';
 import { limitsByStore } from '../auth/permissions.js';
+import { movedAwayFrom, whereaboutsAt } from './departures.js';
 import { PERMISSIONS } from './permissions.js';
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
@@ -71,6 +72,8 @@ export async function buildBundle(
   tenantId: string,
   storeId: string,
   personalUserId: string | null = null,
+  /** The person of a personal device no longer works here: it is told that, and of nobody else. */
+  personLeft = false,
 ): Promise<DeviceBundle> {
   const tenant = await db
     .selectFrom('tenants')
@@ -95,7 +98,14 @@ export async function buildBundle(
     .select('userId')
     .where('storeId', '=', storeId)
     .execute();
-  const userIds = storeUsers.map((r) => r.userId);
+  // Whoever moved to another store no longer works here: listed as deactivated, with no role and no
+  // PIN, so the records they made here keep their name and Gaji can still settle what is owed.
+  const movedAway = new Set(await movedAwayFrom(db, storeId));
+  const userIds = personLeft
+    ? [personalUserId!]
+    : [...storeUsers.map((r) => r.userId), ...movedAway];
+
+  const whereabouts = await whereaboutsAt(db, storeId, userIds);
 
   const users =
     userIds.length > 0
@@ -164,14 +174,14 @@ export async function buildBundle(
   const bundleUsers = users
     .map((u) => {
       const verifierRow = verifierByUser.get(u.id);
-      const status = u.status === 'deactivated' ? 'deactivated' : 'active';
+      const status = u.status === 'deactivated' || movedAway.has(u.id) ? 'deactivated' : 'active';
       return {
         id: u.id,
         name: u.name,
         photoMediaId: u.photoMediaId,
         status: status as 'active' | 'deactivated',
         grants: grants
-          .filter((g) => g.userId === u.id)
+          .filter((g) => g.userId === u.id && !movedAway.has(u.id))
           .map((g) => ({ roleId: g.roleId, storeId: g.storeId }))
           .sort((a, b) =>
             `${a.roleId}${a.storeId ?? NIL_UUID}`.localeCompare(
@@ -186,6 +196,7 @@ export async function buildBundle(
           (personalUserId === null || personalUserId === u.id)
             ? toVerifier(verifierRow)
             : null,
+        ...whereabouts.get(u.id),
       };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
@@ -207,7 +218,9 @@ export async function buildBundle(
           personalUserId,
           // Its staff list still says who has a PIN, without the verifiers themselves.
           pinHolders: users
-            .filter((u) => u.status !== 'deactivated' && verifierByUser.has(u.id))
+            .filter(
+              (u) => u.status !== 'deactivated' && !movedAway.has(u.id) && verifierByUser.has(u.id),
+            )
             .map((u) => u.id)
             .sort(),
         }),

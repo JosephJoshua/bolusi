@@ -226,7 +226,9 @@ export function useTechnicianWork(now: number, enabled: boolean) {
       const days = late.rows[0]!.days;
       return {
         technicians: technicianWork(people, open, (ticket) => lateDays(ticket, days, now) !== null),
-        unassigned: open.filter((ticket) => ticket.technicianId === null).length,
+        unassigned: open.filter(
+          (ticket) => !people.some((person) => person.id === ticket.technicianId),
+        ).length,
         lateLimit: days,
       };
     },

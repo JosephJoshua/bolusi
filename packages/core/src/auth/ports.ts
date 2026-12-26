@@ -4,7 +4,7 @@
 // interfaces are what `apps/mobile` binds (SecureStore for the keystore, the sync client's fetch for
 // the transport) and what tests fake. Everything effectful is here so the whole auth runtime is
 // constructible on Node from fakes (the task's headless-on-Node requirement).
-import type { DevicePlatform, StoreKind } from '@bolusi/schemas';
+import type { DevicePlatform, StaffAway, StoreKind } from '@bolusi/schemas';
 import type { PinVerifier } from './verifier.js';
 import type { LimitAmounts } from '../authz/limits.js';
 
@@ -81,6 +81,10 @@ export interface BundleUser {
   readonly status: 'active' | 'deactivated';
   readonly grants: readonly { readonly roleId: string; readonly storeId: string | null }[];
   readonly pinVerifier: PinVerifier | null;
+  /** When they did not work at this store. */
+  readonly away?: readonly StaffAway[] | undefined;
+  /** The last moment they also worked at another store; null while they still do. */
+  readonly elsewhereUntil?: number | null | undefined;
 }
 
 export interface BundleRole {

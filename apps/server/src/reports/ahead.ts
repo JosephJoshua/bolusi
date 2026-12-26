@@ -45,6 +45,7 @@ import { readQuery, staffOf } from '../ai/app-reads.js';
 import { dayStart, standingBills } from '../ai/catalog.js';
 import { heldPartsAt } from '../ai/profit.js';
 
+import { whereaboutsAt } from '../identity/departures.js';
 import { dayFlows, moneyByAccount } from './cashflow.js';
 import { ledgerLines } from './ledger.js';
 import { customersOwing } from './reports.js';
@@ -245,6 +246,7 @@ async function payToCome(
       .where('userId', 'in', staff)
       .groupBy('userId')
       .execute();
+    const whereabouts = await whereaboutsAt(db, storeId, staff);
     const since = new Map(first.map((one) => [one.userId, storeDayOf(Number(one.setAt))]));
     for (const person of people) {
       const { userId, terms, thrDue } = person;
@@ -267,6 +269,7 @@ async function payToCome(
         until: addDays(today, FORECAST_DAYS),
         paidMonths: paid.map((one) => one.month),
         since: since.get(userId) ?? today,
+        away: whereabouts.get(userId)?.away,
       });
       const usualCommission = Math.max(0, Number(paid[0]?.commission ?? 0));
       let kasbon = person.kasbon?.balance ?? 0;

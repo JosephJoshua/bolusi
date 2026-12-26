@@ -14,6 +14,7 @@ import { encryptColumnValue } from '../crypto/column-cipher.js';
 import { jsonColumnToObject, type JsonColumnValue } from '../projection/columns.js';
 import { int8ToNumber, type Int8Value } from '../projection/int8.js';
 import { clampIdleLockSeconds } from './constants.js';
+import type { BundleUser } from './ports.js';
 import type { CanonicalRef, PinVerifier } from './verifier.js';
 
 /** A `pin_attempt_state` row (10-db §9.5; api/02-auth §6.5). Absent ⇒ a clean slate (no failures). */
@@ -80,6 +81,15 @@ export const PERSONAL_USER_META_KEY = 'auth.personalUserId';
  * verifiers it does not hold. Written by `applyBundle` alone, from the bundle.
  */
 export const PIN_HOLDERS_META_KEY = 'auth.pinHolders';
+
+/**
+ * `meta_kv` key: when each person did not work at this store, or worked at another one too, as JSON
+ * by id. Written by `applyBundle` alone, from the bundle; read through `readStaffWhereabouts`.
+ */
+export const STAFF_WHEREABOUTS_META_KEY = 'auth.staffWhereabouts';
+
+/** When someone did not work at this store, or worked at another one too. */
+export type StaffWhereabouts = Pick<BundleUser, 'away' | 'elsewhereUntil'>;
 
 /** Whose own device this is, or null for a shared one. */
 export async function readPersonalUserId<DB>(db: Kysely<DB>): Promise<string | null> {
@@ -527,9 +537,9 @@ export async function listSwitcherUsers<DB>(
 }
 
 /**
- * The people deactivated in this tenant, by name (sorted in JS, as `listSwitcherUsers`): they sign
+ * The people who no longer work here, deactivated or moved to another store, by name (sorted in JS, as `listSwitcherUsers`): they sign
  * in nowhere, but what is still owed to or by them (a last salary, kasbon) is settled after they
- * leave. Their roles stay in the directory, so nothing here says they ever worked at a store; the
+ * leave. Nothing here says they ever worked at a store; the
  * reader decides that from its own records.
  */
 export async function listDeactivatedUsers<DB>(
@@ -541,6 +551,15 @@ export async function listDeactivatedUsers<DB>(
   return rows.rows
     .map((r) => ({ id: r.id, name: r.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** `STAFF_WHEREABOUTS_META_KEY` by person; whoever always worked only here is not in it. */
+export async function readStaffWhereabouts<DB>(
+  db: Kysely<DB>,
+): Promise<ReadonlyMap<string, StaffWhereabouts>> {
+  const json = await readMeta(db, STAFF_WHEREABOUTS_META_KEY);
+  if (json === null) return new Map();
+  return new Map(Object.entries(JSON.parse(json) as Record<string, StaffWhereabouts>));
 }
 
 /**

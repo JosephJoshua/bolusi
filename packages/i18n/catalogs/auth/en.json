@@ -165,7 +165,8 @@
       "nameMissing": "Type the name first.",
       "nameTooLong": "That name is too long. Use at most 64 letters.",
       "nameTaken": "Someone here already has this name. Add a last name to tell them apart.",
-      "roleMissing": "Pick a role first."
+      "roleMissing": "Pick a role first.",
+      "placeMissing": "Choose a workplace first."
     },
     "failure": {
       "offline": "Changing staff needs the internet. Connect, then try again.",
@@ -225,7 +226,27 @@
     "webLoginSaved": "Web access given to {name}. Account name: {login}.",
     "webClearTitle": "Remove web access for {name}?",
     "webClearBody": "{name} can no longer sign in on the web; approved browsers are blocked at once and their data erased.",
-    "webCleared": "Web access for {name} is removed."
+    "webCleared": "Web access for {name} is removed.",
+    "places": "Workplace",
+    "placesHint": "Tick every place they work. Pay is set in each store.",
+    "placesUnknown": "Cannot be checked without internet.",
+    "elsewhere": "Already working at another store?",
+    "elsewhereHint": "Choose the person; no need to add them again.",
+    "elsewhereTitle": "Staff of other stores",
+    "moveTitle": "{name} no longer works at {stores}?",
+    "moveBody": "They can no longer sign in at {stores}.",
+    "moveConfirm": "Remove from store",
+    "moveToTitle": "Move {name} to {stores}?",
+    "moveToConfirm": "Move",
+    "moved": "{name} now works at {stores}.",
+    "movePhone": "Their own phone, if registered there, must be registered again.",
+    "heldAt": "At {store}: {held}",
+    "placeAdds": "Will be added",
+    "placeLeaves": "No longer works here",
+    "bringTitle": "Add to {store}",
+    "bringConfirm": "Add",
+    "elsewhereSearch": "Search a name or store",
+    "elsewhereNone": "No staff member by that name."
   },
   "pc": {
     "pickPrinter": "Pick a printer",

@@ -18,8 +18,17 @@ function OneToast({ shown }: { readonly shown: ShownToast }): React.JSX.Element 
           ? translateFailure(refusalKeyOf(shown.failed) ?? errorCodeOrUnexpected(shown.failed))
           : shown.message
       }
-      actionLabel={failed || shown.undo === undefined ? undefined : t('core.action.undo')}
-      onAction={failed ? undefined : shown.undo}
+      detail={failed ? undefined : shown.detail}
+      actionLabel={
+        failed
+          ? undefined
+          : shown.undo !== undefined
+            ? t('core.action.undo')
+            : shown.open !== undefined
+              ? t('core.action.view')
+              : undefined
+      }
+      onAction={failed ? undefined : (shown.undo ?? shown.open)}
       busy={shown.undoing}
       onDismiss={shown.dismiss}
       dismissLabel={t('core.action.close')}

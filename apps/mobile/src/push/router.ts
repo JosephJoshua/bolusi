@@ -54,7 +54,9 @@ export interface PushRouteRequest {
   readonly approvalRequestId?: string;
   /** Its store: Perlu dicek opens it first when another one is shown (a store visit). */
   readonly approvalStoreId?: string;
-  /** The store of the servisan, link order or booking below. */
+  /** The person's own request that was answered: the record it was about opens (route `home`). */
+  readonly answeredRequestId?: string;
+  /** The store of that answered request, or of the servisan, link order or booking below. */
   readonly storeId?: string;
   /** A servisan whose awaited part came in, which Servisan opens (route `home`). */
   readonly ticketId?: string;
@@ -99,6 +101,10 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
         approvalRequestId: requestId,
         ...(storeId === undefined ? {} : { approvalStoreId: storeId }),
       };
+    }
+    case 'answers': {
+      const { requestId, ...store } = nav.params;
+      return { route: 'home', answeredRequestId: requestId, ...store };
     }
     case 'servisan':
     case 'bookings':

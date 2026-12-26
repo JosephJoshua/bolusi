@@ -32,6 +32,7 @@ import type { z } from 'zod';
 import { SEES_DRAWER } from '../auth/permissions.js';
 import { dayStart } from './catalog.js';
 import { ToolRefusal, type AskRead, type ToolRun } from './tool-kit.js';
+import { movedAwayFrom } from '../identity/departures.js';
 import { serverWords } from '../words.js';
 
 const DAY_MS = 86_400_000;
@@ -145,12 +146,20 @@ export function appReads({ db, person }: ToolRun): AppReads {
   };
 }
 
-/** People no longer active, as Gaji and a past month's Absensi still name them. */
-export async function formerStaff(db: TenantDb): Promise<Staff[]> {
+/**
+ * People no longer active and those who moved from `storeId` to another store, as its Gaji and a
+ * past month's Absensi still name them.
+ */
+export async function formerStaff(db: TenantDb, storeId: string): Promise<Staff[]> {
+  const moved = await movedAwayFrom(db, storeId);
   return db
     .selectFrom('users')
     .select(['id', 'name'])
-    .where('status', '=', 'deactivated')
+    .where((eb) =>
+      moved.length === 0
+        ? eb('status', '=', 'deactivated')
+        : eb.or([eb('status', '=', 'deactivated'), eb('id', 'in', moved)]),
+    )
     .where('isSystem', '=', false)
     .orderBy('name')
     .execute();

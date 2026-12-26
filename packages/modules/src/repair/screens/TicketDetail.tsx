@@ -161,7 +161,12 @@ import {
 } from './parts.js';
 import { usePhotoBrowser } from './photos.js';
 import { TicketVideoSection } from './video.js';
-import { useDueReviewLink, useStoreDisplayName, useUncollectedLimit } from '../runtime.js';
+import {
+  useDueReviewLink,
+  useHolderLeft,
+  useStoreDisplayName,
+  useUncollectedLimit,
+} from '../runtime.js';
 import { PrintStep } from './PrintStep.js';
 import { CorrectDetailsStep } from './CorrectDetailsStep.js';
 import { tm } from '../../money/i18n.js';
@@ -311,6 +316,7 @@ export function TicketDetail({
   const storeName = useStoreDisplayName();
   const uncollectedLimit = useUncollectedLimit();
   const reviewLink = useDueReviewLink(ticketId, now());
+  const holderLeft = useHolderLeft(ticket?.technicianId ?? null);
   const limitDays = uncollectedLimit.status === 'ready' ? uncollectedLimit.data.days : null;
   // An open step holding photos asks before it is dropped (header back, hardware back).
   const stepGuardRef = useRef<DiscardGuard | null>(null);
@@ -784,6 +790,7 @@ export function TicketDetail({
     offersClaim: onStartClaim !== undefined,
     reviewLink,
     uncollectedLimit: limitDays,
+    holderLeft,
     waitingAsks:
       query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.limitOf) : [],
   });

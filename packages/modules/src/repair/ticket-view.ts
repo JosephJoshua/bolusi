@@ -287,6 +287,8 @@ export function ticketPageActions(
     readonly uncollectedLimit: number | null;
     /** The approval kinds asked about this servisan that wait for someone else's answer. */
     readonly waitingAsks?: readonly string[];
+    /** Whoever holds it no longer repairs here, so it waits to be given out as if nobody did. */
+    readonly holderLeft?: boolean;
   },
 ): TicketPageActions {
   if (ticket === undefined) {
@@ -311,7 +313,11 @@ export function ticketPageActions(
     ticket.failedMessage !== null && (kind === 'ready' || kind === 'priceChange') ? kind : null;
   return {
     actions,
-    layout: arrangeTicketActions(actions, ticket, scope.userId),
+    layout: arrangeTicketActions(
+      actions,
+      scope.holderLeft === true ? { ...ticket, technicianId: null } : ticket,
+      scope.userId,
+    ),
     messageKind: untold === null ? kind : null,
     untold,
     claimAction: scope.offersClaim ? warrantyClaimAction(ticket, can, scope.now) : null,

@@ -27,7 +27,7 @@ import {
 } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
-import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from './read-set.js';
+import { deviceReadSet, ownerLeft, personalDeviceReadSet, personExtraReadSet } from './read-set.js';
 
 /** The token-authenticated device pulling (api/00 §3; store null = system/tenant-scoped device). */
 export interface PullIdentity {
@@ -267,6 +267,16 @@ export async function runPull(
       storeId: identity.storeId,
       personalUserId: device?.personalUserId ?? null,
     };
+    // The cursor stays where it is, so if they come back the phone goes on from there.
+    if (pulling !== undefined && (await ownerLeft(db, identity.tenantId, readDevice))) {
+      return {
+        ops: [],
+        nextCursor: request.cursor,
+        hasMore: false,
+        serverTime: deps.now(),
+        readSet: [],
+      };
+    }
     const person = pulling?.personUserId;
     const visit = person === undefined ? undefined : pulling?.visitStoreId;
     const storeId = visit ?? identity.storeId;

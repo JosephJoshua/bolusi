@@ -479,6 +479,11 @@
     "unrepairable": "Can’t be repaired",
     "outside": "Outside repair"
   },
+  "leaver": {
+    "before": "Was with {name}",
+    "servisan": "{count, plural, one {# repair of theirs goes} other {# repairs of theirs go}} back to “Unassigned”.",
+    "kasbon": "Kasbon of {amount} is not paid back."
+  },
   "ticket": {
     "history": "History",
     "lastNote": "Last note",
@@ -1270,6 +1275,11 @@
     "undoHandoverAfter": "The handover is taken back. Once approved, the phone is back in the store and payments stay recorded.",
     "freeHandover": "List price given free",
     "freeHandoverAfter": "Once approved, the counter may hand the phone over free."
+  },
+  "answered": {
+    "approved": "Approved: {what}",
+    "rejected": "Rejected: {what}",
+    "several": "{count} of your requests were answered."
   },
   "basics": {
     "title": "Finish the store details",

@@ -16,7 +16,8 @@ export function ConfirmDialog({
 }: {
   readonly open: boolean;
   readonly title: string;
-  readonly message: string;
+  /** Several are drawn as a paragraph each. */
+  readonly message: string | readonly string[];
   readonly confirmLabel: string;
   readonly cancelLabel: string;
   readonly closeLabel: string;
@@ -30,7 +31,15 @@ export function ConfirmDialog({
       open={open}
       onRequestClose={onCancel}
       title={title}
-      description={message}
+      description={
+        typeof message === 'string'
+          ? message
+          : message.map((line) => (
+              <span key={line} className="mt-2 block first:mt-0">
+                {line}
+              </span>
+            ))
+      }
       closeLabel={closeLabel}
       size="sm"
       testId={testId}

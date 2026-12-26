@@ -18,6 +18,11 @@ export type PushNavigation =
       readonly screen: 'approvals';
       readonly params: { readonly requestId: string; readonly storeId?: string };
     }
+  /** The person's own request was answered: what it was about. */
+  | {
+      readonly screen: 'answers';
+      readonly params: { readonly requestId: string; readonly storeId?: string };
+    }
   | {
       readonly screen: 'servisan';
       readonly params: { readonly ticketId: string; readonly storeId?: string };
@@ -67,6 +72,9 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
   }
   if (d['route'] === 'approvals' && typeof params['requestId'] === 'string') {
     return { screen: 'approvals', params: { requestId: params['requestId'], ...store } };
+  }
+  if (d['route'] === 'answers' && typeof params['requestId'] === 'string') {
+    return { screen: 'answers', params: { requestId: params['requestId'], ...store } };
   }
   if (d['route'] === 'servisan' && typeof params['ticketId'] === 'string') {
     return { screen: 'servisan', params: { ticketId: params['ticketId'], ...store } };

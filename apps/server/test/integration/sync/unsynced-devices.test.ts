@@ -5,6 +5,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { nodeHubScheduler, RealtimeHub } from '../../../src/realtime/hub.js';
+import { uuidv7 } from '../../../src/uuidv7.js';
 import { makeSyncHarness, type SyncHarness } from './helpers.js';
 
 let h: SyncHarness;
@@ -85,4 +86,38 @@ test('is asked only by who may deactivate them', async () => {
   const other = await ask(h.controlAuth(stranger.world.tenantId, stranger.world.userId), kasir);
   // Another business's person is not found, as deactivating them would be.
   expect(other.status).toBe(404);
+});
+
+test('says what they still hold at each store, and only to who may read it', async () => {
+  const pc = await h.seedDevice(9309);
+  const { tenantId, storeId, userId: ownerId } = pc.world;
+  const kasir = await staffOf(tenantId);
+  await h.db
+    .insertInto('payAdvances')
+    .values({
+      tenantId,
+      storeId,
+      id: uuidv7(),
+      userId: kasir,
+      amount: '200000',
+      account: 'cash',
+      reason: 'Sekolah anak',
+      installment: '0',
+      createdAt: String(h.clock.now()),
+      createdBy: ownerId,
+    })
+    .execute();
+  const holds = async () => {
+    const res = await ask(h.controlAuth(tenantId, ownerId), kasir);
+    return ((await res.json()) as { holds: unknown }).holds;
+  };
+  expect(await holds()).toEqual([
+    { storeId, storeName: expect.any(String), servisan: 0, kasbon: 200_000 },
+  ]);
+  await h.db
+    .deleteFrom('rolePermissions')
+    .where('tenantId', '=', tenantId)
+    .where('permissionId', '=', 'pay.advances')
+    .execute();
+  expect(await holds()).toEqual([]);
 });

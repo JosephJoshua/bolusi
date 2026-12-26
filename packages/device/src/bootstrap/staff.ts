@@ -8,7 +8,8 @@ import {
   type StaffAdminPort,
   type StaffDirectory,
   type StaffDraft,
-  type UnsyncedDevice,
+  type LeavingCheck,
+  type Workplaces,
 } from '@bolusi/core';
 import type {
   AuditPage,
@@ -26,10 +27,9 @@ export interface StaffControls {
   /** Each resolves once the server applied the change and this phone's directory caught up;
    *  each REJECTS with a `StaffAdminError`. */
   readonly onCreate: (draft: StaffDraft) => Promise<{ readonly userId: string }>;
-  readonly onUpdate: (
-    userId: string,
-    change: { readonly name?: string; readonly roleIds?: readonly string[] },
-  ) => Promise<void>;
+  readonly onUpdate: (userId: string, change: StaffChange) => Promise<void>;
+  /** Where people work, for moving them; null in a business with one store. */
+  readonly workplaces: () => Promise<StaffWorkplaces | null>;
   readonly onSetActive: (userId: string, active: boolean) => Promise<void>;
   /** The signed-in user may set limited roles' amounts at this store (`auth.limit_manage`). */
   readonly canSetLimits: boolean;
@@ -45,8 +45,8 @@ export interface StaffControls {
   readonly loadStores: () => Promise<BusinessStores>;
   readonly onAddStore: (name: string, kind: StoreKind) => Promise<{ readonly storeId: string }>;
   readonly onRenameStore: (storeId: string, name: string) => Promise<void>;
-  /** Before deactivating someone: store devices that may still hold their unsent work. */
-  readonly unsyncedDevices: (userId: string) => Promise<readonly UnsyncedDevice[]>;
+  /** Before someone leaves a store: devices that may hold their unsent work, and what they hold. */
+  readonly beforeLeaving: (userId: string) => Promise<LeavingCheck>;
   /** Work of people who have since left, waiting in Perlu dicek, and the owner's answer to it. */
   readonly heldWork: HeldWorkControls;
   /** Someone's sign-in for the web app: read it, give one, or take it away. */
@@ -72,6 +72,19 @@ export interface HeldWorkControls {
     group: Pick<HeldWorkGroup, 'deviceId' | 'userId' | 'storeId'>,
     decision: 'accept' | 'decline',
   ) => Promise<HeldWorkDecided>;
+}
+
+/** What changed about a person; anything left out stays. */
+export interface StaffChange {
+  readonly name?: string;
+  readonly roleIds?: readonly string[];
+  /** Every store they work at from now on. */
+  readonly storeIds?: readonly string[];
+}
+
+/** Where people work, read live, and which store this device is at. */
+export interface StaffWorkplaces extends Workplaces {
+  readonly homeStoreId: string;
 }
 
 /** What the role editor changes about a role; anything left out stays. */
@@ -119,6 +132,11 @@ export function createStaffControls(deps: StaffControlsDeps): StaffControls {
     },
     onUpdate: async (userId, change) =>
       thenRefresh(deps.port.update({ actingUserId: context().actingUserId, userId, ...change })),
+    workplaces: async () => {
+      const { actingUserId, storeId } = context();
+      if ((await deps.loadStores()).stores.length < 2) return null;
+      return { ...(await deps.port.workplaces({ actingUserId })), homeStoreId: storeId };
+    },
     onSetActive: async (userId, active) =>
       thenRefresh(deps.port.setActive({ actingUserId: context().actingUserId, userId, active })),
     canSetLimits: deps.canSetLimits,
@@ -141,8 +159,8 @@ export function createStaffControls(deps: StaffControlsDeps): StaffControls {
       thenRefresh(deps.port.addStore({ actingUserId: context().actingUserId, name, kind })),
     onRenameStore: async (storeId, name) =>
       thenRefresh(deps.port.renameStore({ actingUserId: context().actingUserId, storeId, name })),
-    unsyncedDevices: async (userId) =>
-      deps.port.unsyncedDevices({ actingUserId: context().actingUserId, userId }),
+    beforeLeaving: async (userId) =>
+      deps.port.beforeLeaving({ actingUserId: context().actingUserId, userId }),
     webLogin: {
       read: async (userId) =>
         (await deps.port.webLogin({ actingUserId: context().actingUserId, userId }))

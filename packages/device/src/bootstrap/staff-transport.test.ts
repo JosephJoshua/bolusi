@@ -152,15 +152,39 @@ describe('the staff wire', () => {
     expect(sent(doFetch).url).toBe('https://api.example.com/v1/users/u-1/reactivate');
   });
 
+  test('moves someone by naming every store they work at, and reads where people work', async () => {
+    const id = '0196a000-0000-7000-8000-000000000002';
+    const store = { id, name: 'Toko B', kind: 'store' };
+    const doFetch = vi.fn(async () =>
+      jsonResponse(200, {
+        stores: [store],
+        people: [{ userId: id, name: 'Rina', roleIds: [id], storeIds: [id] }],
+      }),
+    );
+    const port = admin(doFetch as unknown as typeof fetch);
+    await port.update({ actingUserId: 'u-owner', userId: 'u-1', storeIds: ['s-2'] });
+    expect(sent(doFetch).body).toEqual({ storeIds: ['s-2'] });
+    doFetch.mockClear();
+    await expect(port.workplaces({ actingUserId: 'u-owner' })).resolves.toEqual({
+      stores: [store],
+      people: [{ id, name: 'Rina', roleIds: [id], storeIds: [id] }],
+    });
+    expect(sent(doFetch).url).toBe('https://api.example.com/v1/users/workplaces');
+  });
+
   test('asks which store devices may hold someone’s unsent work, and maps them', async () => {
     const pc = '0196a000-0000-7000-8000-000000000001';
     const doFetch = vi.fn(async () =>
-      jsonResponse(200, { devices: [{ deviceId: pc, name: 'Kasir depan', lastContactAt: 5 }] }),
+      jsonResponse(200, {
+        devices: [{ deviceId: pc, storeId: pc, name: 'Kasir depan', lastContactAt: 5 }],
+        holds: [{ storeId: pc, storeName: 'Toko A', servisan: 2, kasbon: 0 }],
+      }),
     );
     const port = admin(doFetch as unknown as typeof fetch);
-    await expect(port.unsyncedDevices({ actingUserId: 'u-owner', userId: 'u-1' })).resolves.toEqual(
-      [{ id: pc, name: 'Kasir depan', lastContactAt: 5 }],
-    );
+    await expect(port.beforeLeaving({ actingUserId: 'u-owner', userId: 'u-1' })).resolves.toEqual({
+      devices: [{ id: pc, storeId: pc, name: 'Kasir depan', lastContactAt: 5 }],
+      holds: [{ storeId: pc, storeName: 'Toko A', servisan: 2, kasbon: 0 }],
+    });
     expect(sent(doFetch)).toMatchObject({
       url: 'https://api.example.com/v1/users/u-1/unsynced-devices',
       method: 'GET',

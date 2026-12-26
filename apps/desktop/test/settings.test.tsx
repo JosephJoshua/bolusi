@@ -122,6 +122,8 @@ const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
 async function typePin(pin: string): Promise<void> {
   for (const key of pin) fireEvent.keyDown(window, { key });
   await new Promise((resolve) => setTimeout(resolve, 110));
+  // The next step's pad is drawn empty in the same render that takes this PIN.
+  await waitFor(() => expect(document.querySelector('[data-filled="6"]')).toBeNull());
 }
 
 /** The colleagues' pages, which are Tim's Karyawan rather than Pengaturan's. */
@@ -402,9 +404,10 @@ describe('Settings on the PC', () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     core.answers['staff.list'] = () => DIRECTORY;
     const lastContactAt = new Date(2026, 11, 9, 8, 12).getTime();
-    core.answers['staff.unsyncedDevices'] = () => [
-      { id: 'd-pc', name: 'Komputer kasir', lastContactAt },
-    ];
+    core.answers['staff.beforeLeaving'] = () => ({
+      devices: [{ id: 'd-pc', storeId: 's-1', name: 'Komputer kasir', lastContactAt }],
+      holds: [],
+    });
     core.answers['staff.setActive'] = () => undefined;
     renderApp();
     await openSettings('staff');
@@ -415,9 +418,85 @@ describe('Settings on the PC', () => {
       expect(confirm.textContent).toContain('Komputer kasir belum disinkronkan sejak'),
     );
     expect(confirm.textContent).toContain('Karyawan ini tidak bisa masuk lagi');
-    expect(callsTo('staff.unsyncedDevices')).toEqual([[OWNER.id, TECH.id]]);
+    expect(callsTo('staff.beforeLeaving')).toEqual([[OWNER.id, TECH.id]]);
     fireEvent.click(within(confirm).getByRole('button', { name: 'Nonaktifkan' }));
     await waitFor(() => expect(callsTo('staff.setActive')).toEqual([[OWNER.id, TECH.id, false]]));
+  });
+
+  describe('with two stores', () => {
+    const WORKPLACES = {
+      homeStoreId: 's-1',
+      stores: [
+        { id: 's-1', name: 'Toko Sorong' },
+        { id: 's-2', name: 'Toko Manokwari' },
+      ],
+      people: [
+        { id: TECH.id, name: TECH.name, roleIds: ['r-tech'], storeIds: ['s-1'] },
+        { id: 'u-far', name: 'Melki Wonda', roleIds: ['r-tech'], storeIds: ['s-2'] },
+      ],
+    };
+    beforeEach(() => {
+      core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+      core.answers['staff.list'] = () => DIRECTORY;
+      core.answers['staff.workplaces'] = () => WORKPLACES;
+      core.answers['staff.update'] = () => undefined;
+    });
+
+    it('moves someone to the other store after saying what that takes, and only its own devices', async () => {
+      const device = (id: string, storeId: string, name: string) => ({
+        id,
+        storeId,
+        name,
+        lastContactAt: null,
+      });
+      core.answers['staff.beforeLeaving'] = () => ({
+        devices: [
+          device('d-1', 's-1', 'Komputer Sorong'),
+          device('d-2', 's-2', 'Komputer Manokwari'),
+        ],
+        holds: [],
+      });
+      renderApp();
+      await openSettings('staff');
+      fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${TECH.id}`));
+      fireEvent.click(
+        within(await screen.findByTestId('desktop.staff.place.s-1')).getByRole('checkbox'),
+      );
+      fireEvent.click(await screen.findByTestId('desktop.staff.edit.save'));
+      // Nobody is left without a place to work.
+      expect((await screen.findByTestId('desktop.staff.places')).textContent).toContain(
+        'Pilih tempat kerja dulu.',
+      );
+      fireEvent.click(within(screen.getByTestId('desktop.staff.place.s-2')).getByRole('checkbox'));
+      fireEvent.click(screen.getByTestId('desktop.staff.edit.save'));
+      const confirm = await screen.findByTestId('desktop.staff.moveConfirm');
+      await waitFor(() => expect(confirm.textContent).toContain('Komputer Sorong belum pernah'));
+      expect(confirm.textContent).not.toContain('Komputer Manokwari');
+      expect(callsTo('staff.update')).toEqual([]);
+      expect(confirm.textContent).toContain(`Pindahkan ${TECH.name} ke Toko Manokwari?`);
+      fireEvent.click(within(confirm).getByRole('button', { name: 'Pindahkan' }));
+      await waitFor(() =>
+        expect(callsTo('staff.update')).toEqual([[OWNER.id, TECH.id, { storeIds: ['s-2'] }]]),
+      );
+      await screen.findByText(`${TECH.name} sekarang bekerja di Toko Manokwari.`);
+    });
+
+    it('has someone of the other store work here too, without adding them again', async () => {
+      renderApp();
+      await openSettings('staff');
+      fireEvent.click(await screen.findByTestId('desktop.settings.staff.add'));
+      fireEvent.click(await screen.findByTestId('desktop.staff.elsewhere'));
+      const row = await screen.findByTestId('desktop.staff.elsewhere.u-far');
+      expect(row.textContent).toContain('Toko Manokwari');
+      fireEvent.click(row);
+      fireEvent.click(await screen.findByTestId('desktop.staff.edit.save'));
+      await waitFor(() =>
+        expect(callsTo('staff.update')).toEqual([
+          [OWNER.id, 'u-far', { storeIds: ['s-2', 's-1'] }],
+        ]),
+      );
+      expect(callsTo('staff.create')).toEqual([]);
+    });
   });
 
   it('adds a person, offers their first PIN, and says when the PC is offline', async () => {

@@ -2217,6 +2217,24 @@ earns and pays the other.
 - Both stores count the repair as revenue, so adding stores together counts it twice; profit does not,
   once it is paid.
 
+## Staff, their requests and their work (2026-12-25)
+
+Agreed with the owner on 2026-12-25 ("Yes, all three").
+
+- **Someone who leaves:** the servisan they hold count as nobody's, in "Belum ada teknisi", with
+  "Sebelumnya {name}". Deactivating them first says how many, and any kasbon they still owe.
+- **An answered request:** whoever asked is told on any page who answered, what for and why, with
+  "Lihat" to its servisan or sale. The phone notification (and Windows, when Bolusi is behind another
+  program) says only that there is an answer. On a shared device it waits until they sign in again.
+- **Staff between stores:** an owner moves someone to another store, or lets them work at two, under
+  "Tempat kerja" on their page in Karyawan; "Sudah bekerja di toko lain?" on Tambah karyawan brings
+  someone here instead of adding them twice. Only among stores the owner runs. Their jabatan, PIN and
+  history go with them; gaji is set in each store. Leaving a store asks first and says what they
+  still hold, at their other stores too. The old store keeps their name on its records and settles
+  their last pay as it does for someone deactivated, but expects neither attendance nor a month's pay
+  for the time they work elsewhere. Their own phone gets nothing new from it. What they made there
+  before leaving and synced later waits in Perlu dicek.
+
 ## Barang, Belanja and Gudang: prices and losses (2026-12-25)
 
 The owner chose these six from the audit's list of what was missing.

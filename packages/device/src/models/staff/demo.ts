@@ -7,12 +7,14 @@ import {
   StaffAdminError,
   type StaffDirectory,
   type StoreName,
+  type LeavingCheck,
   type UnsyncedDevice,
+  type WorkplacePerson,
 } from '@bolusi/core';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
 import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
 
-import type { HeldWorkControls, StaffControls } from '../../bootstrap/staff.js';
+import type { HeldWorkControls, StaffControls, StaffWorkplaces } from '../../bootstrap/staff.js';
 
 import { createDemoAuditLog } from './audit-demo.js';
 
@@ -130,6 +132,73 @@ export function createDemoStores(
   };
 }
 
+/** What someone of the demo's other stores still holds there, asked as they leave it. */
+export function demoHeldElsewhere(userId: string): LeavingCheck['holds'] {
+  return userId === 'u-demo-away-1'
+    ? [
+        {
+          storeId: 'st-demo-jayapura',
+          storeName: 'Toko Jayapura Abepura',
+          servisan: 2,
+          kasbon: 350_000,
+        },
+      ]
+    : [];
+}
+
+/** Two people of the business's other stores, and who of `members` works where, kept in memory. */
+export function createDemoWorkplaces(
+  loadStores: StaffControls['loadStores'],
+  members: () => StaffDirectory['members'],
+  technicianRole = 'r-technician',
+): {
+  readonly read: () => Promise<StaffWorkplaces>;
+  /** Apply a change of stores; the members here after it, or null when nobody came or went. */
+  readonly move: (
+    userId: string,
+    storeIds: readonly string[] | undefined,
+    keysOf: (roleIds: readonly string[]) => readonly string[],
+  ) => StaffDirectory['members'] | null;
+} {
+  const at = new Map<string, readonly string[]>();
+  let homeId = '';
+  let away: readonly WorkplacePerson[] = [
+    { id: 'u-demo-away-1', name: 'Melki Wonda', roleIds: [technicianRole], storeIds: [] },
+    { id: 'u-demo-away-2', name: 'Novita Karubaba', roleIds: [technicianRole], storeIds: [] },
+  ];
+  const read = async (): Promise<StaffWorkplaces> => {
+    const { homeStoreId, stores } = await loadStores();
+    homeId = homeStoreId ?? '';
+    const other = stores.find((store) => store.id !== homeId)?.id ?? homeId;
+    const here = members()
+      .filter((member) => member.active)
+      .map(({ id, name, roleIds }) => ({ id, name, roleIds, storeIds: at.get(id) ?? [homeId] }));
+    const elsewhere = away.map((one) => ({ ...one, storeIds: at.get(one.id) ?? [other] }));
+    return { homeStoreId: homeId, stores, people: [...here, ...elsewhere] };
+  };
+  return {
+    read,
+    move: (userId, storeIds, keysOf) => {
+      if (storeIds === undefined) return null;
+      at.set(userId, storeIds);
+      const here = members().find((member) => member.id === userId);
+      const comes = away.find((one) => one.id === userId);
+      if (here !== undefined && !storeIds.includes(homeId)) {
+        away = [...away, { id: here.id, name: here.name, roleIds: here.roleIds, storeIds }];
+        return members().filter((member) => member.id !== userId);
+      }
+      if (comes === undefined || !storeIds.includes(homeId)) return null;
+      away = away.filter((one) => one.id !== userId);
+      const { id, name, roleIds } = comes;
+      const roleKeys = keysOf(roleIds);
+      return [
+        ...members(),
+        { id, name, active: true, roleIds, roleKeys, owner: false, hasPin: true },
+      ];
+    },
+  };
+}
+
 const NO_LIMITS = { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 };
 
 const DEMO_ROLES: StaffDirectory['roles'] = [
@@ -185,6 +254,8 @@ export function createDemoStaff({
     owner: roleKey.endsWith('owner'),
     hasPin: true,
   }));
+  const stores = createDemoStores(home, wait);
+  const places = createDemoWorkplaces(stores.loadStores, () => members);
   const webLogins = new Map<string, string>();
   const keysOf = (roleIds: readonly string[]): string[] =>
     roleIds.flatMap((id) => roles.find((role) => role.id === id)?.key ?? []);
@@ -214,8 +285,10 @@ export function createDemoStaff({
       ];
       return { userId };
     },
-    onUpdate: async (userId, { name, roleIds }) => {
+    workplaces: places.read,
+    onUpdate: async (userId, { name, roleIds, storeIds }) => {
       await wait();
+      members = places.move(userId, storeIds, keysOf) ?? members;
       changeMember(userId, {
         ...(name === undefined ? {} : { name }),
         ...(roleIds === undefined ? {} : { roleIds, roleKeys: keysOf(roleIds) }),
@@ -225,7 +298,8 @@ export function createDemoStaff({
       await wait();
       changeMember(userId, { active });
     },
-    unsyncedDevices: () => Promise.resolve(unsynced),
+    beforeLeaving: (userId) =>
+      Promise.resolve({ devices: unsynced, holds: demoHeldElsewhere(userId) }),
     heldWork: createDemoHeldWork(now, wait),
     auditLog: createDemoAuditLog(now, wait),
     webLogin: {
@@ -242,7 +316,7 @@ export function createDemoStaff({
         webLogins.delete(userId);
       },
     },
-    ...createDemoStores(home, wait),
+    ...stores,
     canSetLimits: true,
     onSetLimits: async (roleId, limits) => {
       await wait();

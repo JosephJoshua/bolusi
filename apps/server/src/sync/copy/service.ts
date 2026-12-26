@@ -27,7 +27,7 @@ import { zCopyHead, type CopyOffer, type PullRequest, type PullResponse } from '
 import { sql } from 'kysely';
 
 import { runPull, type PullDeps } from '../pull.js';
-import { deviceReadSet } from '../read-set.js';
+import { deviceReadSet, ownerLeft } from '../read-set.js';
 import { copyPartFile, copyPartsDir, type BuiltCopy, type CopyBuildJob } from './builder.js';
 import type { FromCopyWorker, ToCopyWorker } from './worker.js';
 
@@ -188,8 +188,8 @@ export class CopyService {
     this.#runner = deps.runBuild ?? workerBuildRunner();
   }
 
-  /** What this device would pull, and the builder that folds it. */
-  async #scope(device: CopyDevice): Promise<Scope> {
+  /** What this device would pull, and the builder that folds it; null when it gets nothing more. */
+  async #scope(device: CopyDevice): Promise<Scope | null> {
     const { tenantId, storeId } = device;
     const readSet = await this.#deps.pull.forTenant(tenantId, async (db) => {
       const row = await db
@@ -197,13 +197,11 @@ export class CopyService {
         .select(['personalUserId'])
         .where('id', '=', device.deviceId)
         .executeTakeFirst();
-      return deviceReadSet(
-        db,
-        tenantId,
-        { storeId, personalUserId: row?.personalUserId ?? null },
-        this.#deps.pull.readScope,
-      );
+      const reads = { storeId, personalUserId: row?.personalUserId ?? null };
+      if (await ownerLeft(db, tenantId, reads)) return null;
+      return deviceReadSet(db, tenantId, reads, this.#deps.pull.readScope);
     });
+    if (readSet === null) return null;
     const sorted = [...readSet].sort();
     const key = createHash('sha256')
       .update(JSON.stringify([tenantId, storeId, sorted]))
@@ -369,6 +367,7 @@ export class CopyService {
       if ((await this.#newest(device.tenantId)) < (this.#deps.minChanges ?? COPY_MIN_CHANGES))
         return;
       const scope = await this.#scope(device);
+      if (scope === null) return;
       const builder = await this.#builder(scope);
       const newest = builder.ready[0];
       const age = newest === undefined ? Infinity : now - newest.builtAt;
@@ -385,6 +384,7 @@ export class CopyService {
       return { status: 'unavailable' };
     }
     const scope = await this.#scope(device);
+    if (scope === null) return { status: 'unavailable' };
     const builder = await this.#builder(scope);
     const newest = builder.ready[0];
     const age = newest === undefined ? Infinity : this.#deps.now() - newest.builtAt;
@@ -410,6 +410,7 @@ export class CopyService {
    */
   async part(device: CopyDevice, copyId: string, part: number): Promise<Uint8Array | null> {
     const scope = await this.#scope(device);
+    if (scope === null) return null;
     const copy = (await this.#builder(scope)).ready.find((ready) => ready.copyId === copyId);
     if (copy === undefined || !Number.isInteger(part) || part < 0 || part >= copy.parts)
       return null;

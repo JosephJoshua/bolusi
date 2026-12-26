@@ -315,7 +315,12 @@ async function readPayMonth(
   at: number,
 ): Promise<PayMonthDue> {
   const ids = (some: readonly PayPerson[]) => some.map((person) => person.id);
-  return (await rt.query('payMonthDue', { userIds: ids(people), former: ids(former), at }))
+  const away = Object.fromEntries(
+    [...people, ...former].flatMap((person) =>
+      person.away === undefined ? [] : [[person.id, [...person.away]]],
+    ),
+  );
+  return (await rt.query('payMonthDue', { userIds: ids(people), former: ids(former), away, at }))
     .rows[0]!;
 }
 
@@ -433,12 +438,19 @@ export function usePersonPay(userId: string, now: () => number) {
   const pay = usePayQuery(async (rt): Promise<PersonPay> => {
     if (can.view) {
       const at = now();
-      const due = await readPayMonth(rt, await payeesOf(rt), await rt.formerStaff(), at);
-      const month = monthsById(due)[userId];
+      const [people, former] = [await payeesOf(rt), await rt.formerStaff()];
+      const month = monthsById(await readPayMonth(rt, people, former, at))[userId];
+      const away = [...people, ...former].find((person) => person.id === userId)?.away;
       return {
         kind: 'statement',
-        statement: (await rt.query('payPerson', { userId, at, ...(month ? { month } : {}) }))
-          .rows[0]!,
+        statement: (
+          await rt.query('payPerson', {
+            userId,
+            at,
+            ...(month ? { month } : {}),
+            ...(away ? { away: [...away] } : {}),
+          })
+        ).rows[0]!,
       };
     }
     return { kind: 'kasbon', kasbon: (await rt.query('kasbon', { userId })).rows[0]! };
