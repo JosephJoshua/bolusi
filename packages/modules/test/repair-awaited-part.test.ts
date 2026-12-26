@@ -15,7 +15,11 @@ import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { itemReordersHandler, waitedItemsHandler } from '../src/inventory/queries.js';
 import { REPAIR_PERMISSION } from '../src/repair/constants.js';
 import { lowStockLines, sendLineCaption } from '../src/inventory/transfers/request-forms.js';
-import { awaitedPart, ticketsAwaitingParts } from '../src/repair/awaited-part.js';
+import {
+  awaitedPart,
+  ticketsAwaitingParts,
+  ticketsWaitingForParts,
+} from '../src/repair/awaited-part.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -58,6 +62,33 @@ describe('Tunggu sparepart naming a part', () => {
     await h.run('startWork', { ticketId, beforePhotos: [] }, h.technicianId);
     expect(awaitedPart(await detail(h, ticketId))).toBeNull();
     expect(await ticketsAwaitingParts(h.db as never, scope(h), [itemId])).toEqual([]);
+  });
+
+  test('a part it took since is not ordered again; one that turned out broken is', async () => {
+    const { h, itemId, ticketId } = await setup(9311);
+    const { ticketNumber } = (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0];
+    const use = { kind: 'repair_ticket' as const, id: ticketId, label: ticketNumber as string };
+    const move = (name: 'takePart' | 'putBackPart', input: object) =>
+      h.runInventory(name, { itemId, qty: 1, use, ...input } as never, h.technicianId);
+    await h.runInventory('countStock', { counts: [{ itemId, counted: 3 }] }, h.storeOwnerId);
+    // The one it took before it paused did not do.
+    await move('takePart', {});
+    h.advance(60_000);
+    const part = { itemId, name: 'IC power Redmi Note 12' };
+    await h.run('markWaitingForParts', { ticketId, note: '', part }, h.technicianId);
+    const waiting = async () => (await ticketsWaitingForParts(h.db as never, scope(h))).length;
+    expect(await waiting()).toBe(1);
+    h.advance(60_000);
+    await move('takePart', {});
+    expect(await waiting()).toBe(0);
+    const dead = { rusak: true, note: 'Mati', cause: 'supplier' };
+    // The one from before the pause goes back: it has its new one still.
+    await move('putBackPart', dead);
+    expect(await waiting()).toBe(0);
+    await move('putBackPart', dead);
+    expect(await waiting()).toBe(1);
+    await move('takePart', {});
+    expect(await waiting()).toBe(0);
   });
 
   test('a pause with only a note names no part, as before', async () => {

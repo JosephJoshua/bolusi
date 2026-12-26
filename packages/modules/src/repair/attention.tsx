@@ -33,7 +33,7 @@ import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/a
 import { kasbonWith } from '../pay/forms.js';
 import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
-import type { ApprovalDescription } from '../approvals/copy.js';
+import { approvalBeyondLimit, type ApprovalDescription } from '../approvals/copy.js';
 import {
   accountLabel,
   dayStart as storeDayStart,
@@ -183,6 +183,13 @@ export async function readApprovals(
 
 const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
 
+/** Those this person may allow. One above their limit waits for an owner: they may only refuse it. */
+export const requestsToAnswer = (
+  requests: readonly ApprovalRow[],
+  limitOf: RepairRuntime['approvals']['limitOf'],
+): readonly ApprovalRow[] =>
+  requests.filter((row) => row.canDecide && approvalBeyondLimit(row, limitOf) === null);
+
 /**
  * How many approval requests wait for this person's answer, kept live: the count on Perlu dicek,
  * shown wherever they are in the app, since a colleague and a customer wait at the counter for it.
@@ -193,7 +200,8 @@ export function useRequestsWaiting(runtime: RepairRuntime | null): number {
     async () =>
       runtime === null
         ? 0
-        : (await readApprovals(runtime, Date.now())).filter((row) => row.canDecide).length,
+        : requestsToAnswer(await readApprovals(runtime, Date.now()), runtime.approvals.limitOf)
+            .length,
     'requestsWaiting',
   );
   return state.status === 'ready' ? state.data : 0;

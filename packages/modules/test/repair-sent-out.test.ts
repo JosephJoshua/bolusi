@@ -310,6 +310,17 @@ describe('two devices record the same return without hearing each other', () => 
       expect((await h.query('outsideJobs', { ticketId }, h.cashierId)).rows).toMatchObject([
         { price: 200_000, paid: 200_000, stage: 'settled' },
       ]);
+      // Kas opens the servisan from the cost, though the repair's row is under the other return.
+      const costs = await h.db
+        .selectFrom('moneyEntries' as never)
+        .select('id' as never)
+        .where('kind' as never, '=', 'cash_moved' as never)
+        .where('relatedEntryId' as never, 'is not', null as never)
+        .execute();
+      const entryIds = (costs as unknown as { id: string }[]).map((row) => row.id);
+      expect((await h.query('outsidePayments', { entryIds }, h.cashierId)).rows).toMatchObject([
+        { ticketId, technician: 'Pak Budi' },
+      ]);
     }
     const [drawer] = (await server.moneyQuery('cashDrawer', {}, server.cashierId)).rows;
     expect(drawer).toMatchObject({ expected: 800_000 });

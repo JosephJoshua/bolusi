@@ -1073,6 +1073,9 @@ function CounterPages({
       case 'kas':
         go({ kind: 'kas' });
         return;
+      case 'history':
+        go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'history' } } });
+        return;
       case 'board':
       case 'late':
       case 'pickup':

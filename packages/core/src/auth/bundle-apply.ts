@@ -49,7 +49,7 @@ import {
  * yields the same tables. The tenant lands in `meta_kv` (single-tenant device, 10-db §9.5) so the
  * evaluator's `tenantId` matches (authz/directory.ts).
  */
-export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Promise<void> {
+export async function applyBundle<DB>(db: Kysely<DB>, received: DeviceBundle): Promise<void> {
   // Runtime-validate the server bundle BEFORE any field reaches the client DB (task 161). This is the
   // SINGLE writer of the directory tables, so parsing here gates EVERY path that applies a bundle from
   // one place (§2.8): enrollment (`runEnrollment` → here) and every steady-state refresh
@@ -59,7 +59,9 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
   // closed) instead of being stored verbatim or surfacing as a NOT NULL / decrypt failure mid-apply.
   // The §5.3 verifier bounds stay owned by `assertVerifierInBounds` below (SEC-AUTH-01) — the schema
   // validates the verifier's shape only, so it does not duplicate or fork that guard.
-  DeviceBundleSchema.parse(bundle);
+  // What it does not know (a newer server's field) is dropped here. Verifiers are read from the list as
+  // it came, typed for the bounds check below; the schema refuses any field it does not know on one.
+  const bundle = DeviceBundleSchema.parse(received);
 
   await writeMeta(db, TENANT_ID_META_KEY, bundle.tenant.id);
 
@@ -146,7 +148,7 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
   );
   await replaceUserRolesDirectory(db, grants);
 
-  await applyVerifiers(db, bundle);
+  await applyVerifiers(db, received);
 }
 
 /**

@@ -1588,7 +1588,7 @@ const source = {
           drop: 'Lepaskan foto atau dokumen di sini',
         },
         row: {
-          noTechnician: 'Belum ada teknisi',
+          noTechnician: 'Tanpa teknisi',
           noBrand: 'Tanpa merek',
           rest: {
             item: '{count} sparepart lain',
@@ -1661,6 +1661,7 @@ const source = {
         low: '{count} perlu dipesan',
         open: {
           kas: 'Buka Kas',
+          history: 'Lihat kas per hari',
           kasAt: 'Buka Kas {store}',
           board: 'Buka Servisan',
           late: 'Lihat yang terlambat',
@@ -2143,7 +2144,7 @@ const source = {
             over90: 'Lebih dari 90 hari',
           },
           others: 'Barang lainnya',
-          noTechnician: 'Belum ada teknisi',
+          noTechnician: 'Tanpa teknisi',
           noCategory: 'Tanpa kategori',
           record: {
             payment: 'Pembayaran',
@@ -4741,7 +4742,7 @@ export const resources = {
             drop: 'Drop photos or documents here',
           },
           row: {
-            noTechnician: 'No technician yet',
+            noTechnician: 'No technician',
             noBrand: 'No brand',
             rest: {
               item: '{count} other parts',
@@ -4814,6 +4815,7 @@ export const resources = {
           low: '{count} to order',
           open: {
             kas: 'Open Cash',
+            history: 'See cash day by day',
             kasAt: 'Open Cash at {store}',
             board: 'Open Repairs',
             late: 'See the late ones',
@@ -5301,7 +5303,7 @@ export const resources = {
               over90: 'Over 90 days',
             },
             others: 'Other items',
-            noTechnician: 'No technician yet',
+            noTechnician: 'No technician',
             noCategory: 'No category',
             record: {
               payment: 'Payment',

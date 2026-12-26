@@ -118,8 +118,9 @@ export function serve(
   };
 }
 
-export interface Client {
-  call<T>(method: string, ...args: readonly unknown[]): Promise<T>;
+/** `M` is what the other end answers, where the caller knows it. */
+export interface Client<M extends string = string> {
+  call<T>(method: M, ...args: readonly unknown[]): Promise<T>;
   on(name: string, listener: (payload: unknown) => void): () => void;
   close(): void;
 }

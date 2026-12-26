@@ -165,6 +165,31 @@ describe('asking another store for parts', () => {
     }
   });
 
+  test('a cancelled Kiriman the asking store had already counted in leaves the request answered', async () => {
+    const { a, b, lcd, ask, list, toA, toB } = await stores(7711);
+    const requestId = await ask(4);
+    await toA();
+    const { transferId } = (await a.runInventory(
+      'sendTransfer',
+      { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 4 }], requestId },
+      a.storeOwnerId,
+    )) as { transferId: string };
+    await toB();
+    // Neither had heard of the other.
+    await a.runInventory('cancelTransfer', { transferId, reason: 'Salah' }, a.storeOwnerId);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, note: null, lines: [{ itemId: lcd, qty: 4 }] },
+      b.storeOwnerId,
+    );
+    await toA();
+    await toB();
+    for (const store of [a, b]) {
+      expect((await list(store))[0]).toMatchObject({ closedAs: 'sent', transferId });
+    }
+    expect((await b.queryInventory('requestedParts', {}, b.storeOwnerId)).rows).toEqual([]);
+  });
+
   test('a Kiriman sent offline for a request withdrawn meanwhile says it still stands', async () => {
     const { a, b, lcd, ask, toA } = await stores(7731);
     const requestId = await ask(4);

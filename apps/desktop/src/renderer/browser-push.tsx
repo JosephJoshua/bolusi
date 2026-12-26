@@ -10,7 +10,7 @@ import { t } from '@bolusi/i18n';
 
 import type { WebPushKeyOutcome, WebPushSaveOutcome, WebPushSubscription } from '../core/api.js';
 import type { BrowserPushBridge } from '../main/bridge.js';
-import type { Client } from '../main/rpc.js';
+import type { CoreClient } from './core-client.js';
 
 /** The browser's notifications, where the page runs in the web app. */
 export function browserPushBridge(): BrowserPushBridge | undefined {
@@ -41,7 +41,7 @@ const KEY_KEY = 'bolusi.push.key';
 
 /** The server's key, read now, else as last read; null when the server sends none. */
 async function serverKey(
-  client: Client,
+  client: CoreClient,
   userId: string,
 ): Promise<{ readonly publicKey: string | null } | 'offline' | 'failed'> {
   const asked = await client
@@ -62,7 +62,7 @@ async function serverKey(
  * dropped, not handed to the next person.
  */
 export function useBrowserAlerts(
-  client: Client,
+  client: CoreClient,
   userId: string,
   deviceId: string | null,
   bridge: BrowserPushBridge | undefined = browserPushBridge(),

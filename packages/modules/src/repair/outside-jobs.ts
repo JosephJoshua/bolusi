@@ -251,7 +251,10 @@ export interface OutsidePaymentRow {
   readonly ticketNumber: string;
 }
 
-/** Which outside repair each store cost paid, for Kas, whose records name only the job. */
+/**
+ * Which outside repair each store cost paid, for Kas, whose records name only the return it was paid
+ * on: either one, where two devices recorded the same return.
+ */
 export const outsidePaymentsQuery = {
   name: 'outsidePayments',
   permission: MONEY_PERMISSION.read,
@@ -260,20 +263,27 @@ export const outsidePaymentsQuery = {
     { entryIds }: z.output<typeof outsidePaymentsInput>,
     qctx: QueryContext<RepairDatabase>,
   ): Promise<QueryPage<OutsidePaymentRow>> => {
-    const rows =
+    const paid =
       entryIds.length === 0
         ? []
         : await (qctx.db as unknown as Reader)
             .selectFrom('moneyEntries as e')
-            .innerJoin('repairOutsideJobs as j', 'j.id', 'e.relatedEntryId')
-            .innerJoin('repairTickets as t', 't.id', 'j.ticketId')
-            .select(['e.id as entryId', 'j.technician', 'j.ticketId', 't.ticketNumber'])
+            .innerJoin('repairTicketEvents as back', 'back.id', 'e.relatedEntryId')
+            .innerJoin('repairTickets as t', 't.id', 'back.ticketId')
+            .select(['e.id as entryId', 'back.detailJson', 'back.ticketId', 't.ticketNumber'])
+            .where('back.kind', '=', REPAIR_OP.deviceCameBack)
             .where('e.tenantId', '=', qctx.tenantId)
             .where('e.storeId', '=', qctx.storeId ?? '')
             .where('e.kind', '=', 'cash_moved')
             .where('e.id', 'in', entryIds)
             .execute();
-    return { rows, nextCursor: null };
+    return {
+      rows: paid.map(({ detailJson, ...row }) => ({
+        ...row,
+        technician: (JSON.parse(detailJson) as { from: string }).from,
+      })),
+      nextCursor: null,
+    };
   },
 } as const;
 

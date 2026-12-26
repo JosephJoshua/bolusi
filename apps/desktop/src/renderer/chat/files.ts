@@ -8,9 +8,9 @@ import { saveAsDownload } from '@bolusi/modules/repair/desktop';
 import { CHAT_FILE_NAME_MAX, DOCUMENT_MAX_SIZE_BYTES } from '@bolusi/schemas';
 
 import { pickPdfFile } from '../capture.js';
-import type { Client } from '../../main/rpc.js';
+import type { CoreClient } from '../core-client.js';
 
-export function createWindowChatFiles(client: Client, userId: string): StaffChatFiles {
+export function createWindowChatFiles(client: CoreClient, userId: string): StaffChatFiles {
   return {
     pick: async () => {
       const picked = await pickPdfFile();
