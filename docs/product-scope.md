@@ -1468,7 +1468,8 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   (2026-12-26): the search forgives typos and reads the kind picked or every kind; in one kind a
   long press ticks flagged records. Each is judged by itself, and those refused are named and stay.
 - On the phone, pulling a place's page or list down syncs and reads it again (2026-12-26). It ends
-  within 10 seconds, the sync going on behind it, and with no internet it says so. Records, steps
+  within 10 seconds, the sync going on behind it; with no internet, or when 10 seconds were not
+  enough, it says so. Records, steps
   and Latihan are not pulled down.
 - Figures are counted on the server for what the person may read, never stored on the
   device. Offline, Beranda says so and the real lists still work.

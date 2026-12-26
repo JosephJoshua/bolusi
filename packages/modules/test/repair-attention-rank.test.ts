@@ -4,6 +4,7 @@
  */
 import { beforeAll, describe, expect, test } from 'vitest';
 
+import { DEFAULT_SYNONYMS } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import { storeTime } from '@bolusi/schemas';
 
@@ -17,6 +18,7 @@ import {
   type AttentionSection,
 } from '../src/repair/attention.js';
 import {
+  RANKED_SEARCH,
   attentionLists,
   rankedAttention,
   rankedKinds,
@@ -26,6 +28,7 @@ import {
 } from '../src/repair/attention-rank.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
+import { everyRow, tableView, viewRows } from '../src/screen-kit/table-view.js';
 
 function group(
   section: AttentionSection,
@@ -144,5 +147,26 @@ describe('a store’s own records', () => {
     const short = rows.find((row) => row.section === 'stock');
     expect(short).toMatchObject({ stake: expect.any(Number) });
     expect(short?.line.on).toMatch(/^Dihitung 2 dari 3 · nilai Rp/);
+  });
+
+  test('searching an amount finds the records of that amount first', async () => {
+    const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+    const rows = rankedAttention(attentionGroups(attention, DEMO_NOW), []).flatMap(
+      (band) => band.rows,
+    );
+    const amounts = [...new Set(rows.map((row) => row.line.value))].filter(
+      (value) => value !== null && /^Rp\s[\d.]+$/.test(value),
+    );
+    expect(amounts.length).toBeGreaterThan(3);
+    for (const amount of amounts) {
+      const text = amount!.replace(/^Rp\s/, '');
+      const [first] = viewRows(
+        rows,
+        everyRow(tableView({}, { text })),
+        RANKED_SEARCH,
+        DEFAULT_SYNONYMS,
+      ).rows;
+      expect(first?.line.value, text).toContain(text);
+    }
   });
 });

@@ -149,6 +149,8 @@ export const RANKED_SEARCH = {
   id: rankedRowId,
   document: (row: RankedRow) => ({
     text: [kindTitle(row), row.line.what, row.line.on ?? '', row.line.note ?? '', row.line.meta],
+    // An amount, not a count or a day.
+    numbers: [row.line.value?.includes('Rp') === true ? row.line.value : null],
     codes: [rowTicketNumber(row)],
   }),
   value: () => null,

@@ -282,3 +282,15 @@ test('Tanya AI keeps its send button in sight with photos waiting and the keyboa
   await page.getByTestId('assistant-staged-file-remove-1').click();
   await expect(page.getByTestId('assistant-composer.send').first()).toBeInViewport({ ratio: 1 });
 });
+
+test('back leaves ticking first, then the list as before', async ({ page }) => {
+  await owner(page);
+  await readKind(page, 'clock', 'Absen perlu dicek');
+  const row = page.getByTestId(/^attention\.clockFar\.[^.]+$/).first();
+  await row.scrollIntoViewIfNeeded();
+  await row.click({ delay: 700 });
+  await expect(page.getByTestId('attention.bulk')).toContainText('1 dipilih');
+  await back(page);
+  await expect(page.getByTestId('attention.bulk')).toHaveCount(0);
+  await expect(row).toBeVisible();
+});

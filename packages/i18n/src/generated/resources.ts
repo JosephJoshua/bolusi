@@ -216,6 +216,7 @@ const source = {
       },
       refresh: {
         offline: 'Tidak ada internet. Data belum diperbarui.',
+        slow: 'Internet lambat. Data mungkin belum terbaru.',
         failed: 'Data belum disinkronkan. Coba lagi.',
       },
       handoff: {
@@ -3353,6 +3354,7 @@ export const resources = {
         },
         refresh: {
           offline: 'No internet. Nothing new was brought in.',
+          slow: 'The internet is slow. This may not be the latest.',
           failed: 'Not synced yet. Try again.',
         },
         handoff: {
