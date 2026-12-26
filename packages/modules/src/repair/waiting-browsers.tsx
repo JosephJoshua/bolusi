@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { FRESH_MS, type FrontPort } from '../screen-kit/index.js';
+import { onPulled } from '../screen-kit/pulled.js';
 
 import type { AttentionLine } from './attention.js';
 
@@ -73,10 +74,12 @@ export function useWaitingBrowsers(
       if (front.inFront()) read();
     }, FRESH_MS);
     const stop = front.subscribe(read);
+    const stopPulled = onPulled(read);
     return () => {
       live = false;
       clearInterval(beat);
       stop();
+      stopPulled();
     };
   }, [present, front]);
   return waiting;

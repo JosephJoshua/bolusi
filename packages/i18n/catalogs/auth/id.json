@@ -1330,6 +1330,7 @@
     "same": "Sama dengan {than}",
     "whole": "{than}, sehari penuh: {amount}",
     "returned": "{count} sudah diambil",
+    "refunded": "{amount} dikembalikan ke pelanggan",
     "late": "{count} terlambat",
     "low": "{count} perlu dipesan",
     "open": {

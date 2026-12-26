@@ -42,7 +42,6 @@
     "notDraft": "Pesanan ini sudah dipesan, jadi tidak bisa diubah.",
     "notOrdered": "Pesanan ini belum dipesan atau sudah dibatalkan.",
     "alreadyCancelled": "Pesanan ini sudah dibatalkan.",
-    "notOnOrder": "Ada barang yang tidak ada di pesanan ini.",
     "receiptMismatch": "Jumlah barang tidak sesuai dengan yang diterima.",
     "nothingToCancel": "Semua barang sudah sampai, pesanan tidak bisa dibatalkan.",
     "numberNotThisDevice": "Nomor pesanan ini bukan dari perangkat ini.",
@@ -159,7 +158,11 @@
     "receiptVoidedTitle": "Penerimaan dibatalkan",
     "voidedBadge": "Dibatalkan",
     "voidReason": "Alasan: {reason}",
-    "packQty": "{packs} {pack} ({qty} pcs)"
+    "packQty": "{packs} {pack} ({qty} pcs)",
+    "unordered": "Tidak dipesan",
+    "unorderedHint": "Ada barang datang yang tidak dipesan. Retur ke supplier atau catat di tagihan.",
+    "receiptLineUnordered": "{name} × {qty} (tidak dipesan)",
+    "returnUnordered": "Retur barang"
   },
   "cancel": {
     "title": "Batalkan pesanan ini?",
@@ -220,7 +223,7 @@
       "totalMatch": "Sesuai jumlah baris",
       "totalOff": "Baris berjumlah {lines}, selisih {diff}",
       "onRow": "Baris {number} di nota",
-      "noPart": "Bukan barang pesanan",
+      "noPart": "Tidak diterima",
       "page": "Hal. {number}",
       "pageOf": "Halaman {number} dari {pages}",
       "photoUnavailable": "Foto belum tersedia",
@@ -248,7 +251,7 @@
       "whySums": "Hitungan baris tidak cocok",
       "whyOver": "Lebih dari pesanan",
       "confirmRead": "Bacaan sudah benar",
-      "confirmNone": "Memang bukan pesanan",
+      "confirmNone": "Tidak diterima",
       "confirmMissing": "Memang tidak datang",
       "totalLabel": "Total nota",
       "receivedLabel": "Diterima",
@@ -261,7 +264,7 @@
       "onPage": "Lihat di hal. {number}",
       "discount": "Diskon nota {amount} belum dipotong dari harga",
       "shipping": "Ongkir {amount} belum masuk harga",
-      "outside": "{amount} tidak masuk barang pesanan",
+      "outside": "{amount} tidak ikut diterima",
       "settled": "Sudah dicek",
       "undo": "Batalkan",
       "suggest": "Mungkin: {name}",
@@ -293,7 +296,11 @@
         "order": "Tetap masukkan"
       }
     },
-    "complete": "Sudah lengkap: {names}"
+    "complete": "Sudah lengkap: {names}",
+    "add": "Tambah barang",
+    "addNamed": "Tambah: {name}",
+    "addOther": "Tambah barang lain",
+    "addedTitle": "Barang lain yang ikut datang ({count})"
   },
   "supplier": {
     "pick": "Pilih supplier",

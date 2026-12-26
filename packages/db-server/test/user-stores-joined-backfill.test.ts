@@ -2,7 +2,7 @@
 // log does not.
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import { down, up } from '../migrations/0210_user_stores_joined.js';
+import { down, up } from '../migrations/0211_user_stores_joined.js';
 import { seedTenant, uuid, type TenantFixture } from './helpers/fixtures.js';
 import { createTestDb, type TestDb } from './helpers/test-db.js';
 

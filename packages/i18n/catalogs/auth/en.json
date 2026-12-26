@@ -1330,6 +1330,7 @@
     "same": "Same as {than}",
     "whole": "{than} was {amount} for the whole day",
     "returned": "{count} picked up",
+    "refunded": "{amount} given back to customers",
     "late": "{count} late",
     "low": "{count} to order",
     "open": {

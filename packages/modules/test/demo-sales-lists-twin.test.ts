@@ -335,6 +335,7 @@ const STEPS: Steps<TwinStore> = {
       bonId: s['old bon to cancel'].bonId,
       reason: 'Salah catat',
     }),
+  'no old debts': (w) => owner(w).run('answerOpening', { none: true }),
   'warranty shortened': (w, s) =>
     owner(w).run('setWarranties', {
       warranties: [{ categoryId: s['goods'].categoryId, days: 7 }],
@@ -415,6 +416,7 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
       },
   },
   openingCustomers: { of, query: 'openingCustomers' },
+  openingAnswer: { of, query: 'openingAnswer' },
   saleBuyers: {
     of,
     query: 'saleBuyers',

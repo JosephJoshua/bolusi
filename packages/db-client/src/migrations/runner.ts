@@ -134,6 +134,7 @@ import { purchasingReturnUndoneMigration } from './138-purchasing-return-undone.
 import { inventoryTransferDamageMigration } from './139-inventory-transfer-damage.js';
 import { moneyLoanDueMigration } from './140-money-loan-due.js';
 import { moneyLateRecordsMigration } from './141-money-late-records.js';
+import { salesOpeningAnswersMigration } from './142-sales-opening-answers.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -272,6 +273,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   inventoryTransferDamageMigration,
   moneyLoanDueMigration,
   moneyLateRecordsMigration,
+  salesOpeningAnswersMigration,
 ];
 
 export interface RunMigrationsOptions {

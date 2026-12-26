@@ -1411,6 +1411,7 @@
       "kind": "Jenis"
     },
     "searchHint": "Cari servisan, pelanggan, atau peminta",
+    "search": "Cari nama atau nomor",
     "searchHintGudang": "Cari permintaan atau peminta",
     "filter": {
       "kind": "Jenis"
@@ -1440,7 +1441,8 @@
       "removedAt": "Dihapus",
       "cancelledAt": "Dibatalkan",
       "noticedAt": "Terdeteksi",
-      "closedAt": "Ditandai"
+      "closedAt": "Ditandai",
+      "sentBack": "Sudah diretur"
     },
     "intoRusak": {
       "title": "Barang rusak",
@@ -1565,7 +1567,11 @@
       "value": "Lebih {count}",
       "arrived": "Datang {received} dari {ordered}",
       "cancelled": "Pesanan sudah dibatalkan.",
-      "open": "Buka belanja"
+      "open": "Buka belanja",
+      "unordered": "Datang {received}, tidak dipesan",
+      "never": "Tidak",
+      "sentBack": "{count} sudah diretur",
+      "sentBackNote": "Sudah diretur {count}."
     },
     "billRepriced": {
       "title": "Harga disesuaikan tagihan",
@@ -2020,6 +2026,14 @@
       "bon": "Bon",
       "deposit": "Titipan",
       "kasbon": "Kasbon"
+    },
+    "answer": {
+      "ask": "Ada utang atau bon lama?",
+      "none": "Tidak ada",
+      "stands": "Tidak ada utang atau bon lama.",
+      "by": "Dijawab {who}",
+      "change": "Ubah jawaban",
+      "some": "Ada, impor dari Excel"
     },
     "owedTotal": "Sisa {amount}",
     "heldTotal": "Disimpan {amount}",
