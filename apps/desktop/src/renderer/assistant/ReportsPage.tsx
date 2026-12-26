@@ -759,7 +759,7 @@ function ReportTable({
     observer.observe(element);
     return () => observer.disconnect();
   }, [listed.total, table]);
-  const noteFirst = table.leadNamed && table.note !== null;
+  const noteFirst = table.noteFirst && table.note !== null;
   // A narrow table keeps its figures near their names on a wide screen: a method and its amount
   // never sit a screen apart.
   return (
@@ -948,7 +948,11 @@ function Row({
             key={index}
             className={clsx(cellPad(table), 'text-right align-top whitespace-nowrap')}
           >
-            {table.columns[index]!.opens && row.opens && cell.value !== null ? (
+            {table.columns[index]!.opens &&
+            row.opens &&
+            cell.value !== null &&
+            // Nobody did it: nothing to open. A cash difference of nothing may still be two that even out.
+            !(table.apart && cell.value === 0 && table.columns[index]!.id !== 'cashDifference') ? (
               // A figure that opens its records reads as a link to them.
               <button
                 type="button"
@@ -973,6 +977,13 @@ function Row({
                 {cell.text}
               </span>
             )}
+            {/* Under the figure it is about, before the count beside it. */}
+            {cell.change === null ? null : (
+              <span className="relative block text-small whitespace-normal text-text-muted tabular-nums">
+                <span aria-hidden>{cell.changeShort}</span>
+                <span className="sr-only">{cell.change}</span>
+              </span>
+            )}
             {table.columns[index]!.id !== 'discounts' || !many?.value ? null : (
               <span className="block text-small text-text-muted tabular-nums">
                 {t('auth.reports.times', { count: many.value })}
@@ -990,12 +1001,6 @@ function Row({
               >
                 {t('auth.reports.returned', { count: returns.value })}
               </button>
-            )}
-            {cell.change === null ? null : (
-              <span className="relative block text-small whitespace-normal text-text-muted tabular-nums">
-                <span aria-hidden>{cell.changeShort}</span>
-                <span className="sr-only">{cell.change}</span>
-              </span>
             )}
           </td>
         ),

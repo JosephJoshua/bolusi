@@ -965,7 +965,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   // The latest evening summary leads: what needs a look, three at most.
   await expect(page.getByTestId('beranda-summary')).toContainText('Ringkasan 30');
   await expect(page.getByTestId('beranda-summary-look')).toHaveCount(3);
-  await expect(page.getByTestId('beranda-summary')).toContainText('1 lagi');
+  await expect(page.getByTestId('beranda-summary')).toContainText('1 hal lain');
   // Today's cards lead, each said against last Monday.
   await expect(page.getByTestId('assistant-comparison-payments')).toContainText('Senin lalu');
   await check(page, 'screens', 'beranda-today');
@@ -1268,8 +1268,8 @@ test('Laporan: a report for a period and a store, each figure beside the period 
     .first();
   await loss.scrollIntoViewIfNeeded();
   await loss.click();
-  await expect(page.getByTestId('reports-records')).toContainText('Hitung stok');
-  await expect(page.getByTestId('reports-records')).toContainText('Hilang di Kiriman');
+  await expect(page.getByTestId('reports-records')).toContainText('Stok opname');
+  await expect(page.getByTestId('reports-records')).toContainText('Hilang saat dikirim');
   await check(page, 'screens', 'reports-records-stock');
   await page.getByTestId('reports-records.close').click();
 });
@@ -1599,4 +1599,21 @@ test('Tanya AI: a message to a customer is written, and opens in WhatsApp on the
   expect(url).toContain('Halo Yohanis');
   expect(url).toContain('LCD pengganti masih dalam pengiriman');
   expect(url).toContain('No. servisan: K7Q-0012');
+});
+
+test('Kontrol staf reads person by person, with everyone together last', async ({ page }) => {
+  await open(page, 'reports', 'staff');
+  const last = await page.getByTestId('reports-table-staff').evaluate((table) => {
+    const rows = [...table.querySelectorAll('[data-testid^="reports-table-staff-"]')];
+    const total = table.querySelector('[data-testid^="reports-table-staff-total"]');
+    return (
+      total !== null &&
+      rows
+        .filter((row) => !row.getAttribute('data-testid')!.startsWith('reports-table-staff-total'))
+        .every(
+          (row) => (row.compareDocumentPosition(total) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        )
+    );
+  });
+  expect(last).toBe(true);
 });

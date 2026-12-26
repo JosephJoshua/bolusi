@@ -115,7 +115,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   expect(abepura.cells[5]).toMatchObject({
     text: '\u2212Rp\u00a035.000',
     change: 'Sebelumnya 0',
-    changeShort: 'Baru ada',
+    changeShort: 'Dari 0',
   });
   expect(table!.total!.label).toBe('Total');
 
@@ -341,10 +341,10 @@ test('a result moves by its sign: a loss that grows goes down, in rupiah', () =>
   }).tables[0]!.rows[0]!;
   expect(row.cells[2]!.change).toBe('↓ turun Rp\u00a0150.000');
   expect(row.cells[3]!.change).toMatch(/^↓ turun dari /);
-  expect(row.cells[5]!.change).toBe('Lebih besar 100%');
+  expect(row.cells[5]!.change).toBe('Sebelumnya −Rp\u00a010.000');
 });
 
-test('a cash difference is larger or smaller, never up or down', () => {
+test('a cash difference is says what it was, never up or down', () => {
   const res = demoReport('staff', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30');
   const [staff] = res.tables;
   const at = staff!.columns.findIndex((column) => column.id === 'cashDifference') - 1;
@@ -372,8 +372,8 @@ test('a cash difference is larger or smaller, never up or down', () => {
   });
   const said = model.tables[0]!.rows.map((one) => one.cells[at]!.change?.replace(/\s/g, ' '));
   expect(said).toStrictEqual([
-    'Lebih besar 15%',
-    'Lebih kecil 50%',
+    'Sebelumnya −Rp 20.000',
+    'Sebelumnya −Rp 20.000',
     'Sebelumnya −Rp 20.000',
     'Sebelumnya −Rp 20.000',
     'Sebelumnya 0',

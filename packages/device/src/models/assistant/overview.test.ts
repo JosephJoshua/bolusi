@@ -237,7 +237,7 @@ test('Untung rugi names the first few unpriced parts and counts the rest, a fold
   expect(
     overviewModel({ ...every, deviceStoreId: null }, 'month').cards.find((c) => c.id === 'profit')!
       .unpriced?.note,
-  ).toBe('Sparepart: LCD iPhone 11, Baterai Samsung A55, Konektor cas Type-C dan 2 lagi.');
+  ).toBe('Sparepart: LCD iPhone 11, Baterai Samsung A55, Konektor cas Type-C dan 2 lainnya.');
   // Another store's parts are named only: its own devices price them.
   const abepura = overviewModel(
     demoOverview('month', '01920000-0000-7000-8000-00000000d002'),

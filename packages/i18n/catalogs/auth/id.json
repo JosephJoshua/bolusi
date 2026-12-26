@@ -983,7 +983,7 @@
       "nothing": "Tidak ada yang menonjol.",
       "usual": "biasanya sekitar {amount}",
       "cardTitle": "Ringkasan {day}",
-      "more": "{count} lagi",
+      "more": "{count} hal lain",
       "openCard": "Buka ringkasan",
       "look": {
         "repair": {
@@ -1348,7 +1348,7 @@
       "priceThese": "Isi harga beli:",
       "price": "Isi harga",
       "priceOf": "Isi harga beli {part}",
-      "more": "{count} lagi",
+      "more": "{count} lainnya",
       "pick": "Pilih {store} untuk mengisi harga beli {parts}.",
       "at": "Harga beli {parts} diisi dari perangkat {stores}.",
       "named": "Sparepart: {parts}.",
@@ -1783,9 +1783,9 @@
         "payment": "Pembayaran",
         "cashCount": "Hitung kas",
         "kas": "Catatan Kas",
-        "count": "Hitung stok",
+        "count": "Stok opname",
         "repriced": "Selisih harga beli",
-        "lost": "Hilang di Kiriman",
+        "lost": "Hilang saat dikirim",
         "found": "Ditemukan lagi",
         "credit": "Kredit supplier",
         "sold": "Terjual",
@@ -1899,10 +1899,8 @@
     "search": "Cari {what}",
     "showMore": "Tampilkan lebih banyak",
     "shownOf": "{shown} dari {total}",
-    "newShort": "Baru ada",
+    "newShort": "Dari 0",
     "before": "Sebelumnya {before}",
-    "larger": "Lebih besar {change}",
-    "smaller": "Lebih kecil {change}",
     "unpricedBoth": "Modal dan laba belum lengkap: ada barang tanpa harga beli dan {count} servis di luar tanpa biaya."
   },
   "web": {

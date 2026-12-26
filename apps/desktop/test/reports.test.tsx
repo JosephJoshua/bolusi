@@ -6,7 +6,15 @@ import { initI18n, t } from '@bolusi/i18n';
 import { useMonthForm, useReport } from '@bolusi/modules/screen-kit';
 import type { ReportId } from '@bolusi/schemas';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { ReportsPage } from '../src/renderer/assistant/ReportsPage.js';
@@ -26,6 +34,19 @@ test('only the reports the person reads are tabs', async () => {
   await screen.findByTestId('desktop.reports.table.stores');
   const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
   expect(tabs).toEqual([t('auth.reports.report.stores'), t('auth.reports.report.sales')]);
+});
+
+test('in Kontrol staf a figure of nothing is not a link, except a cash difference', async () => {
+  render(
+    <TooltipProvider>
+      <ReportsPage controls={createDemoAssistantControls()} reports={['stores', 'staff']} />
+    </TooltipProvider>,
+  );
+  fireEvent.click(await screen.findByRole('tab', { name: t('auth.reports.report.staff') }));
+  const table = await screen.findByTestId('desktop.reports.table.staff');
+  const links = [...table.querySelectorAll('tbody button')].map((link) => link.textContent);
+  expect(links.length).toBeGreaterThan(0);
+  expect(links).not.toContain('0');
 });
 
 test('picked days pass through a report that takes none and come back', async () => {

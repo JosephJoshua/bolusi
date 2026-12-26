@@ -143,6 +143,15 @@ export function ReportsScreen({
       testID={`reports-period-${key}`}
     />
   );
+  // What it is compared with and when it was counted, on one line under its days.
+  const dated = [
+    shown === null || shown.compared === '' ? null : shown.compared,
+    report.state.kind === 'listed'
+      ? t('auth.overview.updated', { time: formatTime(report.state.at) })
+      : null,
+  ]
+    .filter((part) => part !== null)
+    .join('\u00a0· ');
   return (
     <AppShell
       scrollable
@@ -241,12 +250,7 @@ export function ReportsScreen({
         {shown === null ? null : (
           <View style={styles.rangeBlock} testID="reports-range">
             <Text style={styles.range}>{shown.range}</Text>
-            {shown.compared === '' ? null : <Text style={styles.compared}>{shown.compared}</Text>}
-            {report.state.kind !== 'listed' ? null : (
-              <Text style={styles.compared}>
-                {t('auth.overview.updated', { time: formatTime(report.state.at) })}
-              </Text>
-            )}
+            {dated === '' ? null : <Text style={styles.compared}>{dated}</Text>}
           </View>
         )}
         {monthForm.notice === null ? null : (
@@ -590,11 +594,11 @@ function RecordsSheet({
               />
             )}
             <Rows>
-              {table.total === null ? null : (
+              {table.total === null && listed?.cut === true ? null : (
                 <AmountRow
                   label={t('auth.reports.recordsCount', { count: table.rows.length })}
-                  value={table.total.cells.at(-1)?.text ?? ''}
-                  detail={table.columns
+                  value={table.total?.cells.at(-1)?.text ?? ''}
+                  detail={(table.total === null ? [] : table.columns)
                     .slice(1, -1)
                     .map(
                       (column, index) =>
@@ -657,11 +661,51 @@ function ReportTable({
   const testID = `reports-table-${table.id}`;
   const listed = useReportRows(table.rows);
   // What a table of many rows counts is said before them, never past the last one.
-  const noteFirst = table.leadNamed && table.note !== null;
+  const noteFirst = table.noteFirst && table.note !== null;
   const searchLabel = t('auth.reports.search', { what: table.label.header.toLowerCase() });
   const rows = table.total === null ? table.rows : [...table.rows, table.total];
   // Many rows of many figures (parts, technicians) read as one line each, the total in full above.
   const long = table.columns.length > 2 && table.rows.length > LONG_TABLE;
+  // A row in full: each figure with its name and how it moved.
+  const block = (row: ReportRowModel): React.JSX.Element => {
+    const total = row === table.total;
+    // A figure that is nothing and was nothing says nothing: a supplier owed only on time
+    // lists no late groups. The first figure stays, unless no figure leads.
+    const shownColumns = table.columns
+      .map((column, index) => ({ column, cell: row.cells[index]! }))
+      .filter(
+        ({ cell }, index) =>
+          (index === 0 && !table.apart) ||
+          (cell.value !== 0 && cell.value !== null) ||
+          cell.change !== null,
+      );
+    return (
+      <View
+        key={row.key || 'total'}
+        style={total ? styles.totalBlock : undefined}
+        testID={`${testID}-${row.key || 'total'}`}
+      >
+        <Text style={total ? styles.totalTitle : styles.blockTitle}>{row.label}</Text>
+        <Rows>
+          {shownColumns.map(({ column, cell }) => (
+            <AmountRow
+              key={column.id}
+              label={column.header}
+              value={cell.text}
+              valueDetail={cell.change}
+              onPress={
+                column.opens && row.opens ? () => onOpen({ table, column, row, total }) : undefined
+              }
+              testID={`${testID}-${row.key || 'total'}-${column.id}`}
+            />
+          ))}
+        </Rows>
+        {total && table.note !== null && !noteFirst ? (
+          <Text style={styles.compared}>{table.note}</Text>
+        ) : null}
+      </View>
+    );
+  };
   return (
     <View testID={testID}>
       <View style={styles.tableHeader}>
@@ -699,54 +743,16 @@ function ReportTable({
               />
             ))}
           </Rows>
-          {table.note === null ? null : <Text style={styles.compared}>{table.note}</Text>}
+          {table.note === null || noteFirst ? null : (
+            <Text style={styles.compared}>{table.note}</Text>
+          )}
         </>
       ) : (
         <View style={styles.blocks}>
-          {/* Figures that stand apart (Kontrol staf) keep their total in full, each with its name. */}
-          {(table.total === null || (long && !table.apart) ? [] : [table.total])
+          {/* Figures that stand apart (Kontrol staf) are read person by person, their total last. */}
+          {(table.total === null || long ? [] : [table.total])
             .concat(long ? [] : table.rows)
-            .map((row) => {
-              const total = row === table.total;
-              // A figure that is nothing and was nothing says nothing: a supplier owed only on time
-              // lists no late groups. The first figure stays, unless no figure leads.
-              const shownColumns = table.columns
-                .map((column, index) => ({ column, cell: row.cells[index]! }))
-                .filter(
-                  ({ cell }, index) =>
-                    (index === 0 && !table.apart) ||
-                    (cell.value !== 0 && cell.value !== null) ||
-                    cell.change !== null,
-                );
-              return (
-                <View
-                  key={row.key || 'total'}
-                  style={total ? styles.totalBlock : undefined}
-                  testID={`${testID}-${row.key || 'total'}`}
-                >
-                  <Text style={total ? styles.totalTitle : styles.blockTitle}>{row.label}</Text>
-                  <Rows>
-                    {shownColumns.map(({ column, cell }) => (
-                      <AmountRow
-                        key={column.id}
-                        label={column.header}
-                        value={cell.text}
-                        valueDetail={cell.change}
-                        onPress={
-                          column.opens && row.opens
-                            ? () => onOpen({ table, column, row, total })
-                            : undefined
-                        }
-                        testID={`${testID}-${row.key || 'total'}-${column.id}`}
-                      />
-                    ))}
-                  </Rows>
-                  {total && table.note !== null && !noteFirst ? (
-                    <Text style={styles.compared}>{table.note}</Text>
-                  ) : null}
-                </View>
-              );
-            })}
+            .map(block)}
           {listed.long ? (
             <SearchField
               value={listed.query}
@@ -760,7 +766,7 @@ function ReportTable({
           {listed.total === 0 ? (
             <Text style={styles.compared}>{t('core.table.noMatches')}</Text>
           ) : null}
-          {long && table.leadNamed && listed.total > 0 ? (
+          {long && !table.apart && listed.total > 0 ? (
             // One heading for the figure every row ends in, as the PC's column has.
             <View style={styles.leadHeader}>
               <Text style={styles.compared}>{table.label.header}</Text>
@@ -798,7 +804,9 @@ function ReportTable({
               />
             </View>
           )}
-          {long && table.note !== null && !noteFirst ? (
+          {/* Figures that stand apart (Kontrol staf) are read person by person, their total last. */}
+          {long && table.apart && table.total !== null ? block(table.total) : null}
+          {long && table.note !== null && !noteFirst && !(table.apart && table.total !== null) ? (
             <Text style={styles.compared}>{table.note}</Text>
           ) : null}
         </View>
@@ -806,6 +814,9 @@ function ReportTable({
     </View>
   );
 }
+
+/** The most letters of figures that fit one line under a row on a phone. */
+const FACTS_LINE = 44;
 
 /** Past this many rows, a table of several figures lists each row on one line. */
 const LONG_TABLE = 2;
@@ -828,7 +839,7 @@ function ShortRow({
   readonly total: boolean;
   /** Opens the records of the row's figure that leads, else its first that has any. */
   readonly onOpen: (figure: ReportFigure) => void;
-  /** Many figures under the name: how the lead one moved leads them, level with the rest. */
+  /** Many figures under the name: they take the row's whole width. */
   readonly oneLine?: boolean;
   readonly testID: string;
 }): React.JSX.Element {
@@ -847,12 +858,15 @@ function ShortRow({
           ? cell.value !== 0 && cell.value !== null
           : cell.value !== 0 || cell.change !== null),
     )
-    .map(({ column, cell }) => `${column.header.replaceAll(' ', '\u00a0')}\u00a0${cell.text}`)
+    .map(({ column, cell }) => ({ label: column.header, value: cell.text }));
+  // One figure of its own name (Neraca saldo's debit or credit) is the row's amount.
+  const only = table.id === 'trial' && others.length === 1 ? others[0]! : null;
+  const sentence = others
+    .map(({ label, value }) => `${label} ${value}`.replaceAll(' ', '\u00a0'))
     .join('\u00a0· ');
-  const detail =
-    oneLine && first?.change != null
-      ? [first.change, others].filter((part) => part !== '').join('\u00a0· ')
-      : others;
+  // Figures that fit a line read as one; more stand in columns, so the rows read down.
+  const inColumns = only === null && others.length > 2 && sentence.length > FACTS_LINE;
+  const detail = only !== null || inColumns ? undefined : sentence;
   const leadColumn = table.columns[lead];
   const opens =
     leadColumn?.opens === true && row.opens ? leadColumn : openableFigures(table, row)[0];
@@ -860,9 +874,11 @@ function ShortRow({
     <AmountRow
       label={row.label}
       onPress={opens === undefined ? undefined : () => onOpen({ table, column: opens, row, total })}
-      value={table.apart ? '' : (first?.text ?? '–')}
-      valueDetail={oneLine ? undefined : first?.change}
+      value={only !== null ? only.value : table.apart ? '' : (first?.text ?? '–')}
+      valueDetail={only !== null ? only.label : first?.change}
       detail={detail === '' ? undefined : detail}
+      facts={inColumns ? others : undefined}
+      factsListed={table.apart}
       detailWide={oneLine}
       strong={total}
       testID={testID}
