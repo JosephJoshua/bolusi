@@ -312,6 +312,13 @@ export const DeviceBundleSchema = z.object({
   // device-side clamp (`applyBundle` → clampIdleLockSeconds), which swallows out-of-range values
   // rather than rejecting the bundle over them (§6.4). `.int()` only: the server always truncates.
   settings: z.object({ idleLockSeconds: z.number().int() }),
+  // The first store month (`2026-11`) the books still take records in: the owner closed those
+  // before it, or the business had not begun. Only for a device that asks for it, as an app from
+  // before refuses a bundle with a key it does not know; so are `excused` and `alsoAt`.
+  booksOpenFrom: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional(),
   // Whose own device this is: only they sign in on it. Null or absent for a shared device.
   personalUserId: zBundleId.nullable().optional(),
   // Only on a personal device, which holds no one else's PIN: who has one, for the staff list.
@@ -326,8 +333,13 @@ export const DeviceBundleSchema = z.object({
       pinVerifier: BundlePinVerifierSchema.nullable(),
       // When they did not work at this store, so Absensi and Gaji ask nothing of those days.
       away: z.array(StaffAwaySchema).optional(),
-      // The last moment they also worked at another store; null while they still do.
+      // When Absensi asks nothing of them at this store: at work in another one too, or an owner
+      // who left. A device that does not ask for it gets `elsewhereUntil`, the last moment they
+      // also worked at another store (null while they still do).
+      excused: z.array(StaffAwaySchema).optional(),
       elsewhereUntil: z.number().int().nullable().optional(),
+      // The other stores they work at, whose owners' say it takes to change them or their PIN.
+      alsoAt: z.array(zBundleId).optional(),
     }),
   ),
   rolesSnapshot: z.array(

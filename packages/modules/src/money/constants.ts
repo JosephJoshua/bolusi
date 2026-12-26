@@ -162,6 +162,7 @@ export const MONEY_OP = {
   bankCashTaken: 'money.bank_cash_taken',
   /** The same into another bank account: into the owners' book. */
   bankMoved: 'money.bank_moved',
+  ownerMoneyMoved: 'money.owner_money_moved',
   /** What the bank took for such a move. */
   bankCharged: 'money.bank_charged',
   /** A move between accounts, or a charge, cancelled as a mistake. */

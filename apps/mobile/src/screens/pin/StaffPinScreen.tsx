@@ -51,6 +51,7 @@ import {
   staffListState,
   staffPinActionKey,
   staffPinActions,
+  staffPinAlsoAtText,
   staffPinBodyKey,
 } from '@bolusi/device/models/pin/staff-pin.model';
 
@@ -111,7 +112,7 @@ export function StaffPinScreen({
     if (startWith === null || started || loading) return;
     setStarted(true);
     const target = users.find((user) => user.id === startWith);
-    if (target === undefined || !canReset) return;
+    if (target === undefined || !canReset || target.alsoAt !== undefined) return;
     setSelectedId(target.id);
     dispatchReset({ kind: 'pick', target });
   }, [startWith, started, loading, users, canReset]);
@@ -315,7 +316,8 @@ export function StaffPinScreen({
   if (selected !== null) {
     const actions = staffPinActions(selected, { canUnlock, canReset });
     const [primary, secondary] = actions;
-    const body = staffPinBodyKey(selected, actions);
+    const bodyKey = staffPinBodyKey(selected, actions);
+    const body = staffPinAlsoAtText(selected) ?? (bodyKey === null ? null : t(bodyKey));
     const run = (action: 'unlock' | 'reset'): void => {
       if (action === 'unlock') dispatchUnlock({ kind: 'pick', target: selected });
       else dispatchReset({ kind: 'pick', target: selected });
@@ -366,7 +368,7 @@ export function StaffPinScreen({
               <Chip label={t('auth.switcher.noPin')} icon="pin" testID="staff-pin-person-nopin" />
             </View>
           ) : null}
-          {body === null ? null : <Text style={styles.status}>{t(body)}</Text>}
+          {body === null ? null : <Text style={styles.status}>{body}</Text>}
           {secondary === undefined ? null : (
             <View style={styles.secondary}>
               <TextButton

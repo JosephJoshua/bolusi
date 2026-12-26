@@ -30,7 +30,7 @@ import {
   SYSTEM_ACCOUNT,
   type CategoryKind,
 } from './constants.js';
-import { isBankMove } from './bank-moves.js';
+import { isBankMove, OWNER_MONEY_KIND } from './bank-moves.js';
 import { BOOK_DIRECTION, isBookKind } from './books.js';
 import { isOpenCheck, type NextCounter } from './count-checks.js';
 import type { PaymentInput } from './commands.js';
@@ -448,15 +448,28 @@ export function drawerMoves(
   });
 }
 
+/** What of a count's difference is not settled: a payment from before it may come in after it was. */
+export const unsettledPart = (count: Pick<CashCountRow, 'difference' | 'settled'>): number =>
+  count.difference - count.settled;
+
 /**
- * The difference an owner still has to settle: the latest count's, when it is off and not settled.
+ * The difference an owner still has to settle: the latest count's, when it is off and not settled,
+ * or what a record that came in later left of it, against a drawer the settled part already moved.
  * Only the latest one: an earlier difference left unsettled is still in the book, so the next count
  * finds it again, and settling both would correct the drawer twice. `counts` is newest first, as
  * `cashDrawer` lists them (the server's rule orders them the same way).
  */
 export function differenceToSettle(counts: readonly CashCountRow[]): CashCountRow | null {
   const latest = counts[0] ?? null;
-  return latest !== null && latest.difference !== 0 && latest.settled === 0 ? latest : null;
+  if (latest === null || unsettledPart(latest) === 0) return null;
+  return latest.settled === 0
+    ? latest
+    : {
+        ...latest,
+        expected: latest.expected + latest.settled,
+        difference: unsettledPart(latest),
+        opening: 0,
+      };
 }
 
 /** The latest count made today, if any: whether today's Tutup kas is done. */
@@ -623,6 +636,8 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   [BANK_FEE_KIND]: 'money.fee.title',
   bank_moved: 'money.moveKind.fromBank',
   bank_charged: 'money.moveKind.bankCharge',
+  [OWNER_MONEY_KIND.withdrawal]: 'money.moveKind.ownerOut',
+  [OWNER_MONEY_KIND.float]: 'money.moveKind.ownerIn',
 };
 
 /** The record's own name over it while it is only being read. */
@@ -819,7 +834,7 @@ export function historyLine(
       ? { ...own, label: moveLabel(entry.subKind as CashEntryKind, true) }
       : own;
   const voided = entry.voidedAt !== null;
-  // A cancelled payment says so in its title, so its line gives just the reason.
+  // A cancelled payment says so in its title.
   const voidedPayment = voided && entry.kind === 'payment_received';
   const label = voidedPayment
     ? 'money.opType.paymentVoided'
@@ -862,6 +877,7 @@ export function historyLine(
           entry.kind === 'deposit_loss_recorded' ||
           isBankFee(entry) ||
           (entry.kind as string) === 'bank_charged' ||
+          (entry.kind as string) === OWNER_MONEY_KIND.withdrawal ||
           (isBookKind(entry.kind) && BOOK_DIRECTION[entry.kind] === 'out')
         ? -entry.amount
         : entry.amount;
@@ -890,11 +906,16 @@ export function historyLine(
       entry.months === null
         ? null
         : tm('money.costMonths.for', { months: monthsText(entry.months) }),
-      voidedPayment
-        ? entry.voidReason
-        : voided
-          ? tm('money.history.voided', { reason: entry.voidReason ?? '' })
-          : null,
+      !voided
+        ? null
+        : entry.voidedByName !== null
+          ? tm('money.history.voidedBy', {
+              name: entry.voidedByName,
+              reason: entry.voidReason ?? '',
+            })
+          : voidedPayment
+            ? entry.voidReason
+            : tm('money.history.voided', { reason: entry.voidReason ?? '' }),
       // A count that came out exact says so among its facts; one that was off has its own line.
       entry.countDifference === 0 ? differenceText(0) : null,
       entry.createdByName,
@@ -991,7 +1012,18 @@ export function voidAbilities(
  * settlement, or money put in or taken out of the drawer by hand, not cancelled yet and not locked by its rule (`voidLock`).
  */
 export function voidable(entry: MoneyEntryRow, can: VoidAbilities): boolean {
-  if (entry.voidedAt !== null || entry.voidLock !== null) return false;
+  return entry.voidLock === null && mayVoidUnlocked(entry, can);
+}
+
+/** Why a record this person could otherwise cancel no longer can be; null for any other. */
+export function voidLockText(entry: MoneyEntryRow, can: VoidAbilities): string | null {
+  return entry.voidLock !== null && mayVoidUnlocked(entry, can)
+    ? tm(`money.refusal.${entry.voidLock}`)
+    : null;
+}
+
+function mayVoidUnlocked(entry: MoneyEntryRow, can: VoidAbilities): boolean {
+  if (entry.voidedAt !== null) return false;
   if (isBankMove(entry.kind)) return can.bankMoves;
   if (entry.subKind === FROM_BANK && !can.bankMoves) return false;
   return entry.kind === 'payment_received'
@@ -1057,9 +1089,11 @@ export function settleState(
   counts: readonly CashCountRow[] | null,
   count: CashCountRow,
 ): { readonly live: CashCountRow; readonly open: boolean } {
+  const waiting = counts === null ? null : differenceToSettle(counts);
+  const open = counts === null || waiting?.id === count.id;
   return {
-    live: counts?.find((row) => row.id === count.id) ?? count,
-    open: counts === null || differenceToSettle(counts)?.id === count.id,
+    live: (open ? waiting : counts?.find((row) => row.id === count.id)) ?? count,
+    open,
   };
 }
 
@@ -1484,7 +1518,7 @@ export function resumeCount(
       countedBy: latest.countedBy,
       firstCounted: latest.firstCounted,
       checkedCount: latest.checkedCount,
-      difference: latest.difference,
+      difference: unsettledPart(latest),
       seenDifference: latest.expectedSeen === null ? null : latest.counted - latest.expectedSeen,
       settled: latest.settled !== 0,
       createdAt: latest.countedAt,

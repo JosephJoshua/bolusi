@@ -96,9 +96,12 @@ function nextOf(
       due: loan.due,
       from: loan.dueFrom ?? today,
       owed: loan.owed ?? 0,
-      paidOn: entries
+      payments: entries
         .filter((other) => other.loanId === loan.id && other.voidedAt === null)
-        .map((other) => storeDayOf(other.createdAt)),
+        .map((other) => ({
+          day: storeDayOf(other.createdAt),
+          amount: other.amount + other.interest,
+        })),
     },
     today,
   );
@@ -414,7 +417,10 @@ export function useBookForm(
       : typedMonths < 1 || typedMonths > MAX_LIFE_MONTHS
         ? tm('money.book.problem.months', { max: MAX_LIFE_MONTHS })
         : null;
-  const sourceProblem = source === null ? tm('money.book.problem.source') : null;
+  const sourceProblem =
+    source === null
+      ? tm(kind === 'loan_received' ? 'money.book.problem.into' : 'money.book.problem.source')
+      : null;
   const problems = [
     nameProblem,
     amountProblem,
@@ -516,7 +522,8 @@ export function useBookForm(
       : loan === undefined
         ? late.field
         : { ...late.field, min: Math.max(late.field.min, dayStart(storeDayOf(loan.createdAt))) },
-    summary,
+    // A missing answer may be scrolled out of sight, so it is said beside the save too.
+    summary: (tried ? problems.find((problem) => problem !== null) : null) ?? summary,
     saveLabel: tm(SAVE[kind]),
     dirty:
       name !== '' ||

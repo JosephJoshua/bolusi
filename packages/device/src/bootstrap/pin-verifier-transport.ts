@@ -81,8 +81,13 @@ export function createFetchPinVerifierUpload(
         // reads "the server did not apply it": the drain drops a RETURNED result and only re-queues a
         // THROWN one. Everything else — 429 (users-quota, retryable), 5xx, a 401 stale device token — is
         // transient/recoverable, so throw to keep it queued for the next online contact (task 186b-2).
+        // A 403 is marked `refused`: that PIN was not its maker's to give, so this device drops it.
         if (response.status === 403 || response.status === 404 || response.status === 422) {
-          return { userId, applied: false };
+          return {
+            userId,
+            applied: false,
+            ...(response.status === 403 ? { refused: true as const } : {}),
+          };
         }
         throw new Error(`pin-verifier upload failed: HTTP ${String(response.status)}`);
       }

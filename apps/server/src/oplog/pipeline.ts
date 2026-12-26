@@ -18,6 +18,7 @@
 //   registry + zod → UNKNOWN_TYPE | SCHEMA_INVALID
 //   authorization (declared permission, server directory) → PERMISSION_DENIED
 //   the type's rules (state change, targets, minted values; server records) → RULE_VIOLATED
+//   (either of the last two, only for a right its author lost since: kept for the owner, departed.ts)
 //   a decision on a shared device (decision.ts) without its author's person session → PERMISSION_DENIED
 //   a refusal from scope onward still advances the chain head (refused_operations), so the
 //     device's later ops keep syncing; a re-push of a refused op gets the same refusal
@@ -74,9 +75,10 @@ import {
   departureHolding,
   heldGroupKey,
   holdOp,
+  rulesPassedThen,
   waitsBehindHeld,
 } from './steps/departed.js';
-import { checkPermission, createAuthorLookup } from './steps/permission.js';
+import { checkPermission, createAuthorLookup, type AuthorLookup } from './steps/permission.js';
 import type { Departure } from '../identity/departures.js';
 import { checkRules, deviceKnewUntil } from './steps/rules.js';
 import { classifySchema } from './steps/schema.js';
@@ -108,6 +110,8 @@ async function loadDevice(db: TenantDb, deviceId: string): Promise<DeviceRecord 
       'lastSyncAt',
       'lastPullCursor',
       'personalUserId',
+      'enrolledAt',
+      'lastSeenAt',
     ])
     .where('id', '=', deviceId)
     .executeTakeFirst();
@@ -125,6 +129,7 @@ async function loadDevice(db: TenantDb, deviceId: string): Promise<DeviceRecord 
     lastSyncAt: row.lastSyncAt === null ? null : Number(row.lastSyncAt),
     lastPullCursor: Number(row.lastPullCursor),
     personalUserId: row.personalUserId,
+    directoryHeardAt: Math.max(Number(row.enrolledAt), Number(row.lastSeenAt ?? 0)),
   };
 }
 
@@ -635,19 +640,27 @@ async function judgeBatch(
       // 8. the op type's rules, against the server's records as of this op (earlier ops of the
       // batch are already folded). No anomaly: two people changing one ticket offline is not tamper.
       // A rule that turns on time judges by the server's clock, not the author's (warranty claims).
-      const rules = await checkRules(
-        db,
-        op,
-        { ...device, knewUntil },
-        deps.registry,
-        author,
-        deps.crypto,
-        deps.now(),
-        () => (usedDecision = true),
-      );
+      const judgeRules = (as: AuthorLookup, onDecision?: () => void) =>
+        checkRules(
+          db,
+          op,
+          { ...device, knewUntil },
+          deps.registry,
+          as,
+          deps.crypto,
+          deps.now(),
+          onDecision,
+        );
+      const rules = await judgeRules(author, () => (usedDecision = true));
       if (rules.refused !== null || rules.lacks) {
-        // Behind its author's work kept for the owner, it may build on that work: it waits too.
-        if (held === null && (await waitsBehindHeld(db, op, device, heldGroups))) {
+        // Behind its author's work kept for the owner, it may build on that work: it waits too. So
+        // does an op a rule refuses only for a right its author has since lost (a discount).
+        if (
+          held === null &&
+          ((await waitsBehindHeld(db, op, device, heldGroups)) ||
+            (rules.refused !== null &&
+              (await rulesPassedThen(db, op, device, deps.registry, authors, judgeRules))))
+        ) {
           await refuse(op, 'RULE_VIOLATED', HELD_FOR_OWNER_REASON);
           await keep(op);
           return;

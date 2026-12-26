@@ -26,7 +26,7 @@ import {
   type AttendanceKind,
   type Spot,
 } from './attendance.js';
-import { readFarClocks } from './attendance-flags.js';
+import { readFarClocks, type FarClock } from './attendance-flags.js';
 import type {
   AttendanceRead,
   AttendanceSetting,
@@ -36,6 +36,7 @@ import type {
 import {
   attendanceDays,
   clockTimes,
+  everExpected,
   lateTallies,
   lateText,
   leaveKindText,
@@ -90,28 +91,45 @@ export function leaveText(leave: LeaveRow): string {
 
 /**
  * What an owner checks on a day: late, each clock far from the store, and each clock whose time is
- * to be checked. Empty when none. How far stays with the clock itself (placeText).
+ * to be checked, with why once the day is opened (`opened`). Empty when none. How far stays with the
+ * clock itself (placeText).
  */
-export function dayNotes(person: PersonDay): readonly string[] {
+export function dayNotes(person: PersonDay, opened = false): readonly string[] {
   return [
     ...(person.absent ? [tpay('pay.attendance.absent')] : []),
     ...(person.unclosed ? [tpay('pay.attendance.unclosed')] : []),
     ...(person.late > 0 ? [lateText(person.late)] : []),
-    ...flagNotes(person),
+    ...flagNotes(person, opened),
   ];
 }
 
 /** A day's clocks far from the store, and those whose time is still to be checked. */
-export function flagNotes(person: PersonDay): readonly string[] {
+export function flagNotes(person: PersonDay, opened = false): readonly string[] {
   const timeOff = person.open.filter((flag) => flag.why === 'timeOff');
   return [
     ...person.far.map((clock) =>
       tpay(clock.kind === 'in' ? 'pay.attendance.farIn' : 'pay.attendance.farOut'),
     ),
-    ...timeOff.map((flag) =>
-      tpay(flag.clock.kind === 'in' ? 'pay.attendance.timeOffIn' : 'pay.attendance.timeOffOut'),
-    ),
+    ...timeOff.map((flag) => {
+      const what = tpay(
+        flag.clock.kind === 'in' ? 'pay.attendance.timeOffIn' : 'pay.attendance.timeOffOut',
+      );
+      const why = timeOffWhy(flag);
+      return opened ? `${what}: ${why.value}. ${why.note}` : what;
+    }),
   ];
+}
+
+/** Why a clock's time is to be checked: "68 menit", "Jam di HP berbeda dengan waktu diterima". */
+export function timeOffWhy({ clock, detectedAt }: Pick<FarClock, 'clock' | 'detectedAt'>): {
+  readonly value: string;
+  readonly note: string;
+} {
+  const minutes = Math.round(Math.abs(detectedAt - clock.at) / 60_000);
+  return {
+    value: tpay('pay.attendance.timeOffBy', { minutes }),
+    note: tpay('pay.attendance.timeOffWhy'),
+  };
 }
 
 /** The clocks of a day added afterwards: which, by whom and why. */
@@ -230,6 +248,8 @@ export interface Clock {
   readonly phase: ClockPhase;
   readonly runner: ActionRunner;
   readonly locationNote: LocationNote;
+  /** A clock was just recorded: the page has done its work, so its button closes it. */
+  readonly done: boolean;
   readonly clock: () => void;
   /** Reads today again after a failed read. */
   readonly retry: () => void;
@@ -270,6 +290,7 @@ export function useClock(now: () => number): Clock {
       ? 'out'
       : 'in';
   const running = useRef(false);
+  const [done, setDone] = useState(false);
 
   const clock = (): void => {
     if (running.current) return;
@@ -301,10 +322,11 @@ export function useClock(now: () => number): Clock {
           await found;
         }
         setPhase('saving');
-        const done = await runner.run(() =>
+        const recorded = await runner.run(() =>
           runtime.run('clock', { kind, photo: captured.mediaRef }),
         );
-        if (done === undefined) return;
+        if (recorded === undefined) return;
+        setDone(true);
         // The time is the page's own, read from the recorded clock; the note only confirms it.
         say(tpay(kind === 'in' ? 'pay.clock.doneIn' : 'pay.clock.doneOut'));
       } finally {
@@ -326,6 +348,7 @@ export function useClock(now: () => number): Clock {
     phase,
     runner,
     locationNote,
+    done,
     clock,
     retry,
   };
@@ -484,6 +507,8 @@ export function useAttendance(now: () => number) {
   const checks = flags.status === 'ready' && flags.data !== null;
   // Who is expected to come: the store's staff without its owners, who are not paid through Gaji.
   const staff = usePayQuery((rt) => expectedStaff(rt), 'pay.attendance.staff');
+  // Whoever left is judged up to that day, so a month reads the same after they go.
+  const former = usePayQuery((rt) => rt.formerStaff(), 'pay.attendance.formerStaff');
   // Leave recorded ahead is seen, and taken away, in its own month.
   const leaveUntil = usePayQuery(
     (rt) =>
@@ -509,11 +534,14 @@ export function useAttendance(now: () => number) {
               lastDay: storeDayOf(bounds.to - 1),
               today,
               ...(at === null ? {} : { now: at }),
-              staff: staff.status === 'ready' ? staff.data : [],
+              staff: everExpected(
+                staff.status === 'ready' ? staff.data : [],
+                former.status === 'ready' ? former.data : [],
+              ),
             },
           )
         : [],
-    [read, flags, runtime, staff, month, bounds.to, today, at],
+    [read, flags, runtime, staff, former, month, bounds.to, today, at],
   );
   const shownFilter: AttendanceFilter = filter === 'open' && !checks ? 'all' : filter;
   const shown = useMemo(

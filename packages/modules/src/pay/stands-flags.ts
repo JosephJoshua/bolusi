@@ -1,6 +1,7 @@
 // Pay and kasbon recorded offline that another device's change made wrong (rules.ts,
 // `refuseUnlessUnheard`): a month another device had already paid, pay on terms an owner had just
-// changed, kasbon past the limit with what another device handed out. The cash is gone, so the
+// changed, kasbon past the limit with what another device handed out, kasbon or a bonus handed to
+// someone who had left the store by then (`refuseUnlessLeftUnheard`). The cash is gone, so the
 // record stands; an owner reads why in Perlu dicek, puts it right in Gaji and marks it checked.
 import {
   CONFLICTS_PAGE_MAX,
@@ -26,8 +27,11 @@ export const PAYOUT_STANDS = [
 export type PayoutStands = (typeof PAYOUT_STANDS)[number];
 /** The refusals a THR may stand despite. */
 export const EXTRA_STANDS = ['thrPaid', 'thrChangedNote'] as const;
-export type ExtraStands = (typeof EXTRA_STANDS)[number];
-type Stands = PayoutStands | ExtraStands | 'overLimit';
+/** The refusals a kasbon may stand despite; a bonus or THR handed over may despite `notStaff` too. */
+export const ADVANCE_STANDS = ['overLimit', 'notStaff'] as const;
+export type AdvanceStands = (typeof ADVANCE_STANDS)[number];
+export type ExtraStands = (typeof EXTRA_STANDS)[number] | 'notStaff';
+type Stands = PayoutStands | ExtraStands | AdvanceStands;
 
 interface Standing {
   readonly conflictId: string;
@@ -46,7 +50,11 @@ export type StandingPay =
       readonly why: ExtraStands;
       readonly extra: FlaggedExtraRow;
     })
-  | (Standing & { readonly kind: 'advance'; readonly advance: FlaggedAdvanceRow });
+  | (Standing & {
+      readonly kind: 'advance';
+      readonly why: AdvanceStands;
+      readonly advance: FlaggedAdvanceRow;
+    });
 
 /** The conflict key of a record that stands despite `reason`: the refusal's own key. */
 export function standsKey(reason: Stands): string {
@@ -87,8 +95,12 @@ export async function readStandingPay(
       )
     ).flat();
   const paid = await flaggedFor(PAYOUT_STANDS);
-  const thr = await flaggedFor(EXTRA_STANDS);
-  const given = pay.hasPermission(PAY_PERMISSION.advances) ? await flagged('overLimit') : [];
+  const given = pay.hasPermission(PAY_PERMISSION.advances) ? await flaggedFor(ADVANCE_STANDS) : [];
+  // One given to a leaver may be a kasbon, a bonus or a THR: each is read by its own list below.
+  const thr = [
+    ...(await flaggedFor(EXTRA_STANDS)),
+    ...given.flatMap(({ why, row }) => (why === 'notStaff' ? [{ why, row }] : [])),
+  ];
   const payouts =
     paid.length === 0
       ? []
@@ -101,7 +113,7 @@ export async function readStandingPay(
   const advances =
     given.length === 0
       ? []
-      : (await pay.query('advancesById', { ids: given.map((row) => row.entityId) })).rows;
+      : (await pay.query('advancesById', { ids: given.map(({ row }) => row.entityId) })).rows;
   return [
     ...paid.flatMap(({ why, row }): StandingPay[] => {
       const payout = payouts.find((one) => one.id === row.entityId);
@@ -115,11 +127,11 @@ export async function readStandingPay(
         ? []
         : [{ kind: 'extra', conflictId: row.id, detectedAt: row.detectedAt, why, extra }];
     }),
-    ...given.flatMap((row): StandingPay[] => {
+    ...given.flatMap(({ why, row }): StandingPay[] => {
       const advance = advances.find((one) => one.id === row.entityId);
       return advance === undefined
         ? []
-        : [{ kind: 'advance', conflictId: row.id, detectedAt: row.detectedAt, advance }];
+        : [{ kind: 'advance', conflictId: row.id, detectedAt: row.detectedAt, why, advance }];
     }),
   ];
 }

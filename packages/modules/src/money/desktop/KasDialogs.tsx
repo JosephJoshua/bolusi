@@ -549,6 +549,7 @@ export function SettleCountDialog({
     hint,
     submit,
     opening,
+    changed,
     title,
     save,
   } = useSettleCount(count, onDone, drawer);
@@ -595,6 +596,7 @@ export function SettleCountDialog({
           </p>
         )}
       </div>
+      {changed === null ? null : <p className="text-body text-text-muted">{changed}</p>}
       {live.note === null || live.note === '' ? null : (
         <p className="break-words text-body text-text-muted">
           {tm('money.settle.note', { note: live.note })}
