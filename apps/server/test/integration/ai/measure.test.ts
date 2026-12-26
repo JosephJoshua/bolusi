@@ -218,7 +218,7 @@ test('servisan are counted by store day, in the stores the person may read', asy
     by: 'technician',
   });
   expect(byTech.body.rows).toStrictEqual([
-    { key: '', label: 'Belum ada teknisi', value: 1 },
+    { key: '', label: 'Tanpa teknisi', value: 1 },
     { key: manager, label: 'M', value: 1 },
   ]);
 

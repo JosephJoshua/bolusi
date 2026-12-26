@@ -1423,7 +1423,7 @@ async function labelsOf(
         ids.length === 0
           ? []
           : await db.selectFrom('users').select(['id', 'name']).where('id', 'in', ids).execute();
-      return new Map([['', 'Belum ada teknisi'], ...users.map((u) => [u.id, u.name] as const)]);
+      return new Map([['', 'Tanpa teknisi'], ...users.map((u) => [u.id, u.name] as const)]);
     }
     case 'brand':
       return new Map([['', 'Tanpa merek']]);
