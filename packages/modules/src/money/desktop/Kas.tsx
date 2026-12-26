@@ -181,6 +181,11 @@ export function KasPage({
   // The record another place opened to be read, picked out in Riwayat.
   const [reading, setReading] = useState<MoneyEntryRow | null>(null);
   usePlaceOpen(open, (target) => {
+    if (target.kind === 'history') {
+      setHistoryDay(null);
+      setTab('history');
+      return;
+    }
     if (target.kind !== 'record') {
       setTask(target);
       return;

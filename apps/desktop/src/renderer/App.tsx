@@ -105,8 +105,9 @@ import {
   type CoreState,
   type SessionView,
   type SignOutOutcome,
+  type CoreMethod,
 } from '../core/api.js';
-import type { Client } from '../main/rpc.js';
+import type { CoreClient } from './core-client.js';
 import { useBrowserAlerts, usePushOpened } from './browser-push.js';
 
 import { EnrolScreen } from './auth/EnrolScreen.js';
@@ -314,7 +315,7 @@ function LiveApp({
   state,
   dialogs,
 }: {
-  readonly client: Client;
+  readonly client: CoreClient;
   readonly state: CoreState;
   readonly dialogs: CaptureDialogs;
 }): React.JSX.Element {
@@ -513,7 +514,7 @@ function PinGate({
   onOpened,
   onBack,
 }: {
-  readonly client: Client;
+  readonly client: CoreClient;
   readonly storeName: string | null;
   readonly user: SwitcherUser | undefined;
   readonly session: SessionView | null;
@@ -580,7 +581,7 @@ function LiveCounter({
   onReenrol,
   shown,
 }: {
-  readonly client: Client;
+  readonly client: CoreClient;
   readonly state: CoreState;
   readonly session: SessionView;
   readonly userId: string;
@@ -629,6 +630,7 @@ function LiveCounter({
       leave: () => client.call<void>('stores.leave', userId),
     };
   }, [storesJson, client, userId]);
+  const visiting = session.stores?.visiting != null;
   const users = session.users;
   const approval = useApprovalPin(client, session, userId);
   const decision = useDecisionPrompt({
@@ -648,11 +650,12 @@ function LiveCounter({
         >,
         userId,
         storeName,
+        visiting,
         capture,
         statusSite: state.statusSite,
         askDecision: (about) => askDecision.current(about),
       }),
-    [client, grants, userId, storeName, capture, state.statusSite],
+    [client, grants, userId, storeName, visiting, capture, state.statusSite],
   );
 
   const baseSettings = useSettingsAccess(client, state, session, userId, approval, (about) =>
@@ -1078,7 +1081,7 @@ function LiveCounter({
  * it, and setting it with a proof (their password as the main owner, else an owner here confirming).
  */
 function useApprovalPin(
-  client: Client,
+  client: CoreClient,
   session: SessionView,
   userId: string,
 ): {
@@ -1119,7 +1122,7 @@ function isOwnerRole(roleKey: string): boolean {
  * names the person, and the core refuses it for anyone else.
  */
 function useSettingsAccess(
-  client: Client,
+  client: CoreClient,
   state: CoreState,
   session: SessionView,
   userId: string,
@@ -1147,11 +1150,11 @@ function useSettingsAccess(
   ).length;
   const device = state.deviceInfo;
   return useMemo((): SettingsAccess => {
-    const call = <T,>(method: string, ...args: readonly unknown[]): Promise<T> =>
+    const call = <T,>(method: CoreMethod, ...args: readonly unknown[]): Promise<T> =>
       client.call<T>(method, userId, ...args);
     // An owner's change the server takes only with the approval PIN on this shared PC asks for it
     // and is sent once more (core port.ts `retryAfterDecision`).
-    const decide = <T,>(method: string, ...args: readonly unknown[]): Promise<T> =>
+    const decide = <T,>(method: CoreMethod, ...args: readonly unknown[]): Promise<T> =>
       retryAfterDecision(
         () => call<T>(method, ...args),
         (about) => askDecisionRef.current(about),

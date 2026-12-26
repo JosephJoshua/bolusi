@@ -127,7 +127,7 @@ test('a row of none and the folded tail are named by the app, whatever the serve
         total: 1,
       },
     ])[0]!.rows[0]!.label;
-  expect(rows('technician', '')).toBe('Belum ada teknisi');
+  expect(rows('technician', '')).toBe('Tanpa teknisi');
   expect(rows('brand', '')).toBe('Tanpa merek');
   expect(rows('brand', AI_REST_ROW_KEY, { folded: 3 })).toBe('3 merek lain');
   // From a server that does not say how many it folded.

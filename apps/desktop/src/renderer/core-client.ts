@@ -16,13 +16,16 @@ import {
 import { getLocale, setLocale } from '@bolusi/i18n';
 import { QRIS_FAILURES, QrisError, type QrisFailure } from '@bolusi/modules/money';
 
-import { CORE_EVENTS, type CoreState, type RepairChange } from '../core/api.js';
+import { CORE_EVENTS, type CoreMethod, type CoreState, type RepairChange } from '../core/api.js';
 import { markFresh } from '@bolusi/ui-web';
 import { CORE_PORT_MESSAGE, type CorePortMode, type DesktopBridge } from '../main/bridge.js';
 import { connect, RemoteError, type Channel, type Client, type WireError } from '../main/rpc.js';
 
+/** The core's line, which knows the core's own calls. */
+export type CoreClient = Client<CoreMethod>;
+
 export type CoreConnection =
-  | { readonly mode: 'live'; readonly client: Client }
+  | { readonly mode: 'live'; readonly client: CoreClient }
   | { readonly mode: 'demo' }
   | { readonly mode: 'unavailable' }
   | { readonly mode: 'otherTab' }

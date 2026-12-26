@@ -552,6 +552,10 @@ async function checkUse(
     holdsPermission: (userId, permissionId, options) =>
       ctx.holdsPermission(userId, permissionId, options),
     deviceSyncedAt: ctx.deviceSyncedAt ?? null,
+    unheardFrom: async (types, ids) => (await ctx.unheardFrom?.(types, ids)) ?? null,
+    ...(ctx.pulled === undefined
+      ? {}
+      : { pulled: (ids: readonly string[], types?: readonly string[]) => ctx.pulled!(ids, types) }),
   });
   // The label is only for display, but it is signed: it must say what the use really is.
   if (label !== payload.use.label) {

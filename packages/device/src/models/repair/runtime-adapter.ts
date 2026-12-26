@@ -109,6 +109,8 @@ export interface RepairRuntimeDeps {
   readonly location?: RepairRuntime['location'];
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
   readonly statusSite?: string | null;
+  /** `RepairRuntime.visiting`; absent on the device's own store. */
+  readonly visiting?: boolean | undefined;
   /** `RepairRuntime.scanCode`; absent, the IMEI field offers no scan. */
   readonly scanCode?: RepairRuntime['scanCode'];
 }
@@ -227,8 +229,11 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       .map(({ id, name }) => ({ id, name }));
   return {
     ...port,
-    // Nobody's servisan are also those of someone who no longer repairs here.
-    query: async (name, input) => port.query(name, await withStaffHere(input, technicians)),
+    // Nobody's servisan are also those of someone who no longer repairs here. Who repairs at a store
+    // being visited is not known, so there only the ones nobody took are nobody's.
+    query: async (name, input) =>
+      port.query(name, deps.visiting === true ? input : await withStaffHere(input, technicians)),
+    visiting: deps.visiting,
     money: {
       ...bindModulePort(moneyModule, deps.runtime, deps.identity),
       stores: () => readStores(deps.db),

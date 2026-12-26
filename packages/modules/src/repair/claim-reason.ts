@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import type { InventoryDatabase } from '../inventory/schema.js';
 import { REPAIR_OP } from './constants.js';
+import type { RepairDatabase } from './schema.js';
 
 /**
  * - `part`: the part fitted before failed.
@@ -65,16 +66,25 @@ export function claimReasonOf(outcome: string, events: readonly ReasonEvent[]): 
   return parsed.success ? parsed.data : null;
 }
 
-/** Whether a claim put anything into Rusak: the failed part, kept to claim from its supplier. */
+/**
+ * Whether a claim put anything into Rusak: the failed part, kept to claim from its supplier. Another
+ * of the business's stores that did the repair keeps it in its own Rusak, under its own servisan.
+ */
 export async function claimPutIntoRusak(
   db: unknown,
   ref: { readonly tenantId: string; readonly ticketId: string },
 ): Promise<boolean> {
+  const there = await (db as Kysely<RepairDatabase>)
+    .selectFrom('repairStoreJobs')
+    .select('takenTicketId')
+    .where('tenantId', '=', ref.tenantId)
+    .where('ticketId', '=', ref.ticketId)
+    .execute();
   const move = await (db as Kysely<InventoryDatabase>)
     .selectFrom('inventoryMovements')
     .select('id')
     .where('tenantId', '=', ref.tenantId)
-    .where('useId', '=', ref.ticketId)
+    .where('useId', 'in', [ref.ticketId, ...there.flatMap((job) => job.takenTicketId ?? [])])
     .where('kind', '=', 'put_back')
     .where('place', '=', 'rusak')
     .executeTakeFirst();
