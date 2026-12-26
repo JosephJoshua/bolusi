@@ -24,7 +24,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
 import { pointerAway } from './pointer.js';
-import { navButton, openPlace, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard, openFoundItem } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
@@ -585,12 +585,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // The glass's stock history names the sale it left with, and opens it in Riwayat penjualan.
     await openPlace(page, 'Barang');
     await navButton(page, 'Stok').first().click();
-    await page.getByTestId('inventory.desk.search').fill('tempered a14');
-    await page
-      .getByTestId('inventory.desk.parts')
-      .getByRole('row', { name: /Tempered glass/ })
-      .first()
-      .click();
+    await openFoundItem(page, 'tempered a14', /Tempered glass/);
     // What the other stores hold now; the counter sees it without asking (no Minta here).
     await expect(
       page
@@ -2337,12 +2332,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // A part with a damaged piece in Rusak, and the owner setting another aside.
     await openPlace(page, 'Barang');
     await navButton(page, 'Stok').first().click();
-    await page.getByTestId('inventory.desk.search').fill('A14 KW');
-    await page
-      .getByTestId('inventory.desk.parts')
-      .getByRole('row', { name: /A14 KW/ })
-      .first()
-      .click();
+    await openFoundItem(page, 'A14 KW', /A14 KW/);
     await expect(page.getByTestId('inventory.desk.part.rusak')).toBeVisible();
     await check(`part-rusak-${size}`);
     await page.getByTestId('inventory.desk.part.toRusak').click();
@@ -2405,12 +2395,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
 
     // Counted stock with no buy price: the owner gives it its opening cost (Modal awal).
     await page.getByTestId('inventory.desk.views').getByText('Semua').first().click();
-    await page.getByTestId('inventory.desk.search').fill('Kaca kamera belakang');
-    await page
-      .getByTestId('inventory.desk.parts')
-      .getByRole('row', { name: /Kaca kamera belakang/ })
-      .first()
-      .click();
+    await openFoundItem(page, 'Kaca kamera belakang', /Kaca kamera belakang/);
     await page.getByTestId('inventory.desk.part.cost.setOpening').scrollIntoViewIfNeeded();
     await check(`part-opening-${size}`);
     await page.getByTestId('inventory.desk.part.cost.setOpening').click();
@@ -2810,12 +2795,7 @@ for (const [width, height] of [
 
     // An item's history opens the Kiriman it was sent on.
     await nav('Stok', 'Barang');
-    await page.getByTestId('inventory.desk.search').fill('a14 original');
-    await page
-      .getByTestId('inventory.desk.parts')
-      .getByRole('row', { name: /LCD Samsung Galaxy A14.*Original/ })
-      .first()
-      .click();
+    await openFoundItem(page, 'a14 original', /LCD Samsung Galaxy A14.*Original/);
     const sentLine = page
       .locator('[data-testid^="inventory.desk.part.timeline.entry."][data-testid$=".open"]')
       .filter({ hasText: 'Dikirim lewat' })
