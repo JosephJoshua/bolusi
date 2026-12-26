@@ -178,9 +178,10 @@ export type ChatSentCard = z.infer<typeof zChatSentCard>;
 /**
  * A record as every reader of the message may see it: what it is called (a servisan's number, an
  * item's name) and the store it belongs to, written by the server. Anything more (a customer, a
- * price, the stock) a reader's own device shows from what that person may read there.
+ * price, the stock) a reader's own device shows from what that person may read there. It is an
+ * answer, so a field the app does not know is read past.
  */
-export const zChatCard = zChatCardRef.extend({
+export const zChatCard = zChatCardRef.strip().extend({
   /** Empty for a customer: a name is only for those who may read the customer. */
   title: z.string(),
   /** The store the record belongs to; null for a record every store shares. */
