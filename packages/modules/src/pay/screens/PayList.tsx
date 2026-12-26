@@ -156,7 +156,7 @@ export function PayList({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       bottomAction={
-        can.kasbon ? (
+        can.givesKasbon ? (
           <Button
             label={tpay('pay.board.giveKasbon')}
             // The list's own action; beside an open person, that person's step leads instead.

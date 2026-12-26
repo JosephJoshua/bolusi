@@ -133,9 +133,9 @@ const source = {
         LAST_ADMIN_PROTECTED: 'Harus selalu ada minimal satu pemilik utama yang aktif.',
         ROLE_IN_USE: 'Jabatan ini masih digunakan karyawan.',
         CLOCK_AHEAD:
-          'Jam perangkat terlalu cepat. Betulkan jamnya, lalu coba lagi. Perkiraan jam yang benar ada di Status data.',
+          'Jam perangkat terlalu cepat. Aktifkan jam otomatis, lalu coba lagi. Perkiraan jam yang benar ada di Status data.',
         CLOCK_BEHIND:
-          'Jam perangkat tertinggal. Betulkan jamnya, lalu coba lagi. Perkiraan jam yang benar ada di Status data.',
+          'Jam perangkat tertinggal. Aktifkan jam otomatis, lalu coba lagi. Perkiraan jam yang benar ada di Status data.',
         NOT_ON_DEVICE: 'Perlu internet untuk membuka ini.',
         PIN_REFUSED: 'PIN ditolak server.',
         HOME_STORE_ONLY: 'Hanya bisa dilakukan di perangkat toko ini.',
@@ -323,7 +323,7 @@ const source = {
         pick: 'Pilih toko',
         here: 'Perangkat ini',
         visitHint: 'Di toko lain Anda hanya bisa menyetujui dan memeriksa.',
-        visiting: 'Membuka {store} dari perangkat ini.',
+        visiting: 'Anda sedang melihat {store} dari perangkat ini.',
         back: 'Ke toko saya',
         offline: 'Tidak ada internet. Toko lain bisa dibuka setelah terhubung.',
         failed: 'Toko ini gagal dibuka. Coba lagi.',
@@ -2918,15 +2918,15 @@ const source = {
         firstSyncExplain: 'Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti.',
       },
       clock: {
-        title: 'Jam HP salah',
+        title: 'Jam perangkat ini salah',
         fastPhone:
-          'Jam HP ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Betulkan jamnya agar pekerjaan bisa disimpan saat internet mati.',
+          'Jam HP ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Aktifkan jam otomatis di pengaturan HP agar pekerjaan bisa disimpan saat internet mati.',
         slowPhone:
-          'Jam HP ini tertinggal. Sekarang sebenarnya {time} atau lebih. Betulkan jamnya agar pekerjaan bisa disimpan saat internet mati.',
+          'Jam HP ini tertinggal. Sekarang sebenarnya {time} atau lebih. Aktifkan jam otomatis di pengaturan HP agar pekerjaan bisa disimpan saat internet mati.',
         fastComputer:
-          'Jam komputer ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Betulkan jamnya agar pekerjaan bisa disimpan saat internet mati.',
+          'Jam komputer ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Aktifkan jam otomatis di pengaturan komputer agar pekerjaan bisa disimpan saat internet mati.',
         slowComputer:
-          'Jam komputer ini tertinggal. Sekarang sebenarnya {time} atau lebih. Betulkan jamnya agar pekerjaan bisa disimpan saat internet mati.',
+          'Jam komputer ini tertinggal. Sekarang sebenarnya {time} atau lebih. Aktifkan jam otomatis di pengaturan komputer agar pekerjaan bisa disimpan saat internet mati.',
       },
       updateNeeded: {
         title: 'Perbarui aplikasi',
@@ -3473,7 +3473,7 @@ export const resources = {
           pick: 'Choose a store',
           here: 'This device',
           visitHint: 'Other stores: approvals and checks only.',
-          visiting: 'You opened {store} from this device.',
+          visiting: 'You are looking at {store} from this device.',
           back: 'My store',
           offline: 'Not connected to the internet. Other stores open once connected.',
           failed: 'This store could not be opened. Try again.',
@@ -6090,15 +6090,15 @@ export const resources = {
             'A new computer downloads the store history. If it stops, it picks up where it left off.',
         },
         clock: {
-          title: 'This phone’s clock is wrong',
+          title: 'This device’s clock is wrong',
           fastPhone:
-            'This phone’s clock is fast. It is really about {time}. Set it right so work can be saved while the internet is down.',
+            'This phone’s clock is fast. It is really about {time}. Turn on automatic time in its settings so work can be saved while the internet is down.',
           slowPhone:
-            'This phone’s clock is slow. It is really {time} or later. Set it right so work can be saved while the internet is down.',
+            'This phone’s clock is slow. It is really {time} or later. Turn on automatic time in its settings so work can be saved while the internet is down.',
           fastComputer:
-            'This computer’s clock is fast. It is really about {time}. Set it right so work can be saved while the internet is down.',
+            'This computer’s clock is fast. It is really about {time}. Turn on automatic time in its settings so work can be saved while the internet is down.',
           slowComputer:
-            'This computer’s clock is slow. It is really {time} or later. Set it right so work can be saved while the internet is down.',
+            'This computer’s clock is slow. It is really {time} or later. Turn on automatic time in its settings so work can be saved while the internet is down.',
         },
         updateNeeded: {
           title: 'Update the app',

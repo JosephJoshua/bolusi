@@ -454,7 +454,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
   };
 
   const drop = async (target: Person): Promise<void> => {
-    const { store, token } = target;
+    const { store, token, visiting } = target;
     target.store = null;
     target.complete = false;
     target.reopen = null;
@@ -466,6 +466,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     if (token !== null && transport !== null) {
       void transport.end(token).catch(() => undefined);
     }
+    if (visiting !== null) await reloadPeople();
   };
 
   /**

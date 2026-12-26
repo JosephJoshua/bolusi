@@ -20,6 +20,7 @@ import {
   refusedOpIds,
   refusedOps,
   SYNC_TITLE_KEY,
+  syncTitleKey,
   syncLead,
   syncProblems,
   syncTitleState,
@@ -191,7 +192,7 @@ function SyncStatusDialog({
     <Dialog
       open={open}
       onRequestClose={onClose}
-      title={t(updateOnly ? 'sync.updateNeeded.title' : SYNC_TITLE_KEY[syncTitleState(input)])}
+      title={t(updateOnly ? 'sync.updateNeeded.title' : syncTitleKey(input))}
       description={updateOnly ? undefined : reassuranceMessage(input, 'computer')}
       closeLabel={t('core.action.close')}
       size="md"

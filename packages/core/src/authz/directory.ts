@@ -148,15 +148,21 @@ export async function loadDirectorySnapshot<DB>(db: Kysely<DB>): Promise<Directo
     list.push({ roleId: row.roleId, storeId: row.storeId });
   }
 
-  // The people of a store being visited, so a screen there knows who does what: only what the server
-  // says they hold there, and nobody here loses anything by it.
+  // The people of a store being visited, so a screen there knows who does what. For someone this
+  // device knows, its own directory decides what they hold everywhere (the visit's copy may be
+  // older): the visit adds only what they hold at that store, and for someone who no longer works
+  // here, nothing else counts.
   for (const person of await readVisitedPeople(db)) {
-    if (person.status !== 'active') {
-      if (!users.has(person.id)) users.set(person.id, { status: person.status });
-      continue;
+    const here = users.get(person.id);
+    if (here === undefined) {
+      users.set(person.id, { status: person.status });
+      grantsByUser.set(person.id, [...person.grants]);
+    } else if (person.status === 'active') {
+      const there = person.grants.filter((grant) => grant.storeId !== null);
+      const own = here.status === 'active' ? (grantsByUser.get(person.id) ?? []) : [];
+      users.set(person.id, { status: 'active' });
+      grantsByUser.set(person.id, [...own, ...there]);
     }
-    users.set(person.id, { status: person.status });
-    grantsByUser.set(person.id, [...(grantsByUser.get(person.id) ?? []), ...person.grants]);
   }
 
   return { tenantId, users, roles, grantsByUser };

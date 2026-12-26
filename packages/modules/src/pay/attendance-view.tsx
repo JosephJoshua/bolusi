@@ -594,8 +594,11 @@ export function useAttendance(now: () => number) {
     leavePeople:
       staff.status === 'ready' ? staff.data.filter((person) => person.id !== runtime.userId) : [],
     readerId: runtime.userId,
-    /** Whether this reader records leave: whoever keeps Absensi. */
-    canRecordLeave: runtime.hasPermission(PAY_PERMISSION.attendance),
+    /**
+     * Whether this reader records leave, missing clocks and schedules: whoever keeps Absensi, at
+     * their own store. A store being visited takes only the decisions asked for from afar.
+     */
+    canRecordLeave: runtime.hasPermission(PAY_PERMISSION.attendance) && runtime.visiting !== true,
   };
 }
 

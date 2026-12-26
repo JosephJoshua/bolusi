@@ -37,8 +37,7 @@ import type {
 /**
  * Cap on the rejected list. §8.4 item 4 renders one `ListRow` per rejected op, and 05 §8 makes a
  * rejection permanent — a device that spent a week rejecting would otherwise read its whole history
- * into memory to draw a list nobody scrolls past the top of. Newest first, so the cap drops the
- * oldest rather than hiding what just happened.
+ * into memory. Newest first, so the cap drops the oldest rather than hiding what just happened.
  */
 export const REJECTED_LIST_LIMIT = 500;
 
@@ -217,9 +216,16 @@ export async function readSyncStatusRows(
     return lead !== undefined && isHeld(lead) === isHeld(row) ? lead.id : row.id;
   };
   const rejected: RejectedOpRow[] = [];
+  const byLead = new Map<string | null, (typeof rejectedRows)[number][]>();
+  for (const row of rejectedRows) {
+    const lead = leadOf(row);
+    const under = byLead.get(lead);
+    if (under === undefined) byLead.set(lead, [row]);
+    else under.push(row);
+  }
   for (const row of rejectedRows) {
     if (row.id === null || leadOf(row) !== row.id) continue;
-    const together = rejectedRows.filter((other) => leadOf(other) === row.id);
+    const together = byLead.get(row.id) ?? [];
     // Why the first of them was refused: the rest fell with it.
     const first = together.reduce((a, b) => (b.seq < a.seq ? b : a));
     const subject = subjectOf.get(`${row.entityType}:${row.entityId}`);

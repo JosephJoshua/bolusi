@@ -13,6 +13,7 @@ export {
   assertDeviceClockTrusted,
   CLOCK_AHEAD_MARGIN_MS,
   CLOCK_BEHIND_MARGIN_MS,
+  clockSetBack,
   isAheadOfServer,
   isDeviceClockAhead,
   isDeviceClockBehind,

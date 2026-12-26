@@ -28,6 +28,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import { SYNC_UNREACHED_DELAY_CAP_MS, syncBackoffDelayMs } from './backoff.js';
+import { clockSetBack } from './clock-guard.js';
 import { runCopyPhase, type CopyPhaseDeps } from './copy.js';
 import { SYNC_LOOP_MACHINE, type SyncLoopEvent, type SyncLoopState } from './loop-machine.js';
 import {
@@ -320,6 +321,7 @@ export class SyncLoop<DB> {
     this.stats = { ...this.stats, cycles: this.stats.cycles + 1 };
 
     try {
+      await this.dropVoidClockReading();
       // ── push ────────────────────────────────────────────────────────────────────────────
       // 03 §10: `pushHalted` ⇒ the push phase is SKIPPED and we proceed straight to pulling.
       // Pull must keep draining — a device with a broken chain still needs the rest of the
@@ -456,6 +458,21 @@ export class SyncLoop<DB> {
       this.transition('trigger');
       this.cycle = this.runCycle();
     }
+  }
+
+  /**
+   * A clock that ran ahead and was set back: until a pull measures it again it is taken as right, so
+   * the last sync was when the server said.
+   */
+  private async dropVoidClockReading(): Promise<void> {
+    const state = await readSyncState(this.options.db);
+    if (!clockSetBack(state, this.options.clock.now())) return;
+    await this.persist({
+      lastServerTimeReceivedAt: state.lastServerTime,
+      ...(state.lastSuccessfulSyncAt === null
+        ? {}
+        : { lastSuccessfulSyncAt: state.lastServerTime }),
+    });
   }
 
   /** The bundle refresh, at most once per BUNDLE_REFRESH_INTERVAL_MS unless a person asked for it. */

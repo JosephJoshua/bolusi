@@ -292,10 +292,6 @@ export const StaffAwaySchema = z.object({
 });
 export type StaffAway = z.infer<typeof StaffAwaySchema>;
 
-/**
- * Tolerant like every answer the server gives (sync.ts): a device keeps syncing through a field its
- * app does not know yet, so a newer server never stops an app that has not been updated.
- */
 /** Someone who works, or worked, at a store: what a device of that store is told of them. */
 const zStorePerson = z.object({
   id: zBundleId,
@@ -312,6 +308,10 @@ const zStorePerson = z.object({
 export const VisitPersonSchema = zStorePerson;
 export type VisitPerson = z.infer<typeof VisitPersonSchema>;
 
+/**
+ * Tolerant like every answer the server gives (sync.ts): a device keeps syncing through a field its
+ * app does not know yet, so a newer server never stops an app that has not been updated.
+ */
 export const DeviceBundleSchema = z.object({
   tenant: z.object({ id: zBundleId, name: zDisplayName }),
   // `kind` is optional so a device still applies a bundle from an older server: absent is a shop.

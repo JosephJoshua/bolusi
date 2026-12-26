@@ -254,13 +254,19 @@ export function clockOff(input: SyncStatusInput): ClockOff | null {
 
 /** What to do about a clock that is off, or null while it is right or is already the page's answer. */
 export function clockNotice(input: SyncStatusInput, device: 'phone' | 'computer'): string | null {
-  return syncProblems(input).length === 1 ? null : clockAdvice(input, device);
+  return onlyClockWrong(input) ? null : clockAdvice(input, device);
+}
+
+/** Whether the clock is off and nothing else needs anyone. */
+function onlyClockWrong(input: SyncStatusInput): boolean {
+  const [first, ...others] = syncProblems(input);
+  return first?.kind === 'clockWrong' && others.length === 0;
 }
 
 function clockAdvice(input: SyncStatusInput, device: 'phone' | 'computer'): string | null {
   const off = clockOff(input);
   if (off === null) return null;
-  const values = { time: formatDateTime(off.rightNow) };
+  const values = { time: formatDateTime(off.rightNow).replaceAll(' ', '\u00a0') };
   if (device === 'phone')
     return t(off.fast ? 'sync.clock.fastPhone' : 'sync.clock.slowPhone', values);
   return t(off.fast ? 'sync.clock.fastComputer' : 'sync.clock.slowComputer', values);
@@ -470,6 +476,14 @@ export const SYNC_TITLE_KEY = {
   attention: 'sync.status.titleAttention',
 } as const satisfies Record<SyncTitleState, string>;
 
+/** The page's title: a clock that is off is named when it is all there is to put right. */
+export function syncTitleKey(input: SyncStatusInput) {
+  const state = syncTitleState(input);
+  return state === 'attention' && onlyClockWrong(input)
+    ? 'sync.clock.title'
+    : SYNC_TITLE_KEY[state];
+}
+
 /**
  * §8.4 item 3: manual sync is disabled, WITH an explanation, when the loop cannot run at all.
  * A disabled button with no reason is how a user concludes the app is broken; `reasonCode` is the BARE
@@ -639,7 +653,7 @@ export function reassuranceMessage(input: SyncStatusInput, device: 'phone' | 'co
     case 'unreached':
       return t(REASSURANCE_KEY[answer.kind]);
     case 'attention':
-      if (answer.problems.every((problem) => problem.kind === 'clockWrong')) {
+      if (onlyClockWrong(input)) {
         return clockAdvice(input, device) ?? t(REASSURANCE_KEY[answer.kind]);
       }
       // The count lives on the banner + the section header, not the reassurance (task 144 item 3).

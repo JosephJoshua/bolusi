@@ -34,15 +34,28 @@ function serviceWorker(): Plugin {
   return {
     name: 'bolusi-service-worker',
     apply: 'build',
-    generateBundle(_options, bundle) {
-      const files = Object.keys(bundle)
-        .filter((name) => name !== 'index.html')
-        .sort();
-      const build = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 16);
-      const source = readFileSync(new URL('src/app/sw.js', import.meta.url), 'utf8')
-        .replace("'__BOLUSI_BUILD__'", JSON.stringify(build))
-        .replace('__BOLUSI_FILES__', JSON.stringify(files));
-      this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+    generateBundle: {
+      // After Vite's own step, which writes the page out.
+      order: 'post',
+      handler(_options, bundle) {
+        const page = bundle['index.html'];
+        if (page?.type !== 'asset') throw new Error('the build made no index.html');
+        const files = Object.keys(bundle)
+          .filter((name) => name !== 'index.html')
+          .sort();
+        const worker = readFileSync(new URL('src/app/sw.js', import.meta.url), 'utf8');
+        // The page and the worker too: a build that changes only one of them is still a new one.
+        const build = createHash('sha256')
+          .update(files.join('\n'))
+          .update(page.source)
+          .update(worker)
+          .digest('hex')
+          .slice(0, 16);
+        const source = worker
+          .replace("'__BOLUSI_BUILD__'", JSON.stringify(build))
+          .replace('__BOLUSI_FILES__', JSON.stringify(files));
+        this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+      },
     },
   };
 }

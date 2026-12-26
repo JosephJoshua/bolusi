@@ -212,16 +212,14 @@ function outgoing(
   }));
 }
 
-/** Errors that say the same however often the message is sent: a gone token, or an unfit message. */
-const NEVER_DELIVERED: ReadonlySet<string | undefined> = new Set([
-  'DeviceNotRegistered',
-  'MessageTooBig',
-  'NotWebPush',
-  'WebPushOff',
-]);
+/**
+ * Errors of a push service that was down or busy. Every other one says the same however often the
+ * message is sent: a gone token, an unfit message, wrong keys.
+ */
+const TRIES_LATER = /^(RequestFailed|Unreachable|MessageRateExceeded|HTTP (429|5\d\d))$/;
 
 const mayGoLater = (ticket: PushTicket): boolean =>
-  ticket.status === 'error' && !NEVER_DELIVERED.has(ticket.error);
+  ticket.status === 'error' && TRIES_LATER.test(ticket.error ?? '');
 
 /**
  * Dispatch a set of messages post-commit, fire-and-forget (api/04-push §6). Sends, invalidates dead

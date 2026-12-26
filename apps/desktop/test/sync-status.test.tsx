@@ -4,7 +4,7 @@ import { APP_UPDATE_REQUIRED_ERROR_CODE, type SyncState } from '@bolusi/core';
 import type { SyncStatusInput } from '@bolusi/device/models/sync-status/model';
 import { initI18n } from '@bolusi/i18n';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 
 import { SyncStatusButton } from '../src/renderer/SyncStatus.js';
@@ -225,6 +225,31 @@ test('a browser whose data waits for a newer app is told to reload', () => {
   renderUpdateNeeded();
   expect(screen.getByRole('button', { name: 'Muat ulang' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Periksa pembaruan' })).toBeNull();
+});
+
+test('the reload waits until the browser holds the newest version', async () => {
+  delete (window as { bolusi?: unknown }).bolusi;
+  const reload = vi.fn();
+  vi.stubGlobal('location', { ...window.location, reload });
+  const worker = Object.assign(new EventTarget(), { state: 'installing' });
+  const update = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: { getRegistration: () => Promise.resolve({ update, installing: worker }) },
+  });
+  try {
+    renderUpdateNeeded();
+    fireEvent.click(screen.getByRole('button', { name: 'Muat ulang' }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reload).not.toHaveBeenCalled();
+    worker.state = 'activated';
+    worker.dispatchEvent(new Event('statechange'));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  } finally {
+    delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+    vi.unstubAllGlobals();
+  }
 });
 
 test('an update needed is said once, with its own button as the only one', () => {

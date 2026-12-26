@@ -37,6 +37,7 @@ import {
   syncLead,
   syncProblems,
   SYNC_TITLE_KEY,
+  syncTitleKey,
   syncTitleState,
   clockNotice,
   clockOff,
@@ -532,6 +533,8 @@ describe('a change from a newer app', () => {
 
 describe('a clock that is off', () => {
   const HOUR = 3_600_000;
+  /** A date and its time, never split over two lines. */
+  const clockText = (at: number): string => formatDateTime(at).replaceAll(' ', '\u00a0');
 
   test('is said while there is still internet, with about the right time', () => {
     const fast = input({
@@ -540,7 +543,8 @@ describe('a clock that is off', () => {
     });
     expect(syncChipState(fast)).toBe('attention');
     expect(clockOff(fast)).toEqual({ fast: true, rightNow: NOW - 3 * HOUR + 60_000 });
-    expect(reassuranceMessage(fast, 'phone')).toContain(formatDateTime(NOW - 3 * HOUR + 60_000));
+    expect(reassuranceMessage(fast, 'phone')).toContain(clockText(NOW - 3 * HOUR + 60_000));
+    expect(syncTitleKey(fast)).toBe('sync.clock.title');
     // The page's own answer says it, so no second line does.
     expect(clockNotice(fast, 'phone')).toBeNull();
   });
@@ -553,7 +557,8 @@ describe('a clock that is off', () => {
         lastSyncError: 'APP_UPDATE_REQUIRED',
       }),
     });
-    expect(clockNotice(both, 'computer')).toContain(formatDateTime(NOW - 3 * HOUR));
+    expect(clockNotice(both, 'computer')).toContain(clockText(NOW - 3 * HOUR));
+    expect(syncTitleKey(both)).toBe('sync.status.titleAttention');
     expect(clockOff({ ...both, now: NOW - 3 * HOUR + 60_000 })).toBeNull();
     expect(clockOff(input({ now: NOW - 48 * HOUR }))).toEqual({ fast: false, rightNow: NOW });
   });

@@ -274,10 +274,12 @@ describe('the people of the store visited', () => {
         person(sari, 'Sari'),
         person(moved, 'Rina'),
         person(left, 'Anton', { status: 'deactivated', grants: [], away: [] }),
+        // Taken before the owner here took Budi's right to every store away.
+        person(here, 'Budi', { grants: [{ roleId, storeId: null }] }),
       ],
     };
     await store.pull(port(reply));
-    expect(seen).toEqual(['Anton', 'Rina', 'Sari']);
+    expect(seen).toEqual(['Anton', 'Budi', 'Rina', 'Sari']);
     expect(await readPeopleNames(db)).toEqual({
       [here]: 'Budi',
       [moved]: 'Rina',
@@ -291,6 +293,7 @@ describe('the people of the store visited', () => {
     // Rina moved there from here: she works at that store, and still not at this one.
     expect([reads(sari, visited), reads(moved, visited)]).toEqual([true, true]);
     expect([reads(sari, home), reads(moved, home)]).toEqual([false, false]);
+    expect(reads(here, home)).toBe(false);
     expect(directory.users.get(left)?.status).toBe('deactivated');
     // Who signs in here is the device's own directory, which a visit never touches.
     expect((await listSwitcherUsers(db)).map((user) => user.name)).toEqual(['Budi']);

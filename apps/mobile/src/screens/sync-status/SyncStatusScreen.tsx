@@ -77,7 +77,7 @@ import {
   relativeLabel,
   showsRejectedSection,
   staleness,
-  SYNC_TITLE_KEY,
+  syncTitleKey,
   syncChipState,
   syncLead,
   syncProblems,
@@ -319,7 +319,7 @@ export function SyncStatusScreen({
         </View>
         <View style={styles.heroText}>
           <Text style={styles.headline} accessibilityRole="header" testID="sync-headline">
-            {t(SYNC_TITLE_KEY[titleState])}
+            {t(syncTitleKey(input))}
           </Text>
           <Text style={styles.answer} testID="sync-reassurance-text">
             {reassuranceMessage(input, 'phone')}
@@ -419,9 +419,8 @@ export function SyncStatusScreen({
       ) : null}
 
       {clock === null ? null : (
-        <View style={styles.section} testID="sync-clock">
-          <Text style={styles.sectionTitle}>{t('sync.clock.title')}</Text>
-          <Text style={styles.sectionText}>{clock}</Text>
+        <View style={styles.section}>
+          <Banner variant="warning" message={clock} testID="sync-clock" />
         </View>
       )}
 

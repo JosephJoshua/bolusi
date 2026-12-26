@@ -6,8 +6,9 @@
 //
 // The device learns its offset at each pull: `lastServerTimeReceivedAt` (device clock) minus
 // `lastServerTime` (the server's clock in the same response). That reading describes the clock the
-// device had then. If the clock was moved back since (`now < receivedAt`), the reading is stale and
-// the guard stands aside until the next pull measures again; a clock moved forward after a pull is
+// device had then. If the clock was moved back since (`now < receivedAt`), the reading is stale: the
+// guard stands aside, and the sync loop drops the reading (`clockSetBack`), so it does not come back
+// once the corrected clock passes that time again. A clock moved forward after a pull is
 // caught by the server instead, and the next pull blocks the device.
 import { storeDayBounds } from '@bolusi/schemas';
 
@@ -31,6 +32,13 @@ export function isDeviceClockAhead(reading: ClockReading, now: number): boolean 
   const { lastServerTime, lastServerTimeReceivedAt: receivedAt } = reading;
   if (lastServerTime === null || receivedAt === null) return false;
   return now >= receivedAt && isAheadOfServer(receivedAt, lastServerTime);
+}
+
+/** True when a clock the last pull found ahead was set back since: that pull's reading is void. */
+export function clockSetBack(reading: ClockReading, now: number): boolean {
+  const { lastServerTime, lastServerTimeReceivedAt: receivedAt } = reading;
+  if (lastServerTime === null || receivedAt === null) return false;
+  return now < receivedAt && isAheadOfServer(receivedAt, lastServerTime);
 }
 
 /**

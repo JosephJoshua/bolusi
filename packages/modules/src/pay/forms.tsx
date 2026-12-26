@@ -324,10 +324,10 @@ async function readPayMonth(
     .rows[0]!;
 }
 
-/** What this person may do with pay here. In a store being visited the kasbon stay its own to give. */
-function abilitiesHere(rt: PayRuntime): PayAbilities {
+/** What this person may do with pay here. A store being visited gives its own kasbon. */
+export function abilitiesHere(rt: PayRuntime): PayAbilities {
   const can = payAbilities((id) => rt.hasPermission(id));
-  return rt.visiting === true ? { ...can, kasbon: false } : can;
+  return rt.visiting === true ? { ...can, givesKasbon: false } : can;
 }
 
 /**
@@ -496,7 +496,7 @@ export function usePersonPay(userId: string, now: () => number) {
      * owner, whom Gaji does not pay.
      */
     offersKasbon:
-      can.kasbon &&
+      can.givesKasbon &&
       pay.status === 'ready' &&
       shown.length === 0 &&
       runtime.colleagueHasPermission(userId, PAY_PERMISSION.own) &&
