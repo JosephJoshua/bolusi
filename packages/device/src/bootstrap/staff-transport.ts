@@ -239,10 +239,11 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       return { roleId: json.roleId };
     },
 
-    async updateRole({ actingUserId, roleId, name, permissionIds, limited }) {
+    async updateRole({ actingUserId, roleId, name, switchOn, switchOff, limited }) {
       await call(actingUserId, 'PATCH', `/v1/roles/${roleId}`, {
         ...(name === undefined ? {} : { name }),
-        ...(permissionIds === undefined ? {} : { permissionIds }),
+        ...(switchOn === undefined ? {} : { switchOn }),
+        ...(switchOff === undefined ? {} : { switchOff }),
         ...(limited === undefined ? {} : { limited }),
       });
     },

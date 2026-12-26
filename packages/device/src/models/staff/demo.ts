@@ -11,7 +11,7 @@ import {
   type UnsyncedDevice,
   type WorkplacePerson,
 } from '@bolusi/core';
-import { PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
+import { flipSwitches, PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
 import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
 
 import type { HeldWorkControls, StaffControls, StaffWorkplaces } from '../../bootstrap/staff.js';
@@ -320,7 +320,11 @@ export function createDemoStaff({
     canSetLimits: true,
     onSetLimits: async (roleId, limits) => {
       await wait();
-      roles = roles.map((role) => (role.id === roleId ? { ...role, limits } : role));
+      roles = roles.map((role) =>
+        role.id === roleId
+          ? { ...role, limits: { ...(role.limits ?? NO_LIMITS), ...limits } }
+          : role,
+      );
     },
     onCreateRole: async (name, copyFromRoleId) => {
       await wait();
@@ -331,7 +335,7 @@ export function createDemoStaff({
       roles = [...roles, { ...source, id: roleId, key: name, custom: true, limits }];
       return { roleId };
     },
-    onUpdateRole: async (roleId, { name, permissionIds, limited }) => {
+    onUpdateRole: async (roleId, { name, switchOn = [], switchOff = [], limited }) => {
       await wait();
       roles = roles.map((role) =>
         role.id !== roleId
@@ -339,7 +343,9 @@ export function createDemoStaff({
           : {
               ...role,
               ...(name === undefined ? {} : { key: name }),
-              ...(permissionIds === undefined ? {} : { permissionIds }),
+              permissionIds:
+                flipSwitches(role.permissionIds, { on: switchOn, off: switchOff }) ??
+                role.permissionIds,
               ...(limited === undefined
                 ? {}
                 : { limits: limited ? (role.limits ?? NO_LIMITS) : null }),

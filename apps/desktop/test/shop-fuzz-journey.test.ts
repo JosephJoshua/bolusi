@@ -24,7 +24,7 @@
 // `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
 import { appendFileSync } from 'node:fs';
 import { HARNESS_XENDIT_KEY } from '@bolusi/harness';
-import { abilitiesOf, permissionsFor } from '@bolusi/modules';
+import { abilitiesOf } from '@bolusi/modules';
 import { costedItems } from '@bolusi/modules/inventory';
 import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
@@ -549,10 +549,8 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     if (how === 'person') {
       await ownerPhone.call('staff.update', owner, person, { roleIds: [roleId(otherKey)] });
     } else {
-      const on = new Set(abilitiesOf(role.permissionIds));
-      for (const ability of abilities) on.delete(ability);
       await ownerPhone.call('staff.updateRole', owner, role.id, {
-        permissionIds: permissionsFor(on),
+        switchOff: abilities,
       });
     }
     await settle(ownerPhone);
@@ -584,7 +582,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       await ownerPhone.call('staff.update', owner, person, { roleIds: [role.id] });
     } else {
       await ownerPhone.call('staff.updateRole', owner, role.id, {
-        permissionIds: permissionsFor(abilitiesOf(role.permissionIds)),
+        switchOn: [...abilitiesOf(role.permissionIds)],
       });
     }
     await settle(ownerPhone);

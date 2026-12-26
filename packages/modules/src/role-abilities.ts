@@ -390,6 +390,21 @@ export function permissionsFor(on: ReadonlySet<string>): readonly string[] {
 }
 
 /**
+ * A role's permissions once these switches are flipped on what it holds now: `off` first, with what
+ * needs them, then `on`, with what they need. Null when one is not a switch the editor offers.
+ */
+export function flipSwitches(
+  permissionIds: readonly string[],
+  { on, off }: { readonly on: readonly string[]; readonly off: readonly string[] },
+): readonly string[] | null {
+  if ([...on, ...off].some((id) => !BY_ID.has(id))) return null;
+  let held = abilitiesOf(permissionIds);
+  for (const id of off) held = toggleAbility(held, id, false);
+  for (const id of on) held = toggleAbility(held, id, true);
+  return permissionsFor(held);
+}
+
+/**
  * A role's permission list as the server takes it: only what the switches offer and the base ones,
  * with every switch whole and its needs met. Null when the list is anything else.
  */

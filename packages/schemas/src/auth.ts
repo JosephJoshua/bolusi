@@ -107,6 +107,7 @@ export const PasswordChangeReq = z
   .object({
     currentPassword: z.string().min(1).max(128),
     newPassword: z.string().min(10).max(128),
+    key: zRequestKey.optional(),
   })
   .strict();
 export type PasswordChangeReq = z.infer<typeof PasswordChangeReq>;
@@ -449,16 +450,16 @@ export type PutPinVerifierReq = z.infer<typeof PutPinVerifierReq>;
 /** The highest limit a store can set, in rupiah: the largest price line a servisan takes. */
 export const ROLE_LIMIT_MAX = 1_000_000_000_000;
 const zRoleLimit = z.number().int().min(0).max(ROLE_LIMIT_MAX);
-/** A limited role's amounts at one store, replacing what was there. */
+/** A limited role's amounts at one store: those named are replaced, the others stay. */
 export const PutRoleLimitsReq = z
   .object({
     storeId: z.string().uuid(),
     roleId: z.string().uuid(),
-    priceDrop: zRoleLimit,
-    refund: zRoleLimit,
-    credit: zRoleLimit,
-    stockLoss: zRoleLimit,
-    advance: zRoleLimit,
+    priceDrop: zRoleLimit.optional(),
+    refund: zRoleLimit.optional(),
+    credit: zRoleLimit.optional(),
+    stockLoss: zRoleLimit.optional(),
+    advance: zRoleLimit.optional(),
   })
   .strict();
 export type PutRoleLimitsReq = z.infer<typeof PutRoleLimitsReq>;
@@ -476,14 +477,25 @@ export const CreateRoleReq = z
   .strict();
 export type CreateRoleReq = z.infer<typeof CreateRoleReq>;
 
-/** A store role's name (made roles only), switches, or whether owners' decisions are limited. */
+const zRoleSwitches = z.array(z.string().min(1).max(64)).max(200);
+/**
+ * A store role's name (made roles only), switches, or whether owners' decisions are limited.
+ * `switchOn` and `switchOff` flip only the switches named (@bolusi/modules role-abilities) on the
+ * role as it is now; `permissionIds`, from older apps, replaces the whole list.
+ */
 export const UpdateRoleReq = z
   .object({
     name: zRoleName.optional(),
     permissionIds: z.array(z.string().min(1).max(64)).max(200).optional(),
+    switchOn: zRoleSwitches.optional(),
+    switchOff: zRoleSwitches.optional(),
     limited: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (v) => v.permissionIds === undefined || (v.switchOn === undefined && v.switchOff === undefined),
+    { message: 'either the whole list or the switches flipped', path: ['permissionIds'] },
+  );
 export type UpdateRoleReq = z.infer<typeof UpdateRoleReq>;
 
 // ============ PATCH /v1/tenant/settings (§6.4) ============

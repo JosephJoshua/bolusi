@@ -108,6 +108,42 @@ test('the owner sets a store’s manager limits; that store’s bundle carries t
   expect(audit[0]).toStrictEqual({ actorUserId: p.ownerUserId, entityId: manager });
 });
 
+test('two owners with the page open: each save sets only the amounts it names', async () => {
+  const { storeA, manager, owner } = await setup();
+  const save = (amounts: Partial<typeof AMOUNTS>) => {
+    h.clock.advance(1);
+    return put(owner, { storeId: storeA, roleId: manager, ...amounts });
+  };
+  await save({ refund: 100_000 });
+  expect((await save({ priceDrop: 50_000 })).status).toBe(200);
+  expect((await save({})).status).toBe(200);
+  const rows = await h.idb.db
+    .selectFrom('roleLimits')
+    .select(['kind', 'amount'])
+    .orderBy('kind')
+    .execute();
+  expect(rows.map((row) => [row.kind, Number(row.amount)])).toEqual([
+    ['priceDrop', 50_000],
+    ['refund', 100_000],
+  ]);
+  // The log names what each save changed, and nothing for one that changed nothing.
+  await save({ refund: 0 });
+  const audit = await h.idb.db
+    .selectFrom('identityAudit')
+    .select(['before', 'after'])
+    .where('action', '=', 'role_limits.changed')
+    .orderBy('id')
+    .execute();
+  expect(audit).toStrictEqual([
+    { before: { storeId: storeA }, after: { storeId: storeA, refund: 100_000 } },
+    { before: { storeId: storeA }, after: { storeId: storeA, priceDrop: 50_000 } },
+    {
+      before: { storeId: storeA, refund: 100_000 },
+      after: { storeId: storeA, refund: 0 },
+    },
+  ]);
+});
+
 test('a store owner sets their own store’s limits, not another store’s', async () => {
   const { p, storeA, storeB, manager } = await setup();
   const storeOwner = await seedUser(h, {

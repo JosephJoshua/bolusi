@@ -9,13 +9,14 @@ import { t, translateRoleKey, type TranslationKey } from '@bolusi/i18n';
 import {
   abilitiesOf,
   LIMITED_ABILITIES,
-  permissionsFor,
   RISKY_ABILITIES,
   ROLE_ABILITY_GROUPS,
   toggleAbility,
   type RoleAbilityGroup,
 } from '@bolusi/modules/roles';
 import { ROLE_NAME_MAX } from '@bolusi/schemas';
+
+import type { RoleChange } from '../../bootstrap/staff.js';
 
 import { ROLE_HINT_KEY } from './model.js';
 
@@ -110,17 +111,24 @@ export function roleDraftOf(role: StaffRole): RoleDraft {
   };
 }
 
-/** The change a draft makes to its role, or null when it makes none. */
-export function roleChangeOf(
-  role: StaffRole,
-  draft: RoleDraft,
-): { name?: string; permissionIds?: readonly string[]; limited?: boolean } | null {
-  const change: { name?: string; permissionIds?: readonly string[]; limited?: boolean } = {};
+/**
+ * The change a draft makes to its role, or null when it makes none: only what was changed, so what
+ * another owner saved meanwhile stays.
+ */
+export function roleChangeOf(role: StaffRole, draft: RoleDraft): RoleChange | null {
+  const change: {
+    name?: string;
+    switchOn?: readonly string[];
+    switchOff?: readonly string[];
+    limited?: boolean;
+  } = {};
   const name = draft.name.trim();
   if (role.custom && name !== role.key) change.name = name;
-  const permissionIds = permissionsFor(draft.on);
-  const current = permissionsFor(abilitiesOf(role.permissionIds));
-  if (permissionIds.join() !== current.join()) change.permissionIds = permissionIds;
+  const held = abilitiesOf(role.permissionIds);
+  const switchOn = [...draft.on].filter((id) => !held.has(id));
+  const switchOff = [...held].filter((id) => !draft.on.has(id));
+  if (switchOn.length > 0) change.switchOn = switchOn;
+  if (switchOff.length > 0) change.switchOff = switchOff;
   if (draft.limited !== (role.limits !== null)) change.limited = draft.limited;
   return Object.keys(change).length === 0 ? null : change;
 }
