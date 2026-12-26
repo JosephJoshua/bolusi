@@ -2119,6 +2119,8 @@ export function demoRepairRuntime(
         day + REVIEW_WINDOW_DAYS > reviewDue.today
       );
     };
+    const heldByNobody = (t: TicketDetailRow): boolean =>
+      t.technicianId === null || !TECHNICIANS.includes(t.technicianId);
     return tickets.filter(
       (t) =>
         (outcomes === undefined || outcomes.includes(t.outcome)) &&
@@ -2130,9 +2132,9 @@ export function demoRepairRuntime(
           keptOf(t.customerId) === keptOf(String(f['customerId']))) &&
         (f['technicianId'] === undefined || t.technicianId === f['technicianId']) &&
         (technicianIds === undefined
-          ? f['unassigned'] !== true || t.technicianId === null
+          ? f['unassigned'] !== true || heldByNobody(t)
           : (t.technicianId !== null && technicianIds.includes(t.technicianId)) ||
-            (f['unassigned'] === true && t.technicianId === null)) &&
+            (f['unassigned'] === true && heldByNobody(t))) &&
         (f['hasPendingProposals'] !== true || t.pendingProposals > 0) &&
         (from === undefined || t.createdAt >= from) &&
         (before === undefined || t.createdAt < before) &&
@@ -3648,7 +3650,22 @@ export function demoRepairRuntime(
     return result;
   };
   if (browser.window !== undefined) {
-    browser.window[DEMO_COLLEAGUE_HOOK] = { run: colleague };
+    browser.window[DEMO_COLLEAGUE_HOOK] = {
+      run: colleague,
+      /** The owner answers the latest waiting request from their own phone. */
+      answer: async (approve: boolean, note?: string): Promise<void> => {
+        const self = actor;
+        actor = DEMO_REPAIR_ROLES.owner;
+        try {
+          const { rows } = await approvals.query('approvalRequests', {});
+          const requestId = (rows as readonly ApprovalRow[]).find((row) => row.canDecide)!.id;
+          await approvals.run(approve ? 'approveRequest' : 'rejectRequest', { requestId, note });
+        } finally {
+          actor = self;
+          notify();
+        }
+      },
+    };
   }
 
   // The browser stand-in for the print dialog: the slip opens in a new tab, ready for Ctrl+P, so a

@@ -1,5 +1,5 @@
 // The counter PC's Windows notifications: Bolusi stays open behind other programs, so when
-// something new waits (a chat, a request to decide, an order from a link, a booking) while its
+// something new waits (a chat, a request to decide, the answer to one, an order from a link, a booking) while its
 // window is not in front, Windows says so. The words are the phone's, naming no customer or
 // amount, since anyone at the counter sees them. In a browser the server's push does this instead.
 import { t, type TranslationKey } from '@bolusi/i18n';
@@ -9,11 +9,12 @@ import type { WindowBridge } from '../main/bridge.js';
 import { browserPushBridge } from './browser-push.js';
 
 /** What may wait for the person, in the order it is said when several come at once. */
-export type WindowAlertKind = 'approval' | 'order' | 'booking' | 'chat';
+export type WindowAlertKind = 'answer' | 'approval' | 'order' | 'booking' | 'chat';
 
 const WORDS: Readonly<
   Record<WindowAlertKind, { readonly title: TranslationKey; readonly body: TranslationKey }>
 > = {
+  answer: { title: 'push.answer.title', body: 'push.answer.desk' },
   approval: { title: 'push.approval.title', body: 'push.approval.desk' },
   order: { title: 'push.order.deskTitle', body: 'push.order.desk' },
   booking: { title: 'push.booking.title', body: 'push.booking.desk' },
@@ -39,9 +40,9 @@ export function useWindowAlerts(
   const seen = useRef(waiting);
   const open = useRef(onOpen);
   open.current = onOpen;
-  const { approval, order, booking, chat } = waiting;
+  const { answer, approval, order, booking, chat } = waiting;
   useEffect(() => {
-    const now = { approval, order, booking, chat };
+    const now = { answer, approval, order, booking, chat };
     const before = seen.current;
     seen.current = now;
     const desk = deskWindow();
@@ -59,5 +60,5 @@ export function useWindowAlerts(
         open.current(kind);
       };
     }
-  }, [approval, order, booking, chat, off]);
+  }, [answer, approval, order, booking, chat, off]);
 }

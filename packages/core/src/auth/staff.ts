@@ -235,15 +235,18 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
     .sort((a, b) => a.key.localeCompare(b.key, 'id'));
   const roles = [...presets, ...made];
 
-  const members = userRows.rows.map((user): StaffMember => {
+  const members = userRows.rows.flatMap((user): readonly StaffMember[] => {
     const roleOf = (grant: { roleId: string }) => roleById.get(grant.roleId);
     const grants = grantRows.rows.filter((grant) => grant.userId === user.id);
+    // Moved to another store: named on the records they made here, but not this store's to
+    // reactivate. Someone deactivated keeps their roles.
+    if (user.status !== 'active' && grants.length === 0) return [];
     const held = grants
       .filter((grant) => Boolean(grant.here))
       .map(roleOf)
       .filter((role): role is RoleRow => role !== undefined)
       .sort((a, b) => roleRank(a.name) - roleRank(b.name));
-    return {
+    const member = {
       id: user.id,
       name: user.name,
       active: user.status === 'active',
@@ -257,6 +260,7 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
       // A personal device holds only its person's PIN; the bundle says who else has one.
       hasPin: Boolean(user.hasPin) || pinHolders.has(user.id),
     };
+    return [member];
   });
   members.sort((a, b) =>
     a.active !== b.active ? (a.active ? -1 : 1) : a.name.localeCompare(b.name),
@@ -338,6 +342,19 @@ export const STAFF_NAME_MAX = 64;
 export interface StaffDraft {
   readonly name: string;
   readonly roleIds: readonly string[];
+}
+
+/** The stores an owner may place people in, and the active people they may move between them. */
+export interface Workplaces {
+  readonly stores: readonly StoreName[];
+  readonly people: readonly WorkplacePerson[];
+}
+
+export interface WorkplacePerson {
+  readonly id: string;
+  readonly name: string;
+  readonly roleIds: readonly string[];
+  readonly storeIds: readonly string[];
 }
 
 export type StaffDraftProblem = 'nameMissing' | 'nameTooLong' | 'nameTaken' | 'roleMissing';
@@ -520,7 +537,11 @@ export interface StaffAdminPort {
     readonly userId: string;
     readonly name?: string | undefined;
     readonly roleIds?: readonly string[] | undefined;
+    /** Every store they work at from now on. */
+    readonly storeIds?: readonly string[] | undefined;
   }): Promise<void>;
+  /** Where the people this owner may move work now. */
+  workplaces(input: { readonly actingUserId: string }): Promise<Workplaces>;
   setActive(input: {
     readonly actingUserId: string;
     readonly userId: string;
@@ -597,12 +618,13 @@ export interface StaffAdminPort {
   }): Promise<void>;
   /**
    * Asked before deactivating someone: the store devices that may still hold their work not yet
-   * sent (no live connection now), with when each last reached the server.
+   * sent (no live connection now), with when each last reached the server, and what they still hold
+   * at each store.
    */
-  unsyncedDevices(input: {
+  beforeLeaving(input: {
     readonly actingUserId: string;
     readonly userId: string;
-  }): Promise<readonly UnsyncedDevice[]>;
+  }): Promise<LeavingCheck>;
   /** Work of people who have since left, held for this owner (Perlu dicek). */
   heldWork(input: { readonly actingUserId: string }): Promise<readonly HeldWorkGroup[]>;
   /** Take in or turn down one person's held changes from one device at one store, all together. */
@@ -616,9 +638,23 @@ export interface StaffAdminPort {
   }): Promise<AuditPage>;
 }
 
-/** A store device that may still hold someone's unsent work (`unsyncedDevices`). */
+/** What the server knows of someone about to stop working at a store. */
+export interface LeavingCheck {
+  readonly devices: readonly UnsyncedDevice[];
+  readonly holds: readonly {
+    readonly storeId: string;
+    readonly storeName: string;
+    /** Servisan in their hands. */
+    readonly servisan: number;
+    /** Kasbon they still owe. */
+    readonly kasbon: number;
+  }[];
+}
+
+/** A store device that may still hold someone's unsent work (`beforeLeaving`). */
 export interface UnsyncedDevice {
   readonly id: string;
+  readonly storeId: string;
   readonly name: string | null;
   /** When it last reached the server; null when it never has. */
   readonly lastContactAt: number | null;

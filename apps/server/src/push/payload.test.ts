@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 
 import {
   composeAhead,
+  composeAnswer,
   composeApproval,
   composeBooking,
   composeChat,
@@ -194,6 +195,23 @@ describe('SEC-RT-03 (push leg): payload audit (api/04-push §4; security-guide �
       params: { requestId: REQUEST_ID, storeId: STORE_ID },
     });
     expect((push as { channelId: string }).channelId).toBe(pushChannelId('approval'));
+  });
+
+  test('an answer carries exactly route "answers" and the request’s id, never what was decided', () => {
+    const push = composeAnswer(REQUEST_ID, STORE_ID, 'id');
+    expect(push.data).toEqual({
+      category: 'approval',
+      route: 'answers',
+      params: { requestId: REQUEST_ID, storeId: STORE_ID },
+    });
+    expect(validateComposedPush(push).success).toBe(true);
+    const decided = {
+      ...push,
+      data: { ...push.data, params: { requestId: REQUEST_ID, storeId: STORE_ID, ok: true } },
+    };
+    expect(zComposedPush.safeParse(auditView(decided as unknown as ComposedPush)).success).toBe(
+      false,
+    );
   });
 
   test("SEC-RT-03 (push leg): business-data ceiling — an entity's distinctive strings never reach the wire", () => {

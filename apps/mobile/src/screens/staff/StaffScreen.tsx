@@ -15,11 +15,16 @@ import {
   type StaffDirectory,
   type StaffDraft,
   type StaffMember,
-  type UnsyncedDevice,
+  type LeavingCheck,
   staffAdminFailure,
 } from '@bolusi/core';
-import type { WebLoginControls } from '@bolusi/device/bootstrap/staff';
+import type {
+  StaffChange,
+  StaffWorkplaces,
+  WebLoginControls,
+} from '@bolusi/device/bootstrap/staff';
 import { t } from '@bolusi/i18n';
+import type { LeaverHolds } from '@bolusi/modules/repair';
 import {
   Banner,
   Button,
@@ -41,13 +46,15 @@ import { UserRow } from '../switcher/UserRow.js';
 
 import {
   hasOtherStaff,
+  peopleElsewhere,
   staffListItems,
   type StaffListItem,
   staffStepPerson,
   type StaffStep,
   webLoginStatus,
+  type WorkplacesRead,
 } from '@bolusi/device/models/staff/model';
-import { InactivePage, PersonForm, StaffShell } from './StaffPages.js';
+import { ElsewherePage, InactivePage, PersonForm, StaffShell } from './StaffPages.js';
 import { useWebLoginRead, WebLoginPage } from './WebLoginPage.js';
 
 export interface StaffScreenProps {
@@ -57,13 +64,14 @@ export interface StaffScreenProps {
   /** Add a person. Resolves once the server has them and this phone's directory was refreshed;
    *  REJECTS with a `StaffAdminError`. */
   readonly onCreate: (draft: StaffDraft) => Promise<{ readonly userId: string }>;
-  readonly onUpdate: (
-    userId: string,
-    change: { readonly name?: string; readonly roleIds?: readonly string[] },
-  ) => Promise<void>;
+  readonly onUpdate: (userId: string, change: StaffChange) => Promise<void>;
   readonly onSetActive: (userId: string, active: boolean) => Promise<void>;
   /** Before deactivating: store devices that may still hold the person's unsynced changes. */
-  readonly unsyncedDevices?: ((userId: string) => Promise<readonly UnsyncedDevice[]>) | undefined;
+  readonly beforeLeaving?: ((userId: string) => Promise<LeavingCheck>) | undefined;
+  /** Before deactivating: what the person still holds in this store, as one says it. */
+  readonly holds?: ((member: StaffMember) => Promise<LeaverHolds>) | undefined;
+  /** Where people work, read as the page opens; absent where nobody can be moved. */
+  readonly workplaces?: (() => Promise<StaffWorkplaces | null>) | undefined;
   /** Open "PIN karyawan" at this person's hand-over. Absent when the owner may not reset PINs. */
   readonly onMakePin?: ((userId: string) => void) | undefined;
   /** "Akses web": absent when the owner may not reset this store's PINs. */
@@ -88,7 +96,9 @@ export function StaffScreen({
   onCreate,
   onUpdate,
   onSetActive,
-  unsyncedDevices,
+  beforeLeaving,
+  holds,
+  workplaces,
   onMakePin,
   webLogin,
   practiceOf,
@@ -101,8 +111,15 @@ export function StaffScreen({
   /** What the last change did, said on the list it returns to. */
   const { note: notice, say: setNotice } = useDoneNote();
 
+  const [places, setPlaces] = useState<WorkplacesRead>({ kind: 'loading' });
+  const latestPlaces = useLatestCallback(() => workplaces?.() ?? Promise.resolve(null));
   const latestLoad = useLatestCallback(load);
   const reload = useCallback(async (): Promise<StaffDirectory | null> => {
+    // Read beside the list, which waits for nothing: only a person's page and adding one use it.
+    void latestPlaces().then(
+      (value) => setPlaces({ kind: 'ready', value }),
+      () => setPlaces({ kind: 'failed' }),
+    );
     try {
       const directory = await latestLoad();
       setLoaded({ kind: 'ready', directory });
@@ -111,7 +128,7 @@ export function StaffScreen({
       setLoaded({ kind: 'error', offline: staffAdminFailure(error) === 'offline' });
       return null;
     }
-  }, [latestLoad]);
+  }, [latestLoad, latestPlaces]);
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -120,6 +137,7 @@ export function StaffScreen({
   const [stepBack, setStepBack] = useState<(() => void) | null>(null);
   const back = (): void => {
     if (stepBack !== null) stepBack();
+    else if (step.kind === 'elsewhere') setStep({ kind: 'add' });
     else if (step.kind !== 'list') setStep({ kind: 'list' });
     else onClose();
   };
@@ -153,8 +171,11 @@ export function StaffScreen({
     (step.kind === 'edit' || step.kind === 'inactive' || step.kind === 'web') &&
     !directory.members.some((m) => m.id === step.id);
   useEffect(() => {
-    if (missing) finish(null);
-  });
+    if (!missing) return;
+    // What moving them said stays on the list.
+    setStepBack(null);
+    setStep({ kind: 'list' });
+  }, [missing]);
 
   // "Akses web" of the person whose page is open; read again each time a page opens for them.
   const webPerson =
@@ -211,17 +232,45 @@ export function StaffScreen({
     );
   }
 
+  // ── Someone who already works at another store ─────────────────────────────────────────────────
+  const elsewhere = directory === null ? [] : peopleElsewhere(places, directory);
+  if (step.kind === 'elsewhere') {
+    return (
+      <ElsewherePage
+        people={elsewhere}
+        onBack={() => setStep({ kind: 'add' })}
+        onPick={(id) => setStep({ kind: 'bring', id })}
+      />
+    );
+  }
+
   // ── Add, or one active person's page ───────────────────────────────────────────────────────────
-  if (directory !== null && !missing && (step.kind === 'add' || step.kind === 'edit')) {
-    const editing = step.kind === 'edit' ? member(step.id) : undefined;
+  const brought =
+    step.kind === 'bring' ? elsewhere.find((one) => one.member.id === step.id)?.member : undefined;
+  if (
+    directory !== null &&
+    !missing &&
+    (step.kind === 'add' || step.kind === 'edit' || brought !== undefined)
+  ) {
+    const editing = step.kind === 'edit' ? member(step.id) : brought;
     return (
       <PersonForm
         key={editing?.id ?? 'new'}
         directory={directory}
         actor={actor}
         editing={editing ?? null}
+        bringing={brought !== undefined}
+        places={places}
+        onElsewhere={
+          step.kind === 'add' && elsewhere.length > 0
+            ? () => {
+                setStepBack(null);
+                setStep({ kind: 'elsewhere' });
+              }
+            : undefined
+        }
         practice={
-          editing === undefined || practiceOf === undefined
+          editing === undefined || brought !== undefined || practiceOf === undefined
             ? undefined
             : (ask) => practiceOf(editing.id, editing.name, ask)
         }
@@ -233,10 +282,10 @@ export function StaffScreen({
           setStepBack(null);
           setStep({ kind: 'added', id: userId, name: draft.name.trim() });
         }}
-        onUpdate={async (userId, change) => {
+        onUpdate={async (userId, change, moved) => {
           await onUpdate(userId, change);
           await reload();
-          finish(t('auth.staff.saved'));
+          finish(moved ?? t('auth.staff.saved'));
         }}
         onDeactivate={async (target) => {
           await onSetActive(target.id, false);
@@ -258,7 +307,8 @@ export function StaffScreen({
                     : null,
               }
         }
-        unsyncedDevices={unsyncedDevices}
+        beforeLeaving={beforeLeaving}
+        holds={holds}
       />
     );
   }

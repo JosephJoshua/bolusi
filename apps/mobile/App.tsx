@@ -255,10 +255,14 @@ import {
   BELANJA_TAB,
   screenOpener,
 } from '@bolusi/modules/repair';
+import { APPROVAL_PERMISSION } from '@bolusi/modules/approvals';
 import {
   CUSTOMER_RECORD_KIND,
   bookingsCount,
   everywhereSources,
+  AnsweredRequests,
+  type AnswerTap,
+  leaverHolds,
   useBookingsWaiting,
   recordOpener,
   type OpenedKind,
@@ -505,8 +509,6 @@ export interface AppProps {
   readonly canUnlock: boolean;
   /** May the signed-in person decide conflicts (`platform.conflict_acknowledge`)? Absent: no. */
   readonly canDecideConflicts?: boolean | undefined;
-  /** May the signed-in person decide some kind of approval request? Absent: no. */
-  readonly canDecideApprovals?: boolean | undefined;
   /**
    * The device directory as owner-unlock targets (task 186b), each with a caller-derived `lockedOut`
    * flag. Loaded on demand when the Unlock screen opens (the effect below), so the owner sees the
@@ -961,6 +963,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
   }, [route]);
   // A part's notification opens the servisan that waited for it, once per tap.
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
+  // The answer to a request of the person's opens what it was about, once per tap.
+  const [answerTap, setAnswerTap] = useState<AnswerTap | null>(null);
   // A customer's ask for a booking opens Janji servis on it, once per tap.
   const [askedBooking, setAskedBooking] = useState<{ readonly bookingId: string } | null>(null);
   // A link order's notification opens Pesanan on it, once per tap.
@@ -1663,6 +1667,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
     );
     const ticketId = request.ticketId;
     setPartTicket(ticketId === undefined ? null : { ticketId });
+    const answered = request.answeredRequestId;
+    setAnswerTap(answered === undefined ? null : { requestId: answered });
     const bookingId = request.bookingId;
     setAskedBooking(bookingId === undefined ? null : { bookingId });
     const quoteId = request.quoteId;
@@ -2098,6 +2104,17 @@ function AppScreens(props: AppProps): React.JSX.Element {
     () =>
       recordOpener(placesShown, props.repair ?? {}, (record) => openRecordFrom(record, null)).open,
     [placesShown, props.repair, openRecordFrom],
+  );
+  // From a note over any page, asking first about anything unsaved on it.
+  const answerOpener = useMemo(
+    () =>
+      recordOpener(placesShown, props.repair ?? {}, (record) =>
+        leaveHome(() => {
+          setRoute('home');
+          openRecordFrom(record, null);
+        }),
+      ),
+    [placesShown, props.repair, openRecordFrom, leaveHome],
   );
   // Out of someone's pay, a page over the places: the record shows in its place, and back returns to
   // that person.
@@ -2898,6 +2915,15 @@ function AppScreens(props: AppProps): React.JSX.Element {
           place={route === 'home' ? tab : route}
         >
           <ToastHost signInAgain={signInAgain}>
+            {zone.kind === 'shell' && currentUser !== null && props.repair !== undefined ? (
+              <AnsweredRequests
+                runtime={props.repair}
+                userId={currentUser.id}
+                opener={answerOpener}
+                tapped={answerTap}
+                onTapped={() => setAnswerTap(null)}
+              />
+            ) : null}
             {/* "Unduh Excel" on every list, for whoever may download (the owners). */}
             <DownloadProvider
               save={
@@ -3128,14 +3154,16 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                 ? openAppNotificationSettings()
                                 : openNotificationSettings(channelId(category))
                             }
-                            // Data that needs an owner's decision, and a request waiting for a decision,
-                            // are for whoever can decide them; the evening summary is told to owners who
+                            // Data that needs an owner's decision is for whoever can decide it, and
+                            // requests are for whoever asks or decides them; the evening summary is told to owners who
                             // ask Tanya AI.
                             notificationCategories={MUTABLE_PUSH_CATEGORIES.filter((category) =>
                               category === 'conflict'
                                 ? props.canDecideConflicts === true
                                 : category === 'approval'
-                                  ? props.canDecideApprovals === true
+                                  ? props.repair?.approvals.hasPermission(
+                                      APPROVAL_PERMISSION.use,
+                                    ) === true
                                   : category === 'ahead'
                                     ? // Told to whoever keeps the books.
                                       showsAhead
@@ -3770,7 +3798,13 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             onCreate={staff.onCreate}
                             onUpdate={staff.onUpdate}
                             onSetActive={staff.onSetActive}
-                            unsyncedDevices={staff.unsyncedDevices}
+                            beforeLeaving={staff.beforeLeaving}
+                            workplaces={staff.workplaces}
+                            holds={
+                              props.repair === undefined
+                                ? undefined
+                                : (member) => leaverHolds(props.repair!, member)
+                            }
                             onMakePin={
                               props.canReset
                                 ? (userId) => {
@@ -4653,7 +4687,9 @@ function storeOfTap(request: PushRouteRequest, home: string | undefined): string
   if (home === undefined) return undefined;
   if (request.reorderStoreId !== undefined) return request.reorderStoreId;
   if (request.storeId !== undefined) return request.storeId;
-  return (request.ticketId ?? request.bookingId ?? request.quoteId) ? home : undefined;
+  const record =
+    request.ticketId ?? request.bookingId ?? request.quoteId ?? request.answeredRequestId;
+  return record === undefined ? undefined : home;
 }
 
 const subscribeToNothing = (): (() => void) => () => undefined;

@@ -105,6 +105,8 @@ import {
   type PracticeStart,
   repairSearchSources,
   ticketCardHit,
+  AnsweredRequests,
+  type AnswerTap,
   useRequestsWaiting,
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
@@ -709,6 +711,8 @@ function CounterPages({
     [onDraftChange, personId, personName],
   );
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  // The answer to a request of the person's, from a notification: what it was about opens.
+  const [answerTap, setAnswerTap] = useState<AnswerTap | null>(null);
   // The servisan an intake just opened, so its number is stamped in once; any other pick clears it.
   const [justOpenedTicketId, setJustOpenedTicketId] = useState<string | null>(null);
   const selectTicket = useCallback((ticketId: string | null) => {
@@ -1367,6 +1371,9 @@ function CounterPages({
           go({ kind: 'assistant', toldIn: place.params.conversationId });
         }
         return;
+      case 'answers':
+        setAnswerTap({ requestId: place.params.requestId });
+        return;
       case 'servisan':
         if (showsRepair) openTicket(place.params.ticketId);
         return;
@@ -1382,9 +1389,15 @@ function CounterPages({
         place satisfies never;
     }
   };
+  // How many answers to this person's requests were told since they signed in, and the latest.
+  const [answers, setAnswers] = useState<{
+    readonly count: number;
+    readonly latest: AnswerTap | null;
+  }>({ count: 0, latest: null });
   // What came in while Bolusi was behind another program, said by Windows.
   useWindowAlerts(
     {
+      answer: answers.count,
       approval: showsAttention ? requestsWaiting : 0,
       order: showsQuotes ? ordersWaiting : 0,
       booking: showsRepair ? bookingsToday.requests : 0,
@@ -1392,6 +1405,9 @@ function CounterPages({
     },
     (kind) => {
       switch (kind) {
+        case 'answer':
+          setAnswerTap(answers.latest);
+          return;
         case 'approval':
           go({ kind: 'attention' });
           return;
@@ -2484,6 +2500,16 @@ function CounterPages({
             place={toastPlace(page, selectedTicketId)}
             collapsed={collapsed}
           >
+            <AnsweredRequests
+              runtime={repair}
+              userId={person.userId}
+              opener={records}
+              tapped={answerTap}
+              onTapped={() => setAnswerTap(null)}
+              onTold={(requestId) =>
+                setAnswers(({ count }) => ({ count: count + 1, latest: { requestId } }))
+              }
+            />
             {shell}
             {asks}
           </ToastHost>

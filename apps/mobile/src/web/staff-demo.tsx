@@ -12,7 +12,12 @@ import {
 } from '@bolusi/core';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { createDemoAuditLog } from '@bolusi/device/models/staff/audit-demo';
-import { createDemoHeldWork, createDemoStores } from '@bolusi/device/models/staff/demo';
+import {
+  createDemoHeldWork,
+  createDemoStores,
+  demoHeldElsewhere,
+  createDemoWorkplaces,
+} from '@bolusi/device/models/staff/demo';
 import { useRef, useState } from 'react';
 
 import { StaffPinScreen } from '../screens/pin/StaffPinScreen.js';
@@ -105,8 +110,10 @@ export const STAFF_DEMO: readonly StaffMember[] = [
  */
 export function heldWorkStaff(now: number): StaffControls {
   const wait = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 400));
+  const stores = createDemoStores({ id: 's-demo', name: 'Toko Sorong Kota', kind: 'store' }, wait);
   return {
     tenantAdmin: false,
+    workplaces: createDemoWorkplaces(stores.loadStores, () => STAFF_DEMO, 'r-tech').read,
     load: () => Promise.resolve({ roles: ROLES, members: STAFF_DEMO }),
     onCreate: () => wait().then(() => ({ userId: 'u-new' })),
     onUpdate: wait,
@@ -116,7 +123,7 @@ export function heldWorkStaff(now: number): StaffControls {
     onCreateRole: () => wait().then(() => ({ roleId: 'r-new' })),
     onUpdateRole: wait,
     onDeleteRole: wait,
-    unsyncedDevices: () => Promise.resolve([]),
+    beforeLeaving: () => Promise.resolve({ devices: [], holds: [] }),
     heldWork: createDemoHeldWork(now, wait),
     auditLog: createDemoAuditLog(now, wait),
     webLogin: {
@@ -124,7 +131,7 @@ export function heldWorkStaff(now: number): StaffControls {
       set: () => Promise.resolve(),
       clear: () => Promise.resolve(),
     },
-    ...createDemoStores({ id: 's-demo', name: 'Toko Sorong Kota', kind: 'store' }, wait),
+    ...stores,
   };
 }
 
@@ -174,7 +181,12 @@ function sortMembers(members: readonly StaffMember[]): readonly StaffMember[] {
 
 /** The counter computer that has not synced since this morning (`unsynced`). */
 const UNSYNCED_PC = [
-  { id: 'd-pc', name: 'Komputer kasir', lastContactAt: new Date(2026, 11, 9, 8, 12).getTime() },
+  {
+    id: 'd-pc',
+    storeId: 's-demo',
+    name: 'Komputer kasir',
+    lastContactAt: new Date(2026, 11, 9, 8, 12).getTime(),
+  },
 ];
 
 export function StaffDemo({
@@ -204,6 +216,13 @@ export function StaffDemo({
     latest.current = { ...latest.current, members: sortMembers(next(latest.current.members)) };
     setDirectory(latest.current);
   };
+  const [places] = useState(() =>
+    createDemoWorkplaces(
+      createDemoStores({ id: 's-demo', name: 'Toko Sorong Kota', kind: 'store' }).loadStores,
+      () => latest.current.members,
+      'r-tech',
+    ),
+  );
   const server = async (): Promise<void> => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     if (offline) throw new StaffAdminError('offline');
@@ -255,7 +274,9 @@ export function StaffDemo({
       onUpdate={async (userId, edit) => {
         await server();
         change((all) =>
-          all.map((m) =>
+          (
+            places.move(userId, edit.storeIds, (ids) => ids.map((id) => KEY_BY_ID[id] ?? id)) ?? all
+          ).map((m) =>
             m.id === userId
               ? member(m.id, edit.name ?? m.name, edit.roleIds ?? m.roleIds, {
                   hasPin: m.hasPin,
@@ -268,6 +289,9 @@ export function StaffDemo({
         await server();
         change((all) => all.map((m) => (m.id === userId ? { ...m, active } : m)));
       }}
+      workplaces={
+        offline || unreachable ? () => Promise.reject(new StaffAdminError('offline')) : places.read
+      }
       onMakePin={setPinFor}
       practiceOf={(userId, name, ask) => (
         <RepairRuntimeProvider runtime={practised}>
@@ -285,7 +309,13 @@ export function StaffDemo({
           webLogins.delete(userId);
         },
       }}
-      unsyncedDevices={() => Promise.resolve(unsynced ? UNSYNCED_PC : [])}
+      beforeLeaving={(userId) =>
+        Promise.resolve({
+          devices: unsynced ? UNSYNCED_PC : [],
+          holds: demoHeldElsewhere(userId),
+        })
+      }
+      holds={() => Promise.resolve({ servisan: unsynced ? 3 : 0, kasbon: unsynced ? 350_000 : 0 })}
       onClose={() => undefined}
     />
   );

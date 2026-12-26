@@ -18,7 +18,7 @@ class FakeNotification {
   }
 }
 
-const NOTHING = { approval: 0, order: 0, booking: 0, chat: 0 };
+const NOTHING = { answer: 0, approval: 0, order: 0, booking: 0, chat: 0 };
 const bringForward = vi.fn();
 let focused = false;
 
@@ -71,6 +71,16 @@ describe('Windows notifications', () => {
     act(() => FakeNotification.shown[0]!.onclick?.());
     expect(bringForward).toHaveBeenCalledOnce();
     expect(opened).toEqual(['chat']);
+  });
+
+  it('says a request of theirs was answered', () => {
+    const { opened, now } = alerts();
+    now({ answer: 1 });
+    expect(FakeNotification.shown.map((note) => note.title)).toEqual([
+      'Permintaan Anda sudah dijawab',
+    ]);
+    act(() => FakeNotification.shown[0]!.onclick?.());
+    expect(opened).toEqual(['answer']);
   });
 
   it('is quiet when the count falls or stays, and speaks again when it grows', () => {

@@ -64,6 +64,7 @@ import {
   type EntryOf,
   type Figure,
 } from './entry-kit.js';
+import { whereaboutsAt } from '../identity/departures.js';
 import { searchItems } from './records.js';
 import {
   day,
@@ -335,6 +336,7 @@ async function ownPay(on: ToolRun, app: AppReads): Promise<ToolOutcome> {
     db,
     { tenantId: person.tenantId, storeId: person.storeId, userId: person.userId },
     now,
+    (await whereaboutsAt(db, person.storeId, [person.userId])).get(person.userId)?.away,
   );
   const standing = own.payouts.filter((one) => one.voidedAt === null);
   const thr = own.terms === null ? null : thrToPay(own.thrDue, own.thrTerms !== null, now);
@@ -441,7 +443,6 @@ async function attendanceRows(
   app: AppReads,
   storeId: string,
   asked: { readonly from: string; readonly to: string; readonly name?: string | undefined },
-  former: readonly Staff[],
 ): Promise<AttendanceOf> {
   const today = storeDayOf(on.now);
   const page = await app.read(payModule.queries.attendance, storeId, {
@@ -449,8 +450,17 @@ async function attendanceRows(
     to: dayStart(asked.to) + DAY_MS,
   });
   const { schedules, hours } = page.rows[0]!;
-  const staff = await staffOf(on.db, storeId);
-  const names = new Map([...former, ...staff].map((one) => [one.id, one.name]));
+  const paidHere = await staffOf(on.db, storeId);
+  const whereabouts = await whereaboutsAt(
+    on.db,
+    storeId,
+    paidHere.map((one) => one.id),
+  );
+  // Days at work in another store are read below; only those away from here need saying.
+  const staff = paidHere.map((one) => ({ ...one, away: whereabouts.get(one.id)?.away }));
+  const names = new Map(
+    [...(await formerStaff(on.db, storeId)), ...staff].map((one) => [one.id, one.name]),
+  );
   const accounted = await accountedFor(
     on.db,
     staff.map((one) => one.id),
@@ -656,11 +666,13 @@ export const APP_TOOLS = {
         throw new ToolRefusal('This person may read kasbon only as it stands now.');
       }
       const byName = args.name !== undefined;
-      const former = named(await formerStaff(on.db), args.name);
       const rows: EntryOf[] = [];
       for (const id of ids) {
-        const people = { staff: named(await staffOf(on.db, id), args.name), former };
-        if (people.staff.length + former.length === 0) continue;
+        const people = {
+          staff: named(await staffOf(on.db, id), args.name),
+          former: named(await formerStaff(on.db, id), args.name),
+        };
+        if (people.staff.length + people.former.length === 0) continue;
         rows.push(
           ...(reads.includes(id)
             ? await payRows(on, app, id, people, { at: moment, current, named: byName })
@@ -717,12 +729,11 @@ export const APP_TOOLS = {
       }
       const ids = await storesFor(on, PAY_PERMISSION.attendance, args.storeIds);
       const app = appReads(on);
-      const former = await formerStaff(on.db);
       const rows: EntryOf[] = [];
       const counts: Record<string, DayCount> = {};
       const elsewhere = new Set<string>();
       for (const id of ids) {
-        const read = await attendanceRows(on, app, id, args, former);
+        const read = await attendanceRows(on, app, id, args);
         rows.push(...read.rows);
         if (read.count !== null) counts[storeNameOf(on, id)] = read.count;
         for (const name of read.elsewhere) elsewhere.add(name);

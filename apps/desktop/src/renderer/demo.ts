@@ -222,7 +222,14 @@ export function demoStaffFor(person: DemoPerson): StaffControls | undefined {
     now: Date.now(),
     wait: () => new Promise((resolve) => setTimeout(resolve, 400)),
     // The counter PC itself has not reached the server since this morning.
-    unsynced: [{ id: 'd-pc', name: 'Komputer Kasir', lastContactAt: Date.now() - 3 * HOUR }],
+    unsynced: [
+      {
+        id: 'd-pc',
+        storeId: 's-demo',
+        name: 'Komputer Kasir',
+        lastContactAt: Date.now() - 3 * HOUR,
+      },
+    ],
   });
   return { ...demoStaff, tenantAdmin: person.role === 'owner' };
 }

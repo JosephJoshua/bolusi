@@ -9,12 +9,18 @@ import {
   type StaffRole,
 } from '@bolusi/core';
 import { t } from '@bolusi/i18n';
+import { registerRepairCatalog } from '@bolusi/modules/repair';
+import enRepair from '@bolusi/modules/repair/i18n/en.json' with { type: 'json' };
+import idRepair from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
 import { act } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 
 import { fire, isUnwired, render, textsIn } from '../../../../../packages/ui/test/render.js';
 
 import { StaffScreen, type StaffScreenProps } from './StaffScreen.js';
+
+// What someone still holds is said in the servisan's words, as the app registers them.
+registerRepairCatalog({ id: idRepair, en: enRepair });
 
 const ROLES: StaffRole[] = [
   {
@@ -299,15 +305,18 @@ describe('an active person', () => {
 
   test('the confirm names a store device that has not synced since, asked about THAT person', async () => {
     const lastContactAt = new Date(2026, 11, 9, 8, 12).getTime();
-    const unsyncedDevices = vi.fn(() =>
-      Promise.resolve([{ id: 'd-pc', name: 'Komputer kasir', lastContactAt }]),
+    const beforeLeaving = vi.fn(() =>
+      Promise.resolve({
+        devices: [{ id: 'd-pc', storeId: 's-1', name: 'Komputer kasir', lastContactAt }],
+        holds: [],
+      }),
     );
-    const { screen, props, press } = setup({ unsyncedDevices });
+    const { screen, props, press } = setup({ beforeLeaving });
     await flush();
     press(`staff-member-${BUDI.id}`);
     press('staff-deactivate');
     await flush();
-    expect(unsyncedDevices).toHaveBeenCalledExactlyOnceWith(BUDI.id);
+    expect(beforeLeaving).toHaveBeenCalledExactlyOnceWith(BUDI.id);
     const message = textsIn(screen.get('staff-deactivate-confirm')).join(' ');
     expect(message).toContain('Komputer kasir belum disinkronkan sejak');
     expect(message).toContain(t('auth.staff.deactivateBody'));
@@ -317,9 +326,94 @@ describe('an active person', () => {
     expect(props.onSetActive).toHaveBeenCalledExactlyOnceWith(BUDI.id, false);
   });
 
+  describe('with two stores', () => {
+    const workplaces = () =>
+      Promise.resolve({
+        homeStoreId: 's-1',
+        stores: [
+          { id: 's-1', name: 'Toko Sorong' },
+          { id: 's-2', name: 'Toko Manokwari' },
+        ],
+        people: [
+          { id: BUDI.id, name: BUDI.name, roleIds: ['r-cashier'], storeIds: ['s-1'] },
+          { id: 'u-far', name: 'Melki', roleIds: ['r-tech'], storeIds: ['s-2'] },
+        ],
+      });
+
+    test('moving someone asks first, and tells what they still hold here', async () => {
+      const holds = vi.fn(() => Promise.resolve({ servisan: 2, kasbon: 0 }));
+      let members = [ME, BUDI];
+      const { screen, props, press } = setup({
+        workplaces,
+        holds,
+        load: () => Promise.resolve({ roles: ROLES, members }),
+        onUpdate: vi.fn(() => {
+          // They are no longer this store's once the server took it.
+          members = [ME];
+          return Promise.resolve();
+        }),
+      });
+      await flush();
+      press(`staff-member-${BUDI.id}`);
+      press('staff-place-s-1');
+      press('staff-edit-form-save');
+      expect(textsIn(screen.get('staff-place-problem')).join(' ')).toBe(
+        t('auth.staff.problem.placeMissing'),
+      );
+      press('staff-place-s-2');
+      press('staff-edit-form-save');
+      await flush();
+      expect(textsIn(screen.get('staff-move-confirm')).join(' ')).toContain('2 servisannya');
+      expect(props.onUpdate).not.toHaveBeenCalled();
+      press('staff-move-confirm.confirm');
+      await flush();
+      expect(props.onUpdate).toHaveBeenCalledExactlyOnceWith(BUDI.id, { storeIds: ['s-2'] });
+      expect(textsIn(screen.get('staff-notice')).join(' ')).toContain(
+        t('auth.staff.moved', { name: BUDI.name, stores: 'Toko Manokwari' }),
+      );
+    });
+
+    test('taking someone here from their old store says what they hold there', async () => {
+      const { screen, press } = setup({
+        workplaces,
+        beforeLeaving: () =>
+          Promise.resolve({
+            devices: [],
+            holds: [
+              { storeId: 's-1', storeName: 'Toko Sorong', servisan: 9, kasbon: 0 },
+              { storeId: 's-2', storeName: 'Toko Manokwari', servisan: 4, kasbon: 150_000 },
+            ],
+          }),
+      });
+      await flush();
+      press('staff-add');
+      press('staff-elsewhere');
+      press('staff-elsewhere-u-far');
+      press('staff-place-s-2');
+      press('staff-edit-form-save');
+      await flush();
+      const message = textsIn(screen.get('staff-move-confirm')).join(' ');
+      expect(message).toContain('Di Toko Manokwari: 4 servisannya');
+      expect(message).toContain('150.000 belum lunas');
+      expect(message).not.toContain('9 servisannya');
+    });
+
+    test('working at both takes no confirm; someone of the other store is picked, not added', async () => {
+      const { props, press } = setup({ workplaces });
+      await flush();
+      press('staff-add');
+      press('staff-elsewhere');
+      press('staff-elsewhere-u-far');
+      press('staff-edit-form-save');
+      await flush();
+      expect(props.onUpdate).toHaveBeenCalledExactlyOnceWith('u-far', { storeIds: ['s-2', 's-1'] });
+      expect(props.onCreate).not.toHaveBeenCalled();
+    });
+  });
+
   test('with no unsynced device, or no answer, the confirm says only the consequence', async () => {
     const { screen, press } = setup({
-      unsyncedDevices: vi.fn(() => Promise.reject(new StaffAdminError('offline'))),
+      beforeLeaving: vi.fn(() => Promise.reject(new StaffAdminError('offline'))),
     });
     await flush();
     press(`staff-member-${BUDI.id}`);
@@ -327,7 +421,7 @@ describe('an active person', () => {
     await flush();
     const message = textsIn(screen.get('staff-deactivate-confirm')).join(' ');
     expect(message).toContain(t('auth.staff.deactivateBody'));
-    expect(message).not.toContain('belum disinkronkan');
+    expect(message).not.toContain('belum disinkronkan sejak');
   });
 
   test('the server refusing a change shows why and stays on the page', async () => {

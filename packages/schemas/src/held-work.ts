@@ -88,9 +88,23 @@ export const zHeldWorkDecided = z.object({
 });
 export type HeldWorkDecided = z.infer<typeof zHeldWorkDecided>;
 
-/** Asked before deactivating someone: store devices with no live connection now (routes/users.ts). */
+/** Asked before deactivating or moving someone: store devices with no live connection now (routes/users.ts). */
 export const zUnsyncedDevicesResponse = z.object({
   devices: z.array(
-    z.object({ deviceId: zUuid, name: z.string().nullable(), lastContactAt: zMsEpoch.nullable() }),
+    z.object({
+      deviceId: zUuid,
+      storeId: zUuid,
+      name: z.string().nullable(),
+      lastContactAt: zMsEpoch.nullable(),
+    }),
+  ),
+  /** What they still hold at each of their stores that the asker may read; stores with none left out. */
+  holds: z.array(
+    z.object({
+      storeId: zUuid,
+      storeName: z.string(),
+      servisan: z.number().int().min(0),
+      kasbon: z.number().int(),
+    }),
   ),
 });

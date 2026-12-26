@@ -90,21 +90,16 @@ export function presentFrom(
 }
 
 /**
- * The servisan "Ambil servisan berikutnya" takes: the first in queue order that nobody holds and whose
- * repairs this technician takes. Null when there is none for them.
+ * The servisan "Ambil servisan berikutnya" takes: the first in queue order whose repairs this
+ * technician takes. `queue` is the servisan nobody here holds. Null when there is none for them.
  */
-export function nextForTechnician<T extends { readonly technicianId: string | null }>(
+export function nextForTechnician<T>(
   queue: readonly T[],
   repairTypesOf: (ticket: T) => readonly string[],
   userId: string,
   skills: readonly TechnicianSkills[],
 ): T | null {
-  return (
-    queue.find(
-      (ticket) =>
-        ticket.technicianId === null && takesRepairs(skills, userId, repairTypesOf(ticket)),
-    ) ?? null
-  );
+  return queue.find((ticket) => takesRepairs(skills, userId, repairTypesOf(ticket))) ?? null;
 }
 
 /** One technician's work as the owner sees it in "Per teknisi". */
@@ -152,4 +147,19 @@ export function technicianWork<
       };
     })
     .sort((a, b) => b.open - a.open || b.late - a.late || a.name.localeCompare(b.name, 'id'));
+}
+
+/** A list or count of nobody's servisan, told who repairs here now; any other query is unchanged. */
+export async function withStaffHere<T>(
+  input: T,
+  technicians: () => Promise<readonly { readonly id: string }[]>,
+): Promise<T> {
+  const filter = (
+    input as
+      | { readonly filter?: { readonly unassigned?: boolean; readonly staffIds?: unknown } }
+      | undefined
+  )?.filter;
+  if (filter?.unassigned !== true || filter.staffIds !== undefined) return input;
+  const staffIds = (await technicians()).map((person) => person.id);
+  return { ...input, filter: { ...filter, staffIds } };
 }

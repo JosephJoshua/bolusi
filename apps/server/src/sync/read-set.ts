@@ -10,7 +10,7 @@
 //     they are the only people there, so a one-person shop works offline; the first staff person
 //     narrows it.
 //   - A personal device (one person's own phone) gets what that person may read at its store, and
-//     nothing once they are deactivated.
+//     nothing once they are deactivated or no longer work there (`ownerLeft`).
 import {
   computeEffectiveSet,
   isOwnerRoleOf,
@@ -25,6 +25,23 @@ import { loadUserDirectory } from '../auth/permissions.js';
 export interface ReadSetDevice {
   readonly storeId: string | null;
   readonly personalUserId: string | null;
+}
+
+/**
+ * Whether a personal device's person has left its store, deactivated or moved to another: they may
+ * do nothing there any more, so the device gets nothing new. What it still has to send comes in as
+ * their held work (oplog/steps/departed.ts), which is why it is not blocked and wiped.
+ */
+export async function ownerLeft(
+  db: TenantDb,
+  tenantId: string,
+  device: ReadSetDevice,
+): Promise<boolean> {
+  if (device.personalUserId === null) return false;
+  const directory = await loadUserDirectory(db, tenantId, device.personalUserId);
+  if (directory.users.get(device.personalUserId)?.status !== 'active') return true;
+  const effective = computeEffectiveSet(directory, device.personalUserId, device.storeId);
+  return effective.tenantScope.size + effective.storeScope.size === 0;
 }
 
 /** The read set of a device, shared or personal. */

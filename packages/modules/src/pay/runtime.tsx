@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 
 import type { ModulePort } from '@bolusi/core';
+import type { StaffAway } from '@bolusi/schemas';
 
 import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { ConflictsPort } from '../money/count-changes.js';
@@ -27,6 +28,10 @@ export type { OwnPayResult };
 export interface PayPerson {
   readonly id: string;
   readonly name: string;
+  /** When they did not work at this store. */
+  readonly away?: readonly StaffAway[] | undefined;
+  /** The last moment they also worked at another store; null while they still do. */
+  readonly elsewhereUntil?: number | null | undefined;
 }
 
 /** The pay module's port as the platform binds it, with the store's staff. */

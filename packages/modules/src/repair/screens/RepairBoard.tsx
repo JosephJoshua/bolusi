@@ -524,6 +524,7 @@ export function RepairBoard({
         selected={row.id === selectedTicketId}
         showCancel={showCancel}
         showTechnician={!viewNamesTechnician}
+        nobodys={!searching && view === 'unassigned'}
         viewStatus={searching ? null : (VIEW_STATUS[view] ?? null)}
         overdue={
           loaded === null
@@ -778,6 +779,8 @@ interface TicketRowProps {
   readonly showCancel: boolean;
   /** False in a view whose name already says whose the rows are. */
   readonly showTechnician: boolean;
+  /** In "Belum ada teknisi", whose row says who held it before they left. */
+  readonly nobodys: boolean;
   /** The status the view's name already says; a row in it shows no chip for it. */
   readonly viewStatus: TicketStatus | null;
   /** Work gone late, or a finished phone waiting past the store's limit; null when neither. */
@@ -811,6 +814,7 @@ function sameRow(prev: TicketRowProps, next: TicketRowProps): boolean {
     prev.selected === next.selected &&
     prev.showCancel === next.showCancel &&
     prev.showTechnician === next.showTechnician &&
+    prev.nobodys === next.nobodys &&
     prev.viewStatus === next.viewStatus &&
     prev.overdue?.kind === next.overdue?.kind &&
     prev.overdue?.days === next.overdue?.days &&
@@ -843,6 +847,7 @@ const TicketRow = memo(function TicketRow({
   selected,
   showCancel,
   showTechnician,
+  nobodys,
   viewStatus,
   overdue: late,
   syncStatuses,
@@ -867,7 +872,9 @@ const TicketRow = memo(function TicketRow({
       ? reminderStepLine(step)
       : showTechnician
         ? (row.technicianName ?? tn('repair.ticket.unassigned'))
-        : null;
+        : nobodys && row.technicianName !== null
+          ? tn('repair.leaver.before', { name: row.technicianName })
+          : null;
   const details = [device, who].filter((s) => s !== null && s !== '').join(' · ');
   const reason = showCancel ? outcomeText(row) : null;
   // Not yet sent is a quiet mark beside the number; a refusal keeps its chip, to open and fix.

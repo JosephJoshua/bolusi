@@ -4,10 +4,16 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 
 import type { DeviceLocation, RepairOutcome } from '../src/repair/constants.js';
 
 import { boardFilter, customerWaits, waitingFact } from '../src/repair/flows.js';
+import { registerRepairCatalog } from '../src/repair/i18n.js';
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import { leaverHolds } from '../src/repair/leaver.js';
+import { leaverLines } from '../src/repair/leaver-lines.js';
 import { stepAllowed } from '../src/repair/machine.js';
 import {
   nextForTechnician,
@@ -15,6 +21,7 @@ import {
   rankTechnicians,
   takesRepairs,
   technicianWork,
+  withStaffHere,
 } from '../src/repair/queue.js';
 
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -121,16 +128,16 @@ describe('who takes which repairs', () => {
     expect(presentFrom(clocks, false)).toEqual(new Set(['a']));
   });
 
-  test('"Ambil berikutnya" takes the first unheld job in queue order whose repairs are theirs', () => {
+  test('"Ambil berikutnya" takes the first waiting job in queue order whose repairs are theirs', () => {
+    // The first is still under whoever left the store, and waits like one nobody ever held.
     const tickets = [
-      { id: '1', technicianId: 'x', types: ['screen'] },
-      { id: '2', technicianId: null, types: ['software'] },
-      { id: '3', technicianId: null, types: ['screen'] },
+      { id: '1', technicianId: 'left', types: ['software'] },
+      { id: '2', technicianId: null, types: ['screen'] },
     ];
     const skills = [{ userId: 'a', repairTypes: ['screen'] }];
-    expect(nextForTechnician(tickets, (t) => t.types, 'a', skills)?.id).toBe('3');
-    expect(nextForTechnician(tickets, (t) => t.types, 'b', skills)?.id).toBe('2');
-    expect(nextForTechnician(tickets.slice(0, 1), (t) => t.types, 'b', skills)).toBeNull();
+    expect(nextForTechnician(tickets, (t) => t.types, 'a', skills)?.id).toBe('2');
+    expect(nextForTechnician(tickets, (t) => t.types, 'b', skills)?.id).toBe('1');
+    expect(nextForTechnician(tickets.slice(0, 1), (t) => t.types, 'a', skills)).toBeNull();
   });
 
   test('"Per teknisi" counts each one’s work, late and waited on, busiest first', () => {
@@ -234,6 +241,45 @@ describe('the work queue', () => {
     const ticketId = await openTicket(h, { technicianId: h.technicianId });
     expect((await queue(h)).map((row) => row.id)).not.toContain(ticketId);
     expect((await queue(h, 'mine')).map((row) => row.id)).toEqual([ticketId]);
+  });
+
+  test('the servisan of someone who left wait for a technician again, for others to take', async () => {
+    const h = await harness(5706);
+    const nobodys = await openTicket(h);
+    const mine = await openTicket(h, { technicianId: h.technicianId });
+    const left = await openTicket(h, { technicianId: h.technician2Id });
+    const here = async (staff: readonly string[], view: 'unassigned' | 'mine' = 'unassigned') => {
+      const input = { filter: boardFilter(view, h.technicianId, 0), sort: 'queue.asc' as const };
+      const asked = await withStaffHere(input, () => Promise.resolve(staff.map((id) => ({ id }))));
+      const page = await h.query('listTickets', asked, h.technicianId);
+      return (page.rows as readonly { id: string }[]).map((row) => row.id);
+    };
+    expect(await here([h.technicianId, h.technician2Id])).toEqual([nobodys]);
+    expect(await here([h.technicianId])).toEqual([nobodys, left]);
+    expect(await here([])).toEqual([nobodys, mine, left]);
+    expect(await here([h.technicianId], 'mine')).toEqual([mine]);
+    await h.run('claimTicket', { ticketId: left }, h.technicianId);
+    expect(await here([h.technicianId])).toEqual([nobodys]);
+  });
+
+  test('deactivating someone says what they still hold here', async () => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+    const runtime = (servisan: number, kasbon: number) =>
+      ({
+        hasPermission: () => true,
+        query: () => Promise.resolve({ rows: [{ count: servisan }] }),
+        pay: {
+          hasPermission: () => true,
+          query: () => Promise.resolve({ rows: [{ balance: kasbon }] }),
+        },
+      }) as never;
+    const budi = { id: 'u-budi' };
+    expect(leaverLines(await leaverHolds(runtime(0, 0), budi))).toEqual([]);
+    expect(leaverLines(await leaverHolds(runtime(3, 200_000), budi))).toEqual([
+      '3 servisannya masuk ke “Belum ada teknisi”.',
+      'Kasbon Rp\u00a0200.000 belum lunas.',
+    ]);
   });
 });
 

@@ -20,6 +20,7 @@ test('deactivating someone names the store device that has not synced since', as
   const confirm = page.getByTestId('staff-deactivate-confirm.sheet');
   await expect(confirm).toContainText('Komputer kasir belum disinkronkan sejak');
   await expect(confirm).toContainText('Perlu dicek');
+  await expect(confirm).toContainText('3 servisannya masuk');
   await shoot(page, 'deactivate-unsynced');
 });
 
@@ -30,7 +31,7 @@ test('without unsynced devices the confirm says only the consequence', async ({ 
   await sheetUp(page, 'staff-deactivate-confirm');
   const confirm = page.getByTestId('staff-deactivate-confirm.sheet');
   await expect(confirm).toContainText('Karyawan ini tidak bisa masuk lagi');
-  await expect(confirm).not.toContainText('belum disinkronkan');
+  await expect(confirm).not.toContainText('belum disinkronkan sejak');
 });
 
 async function openHeld(page: Page): Promise<void> {
@@ -88,4 +89,51 @@ test('a sale made before the owner changed a cashier’s role waits beside a lea
     'sebelum jabatannya diubah',
   );
   await shoot(page, 'attention-held-roles-open');
+});
+
+test('moving someone to another store asks first, then takes them off the list', async ({
+  page,
+}) => {
+  await page.goto('/?screen=staff&state=unsynced');
+  await page.getByTestId('staff-member-u-maria').click();
+  await page.getByTestId('staff-place-s-demo').click();
+  await page.getByTestId('staff-place-st-demo-jayapura').click();
+  await page.getByTestId('staff-places').scrollIntoViewIfNeeded();
+  await shoot(page, 'move-places');
+  await page.getByTestId('staff-edit-form-save').click();
+  await sheetUp(page, 'staff-move-confirm');
+  const confirm = page.getByTestId('staff-move-confirm.sheet');
+  await expect(confirm).toContainText('Komputer kasir belum disinkronkan sejak');
+  await expect(confirm).toContainText('Tidak bisa masuk lagi di Toko Sorong Kota');
+  await shoot(page, 'move-confirm');
+  await page.getByTestId('staff-move-confirm.confirm').click();
+  await expect(
+    page.getByText('Maria Kogoya sekarang bekerja di Toko Jayapura Abepura.'),
+  ).toBeVisible();
+  await expect(page.getByTestId('staff-member-u-maria')).toHaveCount(0);
+  await shoot(page, 'moved');
+});
+
+test('someone of another store is picked to work here too, not added again', async ({ page }) => {
+  await page.goto('/?screen=staff&state=ready');
+  await page.getByTestId('staff-add').click();
+  await shoot(page, 'add-or-elsewhere');
+  await page.getByTestId('staff-elsewhere').click();
+  await expect(page.getByTestId('staff-elsewhere-u-demo-away-1')).toContainText('Toko Jayapura');
+  await shoot(page, 'elsewhere');
+  await page.getByTestId('staff-elsewhere-u-demo-away-1').click();
+  await shoot(page, 'bring');
+  // Leaving the store they come from says what they still hold there.
+  await page.getByTestId('staff-place-st-demo-jayapura').click();
+  await page.getByTestId('staff-edit-form-save').click();
+  await sheetUp(page, 'staff-move-confirm');
+  await expect(page.getByTestId('staff-move-confirm.sheet')).toContainText(
+    'Di Toko Jayapura Abepura: 2 servisannya masuk',
+  );
+  await shoot(page, 'bring-leaves');
+  await page.getByTestId('staff-move-confirm.cancel').click();
+  await page.getByTestId('staff-place-st-demo-jayapura').click();
+  await page.getByTestId('staff-edit-form-save').click();
+  await expect(page.getByTestId('staff-member-u-demo-away-1')).toBeVisible();
+  await shoot(page, 'brought');
 });

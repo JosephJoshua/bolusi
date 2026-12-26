@@ -562,6 +562,11 @@ const ticketFilter = z
     /** Any of these technicians; with `unassigned`, tickets nobody holds yet count too. */
     technicianIds: z.array(z.string().min(1)).min(1).max(100).optional(),
     unassigned: z.boolean().optional(),
+    /**
+     * With `unassigned`: who repairs here now (`withStaffHere`). A servisan of anyone else, someone who
+     * left or moved away, counts as nobody's, so it is given out again rather than forgotten.
+     */
+    staffIds: z.array(z.string().min(1)).max(500).optional(),
     customerId: z.string().min(1).optional(),
     /** Only these servisan (the Kas unpaid list naming its customers). */
     ids: z.array(z.string().min(1)).min(1).max(100).optional(),
@@ -686,15 +691,18 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
   if (filter.technicianId !== undefined) {
     query = query.where('t.technicianId', '=', filter.technicianId);
   }
-  const { technicianIds, unassigned } = filter;
-  if (technicianIds !== undefined) {
+  const { technicianIds, unassigned, staffIds } = filter;
+  if (technicianIds !== undefined || unassigned === true) {
     query = query.where((eb) =>
-      unassigned === true
-        ? eb.or([eb('t.technicianId', 'in', technicianIds), eb('t.technicianId', 'is', null)])
-        : eb('t.technicianId', 'in', technicianIds),
+      eb.or([
+        ...(technicianIds === undefined ? [] : [eb('t.technicianId', 'in', technicianIds)]),
+        ...(unassigned === true ? [eb('t.technicianId', 'is', null)] : []),
+        ...(unassigned === true && staffIds !== undefined
+          ? // SQLite takes an empty `not in ()`; with nobody here, every servisan is nobody's.
+            [eb('t.technicianId', 'not in', staffIds)]
+          : []),
+      ]),
     );
-  } else if (unassigned === true) {
-    query = query.where('t.technicianId', 'is', null);
   }
   if (filter.customerId !== undefined) {
     query = query.where(sameCustomerSql('t.customerId', sql.val(filter.customerId)));

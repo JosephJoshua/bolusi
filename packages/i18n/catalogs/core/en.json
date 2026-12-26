@@ -12,7 +12,8 @@
     "clearSearch": "Clear search",
     "change": "Change",
     "help": "About this screen",
-    "signInAgain": "Sign in again"
+    "signInAgain": "Sign in again",
+    "view": "View"
   },
   "status": {
     "loadFailed": "This page could not be loaded.",

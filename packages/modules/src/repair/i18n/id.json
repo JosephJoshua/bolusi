@@ -479,6 +479,11 @@
     "unrepairable": "Tidak bisa diperbaiki",
     "outside": "Servis di luar"
   },
+  "leaver": {
+    "before": "Sebelumnya {name}",
+    "servisan": "{count} servisannya masuk ke “Belum ada teknisi”.",
+    "kasbon": "Kasbon {amount} belum lunas."
+  },
   "ticket": {
     "history": "Riwayat",
     "lastNote": "Catatan terakhir",
@@ -1270,6 +1275,11 @@
     "freeHandover": "Biaya yang digratiskan",
     "freeHandoverAfter": "Setelah disetujui, HP bisa diserahkan gratis.",
     "discountTotal": "Total servisan dari {total} menjadi {after}."
+  },
+  "answered": {
+    "approved": "Disetujui: {what}",
+    "rejected": "Ditolak: {what}",
+    "several": "{count} permintaan Anda sudah dijawab."
   },
   "basics": {
     "title": "Lengkapi data toko",

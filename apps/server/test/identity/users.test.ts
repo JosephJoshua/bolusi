@@ -1072,3 +1072,60 @@ test('a store named twice on create or edit is refused as invalid, not a server 
     .execute();
   expect(stores).toStrictEqual([{ storeId: s1 }]);
 });
+
+test('where people work: only stores and people the asker may move, and never a peer owner', async () => {
+  const s = await twoStores();
+  const person = (name: string, storeIds: string[], roleKeys: string[]) =>
+    seedUser(h, { tenantId: s.tenantId, name, storeIds, roleKeys });
+  const here = await person('Ani', [s.storeA], ['cashier']);
+  const both = await person('Budi', [s.storeA, s.storeB], ['technician']);
+  const there = await person('Citra', [s.storeB], ['cashier']);
+  const peer = await person('Dodi', [s.storeA], ['store_owner']);
+  const gone = await person('Eka', [s.storeA], ['cashier']);
+  await h.idb.db
+    .updateTable('users')
+    .set({ status: 'deactivated' })
+    .where('id', '=', gone)
+    .execute();
+  const read = async (userId: string) => {
+    const res = await h.app.request('http://srv.test/v1/users/workplaces', {
+      headers: bearer(await seedControlSession(h, { tenantId: s.tenantId, userId })),
+    });
+    if (res.status !== 200) return res.status;
+    const body = (await res.json()) as {
+      stores: { id: string }[];
+      people: { userId: string; storeIds: string[] }[];
+    };
+    return {
+      stores: body.stores.map((store) => store.id).sort(),
+      people: body.people.map((one) => one.userId),
+      both: body.people.find((one) => one.userId === both)?.storeIds.sort(),
+    };
+  };
+
+  // Budi also works at a store that is not this owner's, so he is not theirs to move.
+  expect(await read(s.storeOwner)).toEqual({ stores: [s.storeA], people: [here], both: undefined });
+  expect(await read(s.ownerUserId)).toEqual({
+    stores: [s.storeA, s.storeB].sort(),
+    people: [here, both, there, peer, s.storeOwner],
+    both: [s.storeA, s.storeB].sort(),
+  });
+  expect(await read(here)).toBe(403);
+});
+
+test('a store owner cannot move their staff into a store that is not theirs, nor take from it', async () => {
+  const s = await twoStores();
+  const person = (name: string, storeId: string) =>
+    seedUser(h, { tenantId: s.tenantId, name, storeIds: [storeId], roleKeys: ['cashier'] });
+  const here = await person('Ani', s.storeA);
+  const there = await person('Citra', s.storeB);
+  const token = await seedControlSession(h, { tenantId: s.tenantId, userId: s.storeOwner });
+  for (const userId of [here, there]) {
+    const res = await h.app.request(`http://srv.test/v1/users/${userId}`, {
+      method: 'PATCH',
+      headers: bearer(token),
+      body: JSON.stringify({ storeIds: [s.storeA, s.storeB] }),
+    });
+    expect(res.status).toBe(403);
+  }
+});

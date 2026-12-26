@@ -10,16 +10,19 @@ import {
   type StaffDirectory,
   type StaffDraft,
   type StaffMember,
-  type UnsyncedDevice,
+  type LeavingCheck,
 } from '@bolusi/core';
 import { t } from '@bolusi/i18n';
+import type { LeaverHolds } from '@bolusi/modules/repair';
 import {
   AppShell,
+  Avatar,
   Banner,
   Button,
   Chip,
   ConfirmSheet,
   ListRow,
+  SearchField,
   TextButton,
   TextInput,
   color,
@@ -33,16 +36,31 @@ import { StyleSheet, View } from 'react-native';
 
 import { useLatestCallback } from '../../hooks/useLatestCallback.js';
 import { PinPerson } from '../pin/PinEntry.js';
+import { roleLabel } from '../switcher/UserRow.js';
+import { initialsOf, SWITCHER_SEARCH_MIN } from '@bolusi/device/models/switcher/model';
 import { HistoryRow } from '@bolusi/modules/audit/screens';
 
+import type { StaffChange } from '@bolusi/device/bootstrap/staff';
 import {
   deactivateMessage,
+  type ElsewherePerson,
   FAILURE_KEY,
   formRoles,
+  homeStoreOf,
+  type Leaving,
+  NOTHING_KNOWN,
+  moveAsk,
+  moveMessage,
+  placeChoice,
+  placeNote,
+  placesLeft,
   PROBLEM_KEY,
   staffChange,
   staffDraftProblem,
+  storeNames,
+  searchElsewhere,
   toggleRole,
+  type WorkplacesRead,
 } from '@bolusi/device/models/staff/model';
 import { roleHint, roleName } from '@bolusi/device/models/staff/roles';
 
@@ -54,6 +72,9 @@ export function PersonForm({
   directory,
   actor,
   editing,
+  bringing = false,
+  places,
+  onElsewhere,
   onRegisterBack,
   onCancel,
   onCreate,
@@ -62,17 +83,26 @@ export function PersonForm({
   onMakePin,
   practice,
   web,
-  unsyncedDevices,
+  beforeLeaving,
+  holds,
 }: {
   readonly directory: StaffDirectory;
   readonly actor: StaffActor;
   readonly editing: StaffMember | null;
+  /** They work at another store: this store starts picked, and only what moving takes is shown. */
+  readonly bringing?: boolean | undefined;
+  /** Where people work, for "Tempat kerja". */
+  readonly places: WorkplacesRead;
+  /** Pick someone of another store instead of adding a new person. */
+  readonly onElsewhere?: (() => void) | undefined;
   readonly onRegisterBack: (back: (() => void) | null) => void;
   readonly onCancel: () => void;
   readonly onCreate: (draft: StaffDraft) => Promise<void>;
   readonly onUpdate: (
     userId: string,
-    change: { readonly name?: string; readonly roleIds?: readonly string[] },
+    change: StaffChange,
+    /** What to say once they work somewhere else than before. */
+    moved: string | null,
   ) => Promise<void>;
   readonly onDeactivate: (member: StaffMember) => Promise<void>;
   readonly onMakePin?: ((userId: string) => void) | undefined;
@@ -81,42 +111,81 @@ export function PersonForm({
   /** The "Akses web" row: its state line, and opening its page once the state is known. */
   readonly web?: { readonly status: string; readonly onOpen: (() => void) | null } | undefined;
   /** Asked as the confirm opens: store devices that may still hold their unsynced changes. */
-  readonly unsyncedDevices?: ((userId: string) => Promise<readonly UnsyncedDevice[]>) | undefined;
+  readonly beforeLeaving?: ((userId: string) => Promise<LeavingCheck>) | undefined;
+  /** What they still hold in this store, said in the same confirm. */
+  readonly holds?: ((member: StaffMember) => Promise<LeaverHolds>) | undefined;
 }): React.JSX.Element {
   const [draft, setDraft] = useState<StaffDraft>(() => ({
     name: editing?.name ?? '',
     roleIds: editing?.roleIds ?? [],
   }));
+  // "Tempat kerja": what was picked, or where they work now (and here, for someone brought here).
+  const choice = editing === null ? null : placeChoice(places, editing.id);
+  const [chosen, setChosen] = useState<readonly string[] | null>(null);
+  const picked =
+    chosen ??
+    (choice === null ? [] : bringing ? [...choice.current, choice.homeStoreId] : choice.current);
+  const left = choice === null ? [] : placesLeft(choice, picked);
+  const placeMissing = choice !== null && picked.length === 0;
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
-  const [sheet, setSheet] = useState<'discard' | 'deactivate' | React.JSX.Element | null>(null);
+  const [sheet, setSheet] = useState<'discard' | 'deactivate' | 'move' | React.JSX.Element | null>(
+    null,
+  );
   // The confirm says the consequence at once; devices still holding unsynced work lead it once
   // the server answered. No answer (offline) leaves the plain consequence: deactivating fails too.
-  const [unsynced, setUnsynced] = useState<readonly UnsyncedDevice[]>([]);
+  const [leaving, setLeaving] = useState<Leaving>(NOTHING_KNOWN);
   const editingId = editing?.id;
+  const asksLeaving = sheet === 'deactivate' || sheet === 'move';
   useEffect(() => {
-    if (sheet !== 'deactivate' || editingId === undefined || unsyncedDevices === undefined) return;
+    if (!asksLeaving || editingId === undefined || beforeLeaving === undefined) return;
     let live = true;
-    void unsyncedDevices(editingId).then(
-      (devices) => {
-        if (live) setUnsynced(devices);
+    void beforeLeaving(editingId).then(
+      (check) => {
+        if (live) setLeaving((known) => ({ ...known, check }));
       },
       () => undefined,
     );
     return () => {
       live = false;
     };
-  }, [sheet, editingId, unsyncedDevices]);
+  }, [asksLeaving, editingId, beforeLeaving]);
+  const leavesHere =
+    sheet === 'deactivate' || (choice !== null && left.includes(choice.homeStoreId));
+  useEffect(() => {
+    if (!asksLeaving || !leavesHere || editing === null || holds === undefined) return;
+    let live = true;
+    void holds(editing).then(
+      (here) => {
+        if (live) setLeaving((known) => ({ ...known, here }));
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [asksLeaving, leavesHere, editing, holds]);
 
   const roles = useMemo(
     () => formRoles(directory, actor, editing?.roleIds ?? []),
     [directory, actor, editing],
   );
   const problem = staffDraftProblem(draft, directory.members, editing?.id ?? null);
-  const change = editing === null ? null : staffChange(editing, draft);
+  const change =
+    editing === null
+      ? null
+      : staffChange(
+          editing,
+          draft,
+          choice === null ? undefined : { from: choice.current, to: picked },
+        );
   const dirty =
-    editing === null ? draft.name.trim() !== '' || draft.roleIds.length > 0 : change !== null;
+    editing === null
+      ? draft.name.trim() !== '' || draft.roleIds.length > 0
+      : bringing
+        ? chosen !== null || staffChange(editing, draft) !== null
+        : change !== null;
 
   // The header arrow and Android's back both come here: unsaved changes ask first.
   const leave = useLatestCallback(() => {
@@ -142,15 +211,28 @@ export function PersonForm({
     );
   };
 
+  const update = (): void => {
+    if (editing === null || change === null) return;
+    const moved =
+      choice === null || change.storeIds === undefined
+        ? null
+        : t('auth.staff.moved', {
+            name: draft.name.trim(),
+            stores: storeNames(choice.stores, picked),
+          });
+    run(() => onUpdate(editing.id, change, moved));
+  };
   const save = (): void => {
     setAttempted(true);
-    if (problem !== null) return;
+    if (problem !== null || placeMissing) return;
     if (editing === null) {
       run(() => onCreate({ name: draft.name.trim(), roleIds: draft.roleIds }));
     } else if (change === null) {
       onCancel();
+    } else if (left.length > 0) {
+      setSheet('move');
     } else {
-      run(() => onUpdate(editing.id, change));
+      update();
     }
   };
 
@@ -160,10 +242,48 @@ export function PersonForm({
       : undefined;
   const testID = editing === null ? 'staff-add-form' : 'staff-edit-form';
 
+  // Someone brought here comes for this, so it leads their page.
+  const placesSection =
+    editing === null || (choice === null && places.kind !== 'failed') ? null : (
+      <View testID="staff-places">
+        <Text style={styles.label}>{t('auth.staff.places')}</Text>
+        <Text style={styles.hint}>
+          {t(choice === null ? 'auth.staff.placesUnknown' : 'auth.staff.placesHint')}
+        </Text>
+        {choice === null ? null : (
+          <Rows style={styles.rows}>
+            {choice.stores.map((store) => (
+              <ListRow
+                key={store.id}
+                primaryText={store.name}
+                secondaryText={placeNote(choice, picked, store.id)?.text}
+                checked={picked.includes(store.id)}
+                onPress={() => {
+                  if (busy) return;
+                  setFailure(null);
+                  setChosen(toggleRole(picked, store.id));
+                }}
+                testID={`staff-place-${store.id}`}
+              />
+            ))}
+          </Rows>
+        )}
+        {attempted && placeMissing ? (
+          <Text style={styles.error} testID="staff-place-problem">
+            {t('auth.staff.problem.placeMissing')}
+          </Text>
+        ) : null}
+      </View>
+    );
+
   return (
     <StaffShell
       scrollable
-      title={t(editing === null ? 'auth.staff.addTitle' : 'auth.staff.editTitle')}
+      title={
+        bringing && choice !== null
+          ? t('auth.staff.bringTitle', { store: storeNames(choice.stores, [choice.homeStoreId]) })
+          : t(editing === null ? 'auth.staff.addTitle' : 'auth.staff.editTitle')
+      }
       onBack={leave}
       banner={
         failure === null ? undefined : (
@@ -176,7 +296,13 @@ export function PersonForm({
       }
       bottomAction={
         <Button
-          label={t(editing === null ? 'auth.staff.add' : 'auth.staff.save')}
+          label={t(
+            editing === null
+              ? 'auth.staff.add'
+              : bringing
+                ? 'auth.staff.bringConfirm'
+                : 'auth.staff.save',
+          )}
           onPress={save}
           busy={busy}
           testID={`${testID}-save`}
@@ -200,7 +326,7 @@ export function PersonForm({
         ) : sheet === 'deactivate' && editing !== null ? (
           <ConfirmSheet
             title={t('auth.staff.deactivateTitle', { name: editing.name })}
-            message={deactivateMessage(editing.name, unsynced)}
+            message={deactivateMessage(editing.name, leaving, homeStoreOf(places))}
             confirmLabel={t('auth.staff.deactivateConfirm')}
             onConfirm={() => {
               setSheet(null);
@@ -211,12 +337,42 @@ export function PersonForm({
             tone="destructive"
             testID="staff-deactivate-confirm"
           />
+        ) : sheet === 'move' && editing !== null && choice !== null ? (
+          <ConfirmSheet
+            title={moveAsk(editing.name, choice, picked).title}
+            message={moveMessage(
+              editing.name,
+              choice,
+              left,
+              leavesHere ? leaving : { ...leaving, here: null },
+            )}
+            confirmLabel={moveAsk(editing.name, choice, picked).confirm}
+            onConfirm={() => {
+              setSheet(null);
+              update();
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setSheet(null)}
+            tone="primary"
+            testID="staff-move-confirm"
+          />
         ) : typeof sheet === 'object' ? (
           sheet
         ) : null
       }
     >
       <View style={styles.form} testID={testID}>
+        {onElsewhere === undefined ? null : (
+          <Rows style={styles.lead}>
+            <ListRow
+              primaryText={t('auth.staff.elsewhere')}
+              secondaryText={t('auth.staff.elsewhereHint')}
+              onPress={busy ? undefined : onElsewhere}
+              showChevron
+              testID="staff-elsewhere"
+            />
+          </Rows>
+        )}
         <View>
           <TextInput
             label={t('auth.staff.name')}
@@ -233,6 +389,7 @@ export function PersonForm({
           />
         </View>
 
+        {bringing ? placesSection : null}
         <View>
           <Text style={styles.label}>{t('auth.staff.roles')}</Text>
           <Rows style={styles.rows}>
@@ -258,7 +415,8 @@ export function PersonForm({
           ) : null}
         </View>
 
-        {editing === null ? null : (
+        {bringing ? null : placesSection}
+        {editing === null || bringing ? null : (
           <View style={styles.more}>
             {editing.hasPin || onMakePin === undefined ? null : (
               <View style={styles.pinNote} testID="staff-edit-nopin">
@@ -302,6 +460,48 @@ export function PersonForm({
           </View>
         )}
       </View>
+    </StaffShell>
+  );
+}
+
+/** The people of the owner's other stores: picking one opens their page with this store added. */
+export function ElsewherePage({
+  people,
+  onBack,
+  onPick,
+}: {
+  readonly people: readonly ElsewherePerson[];
+  readonly onBack: () => void;
+  readonly onPick: (userId: string) => void;
+}): React.JSX.Element {
+  const [search, setSearch] = useState('');
+  const found = searchElsewhere(people, search);
+  return (
+    <StaffShell scrollable title={t('auth.staff.elsewhereTitle')} onBack={onBack}>
+      {people.length < SWITCHER_SEARCH_MIN ? null : (
+        <SearchField
+          value={search}
+          onChangeText={setSearch}
+          placeholder={t('auth.staff.elsewhereSearch')}
+          accessibilityLabel={t('auth.staff.elsewhereSearch')}
+          clearLabel={t('core.action.clearSearch')}
+          testID="staff-elsewhere-search"
+        />
+      )}
+      {found.length === 0 ? <Text style={styles.hint}>{t('auth.staff.elsewhereNone')}</Text> : null}
+      <Rows style={styles.rows}>
+        {found.map(({ member, at }) => (
+          <ListRow
+            key={member.id}
+            leading={<Avatar userId={member.id} initials={initialsOf(member.name)} size="row" />}
+            primaryText={member.name}
+            secondaryText={[roleLabel(member.roleKeys), at].filter(Boolean).join(' · ')}
+            onPress={() => onPick(member.id)}
+            showChevron
+            testID={`staff-elsewhere-${member.id}`}
+          />
+        ))}
+      </Rows>
     </StaffShell>
   );
 }
@@ -406,6 +606,8 @@ const styles = StyleSheet.create({
     marginHorizontal: -space.lg,
     marginTop: space.sm,
   },
+  // First on the page, under the header's own space.
+  lead: { marginHorizontal: -space.lg, marginTop: -space.sm },
   more: { gap: space.lg },
   pinNote: { gap: space.xs },
   // TextButtons carry their own padding; pull them back so the text lines up with the form's edge.

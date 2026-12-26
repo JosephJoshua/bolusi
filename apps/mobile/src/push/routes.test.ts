@@ -62,6 +62,19 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     expect(resolvePushRoute({ route: 'approvals', params: {} })).toBeNull();
   });
 
+  test('an answered request opens what it was about', () => {
+    const data = { category: 'approval', route: 'answers', params: { requestId: DEVICE_ID } };
+    expect(resolvePushRequest(data)).toEqual({ route: 'home', answeredRequestId: DEVICE_ID });
+    const storeId = '01920000-0000-7000-8000-0000000057a1';
+    const named = { ...data, params: { requestId: DEVICE_ID, storeId } };
+    expect(resolvePushRequest(named)).toEqual({
+      route: 'home',
+      answeredRequestId: DEVICE_ID,
+      storeId,
+    });
+    expect(resolvePushRoute({ route: 'answers', params: {} })).toBeNull();
+  });
+
   test('an approval request of another store names it, so Perlu dicek opens that store first', () => {
     const storeId = '01920000-0000-7000-8000-0000000057a1';
     const data = {
