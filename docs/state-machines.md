@@ -266,6 +266,8 @@ step stay with whoever buys.
   (`MONEY_CONFLICT_KEY.refundedTwice`).
 - **A loan's instalment:** none, or a day and an amount (`money.loan_due_set`, the latest stands).
   Which due dates are still to pay is read from the payments (`loan-due.ts`), never stored.
+- **A month's PPh final:** to pay, or paid by one standing `tax_paid` entry of the owners' book
+  (`money.book_recorded` with `taxMonth`, at any store); cancelling that entry makes it to pay again.
 - **Money back from a supplier:** `money.supplier_refunded` (into a drawer) or
   `money.owner_supplier_refunded` (into a bank account, the owners' book), then
   `purchasing.supplier_refunded` under one id, one unit; final. Each book refuses
@@ -362,7 +364,8 @@ stands, the deposit leaves Cocokkan mutasi and refuses a new tick or a cancel
 outside the cash-out day limit.
 
 A month of a monthly cost (Biaya rutin) is settled by the store cost recorded in the same
-command, at most one month ahead, or skipped by an owner. The server also flags for Perlu
+command, at most the next month it falls due in, or skipped by an owner. A cost paid
+every 3, 6 or 12 months falls due only in those months. The server also flags for Perlu
 dicek (`sync/money-conflicts.ts`): the second cost recorded for a month already paid, or
 skipped by someone else; a payment cancelled after it or its settlement was ticked
 `matched`; a count that shrinks an unsettled difference, also when the earlier count

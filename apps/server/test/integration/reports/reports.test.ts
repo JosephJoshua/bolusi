@@ -3,7 +3,14 @@
 import { readableReports } from '@bolusi/modules/repair';
 import { permissionsFor, PRESET_ROLE_ABILITIES } from '@bolusi/modules';
 import type { TenantDb } from '@bolusi/db-server';
-import { REPORT_DRILLS, REPORTS, type ReportId, type ReportRes } from '@bolusi/schemas';
+import {
+  REPORT_DRILLS,
+  REPORTS,
+  type ReportId,
+  type ReportJournal,
+  type ReportRes,
+  type ReportRow,
+} from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { findOwing, findRepairs } from '../../../src/ai/records.js';
@@ -33,6 +40,40 @@ const DAY = 24 * HOUR;
 const NOV15 = Date.UTC(2026, 10, 15, 1);
 /** 15 Oct 2026, 10.00 WIT: in the period before November. */
 const OCT15 = NOV15 - 31 * DAY;
+
+/** The Neraca saldo rows the jurnal keeps as one account. */
+const NET_OF: Readonly<Record<string, string>> = {
+  'acct.receivable': 'acct.customerNet',
+  'acct.deposits': 'acct.customerNet',
+  'acct.suppliers': 'acct.supplierNet',
+  'acct.unbilled': 'acct.supplierNet',
+  'acct.supplierCredit': 'acct.supplierNet',
+  'acct.awaited': 'acct.supplierNet',
+  'acct.gudang': 'acct.gudangNet',
+  'acct.gudangOwed': 'acct.gudangNet',
+  'acct.transfers': 'acct.gudangNet',
+  'acct.stock': 'acct.shelf',
+  'acct.rusak': 'acct.shelf',
+};
+
+/** Each account's opening and entries come to its Neraca saldo row, and every entry has two sides. */
+function expectSameBooks(trial: readonly ReportRow[], journal: ReportJournal): void {
+  const named = (row: { readonly term?: string | undefined; readonly label: string }) =>
+    row.term ?? row.label;
+  const sums = (rows: readonly (readonly [string, number])[]) => {
+    const all = new Map<string, number>();
+    for (const [name, amount] of rows) all.set(name, (all.get(name) ?? 0) + amount);
+    return Object.fromEntries([...all].filter(([, amount]) => amount !== 0).sort());
+  };
+  const closing = journal.accounts.map((account) => account.opening);
+  for (const entry of journal.entries) {
+    expect(entry.lines.reduce((sum, [, amount]) => sum + amount, 0)).toBe(0);
+    for (const [at, amount] of entry.lines) closing[at]! += amount;
+  }
+  expect(sums(journal.accounts.map((account, at) => [named(account), closing[at]!]))).toStrictEqual(
+    sums(trial.map((row) => [NET_OF[named(row)] ?? named(row), row.values[0]! - row.values[1]!])),
+  );
+}
 
 async function setup() {
   const p = await provision(h, {
@@ -89,7 +130,10 @@ async function setup() {
         createdBy: p.ownerUserId,
       })
       .execute();
-  const report = async (userId: string, body: Record<string, unknown>) => {
+  const report = async (
+    userId: string,
+    body: Record<string, unknown>,
+  ): Promise<{ status: number; body: ReportRes }> => {
     const res = await h.app.request('http://srv.test/v1/ai/reports', {
       method: 'POST',
       headers: {
@@ -99,7 +143,13 @@ async function setup() {
       },
       body: JSON.stringify(body),
     });
-    return { status: res.status, body: (await res.json()) as ReportRes };
+    const answer = { status: res.status, body: (await res.json()) as ReportRes };
+    // Whoever may take the jurnal gets one that comes to the Neraca saldo they were shown.
+    if (body['report'] === 'accountant' && body['journal'] !== true && answer.body.readsJournal) {
+      const { body: asked } = await report(userId, { ...body, journal: true });
+      expectSameBooks(answer.body.tables[0]?.rows ?? [], asked.journal!);
+    }
+    return answer;
   };
   return { p, storeA, storeB, manager, line, payment, report };
 }
@@ -214,6 +264,75 @@ test('the tabs a Manajer is not offered are the reports with nothing for them to
     expect(theirs.body.tables.length > 0, id).toBe(offered.includes(id));
     expect((await report(p.ownerUserId, asked)).body.tables.length, id).toBeGreaterThan(0);
   }
+});
+
+test('rent paid for months ahead is a cost of each month, and until then the store’s own', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, line, report } = await setup();
+  const rent = uuidv7(NOV15);
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: rent,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      kind: 'cash_moved',
+      subKind: 'expense',
+      amount: '1200000',
+      reason: 'Sewa ruko',
+      drawer: 'cash',
+      costFrom: '2026-12',
+      costMonths: 12,
+      createdAt: String(NOV15),
+      createdBy: p.ownerUserId,
+    })
+    .execute();
+  const on = (account: string, at: number, debit: number, credit: number) =>
+    line(storeA, account, at, debit, credit, null, rent);
+  await on('prepaid_costs', NOV15, 1_200_000, 0);
+  await on('cash', NOV15, 0, 1_200_000);
+  for (let month = 0; month < 12; month += 1) {
+    const at = Date.parse('2026-12-01T00:00:00+09:00');
+    const first = new Date(at + 9 * HOUR);
+    const start = Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + month, 1) - 9 * HOUR;
+    await on('expense', start, 100_000, 0);
+    await on('prepaid_costs', start, 0, 100_000);
+  }
+  const read = async (id: string, from: string, to: string, open?: object) => {
+    const asked = {
+      report: id,
+      from,
+      to,
+      storeId: storeA,
+      ...(open === undefined ? {} : { open }),
+    };
+    const res = await report(p.ownerUserId, asked);
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+  const value = (tables: ReportRes['tables'], term: string) =>
+    tables.flatMap((table) => table.rows).find((row) => row.term === term)?.values[0] ?? 0;
+  for (const [from, to, cost, ahead, flow] of [
+    ['2026-11-01', '2026-11-30', 0, 1_200_000, -1_200_000],
+    ['2026-12-01', '2026-12-31', -100_000, 1_100_000, 0],
+    // Days still to come count the months that begin in them, in every report alike.
+    ['2026-11-01', '2027-02-28', -300_000, 900_000, -1_200_000],
+  ] as const) {
+    expect(value((await read('profit', from, to)).tables, 'line.costs'), to).toBe(cost);
+    expect(value((await read('balance', from, to)).tables, 'asset.prepaid'), to).toBe(ahead);
+    expect(value((await read('cashflow', from, to)).tables, 'flow.costs'), to).toBe(flow);
+    // `report` checks its jurnal against it.
+    const trial = (await read('accountant', from, to)).tables;
+    expect(value(trial, 'acct.prepaid'), to).toBe(ahead);
+    expect(value(trial, 'acct.unexplained'), to).toBe(0);
+  }
+  const opened = await read('profit', '2026-12-01', '2026-12-31', {
+    table: 'profit',
+    column: 'amount',
+    row: 'costs',
+  });
+  expect(JSON.stringify(opened)).toContain('Sewa ruko');
+  expect(JSON.stringify(opened)).toContain('-100000');
 });
 
 test('Perbandingan toko sets each store beside the period before; a Manajer sees no profit', async () => {
@@ -3267,7 +3386,13 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
   const book = async (
     at: number,
     kind: string,
-    fields: { account: string; amount: number; name?: string; lifeMonths?: number },
+    fields: {
+      account: string;
+      amount: number;
+      name?: string;
+      lifeMonths?: number;
+      taxMonth?: string;
+    },
     lines: readonly (readonly [string, number, number])[],
     loanId: string | null = null,
   ) => {
@@ -3337,6 +3462,10 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
     ],
     loan,
   );
+  await book(NOV15, 'tax_paid', { account: bank, amount: 40_000, taxMonth: '2026-10' }, [
+    ['income_tax', 40_000, 0],
+    [bank, 0, 40_000],
+  ]);
   const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA };
   /** 30 days of 36 average months, from a cost of 3.600.000. */
   const month = 98_565;
@@ -3348,23 +3477,26 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
   const lineOf = (term: string) => lines!.rows.find((row) => row.term === term)?.values[0];
   near(lineOf('line.depreciation'), -month);
   expect(lineOf('line.interest')).toBe(-50_000);
+  expect(lineOf('line.tax')).toBe(-40_000);
   // Each figure opens what it counts: the equipment by name, the interest by its loan.
-  const drill = async (row: string) =>
+  const drillRows = async (row: string) =>
     (
       await report(p.ownerUserId, {
         report: 'profit',
         ...november,
         open: { table: 'profit', column: 'amount', row },
       })
-    ).body.tables[0]!.rows.map((one) => one.label);
+    ).body.tables[0]!.rows;
+  const drill = async (row: string) => (await drillRows(row)).map((one) => one.label);
   expect(await drill('depreciation')).toStrictEqual(['Mesin solder']);
   expect(await drill('interest')).toStrictEqual(['KUR BRI']);
+  expect((await drillRows('tax')).map((one) => one.term)).toStrictEqual(['line.tax']);
 
   const balance = await report(p.ownerUserId, { report: 'balance', ...november });
   const [assets, debts] = balance.body.tables;
   const termOf = (table: typeof assets, term: string) =>
     table!.rows.find((row) => row.term === term)?.values[0];
-  expect(termOf(assets, 'asset.money')).toBe(10_000_000 - 3_600_000 - 550_000);
+  expect(termOf(assets, 'asset.money')).toBe(10_000_000 - 3_600_000 - 550_000 - 40_000);
   // Bought 15 Oct: worn down until the end of November, about a month and a half.
   const worn = Math.round(
     (3_600_000 * (Date.UTC(2026, 10, 30, 15) - OCT15)) / (36 * 2_629_746_000),
@@ -3378,6 +3510,7 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
     ['flow.opening', 6_400_000, 0],
     ['flow.equipment', 0, -3_600_000],
     ['flow.loans', -550_000, 0],
+    ['flow.tax', -40_000, 0],
     ['flow.started', 0, 10_000_000],
   ]);
 
@@ -3629,10 +3762,10 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
   // Off by default: nothing counted, and the owner may turn it on.
   const off = await report(p.ownerUserId, year);
   expect(off.body.tables).toEqual([]);
-  expect(off.body.tax).toEqual({ settings: null, canChange: true });
+  expect(off.body.tax).toEqual({ settings: null, canChange: true, payments: [] });
   // A Manajer does not keep every store's books.
   expect(await set(manager, { form: 'person', pkp: false })).toBe(403);
-  expect((await report(manager, year)).body.tax?.canChange).toBe(false);
+  expect((await report(manager, year)).body.tax).toMatchObject({ canChange: false, payments: [] });
 
   // Signed in with the PIN this shared device checks is no proof: the app asks for the approval PIN.
   expect(await set(p.ownerUserId, { form: 'person', pkp: false }, false)).toBe(403);
@@ -3646,6 +3779,29 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
     ['2026-02', 300_000_000, 100_000_000, 500_000],
   ]);
   expect(table!.total!.values).toEqual([600_000_000, 100_000_000, 500_000]);
+  // February is to be paid by 15 March, January owes nothing; paid at either store, it is paid.
+  const february = { month: '2026-02', amount: 500_000, dueOn: '2026-03-15' };
+  expect(person.body.tax?.payments).toEqual([{ ...february, paid: null }]);
+  const paidAt = Date.UTC(2026, 2, 2, 2);
+  const payment = uuidv7(paidAt);
+  await h.idb.db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      id: payment,
+      tenantId: p.tenantId,
+      storeId: storeB,
+      kind: 'tax_paid',
+      account: 'owner_capital',
+      amount: '490000',
+      taxMonth: '2026-02',
+      createdBy: p.ownerUserId,
+      createdAt: String(paidAt),
+    })
+    .execute();
+  const paid = { id: payment, amount: 490_000, on: '2026-03-02' };
+  expect((await report(p.ownerUserId, year)).body.tax?.payments).toEqual([{ ...february, paid }]);
+  // The Manajer reads neither the amounts nor what was paid.
+  expect((await report(manager, year)).body.tax?.payments).toEqual([]);
 
   // A CV whose PPh final ended in 2025 pays the general rate: its omzet only.
   expect(await set(p.ownerUserId, { form: 'cv', pkp: false, finalUntil: 2025 })).toBe(200);
@@ -4364,4 +4520,148 @@ test('Untung per bulan sets each month as Laba rugi shows it, late records in th
     ['line.correction', 0, 50_000, 0, 50_000],
   ]);
   expect(tables[0]!.total!.values).toEqual([300_000, 550_000, 0, 850_000]);
+});
+
+test('the jurnal enters each record with its two sides, by day over a year, for whoever reads pay', async () => {
+  h.clock.set(Date.UTC(2026, 11, 3, 1));
+  const { p, storeA, manager, line, report } = await setup();
+  const bankId = uuidv7(OCT15 + 77);
+  await h.idb.db
+    .insertInto('moneyAccounts')
+    .values({
+      id: bankId,
+      tenantId: p.tenantId,
+      kind: 'transfer',
+      name: 'BCA Toko',
+      active: 1,
+      createdAt: String(OCT15),
+      updatedAt: String(OCT15),
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  const bank = `account:${bankId}`;
+  const entry = async (
+    at: number,
+    values: { kind: string; amount: number; [column: string]: unknown },
+    debit: string,
+    credit: string,
+  ): Promise<string> => {
+    const id = uuidv7(at + values.amount);
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        createdAt: String(at),
+        createdBy: p.ownerUserId,
+        ...values,
+        amount: String(values.amount),
+      } as never)
+      .execute();
+    await line(storeA, debit, at, values.amount, 0, null, id);
+    await line(storeA, credit, at, 0, values.amount, null, id);
+    return id;
+  };
+  // October's sale is what November opens with; its income is the owner's by then.
+  await entry(OCT15, { kind: 'charge_recorded', amount: 400_000 }, 'receivable', 'sales_revenue');
+  await entry(OCT15, { kind: 'payment_received', amount: 400_000 }, 'cash', 'receivable');
+  await entry(
+    NOV15,
+    { kind: 'cash_moved', subKind: 'expense', category: 'rent', reason: 'Ruko', amount: 90_000 },
+    'expense',
+    'cash',
+  );
+  await entry(
+    NOV15 + 1,
+    { kind: 'cash_moved', subKind: 'float', drawer: bank, amount: 70_000 },
+    bank,
+    'owner_capital',
+  );
+  // Two payments on one day, the first cancelled two days later.
+  const wrong = await entry(
+    NOV15 + 2,
+    {
+      kind: 'payment_received',
+      documentLabel: 'K-0123',
+      amount: 60_000,
+      voidedAt: String(NOV15 + 2 * DAY),
+      voidedBy: p.ownerUserId,
+      voidReason: 'Salah',
+    },
+    'cash',
+    'receivable',
+  );
+  await line(storeA, 'receivable', NOV15 + 2 * DAY, 60_000, 0, null, wrong);
+  await line(storeA, 'cash', NOV15 + 2 * DAY, 0, 60_000, null, wrong);
+  await entry(
+    NOV15 + 3,
+    { kind: 'payment_received', documentLabel: 'K-0124', amount: 50_000 },
+    'cash',
+    'receivable',
+  );
+  const read = async (from: string, to: string) => {
+    const { journal } = (
+      await report(p.ownerUserId, { report: 'accountant', from, to, journal: true })
+    ).body;
+    const names = journal!.accounts.map((account) => account.term ?? account.label);
+    return {
+      daily: journal!.daily,
+      opening: Object.fromEntries(
+        journal!.accounts.flatMap((account, at) =>
+          account.opening === 0 ? [] : [[names[at], account.opening]],
+        ),
+      ),
+      entries: journal!.entries.map(
+        ({ day, kind, subKind, throughBank, reversed, about, lines }) => [
+          day.slice(5),
+          [kind, subKind, throughBank ? 'bank' : null, reversed ? 'reversed' : null]
+            .filter(Boolean)
+            .join(' '),
+          about,
+          ...lines.map(([at, amount]) => `${names[at]!} ${String(amount)}`),
+        ],
+      ),
+    };
+  };
+  expect(await read('2026-11-01', '2026-11-30')).toStrictEqual({
+    daily: false,
+    opening: { 'acct.cash': 400_000, 'acct.opening': -400_000 },
+    entries: [
+      ['11-15', 'cash_moved expense', 'Sewa toko · Ruko', 'line.costs 90000', 'acct.cash -90000'],
+      ['11-15', 'cash_moved float bank', null, 'BCA Toko 70000', 'acct.capital -70000'],
+      ['11-15', 'payment_received', 'K-0123', 'acct.cash 60000', 'acct.customerNet -60000'],
+      ['11-15', 'payment_received', 'K-0124', 'acct.cash 50000', 'acct.customerNet -50000'],
+      [
+        '11-17',
+        'payment_received reversed',
+        'K-0123',
+        'acct.customerNet 60000',
+        'acct.cash -60000',
+      ],
+    ],
+  });
+  const year = await read('2026-01-01', '2026-12-03');
+  expect(year).toMatchObject({ daily: true, opening: {} });
+  expect(year.entries.filter(([day]) => day === '11-15')).toStrictEqual([
+    ['11-15', 'cash_moved expense', 'Sewa toko · Ruko', 'line.costs 90000', 'acct.cash -90000'],
+    ['11-15', 'cash_moved float bank', null, 'BCA Toko 70000', 'acct.capital -70000'],
+    ['11-15', 'payment_received', null, 'acct.cash 110000', 'acct.customerNet -110000'],
+  ]);
+
+  // It shows each payment of pay, so someone who reads the books but not pay is not given it.
+  await h.idb.db
+    .insertInto('rolePermissions')
+    .values({
+      tenantId: p.tenantId,
+      roleId: await roleIdOf(h, p.tenantId, 'manager'),
+      permissionId: 'inventory.read_cost',
+    } as never)
+    .onConflict((oc) => oc.doNothing())
+    .execute();
+  const november = { report: 'accountant', from: '2026-11-01', to: '2026-11-30' };
+  const theirs = await report(manager, november);
+  expect(theirs.body.tables).toHaveLength(1);
+  expect(theirs.body.readsJournal).toBe(false);
+  expect((await report(manager, { ...november, journal: true })).status).toBe(403);
 });

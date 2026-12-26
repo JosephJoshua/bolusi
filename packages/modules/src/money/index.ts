@@ -4,6 +4,7 @@ export * from './constants.js';
 export { categoryList, type MoneyCategory } from './categories.js';
 export {
   builtInCategoryName,
+  entryKindName,
   keepsBooks,
   managesCategories,
   managesPaymentMethods,

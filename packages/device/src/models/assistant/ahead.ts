@@ -172,7 +172,9 @@ export function aheadModel(res: AheadRes): AheadModel {
                         ? 'auth.ahead.outside'
                         : one.kind === 'loan'
                           ? 'auth.ahead.loan'
-                          : 'auth.ahead.recurring',
+                          : one.kind === 'tax'
+                            ? 'auth.ahead.tax'
+                            : 'auth.ahead.recurring',
                   )),
           detail: [
             due,
@@ -180,7 +182,7 @@ export function aheadModel(res: AheadRes): AheadModel {
               ? t('auth.ahead.bills', { count: one.count })
               : null,
             // Kept whole: a store's name never breaks over two lines.
-            several ? (storeNames.get(one.storeId)?.replaceAll(' ', '\u00a0') ?? null) : null,
+            several ? (storeNames.get(one.storeId ?? '')?.replaceAll(' ', '\u00a0') ?? null) : null,
           ]
             .filter((part) => part !== null)
             .join(' · '),

@@ -259,6 +259,13 @@ silent edits, and each one names who did it and what it was before.
   opens the cost form filled in; the receipt photo and the drawer limit apply as
   usual) or an owner skips it. A cancelled cost brings its month back. Nothing is
   ever recorded by itself.
+- **Costs for several months** (owner, 2026-12-26, "All eleven"): a Biaya rutin
+  is paid every 1, 3, 6 or 12 months, from a month the owner names. A store cost
+  may pay for 3, 6, 12 or 24 months, picked by whoever keeps the store's accounts,
+  and filled in for a Biaya rutin paid that way. The money leaves the drawer or
+  bank on the day it is paid; each month is charged an even share on its first day,
+  the months already begun with the payment. Until then it stands in Neraca as
+  "Biaya dibayar di muka". Cancelling the cost takes it out of every month.
 
 ## Printing repair slips (2026-10-26)
 
@@ -1692,6 +1699,12 @@ server from what the stores already record, never kept on a device.
   20/2026 ended it for new ones), after that the page lists omzet only. PPN is not counted yet.
   A repair one of the stores bills another is not omzet: only the customer's own bill is counted.
   A closed month keeps its row; omzet that reaches it late is added to the first open month.
+  Paying it (owner, 2026-12-26): Pajak lists each finished month's PPh final with its last day, the
+  15th of the next month. "Tandai dibayar" records it once per month for the whole business, from a
+  bank account or the owner's own money, with the amount they may correct; it is cancelled, not
+  edited. It is a cost of its own in Laba rugi when paid, and its own line in Arus kas. While last
+  month's is not recorded, whoever keeps every store's books is told on the 10th and the 15th
+  (WIT morning), and Perkiraan uang of the whole business counts it, with this month's so far.
 
 ## Switching over: debts from before Bolusi (2026-12-13)
 
@@ -2360,6 +2373,12 @@ Joseph chose all eleven missing features of the Kas audit.
   who keep the owners' book, and only when the server can be asked.
 - **Posisi kas shows owners what each bank account should hold**, with the QRIS paid into it. An
   account other stores use too, or one without a starting balance, is left out.
+- **"Jurnal dan buku besar" is one Excel file under Untuk akuntan**, for the month or year on show:
+  every account with its opening, moves and closing, every entry with its two sides, and each
+  account's entries with its balance. It comes to the Neraca saldo above it. Stock is added up by
+  day, and over more than a month so are charges and payments. Records that reached a closed month
+  late are on their own day, not in "Koreksi bulan lalu". It shows each payment of pay, so it needs
+  the right to see pay and buying prices in every store it covers.
 
 ## Open product choices
 

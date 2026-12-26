@@ -163,7 +163,7 @@ import {
   type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
-import { isLate, monthName, recurringDueCopy } from '../money/recurring-forms.js';
+import { isLate, recurringDueCopy } from '../money/recurring-forms.js';
 import type { RecurringDue } from '../money/recurring.js';
 import type { QueryState } from '../screen-kit/query-state.js';
 import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.js';
@@ -807,7 +807,7 @@ function recurringTwiceRow(
   readAt: number,
 ): FlaggedRow {
   const row = cashRow(change, readAt);
-  const onMonth = { ...row, line: { ...row.line, on: `${name} · ${monthName(month)}` } };
+  const onMonth = { ...row, line: { ...row.line, on: `${name} · ${monthText(month)}` } };
   if (change.line.voided || (other === null && skipped === null)) return onMonth;
   const someone = tn('repair.attention.recurringTwice.someone');
   return {

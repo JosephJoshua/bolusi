@@ -17,6 +17,7 @@ export {
 export { MoneyCategoriesSettings } from './MoneyCategories.js';
 export { RecurringCostsSettings } from './RecurringCosts.js';
 export { KasBooks } from './Books.js';
+export { TaxPaymentList } from './TaxPayments.js';
 export { QrisDialog, type QrisDialogProps } from './QrisDialog.js';
 export { forgetShownQrs, useQrisCheckout, type QrisCheckout } from '../qris-hooks.js';
 export { newPaymentLine, paymentEntry, type PaymentLine } from '../payment-entry.js';
