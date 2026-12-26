@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest';
 
-import { paketsBroken, returnAmount } from '../src/sales/returns.js';
+import {
+  keptPieces,
+  paketsBroken,
+  returnAmount,
+  swapSaving,
+  swapsOf,
+  type LinkedSale,
+} from '../src/sales/returns.js';
 
 const sale = {
   // Two glasses and a softcase: Rp 90.000 less Rp 6.800 off, rounded.
@@ -171,4 +178,77 @@ test('a paket brought back whole keeps its price, so nothing is said to be lost'
     names: ['Paket lengkap'],
     saving: 10_000,
   });
+});
+
+test('swaps and returns in any order cost no more than one lost saving a paket', () => {
+  let seed = 11;
+  const pick = (n: number): number => {
+    seed = (seed * 48_271) % 2_147_483_647;
+    return seed % n;
+  };
+  const price = { lcd: 350_000, glass: 15_000, box: 35_000 };
+  type Product = keyof typeof price;
+  const colours = (product: Product) => [`${product}-a`, `${product}-b`];
+  const productOf = (itemId: string) => itemId.split('-')[0] as Product;
+  for (let round = 0; round < 400; round += 1) {
+    const count = 1 + pick(2);
+    const lines = (['lcd', 'glass', 'box'] as const).map((product) => ({
+      itemId: `${product}-a`,
+      qty: count + pick(2),
+      unitPrice: price[product],
+    }));
+    const saving = [5_000, 20_000, 60_000][pick(3)]!;
+    const items = lines.map(({ itemId }) => ({ itemId, qty: 1 }));
+    const pakets = [{ paketId: 'paket', name: 'Paket', count, saving, items }];
+    const list = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+    let sales: LinkedSale[] = [
+      { id: 's0', total: list - count * saving, cancelled: false, lines, pakets, returns: [] },
+    ];
+    let paid = list - count * saving;
+    let returnedForMoney = false;
+    for (let step = 0; step < 8; step += 1) {
+      const sale = sales[pick(sales.length)]!;
+      const before = new Map<string, number>();
+      for (const line of sale.returns.flatMap((one) => one.lines)) {
+        before.set(line.itemId, (before.get(line.itemId) ?? 0) + line.qty);
+      }
+      const out = sale.lines.filter((line) => line.qty > (before.get(line.itemId) ?? 0));
+      if (out.length === 0) continue;
+      const line = out[pick(out.length)]!;
+      const back = [{ itemId: line.itemId, qty: 1 }];
+      const refunded = sale.returns.reduce((sum, one) => sum + one.amount, 0);
+      const now = { ...sale, left: sale.total - refunded, swaps: swapsOf(sales, sale.id) };
+      const forGoods = pick(2) === 0;
+      const by = colours(productOf(line.itemId))[pick(2)]!;
+      const taken = forGoods ? [{ itemId: by, qty: 1, unitPrice: line.unitPrice }] : [];
+      const kept = keptPieces(now, before, back, taken, productOf);
+      const amount = returnAmount(now, before, back, 0, refunded, kept);
+      const to = forGoods ? `s${String(sales.length)}` : null;
+      const put = { ...sale, returns: [...sale.returns, { amount, lines: back, to, kept }] };
+      sales = sales.map((one) => (one.id === sale.id ? put : one));
+      if (to === null) {
+        returnedForMoney = true;
+        paid -= amount;
+      } else {
+        const carried = swapSaving(now, before, back, refunded, kept);
+        const total = line.unitPrice - (carried?.saving ?? 0);
+        const own = carried === null ? [] : [{ paketId: sale.id, count: 1, items: [], ...carried }];
+        // The same product at the same price: nothing to pay, whatever came before.
+        if (!returnedForMoney) expect(total - amount).toBe(0);
+        paid += total - amount;
+        sales.push({ id: to, total, cancelled: false, lines: taken, pakets: own, returns: [] });
+      }
+      const worth = sales.reduce(
+        (sum, one) =>
+          sum +
+          one.lines.reduce((s, l) => s + l.qty * l.unitPrice, 0) -
+          one.returns
+            .flatMap((r) => r.lines)
+            .reduce((s, l) => s + l.qty * price[productOf(l.itemId)], 0),
+        0,
+      );
+      expect(paid).toBeGreaterThanOrEqual(worth - count * saving);
+      expect(paid).toBeLessThanOrEqual(worth + count * saving);
+    }
+  }
 });

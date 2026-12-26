@@ -467,6 +467,22 @@ async function judgeBatch(
       anomalyDevices.add(device.id);
     };
 
+    // What a rule refused so far in this push, of one type, whose author proves they may decide it.
+    // Work that waits (for the owner, or for other devices after a restore) may still be taken.
+    const refusedInPush = async (type: string): Promise<readonly SignedOperation[]> => {
+      const found: SignedOperation[] = [];
+      for (const answer of results) {
+        if (answer.status !== 'rejected' || answer.code !== 'RULE_VIOLATED') continue;
+        if (answer.reason === ID_TAKEN_REFUSAL || answer.reason === HELD_FOR_OWNER_REASON) continue;
+        const op = ops.find((one) => one.id === answer.id);
+        if (op?.type !== type || heldNow.has(op.id)) continue;
+        // One answered as before (sent again) was matched on its hash alone.
+        if (!verifyPushedSignature(op, device.publicKey, deps.crypto).ok) continue;
+        if ((await checkDecisionProof(op, device, true, proofs)) === null) found.push(op);
+      }
+      return found;
+    };
+
     // Judge one op and record the verdict. `unitRefusal`, when set, refuses an op that passes every
     // check of its own: its unit failed (below). `ledFromHere`: `checkScope`.
     const processOp = async (
@@ -650,6 +666,7 @@ async function judgeBatch(
           deps.crypto,
           deps.now(),
           onDecision,
+          refusedInPush,
         );
       const rules = await judgeRules(author, () => (usedDecision = true));
       if (rules.refused !== null || rules.lacks) {

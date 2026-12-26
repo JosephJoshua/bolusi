@@ -198,6 +198,8 @@ export async function checkRules(
   receivedAt: number,
   /** Told when the rule finds the author holds a `decision` permission it asks about (decision.ts). */
   onDecision: () => void = () => undefined,
+  /** The ops of a type refused earlier in this push (core `OpRuleContext.refusedBefore`). */
+  refusedBefore: (type: string) => Promise<readonly SignedOperation[]> = () => Promise.resolve([]),
 ): Promise<RuleOutcome> {
   const used = (userId: string, permissionId: string | null, held: boolean): boolean => {
     if (held && userId === op.userId && isDecisionPermission(permissionId)) onDecision();
@@ -218,6 +220,7 @@ export async function checkRules(
       unheard: (entityIds) => changedUnheard(db, op, knewUntil, entityIds),
       pulled: (entityIds, types) => pulledAll(db, op, device.lastPullCursor ?? 0, entityIds, types),
       unheardFrom: (types, entityIds) => changedUnheardFrom(db, op, knewUntil, types, entityIds),
+      refusedBefore,
       // One op carries one flag: its rule asks the gravest first.
       stands: (refusal) => {
         if (stands?.lacks !== false) stands = { refusal, lacks: false };

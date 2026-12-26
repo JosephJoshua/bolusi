@@ -120,14 +120,23 @@ export function chargeOp(
   return entryOp(ctx, MONEY_OP.chargeRecorded, { document, amount, account });
 }
 
-/** An owner takes `amount` off what a customer was charged for a document, saying why. */
+/**
+ * An owner takes `amount` off what a customer was charged for a document, saying why. `goodsBack`:
+ * as the share of a sale's cancel or return, which it stands or falls with.
+ */
 export function reduceChargeOp(
   ctx: CommandContext,
   document: MoneyDocument,
   amount: number,
   reason: string,
+  { goodsBack = false }: { readonly goodsBack?: boolean } = {},
 ): OpDraft {
-  return entryOp(ctx, MONEY_OP.chargeReduced, { document, amount, reason });
+  return entryOp(ctx, MONEY_OP.chargeReduced, {
+    document,
+    amount,
+    reason,
+    ...(goodsBack ? { goodsBack } : {}),
+  });
 }
 
 /** An exchange's pieces off the sale they came from (`money.charge_exchanged`). */

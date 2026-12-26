@@ -12,7 +12,12 @@ import type { MoneyDone } from '../../money/receive-debt.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { useCustomerMoneyRuntime } from '../customer-owed.js';
-import { downPaymentLine, useDepositTake, type DownPaymentFor } from '../customer-deposit.js';
+import {
+  downPaymentLine,
+  useDepositTake,
+  type DepositTaken,
+  type DownPaymentFor,
+} from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
 import { KtpDialog, KtpLine } from './CustomerKtp.js';
 import { ProofDialog } from './ProofDialog.js';
@@ -47,7 +52,7 @@ export function DepositDialog({
 }
 
 function TakeDialog({ customer, quote, onClose }: DepositDialogProps): React.JSX.Element {
-  const [taken, setTaken] = useState<MoneyDone | null>(null);
+  const [taken, setTaken] = useState<DepositTaken | null>(null);
   const form = useDepositTake(customer.id, setTaken, quote);
   // In place of the deposit being filled in, which is there again after it.
   const [readingKtp, setReadingKtp] = useState(false);
@@ -57,6 +62,7 @@ function TakeDialog({ customer, quote, onClose }: DepositDialogProps): React.JSX
         kind={quote === undefined ? 'depositTaken' : 'downPayment'}
         quote={quote}
         done={taken}
+        change={taken.change}
         customerId={customer.id}
         onClose={onClose}
       />

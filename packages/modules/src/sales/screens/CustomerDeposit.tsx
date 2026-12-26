@@ -15,7 +15,12 @@ import type { MoneyDone } from '../../money/receive-debt.js';
 import type { ReceiptPrinter } from '../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { useCustomerMoneyRuntime } from '../customer-owed.js';
-import { downPaymentLine, useDepositTake, type DownPaymentFor } from '../customer-deposit.js';
+import {
+  downPaymentLine,
+  useDepositTake,
+  type DepositTaken,
+  type DownPaymentFor,
+} from '../customer-deposit.js';
 import { useCustomer } from '../customer-page.js';
 import { tsales } from '../i18n.js';
 import { KtpLine, KtpStep } from './CustomerKtp.js';
@@ -50,7 +55,7 @@ function TakeStep({
   onDone,
   testID,
 }: DepositStepProps & { readonly quote?: DownPaymentFor | undefined }): React.JSX.Element {
-  const [taken, setTaken] = useState<MoneyDone | null>(null);
+  const [taken, setTaken] = useState<DepositTaken | null>(null);
   const customer = useCustomer(customerId);
   const name = customer.status === 'ready' ? (customer.data?.name ?? null) : null;
   const form = useDepositTake(customerId, setTaken, quote);
@@ -63,6 +68,7 @@ function TakeStep({
         kind={quote === undefined ? 'depositTaken' : 'downPayment'}
         quote={quote}
         done={taken}
+        change={taken.change}
         customerId={customerId}
         printer={printer}
         onDone={onDone}

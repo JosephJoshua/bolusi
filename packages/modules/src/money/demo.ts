@@ -954,13 +954,12 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   /** As `otherRefundsOf`. */
   const otherRefunds = (entryId: string): readonly string[] => {
     const own = byId(entryId);
-    const moved = (e: DemoEntry) =>
-      e.kind === 'refund_paid' && e.account !== SYSTEM_ACCOUNT.exchangedSale;
-    if (own === undefined || !moved(own) || own.documentId === null) return [];
+    const swapped = (e: DemoEntry) => e.account === SYSTEM_ACCOUNT.exchangedSale;
+    if (own?.kind !== 'refund_paid' || swapped(own) || own.documentId === null) return [];
     const others = entries
-      .filter((e) => moved(e) && e.documentId === own.documentId && e.id !== own.id)
+      .filter((e) => e.kind === 'refund_paid' && e.documentId === own.documentId && e.id !== own.id)
       .sort((a, b) => (earlier(a, b) ? 1 : -1));
-    const same = others.filter((e) => e.amount === own.amount);
+    const same = others.filter((e) => !swapped(e) && e.amount === own.amount);
     if (same.length > 0) return same.map((e) => e.id);
     return (documentMoney(own.documentId)?.balance ?? 0) > 0 ? others.map((e) => e.id) : [];
   };

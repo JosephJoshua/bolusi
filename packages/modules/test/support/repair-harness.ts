@@ -114,6 +114,7 @@ export interface RepairHarness {
         | 'unheard'
         | 'pulled'
         | 'stands'
+        | 'refusedBefore'
         | 'unheardFrom'
       >
     >,

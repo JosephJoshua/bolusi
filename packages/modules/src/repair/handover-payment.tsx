@@ -26,7 +26,8 @@ import type { QrisPort } from '../money/qris.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { ReturnDeviceInput } from './commands.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
-import { payLaterAccess, type PayLaterAccess } from './flows.js';
+import type { ApprovalRow } from '../approvals/queries.js';
+import { openPayLater, payLaterAccess, type PayLaterAccess } from './flows.js';
 import { readApprovals, useRepairCashDrawer, useRepairQuery, useRepairRuntime } from './runtime.js';
 import { tsales } from '../sales/i18n.js';
 import type { CustomerTermsRow } from '../sales/queries.js';
@@ -83,12 +84,19 @@ export interface HandoverPaymentDraft {
   readonly unpaidReason: string;
 }
 
-/** Whether this person may let the phone go unpaid, read live so an approval shows as it lands. */
+/**
+ * Whether this person may let the phone go unpaid, read live so an approval shows as it lands, and
+ * the request still open for it.
+ */
 function usePayLaterAccess(
   ticketId: string,
   limit: number | null,
   bon: CustomerTermsRow | null,
-): (amount: number) => PayLaterAccess {
+  total: number,
+): {
+  readonly accessFor: (amount: number) => PayLaterAccess;
+  readonly open: ApprovalRow | null;
+} {
   const runtime = useRepairRuntime();
   const requests = useRepairQuery(
     async (rt) =>
@@ -97,15 +105,24 @@ function usePayLaterAccess(
       ),
     `payLater:${ticketId}`,
   );
-  return (amount) =>
+  const rows = requests.status === 'ready' ? requests.data : [];
+  const accessFor = (amount: number): PayLaterAccess =>
     payLaterAccess({
       holds: runtime.hasPermission(MONEY_PERMISSION.extendCredit),
       limit,
       canAsk: runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
       due: amount,
-      requests: requests.status === 'ready' ? requests.data : [],
+      total,
+      requests: rows,
       bonRoom: bon === null || bon.bonOverdue > 0 ? null : bonRoomOf(bon),
     });
+  return { accessFor, open: openPayLater(rows) };
+}
+
+/** What the counter pays now under an open request for the rest, ready to pick its method. */
+export function askedLines(due: number, asked: { readonly amount: number } | null): PaymentLine[] {
+  const now = asked === null ? 0 : due - asked.amount;
+  return now > 0 && now < due ? [{ ...newPaymentLine('line0', now), amountTyped: true }] : [];
 }
 
 /**
@@ -186,9 +203,12 @@ export function useHandoverPayment(
       ? runtime.limitOf(MONEY_PERMISSION.extendCredit)
       : null;
   const bon = useHandoverBon(ticketId, between === null ? customer : null);
-  const judged = usePayLaterAccess(ticketId, limit, bon);
+  const judged = usePayLaterAccess(ticketId, limit, bon, due);
   const accessFor = (amount: number): PayLaterAccess =>
-    between === null ? judged(amount) : { kind: 'own' };
+    between === null ? judged.accessFor(amount) : { kind: 'own' };
+  // Opened again after asking: what was asked for comes back, for whoever needs the answer.
+  const forAll = accessFor(due).kind;
+  const asked = forAll === 'own' || forAll === 'bon' ? null : judged.open;
   // Paying part of it now may bring the rest within what is left of the customer's bon limit.
   const canPayLater =
     accessFor(due).kind !== 'none' || (bon !== null && bon.bonOverdue === 0 && bonRoomOf(bon) > 0);
@@ -196,13 +216,17 @@ export function useHandoverPayment(
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(restored?.lines ?? null);
   // Null until touched: the servisan, and so whose phone it is, may still be loading.
   const [chosenLater, setPayLater] = useState<boolean | null>(restored?.payLater ?? null);
-  const [typedReason, setUnpaidReason] = useState<string | null>(restored?.unpaidReason ?? null);
+  const [typedReason, setUnpaidReason] = useState<string | null>(
+    restored == null || restored.unpaidReason === '' ? null : restored.unpaidReason,
+  );
   const payLater = chosenLater ?? between !== null;
   const unpaid = canPayLater && payLater && due > 0;
   const keys = useRef(lastLineNumber(restored?.lines ?? []));
   const qris = useQrisCheckout({
     ...qrisInput,
-    lines: typedLines ?? (due > 0 && !unpaid ? [newPaymentLine('line0', due)] : []),
+    lines:
+      typedLines ??
+      (unpaid ? askedLines(due, asked) : due > 0 ? [newPaymentLine('line0', due)] : []),
     setLines,
   });
   const { lines } = qris;
@@ -225,7 +249,9 @@ export function useHandoverPayment(
     access.kind === 'bon'
       ? tn('repair.handover.bonReason')
       : (typedReason ??
-        (between === null ? '' : tn('repair.storeJob.paysLater', { name: between })));
+        (between === null
+          ? (asked?.reason ?? '')
+          : tn('repair.storeJob.paysLater', { name: between })));
   const allowed = access.kind === 'own' || access.kind === 'bon' || access.kind === 'permitted';
   const waiting = qris.pending > 0;
   /** The lines for all of it, back as they were when Bayar nanti is taken back. */
@@ -250,7 +276,7 @@ export function useHandoverPayment(
     togglePayLater: () => {
       setPayLater(!unpaid);
       if (unpaid) {
-        if (lines.length === 0) setLines(paidInFull.current);
+        if (typedLines === null || typedLines.length === 0) setLines(paidInFull.current);
         return;
       }
       // Part of it typed already (or its QR shown) stays as what is paid now; the untouched line for
@@ -276,19 +302,18 @@ export function useHandoverPayment(
       payments: [...entry.payments],
       unpaidReason: unpaid ? unpaidReason : null,
     },
-    askPayLater: () =>
-      runtime.approvals.run('requestApproval', {
+    askPayLater: async () => {
+      // One question at a time: their own open one, which covers less, gives way to this one.
+      if (access.kind === 'ask' && access.asked !== null) {
+        await runtime.approvals.run('withdrawRequest', { requestId: access.asked.id });
+      }
+      return runtime.approvals.run('requestApproval', {
         kind: REPAIR_APPROVAL_KIND.payLater,
-        input: { ticketId },
-        // The request is for all that is due: the owner reads what the customer pays now.
-        reason:
-          rest < due
-            ? tn('repair.handover.partReason', {
-                amount: formatMoney(due - rest),
-                reason: unpaidReason.trim(),
-              })
-            : unpaidReason.trim(),
-      }),
+        // The request is for what stays unpaid: the handover then has to take the part paid now.
+        input: { ticketId, paidNow: due - rest },
+        reason: unpaidReason.trim(),
+      });
+    },
     draft: { lines: typedLines, payLater, unpaidReason },
   };
 }
@@ -346,6 +371,16 @@ export function payLaterLines(
             text: tn('repair.handover.payLaterLimit', { amount: formatMoney(limit) }),
           },
         ];
+  // What was asked for, or approved, holds only with its part paid now.
+  const holds =
+    'payNow' in access && access.payNow > 0
+      ? [
+          {
+            id: 'holds',
+            text: tn('repair.handover.payLaterHolds', { amount: formatMoney(access.payNow) }),
+          },
+        ]
+      : [];
   switch (access.kind) {
     // Said whole by the notice over it (`bonNotice`).
     case 'bon':
@@ -358,10 +393,18 @@ export function payLaterLines(
           id: 'permitted',
           text: tn('repair.handover.payLaterPermitted', { name: access.by ?? '' }),
         },
+        ...holds,
         debt,
       ];
     case 'waiting':
-      return [{ id: 'waiting', text: tn('repair.handover.payLaterWaiting') }];
+      return access.short
+        ? [
+            {
+              id: 'waiting',
+              text: tn('repair.handover.payLaterOthers', { amount: formatMoney(access.payNow) }),
+            },
+          ]
+        : [{ id: 'waiting', text: tn('repair.handover.payLaterWaiting') }, ...holds];
     case 'ask': {
       const { rejected } = access;
       const name = rejected?.decidedByName ?? '';
@@ -380,11 +423,15 @@ export function payLaterLines(
         {
           id: 'asks',
           // Not theirs to decide at all: what to do next. Past their own limit, that says why.
-          text: tn(
-            access.because === 'repair.approval.needsApproval'
-              ? 'repair.handover.askFirst'
-              : access.because,
-          ),
+          // Less paid now than an open request says: that one no longer covers the rest.
+          text:
+            access.payNow > 0
+              ? tn('repair.handover.payLaterAskAgain', { amount: formatMoney(access.payNow) })
+              : tn(
+                  access.because === 'repair.approval.needsApproval'
+                    ? 'repair.handover.askFirst'
+                    : access.because,
+                ),
         },
         ...limitLine,
       ];

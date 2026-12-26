@@ -15,6 +15,7 @@ import { useCashDrawer, useDrawerHere } from '../money/drawers.js';
 import { tm } from '../money/i18n.js';
 import { cashRounding } from './cash-rounding.js';
 import {
+  DEPOSIT_METHOD,
   followDue,
   startingLines,
   holdsTyped,
@@ -51,7 +52,7 @@ import {
   type TakenOffLine,
   type SalesDraft,
 } from './cart-draft.js';
-import { piecesIn, type LineUnit } from './cart-packs.js';
+import { inUnit, withPieces, type LineUnit } from './cart-packs.js';
 import { paidCartOf, type PaidCart } from './held.js';
 import { categoryName } from './category-settings.js';
 import { useNumberHolder } from './number-holder.js';
@@ -90,6 +91,7 @@ import {
   paketSaving,
   paketsSaving,
   lentByQuote,
+  outsidePakets,
   withQuoted,
   type SalePaket,
 } from './paket.js';
@@ -109,6 +111,8 @@ export interface CartLine {
   readonly onHand: number | null;
   /** Counted in the item's pack, as the counter chose (cart-packs.ts); `qty` stays in pieces. */
   readonly inPacks?: boolean | undefined;
+  /** The pieces it held before it was switched to packs, until its count changes. */
+  readonly before?: number | undefined;
 }
 
 /** A cart line with what it sells for. */
@@ -240,6 +244,8 @@ export interface Sale {
     readonly canSimulate: boolean;
     /** The customer's deposit ("Titipan"), offered as a method while something is left. */
     readonly deposit: PaymentDeposit | null;
+    /** What the lines take from it. */
+    readonly fromDeposit: number;
     /** The DP on its penawaran, already on the lines; 0 once the counter changes them. */
     readonly downPaid: number;
     /**
@@ -409,6 +415,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const [quoteSaved, setQuoteSaved] = useState<QuoteSaved | null>(null);
   const [held, setHeld] = useState<readonly CartDraft[]>(restored?.held ?? []);
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(null);
+  // The DP of a quote the cart let go of: still the customer's Titipan, so it still pays first.
+  const [keptDownPaid, setKeptDownPaid] = useState<PaymentDeposit | null>(null);
   const [done, setDone] = useState<SaleDone | null>(null);
   const keys = useRef(0);
   const money = useMoneyRuntime();
@@ -521,6 +529,14 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     quote.customerId === customer?.id &&
     (openedOn?.quoteId === quote.id || quoteHolds(quote, now())) &&
     (quote.saleId === null || quote.saleId === cartId);
+  // What a sale from the cart names, so the quote is sold with it: also past its last day, when it
+  // lends no prices any more.
+  const quoteSold =
+    quoteNow ||
+    (quote !== null &&
+      quote.customerId === customer?.id &&
+      quote.cancelledAt === null &&
+      (quote.saleId === null || quote.saleId === cartId));
   // The quote is its customer's own: with another picked it lends nothing and is not shown, and it
   // is back once they are picked again.
   const quoteShown = quoteId !== null && (quote === null || quote.customerId === customer?.id);
@@ -569,21 +585,38 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     pricesRead && unpriced.length === 0
       ? lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
       : null;
-  const cartPakets =
-    gross === null
-      ? NO_SALE_PAKETS
-      : (openedOn?.pakets ?? applyPakets(lines, withQuoted(paketList, lent?.pakets ?? [])));
+  // A cart opened for a QR keeps the pakets it was opened with, whatever its goods replace.
+  const openedPakets = openedOn?.pakets ?? NO_SALE_PAKETS;
+  const offered = withQuoted(paketList, lent?.pakets ?? []);
+  // Pieces no paket of this cart needs replace the goods first, whatever order they were picked in.
+  const spare = outsidePakets(
+    lines,
+    applyPakets(lines, offered).map(({ paketId, count }) => ({
+      items: offered.find((paket) => paket.id === paketId)?.items ?? [],
+      count,
+    })),
+  );
   const exchange = useExchangeNow(
     exchangeKept,
-    // Goods that make up a paket of their own save there, not in the one they replace a piece of.
-    cartPakets.length > 0
+    openedPakets.length > 0
       ? []
-      : lines.flatMap(({ itemId, qty, unitPrice }) =>
-          unitPrice === null
-            ? []
-            : [{ itemId, qty, unitPrice, productId: read.get(itemId)?.productId ?? null }],
+      : [...spare, ...lines.map((line, i) => ({ ...line, qty: line.qty - spare[i]!.qty }))].flatMap(
+          ({ itemId, qty, unitPrice }) =>
+            unitPrice === null || qty === 0
+              ? []
+              : [{ itemId, qty, unitPrice, productId: read.get(itemId)?.productId ?? null }],
         ),
   );
+  // Goods that keep the paket of those they replace make up no paket of this cart.
+  const loose = lines.map((line) => ({
+    ...line,
+    qty: (exchange?.kept ?? []).reduce(
+      (left, one) => (one.by === line.itemId ? left - one.qty : left),
+      line.qty,
+    ),
+  }));
+  const cartPakets =
+    gross === null ? NO_SALE_PAKETS : (openedOn?.pakets ?? applyPakets(loose, offered));
   // The pieces of a paket swapped for its other colours keep its saving on this sale.
   const pakets =
     gross === null || exchange?.saving === undefined
@@ -653,10 +686,16 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     return sum + (set ? amount : moneyInHand(line, deposit, beforeBon));
   }, 0);
   // The DP on the penawaran it is made from pays first, until the counter types the payment itself.
+  const quoteDownPaid =
+    quoteId !== null
+      ? quoteShown && quote !== null
+        ? quote.downPaid
+        : 0
+      : keptDownPaid !== null && keptDownPaid.customerId === customer?.id
+        ? keptDownPaid.left
+        : 0;
   const downPaid =
-    typedLines === null && quoteShown && quote !== null && deposit !== null
-      ? Math.min(quote.downPaid, deposit.left, beforeBon)
-      : 0;
+    typedLines === null && deposit !== null ? Math.min(quoteDownPaid, deposit.left, beforeBon) : 0;
   const bonNow = bonState(
     bonDraft,
     termsNow,
@@ -755,10 +794,13 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       ? (paymentLines.find((line) => entry.problems[line.key] === 'qr' && qrAmountOk(line))?.key ??
         null)
       : null;
+  // The last pieces of a Paket swapped for the same product: what they cost was paid already.
+  const nothingToPay = total === 0 && paidByQr === 0 && exchange?.saving !== undefined;
   // An amount typed beside it is money the counter took: it is lowered or saved, never dropped.
   const paidUp =
     typedPaid === 0 &&
-    (paidUpByQr(total, paidByQr, openedSame !== null) ||
+    (nothingToPay ||
+      paidUpByQr(total, paidByQr, openedSame !== null) ||
       // Goods brought back, or bon, cover all of it: no payment is taken beside them.
       ((swapped > 0 || bonNow.applied > 0) &&
         total !== null &&
@@ -768,7 +810,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const ready =
     cart.length > 0 &&
     total !== null &&
-    total > 0 &&
+    (total > 0 || nothingToPay) &&
     (total >= paidByQr || paidUp) &&
     loadedAccounts !== null &&
     recorded !== null &&
@@ -820,6 +862,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     rung.current = null;
     setCustomer(null);
     setCart([]);
+    setKeptDownPaid(null);
     setQuoteId(null);
     setExchange(null);
   };
@@ -881,6 +924,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setCustomer(entry.customer);
     setCart(entry.lines);
     setLines(null);
+    setKeptDownPaid(null);
     setCheckout(entry.checkout);
     setShowing(null);
     checkoutId.current = entry.checkout?.id ?? entry.saleId;
@@ -1025,6 +1069,11 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     return true;
   };
 
+  const detachQuote = (): void => {
+    if (customer !== null) setKeptDownPaid({ customerId: customer.id, left: quoteDownPaid });
+    setQuoteId(null);
+  };
+
   const startNew = (): void => {
     clear();
     setDone(null);
@@ -1053,7 +1102,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
           lines: cart.map((line) => ({ itemId: line.itemId, qty: line.qty })),
           discount: appliedDiscount,
           pakets: paketsSent,
-          quoteId: quoteNow ? quoteId : null,
+          quoteId: quoteSold ? quoteId : null,
+          quoteLapsed: !quoteNow,
           lapsed,
         }),
       )
@@ -1082,7 +1132,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             bon: bonNow.applied,
             rounding,
             pakets: paketsSent,
-            quoteId: quoteNow ? quoteId : null,
+            quoteId: quoteSold ? quoteId : null,
+            quoteLapsed: !quoteNow,
             lapsed,
           };
           if (exchange === null)
@@ -1137,6 +1188,15 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     });
   };
 
+  /** A cart line with `qty` pieces in it, as many as one may hold (cart-packs.ts). */
+  const holding = (line: CartLine, qty: number): CartLine => ({
+    ...line,
+    ...withPieces(
+      { ...line, pack: read.get(line.itemId)?.pack ?? null },
+      Math.max(1, Math.min(MAX_SALE_QTY, qty)),
+    ),
+  });
+
   const addLines: Sale['addLines'] = (picked) =>
     putIn((all) => {
       let next = [...all];
@@ -1144,7 +1204,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         const at = next.findIndex((line) => line.itemId === pick.itemId);
         if (at >= 0) {
           const line = next[at]!;
-          next[at] = { ...line, qty: Math.min(MAX_SALE_QTY, line.qty + qty) };
+          next[at] = holding(line, line.qty + qty);
         } else if (next.length < MAX_SALE_LINES) {
           next = [
             ...next,
@@ -1171,21 +1231,15 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     const line = lines.find((one) => one.itemId === itemId);
     if (locked || line === undefined) return;
     if (qty < line.qty) remember(line);
-    setCart((all) =>
-      all.map((one) =>
-        one.itemId === itemId ? { ...one, qty: Math.max(1, Math.min(MAX_SALE_QTY, qty)) } : one,
-      ),
-    );
+    setCart((all) => all.map((one) => (one.itemId === itemId ? holding(one, qty) : one)));
   };
 
   const setUnit = (itemId: string, unit: LineUnit): void => {
     const line = lines.find((one) => one.itemId === itemId);
     if (locked || line === undefined || line.pack === null) return;
-    const qty = piecesIn(line, unit);
-    if (qty < line.qty) remember(line);
-    setCart((all) =>
-      all.map((one) => (one.itemId === itemId ? { ...one, qty, inPacks: unit === 'pack' } : one)),
-    );
+    const counted = inUnit(line, unit);
+    if (counted.qty < line.qty) remember(line);
+    setCart((all) => all.map((one) => (one.itemId === itemId ? { ...one, ...counted } : one)));
   };
 
   const remove = (itemId: string): void => {
@@ -1272,9 +1326,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       putIn((all) => {
         const found = all.find((line) => line.itemId === pick.itemId);
         if (found !== undefined) {
-          return all.map((line) =>
-            line === found ? { ...line, qty: Math.min(MAX_SALE_QTY, line.qty + 1) } : line,
-          );
+          return all.map((line) => (line === found ? holding(line, line.qty + 1) : line));
         }
         if (all.length >= MAX_SALE_LINES) return all;
         return [...all, { itemId: pick.itemId, name: pick.name, qty: 1, onHand: pick.onHand }];
@@ -1302,6 +1354,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       qrisPort: money.qris,
       canSimulate: canSimulateQris(runtime.hasPermission),
       deposit,
+      fromDeposit: paymentLines.reduce(
+        (sum, line) => sum + (line.account === DEPOSIT_METHOD ? (rupiah(line.amount) ?? 0) : 0),
+        0,
+      ),
       downPaid: Math.min(due, downPaid),
     },
     heldByQr,
@@ -1325,7 +1381,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     hold,
     resume,
     quote: quoteShown
-      ? { detail: quote, holds: quoteNow, over: overQuoted ?? null, detach: () => setQuoteId(null) }
+      ? { detail: quote, holds: quoteNow, over: overQuoted ?? null, detach: detachQuote }
       : null,
     exchange:
       exchange === null
@@ -1411,8 +1467,11 @@ export function paidUpByQr(total: number | null, paidByQr: number, sameCart: boo
  */
 export function checkoutLine(sale: Sale): string | undefined {
   const swap = sale.exchange;
-  // What the customer does not hand over now: on bon, paid by QR already, or by goods brought back.
-  const beside = sale.bon.applied + sale.payment.paidByQr + (swap?.pays ?? 0);
+  // What the customer does not hand over now: on bon, paid by QR already, by goods brought back, or
+  // from their Titipan (unless that pays all of it).
+  const covered = sale.bon.applied + sale.payment.paidByQr + (swap?.pays ?? 0);
+  const rest = (sale.total ?? 0) + sale.rounding - covered;
+  const beside = covered + (sale.payment.fromDeposit < rest ? sale.payment.fromDeposit : 0);
   const bon =
     sale.bon.applied === 0
       ? null
@@ -1433,18 +1492,16 @@ export function checkoutLine(sale: Sale): string | undefined {
   if (sale.total === null) return undefined;
   if (cashBesideBon(sale)) return undefined;
   // Paid in full by QR already: the total stands in the cart and the hint says it is paid.
-  if (sale.ready && sale.payment.paidByQr >= sale.total) return undefined;
+  if (sale.ready && sale.payment.paidByQr > 0 && sale.payment.paidByQr >= sale.total) {
+    return undefined;
+  }
   // Nothing to say of money until something replaces the goods brought back.
   if (swap !== null && sale.lines.length === 0) return undefined;
   if (swap !== null && swap.blocked) return undefined;
   if (swap !== null && swap.left > 0) {
     return tsales('sales.exchange.giveBack', { amount: formatMoney(swap.left) });
   }
-  const { paidByQr } = sale.payment;
-  const now = Math.max(
-    0,
-    sale.total + sale.rounding - sale.bon.applied - (swap?.pays ?? 0) - paidByQr,
-  );
+  const now = Math.max(0, sale.total + sale.rounding - beside);
   if (swap !== null && now === 0 && sale.bon.applied === 0) {
     return tsales('sales.exchange.covered');
   }
@@ -1566,7 +1623,7 @@ export function saleHint(
   ) {
     return tsales('sales.hint.short', { amount: formatMoney(entry.remaining) });
   }
-  // The total above still counts the DP: say what is left to ask for.
+  // Why less than the total is asked for.
   if (key === 'sales.hint.pick' && sale.payment.downPaid > 0) {
     return tsales('sales.downPayment.pickRest', {
       paid: formatMoney(sale.payment.downPaid),

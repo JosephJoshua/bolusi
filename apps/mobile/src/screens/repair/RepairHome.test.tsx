@@ -936,6 +936,59 @@ describe('Bayar nanti (owners; the counter asks)', () => {
   });
 });
 
+describe('Bayar nanti asked with part paid now', () => {
+  test('it comes back as asked, holds once approved, and paying less asks again', async () => {
+    h = await openRepairScreenHarness(5522);
+    const ticketId = await openTicket(h);
+    await h.run('startWork', { ticketId, beforePhotos: [h.photo(72)] }, h.technicianId);
+    await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(73)] }, h.technicianId);
+    const amount = 'repair.handover.pay.line0.amount.field';
+    const requests = async () =>
+      (await h!.approvalsQuery('approvalRequests', { targetId: ticketId }, h!.storeOwnerId)).rows;
+    const reopened = async () => {
+      const screen = await mount(h!, h!.cashierId);
+      await press(screen, 'repair.board.views.pickup');
+      await press(screen, `repair.board.row.${ticketId}`);
+      await press(screen, 'repair.ticket.action.handover');
+      await press(screen, 'repair.handover.payLater');
+      expect(await waitUntil(() => screen.query(amount) !== null)).toBe(true);
+      return screen;
+    };
+    const ask = (paidNow: number) =>
+      h!.approvals(
+        'requestApproval',
+        { kind: 'repair.payLater', input: { ticketId, paidNow }, reason: 'Gajian Jumat' },
+        h!.cashierId,
+      );
+    await ask(300_000);
+
+    const counter = await reopened();
+    expect(counter.get(amount).props['value']).toBe('300.000');
+    expect(counter.get('repair.handover.unpaidReason.field').props['value']).toBe('Gajian Jumat');
+    expect(text(counter, 'repair.handover.waiting')).toBe(tn('repair.handover.payLaterWaiting'));
+    expect(text(counter, 'repair.handover.holds')).toBe(
+      'Berlaku jika Rp\u00A0300.000 dibayar sekarang.',
+    );
+    // Less than asked: not waited for but asked again, in place of the first.
+    type(counter, 'repair.handover.pay.line0.amount', '200000');
+    await settle();
+    expect(counter.query('repair.handover.waiting')).toBeNull();
+    expect(text(counter, 'repair.handover.asks')).toContain('minta persetujuan lagi');
+    await press(counter, 'repair.handover.askPayLater');
+    expect(await waitUntil(() => counter.query('repair.handover.waiting') !== null)).toBe(true);
+    const waiting = (await requests()).filter((row) => row.status === 'waiting');
+    expect(waiting).toMatchObject([{ amount: 550_000 }]);
+    counter.unmount();
+
+    await h.approvals('approveRequest', { requestId: waiting[0]!.id }, h.storeOwnerId);
+    const back = await reopened();
+    expect(back.get(amount).props['value']).toBe('200.000');
+    expect(text(back, 'repair.handover.holds')).toContain('200.000');
+    expect(back.query('repair.handover.permitted')).not.toBeNull();
+    expect(back.query('repair.handover.askPayLater')).toBeNull();
+  });
+});
+
 describe('a down payment fix (owners; the counter asks)', () => {
   test('the counter asks to fix a DP, and the owner’s yes fixes it', async () => {
     h = await openRepairScreenHarness(5531);

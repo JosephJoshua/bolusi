@@ -66,7 +66,7 @@ import {
   quoteShort,
   quoteShortItems,
 } from '../quote-list.js';
-import type { QuoteDetail, QuoteRow } from '../quotes.js';
+import { quoteLeft, type QuoteDetail, type QuoteRow } from '../quotes.js';
 import type { PrinterKind } from '../paper-output.js';
 import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
 import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
@@ -587,7 +587,7 @@ export function QuoteLinesList({
             data-testid={`${id}.left`}
           >
             <span>{tsales('sales.downPayment.left')}</span>
-            <span className="tabular">{formatMoney(quote.total - quote.downPaid)}</span>
+            <span className="tabular">{formatMoney(quoteLeft(quote))}</span>
           </div>
         </>
       )}

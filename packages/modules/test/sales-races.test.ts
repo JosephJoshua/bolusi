@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
 
+import { MONEY_CONFLICT_KEY } from '../src/money/constants.js';
 import type { DocumentMoney } from '../src/money/queries.js';
 import {
   priceCategoriesBasisOf,
@@ -185,7 +186,14 @@ const situation = (s: Standing): string =>
     Math.sign(s.paid),
   ]);
 
-function wrongWith(s: Standing, before: Standing, step: string): string[] {
+function wrongWith(
+  s: Standing,
+  before: Standing,
+  step: string,
+  flagged: ReadonlySet<string>,
+): string[] {
+  // Two refunds unheard of each other, or one of a payment cancelled unheard: the cash is gone.
+  const told = s.refundedTwice || flagged.has(MONEY_CONFLICT_KEY.refundedTooMuch);
   const back = s.cancelled ? 2 : s.returned;
   const bill = s.cancelled ? 0 : 2 * PRICE.case - s.returnedAmount - s.lowered;
   // Goods back over the counter before their phone heard the bill was lowered: taken off twice, and
@@ -196,8 +204,8 @@ function wrongWith(s: Standing, before: Standing, step: string): string[] {
     s.cases !== PIECES - 2 + back ? `${s.cases} cases in stock with ${back} back` : '',
     s.bill !== bill && s.bill !== bill - unheard ? `bills ${s.bill}` : '',
     // A swap moves the goods' value on, no money: with the payment cancelled meanwhile they owe it.
-    s.paid < 0 && step !== 'exchange' && !s.refundedTwice ? 'more given back than came in' : '',
-    step === GIVE_BACK && s.paid < before.paid && s.balance > 0 && !s.refundedTwice
+    s.paid < 0 && step !== 'exchange' && !told ? 'more given back than came in' : '',
+    step === GIVE_BACK && s.paid < before.paid && s.balance > 0 && !told
       ? `the counter gave back ${s.balance} the customer still owes`
       : '',
     s.balance !== s.bill - s.paid ? `the balance is ${s.balance}` : '',

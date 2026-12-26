@@ -58,6 +58,7 @@
     "notChargeable": "Belum bisa ditagih karena servisan belum selesai atau HP sudah dilepas.",
     "chargeMismatch": "Servisan ini sudah diubah di perangkat lain, jadi tagihan tidak dicatat.",
     "aboveCharged": "Potongan lebih besar dari tagihan.",
+    "goodsNotBack": "Barang ini belum diretur atau dibatalkan.",
     "notReducible": "Tagihan hanya bisa dikurangi dengan dibatalkan.",
     "aboveOwed": "DP melebihi sisa tagihan.",
     "accountNotUsable": "Metode pembayaran ini tidak ada di toko ini.",

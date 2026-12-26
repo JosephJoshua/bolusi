@@ -2040,43 +2040,73 @@ export function cancelAnsweredSubject(
  * - `own`: they may, within their limit;
  * - `bon`: it fits what is left of the customer's bon limit, so anyone at the counter may;
  * - `permitted`: an owner approved it for at least what is due (`by` names them);
- * - `waiting`: they asked, and the answer has not come;
- * - `ask`: they may ask (`rejected` is the last answer when it was no);
+ * - `waiting`: they asked, and the answer has not come (`short`: a colleague asked for less than is
+ *   left now, and only they can take that back);
+ * - `ask`: they may ask (`rejected` is the last answer when it was no; `asked` is their own open
+ *   request, which covers less than is left now and which a new one replaces);
  * - `none`: they can neither do it nor ask.
+ * `payNow` is what must be paid now for an open request or approval to cover the rest.
  */
 export type PayLaterAccess =
   | { readonly kind: 'own' }
   | { readonly kind: 'bon' }
-  | { readonly kind: 'permitted'; readonly by: string | null }
-  | { readonly kind: 'waiting' }
-  | { readonly kind: 'ask'; readonly because: RepairKey; readonly rejected: ApprovalRow | null }
+  | { readonly kind: 'permitted'; readonly by: string | null; readonly payNow: number }
+  | { readonly kind: 'waiting'; readonly payNow: number; readonly short: boolean }
+  | {
+      readonly kind: 'ask';
+      readonly because: RepairKey;
+      readonly rejected: ApprovalRow | null;
+      readonly asked: ApprovalRow | null;
+      readonly payNow: number;
+    }
   | { readonly kind: 'none' };
+
+/** The newest Bayar nanti request still open: waiting, or approved and not used yet. */
+export function openPayLater(requests: readonly ApprovalRow[]): ApprovalRow | null {
+  return (
+    requests.find(
+      (row) => row.status === 'waiting' || (row.status === 'approved' && row.openPermit),
+    ) ?? null
+  );
+}
 
 export function payLaterAccess(args: {
   readonly holds: boolean;
   readonly limit: number | null;
   readonly canAsk: boolean;
+  /** What stays unpaid. */
   readonly due: number;
+  /** All there is to pay, with what is paid now; what stays unpaid when left out. */
+  readonly total?: number;
   readonly requests: readonly ApprovalRow[];
   /** What the customer may still take on bon; null without a bon limit, or with bon past due. */
   readonly bonRoom?: number | null;
 }): PayLaterAccess {
-  const { holds, limit, canAsk, due, requests, bonRoom = null } = args;
+  const { holds, limit, canAsk, due, total = due, requests, bonRoom = null } = args;
+  const payNow = (row: ApprovalRow): number => Math.max(0, total - row.amount);
   if (bonRoom !== null && due <= bonRoom) return { kind: 'bon' };
   // Only a permit whose servisan still stands as approved (`openPermit`): one for another
   // customer or price has lapsed.
   const permit = requests.find(
     (row) => row.status === 'approved' && row.openPermit && row.amount >= due,
   );
-  if (permit !== undefined) return { kind: 'permitted', by: permit.decidedByName };
+  if (permit !== undefined) {
+    return { kind: 'permitted', by: permit.decidedByName, payNow: payNow(permit) };
+  }
   if (!asksApproval(holds, limit, due)) return { kind: 'own' };
   if (!canAsk) return { kind: 'none' };
-  if (requests.some((row) => row.status === 'waiting')) return { kind: 'waiting' };
+  const waiting = requests.find((row) => row.status === 'waiting');
+  if (waiting !== undefined && (waiting.amount >= due || !waiting.mine)) {
+    return { kind: 'waiting', payNow: payNow(waiting), short: waiting.amount < due };
+  }
   const last = requests[0];
+  const open = openPayLater(requests);
   return {
     kind: 'ask',
     because: askedBecauseKey(holds),
     rejected: last?.status === 'rejected' ? last : null,
+    asked: waiting ?? null,
+    payNow: open === null ? 0 : payNow(open),
   };
 }
 

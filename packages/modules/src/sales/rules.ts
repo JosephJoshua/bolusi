@@ -73,7 +73,7 @@ import { takenOffList } from '../inventory/rules.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { customersSharingPhone } from './deposit-document.js';
 import { returnAmount, sameProduct, swapSaving, withinReturnDays, zSwapSaving } from './returns.js';
-import { returnDaysFrom, saleStandings, saleSwaps, stillBilled } from './sale-ledger.js';
+import { returnDaysFrom, saleStandings, stillBilled } from './sale-ledger.js';
 import { pricesSince, sellPrice } from './pricing.js';
 import {
   openedTerms,
@@ -110,6 +110,7 @@ import { warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingSince, roundingAllowed } from './cash-rounding.js';
 import {
   linesHoldPakets,
+  outsidePakets,
   paketItemsProblem,
   paketSaving,
   paketVersionsSince,
@@ -1850,31 +1851,35 @@ async function requireKeptBySwap(
         .execute()
     ).map((row) => [row.id, row.productId]),
   );
-  const lineOf = (sale: string, itemId: string) =>
-    sold.find((line) => line.saleId === sale && line.itemId === itemId);
   const qtyOf = (side: 'itemId' | 'by', itemId: string): number =>
     kept.reduce((sum, one) => sum + (one[side] === itemId ? one.qty : 0), 0);
+  // Goods that make up a paket of their own save there, not in the one they replace a piece of.
+  const sale = await requireSale(db as Kysely<SalesDatabase> as unknown as Db, op, exchangeTo);
+  const taken = sold
+    .filter((line) => line.saleId === exchangeTo)
+    .map((line) => ({
+      itemId: line.itemId,
+      qty: Number(line.qty),
+      unitPrice: Number(line.unitPrice),
+    }));
+  const free = outsidePakets(
+    taken,
+    await salePaketsWithItems(db, op.tenantId, exchangeTo, sale.soldAt, taken),
+  );
   const wrong = kept.find(({ itemId, by }) => {
     const back = lines.find((line) => line.itemId === itemId);
-    const taken = lineOf(exchangeTo, by);
+    const instead = free.find((line) => line.itemId === by);
     return (
       back === undefined ||
-      taken === undefined ||
+      instead === undefined ||
       qtyOf('itemId', itemId) > back.qty ||
-      qtyOf('by', by) > Number(taken.qty) ||
-      Number(lineOf(saleId, itemId)?.unitPrice) !== Number(taken.unitPrice) ||
+      qtyOf('by', by) > instead.qty ||
+      Number(sold.find((line) => line.saleId === saleId && line.itemId === itemId)?.unitPrice) !==
+        instead.unitPrice ||
       !sameProduct(itemId, by, (id) => products.get(id) ?? null)
     );
   });
-  // Goods that make up a paket of their own save there, not in the one they replace a piece of.
-  const paket = await (db as Kysely<SalesDatabase>)
-    .selectFrom('salesSalePakets')
-    .select('paketId')
-    .where('saleId', '=', exchangeTo)
-    .where('paketId', '!=', saleId)
-    .where('tenantId', '=', op.tenantId)
-    .executeTakeFirst();
-  if (wrong !== undefined || paket !== undefined) {
+  if (wrong !== undefined) {
     throw refuse('wrongReturnAmount', {
       code: 'VALIDATION_FAILED',
       details: { field: 'kept', issue: 'not the same product at its price' },
@@ -2063,10 +2068,9 @@ async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]):
   const kept = (op.payload as Partial<SaleExchangedPayload>).kept ?? [];
   const saving = (op.payload as Partial<SaleExchangedPayload>).saving ?? null;
   const worths: { readonly amount: number; readonly held: boolean }[] = [];
-  for (const { left, pieces, amount: refunded, hidden } of standings) {
-    const swaps = await saleSwaps(db, op.tenantId, payload.saleId, hidden);
+  for (const { left, pieces, amount: refunded, swaps } of standings) {
     const now = { total: sale.total, left, lines, pakets, swaps };
-    const carried = swapSaving(now, pieces, payload.lines, kept);
+    const carried = swapSaving(now, pieces, payload.lines, refunded, kept);
     const held = carried?.saving === saving?.saving && carried?.name === saving?.name;
     for (const step of steps) {
       worths.push({ amount: returnAmount(now, pieces, payload.lines, step, refunded, kept), held });
