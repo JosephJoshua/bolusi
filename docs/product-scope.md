@@ -2359,6 +2359,18 @@ Joseph chose all eleven missing features of the Kas audit.
   late are on their own day, not in "Koreksi bulan lalu". It shows each payment of pay, so it needs
   the right to see pay and buying prices in every store it covers.
 
+## Counting a drawer while devices are offline (2026-12-26)
+
+Settled while rechecking Kas; these keep the count rules above honest when devices sync late.
+
+- A count is judged by what its own device had heard of. Cash or a count another device recorded
+  meanwhile refuses none.
+- A settled difference that a late record moves again shows what is left, and an owner settles that
+  too. Before, the rest stayed in the book for good.
+- Opening money ("Uang awal laci") never changes by itself. Cash dated before the first count that
+  comes in after it shows as a shortage for an owner: a set-back clock would look the same.
+- A count dated before cash its device already knew of goes to Perlu dicek.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

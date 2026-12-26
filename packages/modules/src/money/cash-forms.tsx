@@ -516,12 +516,16 @@ export function useCashMove(
               amount: formatMoney(amount),
               account: throughAccounts.find((row) => `account:${row.id}` === via)?.name ?? '',
             });
-      // Riwayat opens on today, so a record of an earlier day says where it went.
+      // Riwayat opens on today, so a record of an earlier day says which.
       toast?.({
         message:
           on === null
             ? message
-            : `${message} ${tm('money.late.saved', { date: formatDayInText(late.field.value) })}`,
+            : tm('money.late.saved', {
+                kind: tm(moveLabel(kind, via !== null)),
+                amount: formatMoney(amount),
+                date: formatDayInText(late.field.value),
+              }),
       });
       onDone();
     };

@@ -752,7 +752,7 @@
     "absent": "Tidak ada di mutasi",
     "absentHint": "Sudah 4 hari uang belum masuk. Tanyakan ke karyawan yang menerima.",
     "rest": "Belum pasti",
-    "restHint": "Cek manual di mutasi. Untuk transaksi baru, coba lagi beberapa hari ke depan.",
+    "restHint": "Cek manual di mutasi. Untuk transaksi baru, cocokkan lagi beberapa hari kemudian.",
     "save": "Tandai {count} cocok",
     "saving": "{done} dari {count}",
     "saved": "{count} transaksi ditandai cocok.",
@@ -918,6 +918,7 @@
       "amount": "Isi jumlah.",
       "months": "Isi 1 sampai {max} bulan.",
       "source": "Pilih sumbernya.",
+      "into": "Pilih uangnya masuk ke mana.",
       "reason": "Isi alasan."
     },
     "amount": {
@@ -1129,7 +1130,7 @@
   "late": {
     "day": "Tanggal",
     "recorded": "Dicatat {date}",
-    "saved": "Lihat di Riwayat {date}."
+    "saved": "{kind} {amount} dicatat untuk {date}."
   },
   "costMonths": {
     "label": "Untuk berapa lama?",

@@ -417,7 +417,10 @@ export function useBookForm(
       : typedMonths < 1 || typedMonths > MAX_LIFE_MONTHS
         ? tm('money.book.problem.months', { max: MAX_LIFE_MONTHS })
         : null;
-  const sourceProblem = source === null ? tm('money.book.problem.source') : null;
+  const sourceProblem =
+    source === null
+      ? tm(kind === 'loan_received' ? 'money.book.problem.into' : 'money.book.problem.source')
+      : null;
   const problems = [
     nameProblem,
     amountProblem,

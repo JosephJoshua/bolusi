@@ -918,6 +918,7 @@
       "amount": "Enter an amount.",
       "months": "Enter 1 to {max} months.",
       "source": "Choose where it came from.",
+      "into": "Choose where the money went.",
       "reason": "Enter a reason."
     },
     "amount": {
@@ -1129,7 +1130,7 @@
   "late": {
     "day": "Date",
     "recorded": "Recorded {date}",
-    "saved": "See History, {date}."
+    "saved": "{kind} {amount} recorded for {date}."
   },
   "costMonths": {
     "label": "For how long?",

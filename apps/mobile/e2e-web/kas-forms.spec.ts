@@ -63,7 +63,7 @@ test('the owner puts money into the bank account, and takes some out', async ({ 
   await shoot(page, 'owner-in-bank');
   await tap(page, 'money.move.primary');
   await expect(page.getByTestId('money.move')).toHaveCount(0);
-  await expect(page.getByText('Lihat di Riwayat').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('dicatat untuk 28 Jun').filter({ visible: true })).toBeVisible();
   await shoot(page, 'owner-in-bank-saved');
   // Its day in Riwayat, straight from the month.
   await tap(page, 'money.kas.history');
