@@ -150,6 +150,7 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
               dueAt: null,
               depositLeft: null,
               since: null,
+              toGiveBack: 0,
               payments: [
                 { method: tsales('sales.receipt.sampleMethod'), amount: 50_000, tendered: null },
               ],
