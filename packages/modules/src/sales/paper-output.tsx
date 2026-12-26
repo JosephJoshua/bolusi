@@ -2,7 +2,7 @@
 // on this device's receipt printer, a full page on its document printer, or the text to send. Each
 // paper of the counter (a sale's struk, the proof of money taken or given back) builds its own
 // words; how they go out, and what is said when they do not, is here once.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { PrintDocument, PrintHeader, ReceiptDocument } from '@bolusi/core';
 
@@ -76,7 +76,24 @@ export interface PaperOutput extends Pick<
   } | null;
 }
 
+/**
+ * Which papers are at the receipt printer, and which came out, since the app opened: a print that
+ * waits for paper is still under way when its sale is closed and opened again.
+ */
+const receipts = {
+  printing: new Set<string>(),
+  printed: new Set<string>(),
+  listeners: new Set<() => void>(),
+  subscribe: (listener: () => void): (() => void) => {
+    receipts.listeners.add(listener);
+    return () => receipts.listeners.delete(listener);
+  },
+  changed: (): void => receipts.listeners.forEach((listener) => listener()),
+};
+
+/** `id` names the paper (its sale, its payments), the same wherever it is shown. */
 export function usePaperOutput(
+  id: string,
   printer: ReceiptPrinter | null,
   documents: DocumentPrinter | null,
 ): PaperOutput {
@@ -90,8 +107,8 @@ export function usePaperOutput(
       live = false;
     };
   }, [printer]);
-  const [printing, setPrinting] = useState(false);
-  const [printed, setPrinted] = useState(false);
+  const printing = useSyncExternalStore(receipts.subscribe, () => receipts.printing.has(id));
+  const printed = useSyncExternalStore(receipts.subscribe, () => receipts.printed.has(id));
   const [page, setPage] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [problemPrinter, setProblemPrinter] = useState<PrinterKind>('receipt');
@@ -139,17 +156,21 @@ export function usePaperOutput(
     say,
     page,
     printReceipt: (build) => {
-      if (printer === null || printing) return;
-      setPrinting(true);
+      if (printer === null || receipts.printing.has(id)) return;
+      receipts.printing.add(id);
+      receipts.changed();
       void send(
         'receipt',
         () => printer.print(build),
         () => {
-          setPrinted(true);
+          receipts.printed.add(id);
           say(tsales('sales.receipt.printed'));
         },
         tsales('sales.receipt.failed'),
-      ).finally(() => setPrinting(false));
+      ).finally(() => {
+        receipts.printing.delete(id);
+        receipts.changed();
+      });
     },
     printPage: (key, build, said) => pageOut(key, documents?.print, build, said),
     pdf:

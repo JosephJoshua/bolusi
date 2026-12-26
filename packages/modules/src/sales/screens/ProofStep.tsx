@@ -9,6 +9,7 @@ import { StyleSheet } from 'react-native';
 import type { MoneyDone } from '../../money/receive-debt.js';
 import { useJustOpened, type ReceiptPrinter } from '../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import type { DownPaymentFor } from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
 import { useProofPaper } from '../proof-actions.js';
 import { proofRows, proofTitle, type ProofKind } from '../proof.js';
@@ -19,6 +20,7 @@ export function ProofStep({
   kind,
   done,
   customerId,
+  quote = null,
   printer,
   onDone,
   testID,
@@ -27,11 +29,13 @@ export function ProofStep({
   readonly kind: ProofKind;
   readonly done: MoneyDone;
   readonly customerId: string;
+  /** The penawaran a DP was left for. */
+  readonly quote?: DownPaymentFor | null | undefined;
   readonly printer: ReceiptPrinter | null;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const paper = useProofPaper(kind, done, customerId, printer);
+  const paper = useProofPaper(kind, done, customerId, printer, quote);
   const { proof } = paper;
   // It stands where the save was: the second tap of a double one must not close it.
   const held = useJustOpened();

@@ -303,6 +303,17 @@ export function newPaymentLine(
   };
 }
 
+/** The lines a payment starts with: the DP from the customer's deposit, then the rest. */
+export function startingLines(due: number, downPaid: number): readonly PaymentLine[] {
+  const ahead = Math.min(due, downPaid);
+  return [
+    ...(ahead > 0
+      ? [{ ...newPaymentLine('downPaid', ahead, DEPOSIT_METHOD), amountTyped: true }]
+      : []),
+    ...(due > ahead ? [newPaymentLine('line0', due - ahead)] : []),
+  ];
+}
+
 /**
  * The highest number any kept line's `line<n>` key holds: new lines are keyed past it, whichever
  * lines were removed before they were kept, so no two lines share a key.

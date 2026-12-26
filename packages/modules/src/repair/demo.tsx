@@ -4611,6 +4611,17 @@ export function demoRepairRuntime(
               };
         },
         depositOf: ledger.depositOf,
+        takeDeposit: async (customerId, payments) => {
+          const { entryIds } = (await ledger.run('receivePayments', {
+            document: depositDocument(customerId),
+            payments,
+          })) as { readonly entryIds: readonly string[] };
+          return entryIds;
+        },
+        downPaid: (customerId, entryIds) =>
+          (ledger.documentMoney(customerId)?.entries ?? [])
+            .filter((entry) => entryIds.includes(entry.id) && entry.voidedBy === null)
+            .reduce((sum, entry) => sum + entry.amount, 0),
         bonLimits: konterBon === null ? [] : [[find('t-4').customerId, konterBon]],
         openedDeposits: () => ledger.openedDeposits(),
         openingBonCharge: ({ id, amount, cancelled }) => {

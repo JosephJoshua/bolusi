@@ -18,7 +18,7 @@ import {
   paketsAt,
   paketsSaving,
   paketsWithItems,
-  quotedPakets,
+  lentByQuote,
   withQuoted,
   zSalePakets,
   type SalePaket,
@@ -131,13 +131,13 @@ export async function openedTerms(
   const categoryId =
     customerId === null ? scope.tenantId : await customerCategoryAt(db, scope, customerId, at);
   const quote = cart.quoteId === undefined ? null : await quoteAt(db, scope, cart.quoteId, at);
+  const lent = quote === null ? null : lentByQuote(quote, cart.lines);
   const itemIds = [...new Set(cart.lines.map((line) => line.itemId))];
   const listed = await loadPrices(db, scope, itemIds, at);
   const prices: { itemId: string; unitPrice: number }[] = [];
   for (const itemId of itemIds) {
     const unitPrice =
-      quote?.lines.find((line) => line.itemId === itemId)?.unitPrice ??
-      sellPrice(listed, itemId, categoryId, scope.tenantId);
+      lent?.prices.get(itemId) ?? sellPrice(listed, itemId, categoryId, scope.tenantId);
     if (unitPrice === null) return null;
     prices.push({ itemId, unitPrice });
   }
@@ -151,7 +151,7 @@ export async function openedTerms(
     lines,
     withQuoted(
       [...(await paketsAt(db, scope.tenantId, null, at)).values()].filter((one) => !one.archived),
-      quote === null ? [] : quotedPakets(quote),
+      lent?.pakets ?? [],
     ),
   );
   const total =
@@ -191,11 +191,16 @@ export async function quoteTerms(
   const lines = (
     await db
       .selectFrom('salesQuoteLines')
-      .select(['itemId', 'unitPrice'])
+      .select(['itemId', 'name', 'qty', 'unitPrice'])
       .where('quoteId', '=', quoteId)
       .where('tenantId', '=', tenantId)
       .execute()
-  ).map((line) => ({ itemId: line.itemId, unitPrice: Number(line.unitPrice) }));
+  ).map((line) => ({
+    itemId: line.itemId,
+    name: line.name,
+    qty: Number(line.qty),
+    unitPrice: Number(line.unitPrice),
+  }));
   const pakets = zSalePakets.safeParse(JSON.parse(quote.paketsJson));
   return {
     lines,

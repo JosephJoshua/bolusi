@@ -32,6 +32,7 @@ import {
   LockKeyhole,
   PackageX,
   Pencil,
+  Plus,
 } from 'lucide-react';
 import {
   Fragment,
@@ -2139,7 +2140,7 @@ function HandoverStep({
     if (photoWarning !== null) warningRef.current?.scrollIntoView({ block: 'nearest' });
   }, [photoWarning]);
   const { runner, accounts, balance, due, qris, payment, checks, changeCheck } = handover;
-  const bon = bonNotice(payment, due);
+  const bon = bonNotice(payment);
   const cancelled = ticket.outcome === 'cancelled';
   const { downPayment, reduced } = ticket;
   /** The price, or a cancelled servisan's fee, before any reduction (shown beneath it). */
@@ -2325,7 +2326,7 @@ function HandoverStep({
           <section className="mt-4" data-testid="repair.desk.handover.payment">
             <div className="mb-2 flex items-center justify-between gap-3">
               <h3 className="text-body font-semibold text-text">{tn('repair.handover.payment')}</h3>
-              {payment.access.kind === 'none' ? null : (
+              {!payment.canPayLater ? null : (
                 <Button
                   edge="end"
                   label={tn(payment.unpaid ? 'repair.handover.payNow' : 'repair.handover.payLater')}
@@ -2340,11 +2341,38 @@ function HandoverStep({
                 />
               )}
             </div>
+            {payment.unpaid && !payment.payingPart ? null : (
+              <PaymentLines
+                lines={payment.lines}
+                entry={payment.entry}
+                partial={payment.unpaid}
+                optional={payment.unpaid}
+                deposit={payment.deposit}
+                accounts={accounts}
+                onChange={payment.setLines}
+                newKey={payment.newKey}
+                qris={payment.qris}
+                testId="repair.desk.handover.pay"
+              />
+            )}
             {payment.unpaid ? (
-              <div>
+              <div className={payment.payingPart ? 'mt-4' : undefined}>
                 {bon === null ? null : (
                   <div className="mb-3" data-testid="repair.desk.handover.bon">
                     <Banner tone={bon.tone} message={bon.text} />
+                  </div>
+                )}
+                {payment.payingPart ? null : (
+                  <div className="mb-2 flex">
+                    <Button
+                      edge="start"
+                      label={tn('repair.handover.payPart')}
+                      icon={Plus}
+                      variant="text"
+                      size="sm"
+                      onClick={payment.payPart}
+                      data-testid="repair.desk.handover.payPart"
+                    />
                   </div>
                 )}
                 {payment.needsReason ? (
@@ -2356,7 +2384,7 @@ function HandoverStep({
                     data-testid="repair.desk.handover.unpaidReason"
                   />
                 ) : null}
-                {payLaterLines(payment, due).map((line) => (
+                {payLaterLines(payment).map((line) => (
                   <p
                     key={line.id}
                     className="mt-2 text-small text-text-muted"
@@ -2377,18 +2405,7 @@ function HandoverStep({
                   />
                 ) : null}
               </div>
-            ) : (
-              <PaymentLines
-                lines={payment.lines}
-                entry={payment.entry}
-                deposit={payment.deposit}
-                accounts={accounts}
-                onChange={payment.setLines}
-                newKey={payment.newKey}
-                qris={payment.qris}
-                testId="repair.desk.handover.pay"
-              />
-            )}
+            ) : null}
           </section>
         ) : null}
         <div className="mt-4 grid grid-cols-2 gap-4">

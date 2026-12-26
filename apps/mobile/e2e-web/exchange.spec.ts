@@ -148,3 +148,76 @@ test('an owner swaps for a cheaper piece and gives the rest back in cash', async
   await page.waitForTimeout(800);
   await shoot(page, 'done-cheaper');
 });
+
+/** Sells the demo's "Paket HP baru" for cash, then opens "Tukar barang" on that sale. */
+async function sellPaketThenSwap(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sales.sell.paketsOpen');
+  await tap(page, 'sales.sell.pakets.paket-hp-baru');
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await tap(page, 'sales.sell.done.primary');
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.history.sale.exchangeOpen');
+}
+
+test('a paket piece swapped for another colour keeps the paket’s saving', async ({ page }) => {
+  await sellPaketThenSwap(page);
+  await page
+    .getByTestId(/^sales\.history\.sale\.exchange\.line\.[^.]+$/)
+    .filter({ hasText: 'Softcase' })
+    .first()
+    .getByTestId(/\.qty\.increase$/)
+    .click();
+  await fill(page, 'sales.history.sale.exchange.reason', 'Ganti warna');
+  const note = page.getByTestId('sales.history.sale.exchange.paketBroken').first();
+  await expect(note).toContainText('kecuali ditukar');
+  await note.scrollIntoViewIfNeeded();
+  await shoot(page, 'paket-form');
+  await tap(page, 'sales.history.sale.exchange.primary');
+  await fill(page, 'sales.sell.search', 'softcase iphone 13 biru');
+  await page.getByRole('button', { name: /^Tambah Softcase.*Biru$/ }).click();
+  await tap(page, 'sales.sell.cart.pay');
+  // Nothing is left to pay: no way of paying is asked for.
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.method.cash')).toHaveCount(0);
+  await expect(page.getByText(/Potongan paket tetap berlaku/).first()).toBeVisible();
+  await shoot(page, 'paket-checkout');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.done.exchange').first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await shoot(page, 'paket-done');
+});
+
+test('a whole paket swapped for another colour still costs nothing', async ({ page }) => {
+  await sellPaketThenSwap(page);
+  const lines = page.getByTestId(/^sales\.history\.sale\.exchange\.line\.[^.]+$/);
+  const names: string[] = [];
+  for (const line of await lines.all()) {
+    names.push((await line.innerText()).split('\n')[0]!);
+    await line.getByTestId(/\.qty\.increase$/).click();
+  }
+  await fill(page, 'sales.history.sale.exchange.reason', 'Ganti warna');
+  await tap(page, 'sales.history.sale.exchange.primary');
+  for (const name of names.filter((one) => !one.startsWith('Softcase'))) await add(page, name);
+  await fill(page, 'sales.sell.search', 'softcase iphone 13 biru');
+  await page.getByRole('button', { name: /^Tambah Softcase.*Biru$/ }).click();
+  await tap(page, 'sales.sell.cart.pay');
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.method.cash')).toHaveCount(0);
+  const saving = page.getByText(/^Potongan Paket\sHP\sbaru/).first();
+  await expect(saving).toBeVisible();
+  await saving.scrollIntoViewIfNeeded();
+  await shoot(page, 'paket-whole-checkout');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.done.exchange').first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await shoot(page, 'paket-whole-done');
+});
