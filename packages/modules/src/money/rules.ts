@@ -2008,6 +2008,7 @@ async function refusedGoodsBack(
     ...(await ctx.refusedBefore(SALES_OP.saleReturned)),
   ];
   const authors = new Set<string>();
+  const counted = new Set<string>();
   let sum = 0;
   for (const step of steps) {
     const { saleId = step.entityId, amount } = payloadOf<{ saleId?: string; amount?: number }>(
@@ -2017,6 +2018,7 @@ async function refusedGoodsBack(
     const reduction = reductions.find((one) => {
       const of = payloadOf<ChargeReduced>(one);
       return (
+        !counted.has(one.id) &&
         of.goodsBack === true &&
         of.document.kind === document.kind &&
         of.document.id === saleId &&
@@ -2029,6 +2031,7 @@ async function refusedGoodsBack(
     if (reduction === undefined) continue;
     if (!(await changedElsewhere(op, ctx, document, step.type))) continue;
     sum += payloadOf<ChargeReduced>(reduction).amount;
+    counted.add(reduction.id);
     authors.add(step.userId);
   }
   if (sum === 0) return 0;
@@ -2866,6 +2869,13 @@ export function createMoneyRules(
         issue: `at most ${Math.min(known, overpaid)}`,
       },
     });
+    const goodsSwapped = refuse('refundAboveCredit', {
+      code: 'PERMISSION_DENIED',
+      details: {
+        permissionId: MONEY_PERMISSION.refund,
+        issue: 'goods brought back to be swapped',
+      },
+    });
     const counterRefusal = await (async () => {
       // Money that arrived after the document was called off, or that two devices may both have
       // recorded, waits for an owner to look.
@@ -2881,13 +2891,7 @@ export function createMoneyRules(
       // Pieces came back to be swapped, and the new goods did not take all their value: handing
       // money out for them instead is a refund, decided as one.
       if (((await source.exchangeRest?.(db as unknown as Kysely<never>, lookup)) ?? 0) > 0) {
-        return refuse('refundAboveCredit', {
-          code: 'PERMISSION_DENIED',
-          details: {
-            permissionId: MONEY_PERMISSION.refund,
-            issue: 'goods brought back to be swapped',
-          },
-        });
+        return goodsSwapped;
       }
       if (!(await chargedInFull(db, source, document, lookup))) {
         const notCharged = refuse('notCharged', {
@@ -2911,7 +2915,7 @@ export function createMoneyRules(
     const flagged = () => ctx.stands?.(aboveCredit.refusal);
     if (cancelled.amount > 0 && amount > credit) flagged();
     if (counterRefusal === null) return;
-    if (counterRefusal === aboveCredit) {
+    if (counterRefusal === aboveCredit || counterRefusal === goodsSwapped) {
       const reductions = await unheardReductions(db, ctx, store, document);
       const unheardOff = reductions.reduce((sum, row) => sum + row.amount, 0);
       const refusedGoods = await refusedGoodsBack(
@@ -2920,7 +2924,9 @@ export function createMoneyRules(
         document,
         async (reduced) => (await takenOffBy(ctx, op, document, { reduced })) - unheardOff,
       );
-      if (amount <= refusedGoods && amount <= Math.min(known, overpaid) + refusedGoods) {
+      // Beside what the document owed back as its phone knew it: without what others took off it.
+      const knownThen = Math.min(known, overpaid) - unheardOff;
+      if (amount <= refusedGoods && amount <= knownThen + refusedGoods) {
         flagged();
         return;
       }

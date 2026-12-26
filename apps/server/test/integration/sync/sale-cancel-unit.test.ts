@@ -831,6 +831,22 @@ describe('a return or cancel refused for what another phone did, its cash alread
     expect(await flagged()).toEqual([]);
   });
 
+  test('what the other phone took off is not given back beside the refused goods', async () => {
+    // An owner lowered the bill there by as much as the piece brought back here.
+    const s = await changedOnPhone(7747, (world) => {
+      const payload = { ...returnedOne(world)[1]!.payload };
+      delete payload['goodsBack'];
+      return [{ ...returnedOne(world)[1]!, entityId: id(0x75), timestamp: T0 + 12, payload }];
+    });
+    const results = await s.push([
+      ...returnedOne(s.pc).slice(0, 2),
+      cashBack(s.pc, 0x61, 400_000),
+      cashBack(s.pc, 0x62, 400_000),
+    ]);
+    expect(results.slice(2).map((result) => result.status)).toEqual(['accepted', 'rejected']);
+    expect(last(results)).toBe(ABOVE);
+  });
+
   test('the drawer’s count pulled before, an old stamp unlocks nothing', async () => {
     const s = await changedOnPhone(7745, drawerCounted);
     const { seq } = await db
