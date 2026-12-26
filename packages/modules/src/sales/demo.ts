@@ -1627,6 +1627,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'claimedSale') {
+        const sale = [...recorded.values()].find((one) =>
+          one.claims.some((claim) => claim.id === input['claimId']),
+        );
+        return Promise.resolve({
+          rows: sale === undefined ? [] : [{ saleId: sale.id, soldAt: sale.soldAt }],
+          nextCursor: null,
+        });
+      }
       if (name === 'salesByNumber') {
         const typed = plainNumber(String(input['text']));
         const whole = (one: { readonly saleNumber: string }): number =>

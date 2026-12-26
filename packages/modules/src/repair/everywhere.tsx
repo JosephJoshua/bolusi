@@ -12,6 +12,8 @@ import type { RepairRuntime } from './runtime.js';
 
 /** A customer hit: opened on their Pelanggan page. */
 export const CUSTOMER_RECORD_KIND = 'repair.customer' as const;
+/** A booking, opened on Janji. */
+export const BOOKING_RECORD_KIND = 'repair.booking' as const;
 
 function ticketHit(row: TicketSummaryRow): SearchHit {
   const facts = [

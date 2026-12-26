@@ -7,6 +7,7 @@
 // What else waits sits under the table as links to the page where it is worked off. One search
 // runs over the section open, and requests filter by kind, in the shared table.
 import type { MoneyEntryRow } from '../../money/queries.js';
+import type { OpenedReturn } from '../../purchasing/claims/claim-list.js';
 import { holdLastWord, t } from '@bolusi/i18n';
 import {
   Banner,
@@ -136,10 +137,10 @@ export interface AttentionPageProps {
    */
   readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
   /**
-   * Belanja's Retur list, where "Siap diklaim" sits, or one return opened there; absent where
+   * Belanja's Retur with one return open, or one supplier's parts of "Siap diklaim"; absent where
    * Belanja does not open.
    */
-  readonly onOpenReturns?: ((returnId?: string) => void) | undefined;
+  readonly onOpenReturns?: ((open: OpenedReturn) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
   /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
@@ -384,8 +385,8 @@ export function AttentionPage({
     // A THR is paid on the person's page in Gaji.
     else if (item.section === 'thr') onOpenPay?.(item.thr.userId);
     // A claim is sent from Belanja's "Siap diklaim"; a return is chased there.
-    else if (item.section === 'claimSoon') onOpenReturns?.();
-    else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
+    else if (item.section === 'claimSoon') onOpenReturns?.({ claimsOf: item.claim.key });
+    else if (item.section === 'unanswered') onOpenReturns?.({ returnId: item.waiting.id });
     // Another store's servisan is worked on its own devices.
     else if (!(visiting && (item.section === 'wrongGrades' || item.section === 'outsidePay')))
       setOpen(item);

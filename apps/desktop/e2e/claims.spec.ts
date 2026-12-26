@@ -94,6 +94,12 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
     await page.getByRole('tab', { name: /Klaim garansi supplier/ }).click();
     await check(`attention-claim-soon-${size}`);
+    // A row opens its supplier's parts on Retur, and "Kembali" returns to the list.
+    await page.getByTestId('repair.desk.attention').getByRole('row').nth(1).click();
+    await expect(page.getByTestId('purchasing.desk.claimGroup')).toBeVisible();
+    await check(`attention-claims-of-supplier-${size}`);
+    await page.getByTestId('purchasing.desk.claimGroup.close').click();
+    await page.getByTestId('desktop.backTo').click();
     await page.getByRole('tab', { name: /Retur belum dijawab/ }).click();
     await check(`attention-unanswered-${size}`);
 

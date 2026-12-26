@@ -76,6 +76,7 @@ export { EverywhereSearch } from '../../screen-kit/screens/Everywhere.js';
 export { openLink } from '../../screen-kit/screens/open-link.js';
 export { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 export {
+  BOOKING_RECORD_KIND,
   CUSTOMER_RECORD_KIND,
   customerCardHit,
   customerSearchSources,

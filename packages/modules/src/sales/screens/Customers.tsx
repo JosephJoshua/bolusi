@@ -41,6 +41,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
+import { ComingBookings } from '../../repair/screens/ComingBookings.js';
 import { PastRepairs } from '../../repair/screens/PastRepairs.js';
 import {
   useDoneNote,
@@ -1097,6 +1098,7 @@ function CustomerBody({
           </Fact>
         </FactGrid>
       ) : null}
+      <ComingBookings records={[row, ...row.joined]} now={clock} testID={`${testID}.bookings`} />
       <PastRepairs
         customerId={row.id}
         ticketId=""

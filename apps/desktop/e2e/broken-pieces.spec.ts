@@ -17,7 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { navButton, openPlace, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard, openFoundItem } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -125,11 +125,7 @@ for (const [width, height] of [
 
     // An item with Rusak: only a Gudang takes it, all of it at once.
     await navButton(page, 'Stok').first().click();
-    await page.getByTestId('inventory.desk.search').fill('Earphone Robot RE10');
-    await page
-      .getByRole('row', { name: /Earphone Robot RE10/ })
-      .first()
-      .click();
+    await openFoundItem(page, 'Earphone Robot RE10', /Earphone Robot RE10/);
     await check(`rusak-part-${size}`);
     await page.getByTestId('inventory.desk.part.sendRusak').click();
     const send = page.getByTestId('inventory.desk.send');

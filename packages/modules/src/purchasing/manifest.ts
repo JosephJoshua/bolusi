@@ -132,6 +132,7 @@ import {
 } from './consignment/operations.js';
 import { consignmentDebtsQuery, supplierConsignmentQuery } from './consignment/queries.js';
 import {
+  answeredReturnQuery,
   getReturnQuery,
   listReturnsQuery,
   nextReturnNumberQuery,
@@ -342,6 +343,7 @@ export const purchasingModuleManifest = {
     paymentSources: paymentSourcesQuery,
     listReturns: listReturnsQuery,
     getReturn: getReturnQuery,
+    answeredReturn: answeredReturnQuery,
     returnCredits: returnCreditsQuery,
     nextReturnNumber: nextReturnNumberQuery,
     claimable: claimableQuery,

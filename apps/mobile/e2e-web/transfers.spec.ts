@@ -55,6 +55,19 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   });
 }
 
+test('the list is still searched after a Kiriman opened from it closes', async ({ page }) => {
+  await page.setViewportSize(SIZES.phone);
+  await openTransfers(page);
+  const search = page.getByTestId('inventory.transfers.search.field').first();
+  await search.fill(SHORT);
+  await expect(rowWith(page, INCOMING)).toHaveCount(0);
+  await rowWith(page, SHORT).click();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(search).toHaveValue(SHORT);
+  await expect(rowWith(page, SHORT)).toBeVisible();
+  await expect(rowWith(page, INCOMING)).toHaveCount(0);
+});
+
 test('the list narrows to a stage and to the days a Kiriman was sent', async ({ page }) => {
   await openTransfers(page);
   await tap(page, 'inventory.transfers.filterOpen');

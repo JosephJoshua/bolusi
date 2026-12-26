@@ -20,7 +20,7 @@ import {
   usePlaceOpen,
   useToastScope,
 } from '../../screen-kit/index.js';
-import { useListFilterStep } from '../../screen-kit/screens/list-tools.js';
+import { useListFilterStep, useListNarrowing } from '../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { RestockStep } from './RestockStep.js';
@@ -202,6 +202,8 @@ export interface PurchasingSurfaceProps {
   readonly showRestock?: PlaceOpen<true> | null | undefined;
   /** One return to a supplier (an item's stock history). */
   readonly showReturn?: PlaceOpen<string> | null | undefined;
+  /** One supplier's parts ready to claim, by `ClaimGroup.key` (Perlu dicek). */
+  readonly showClaims?: PlaceOpen<string> | null | undefined;
   /** One supplier's bill (a card in the chat). */
   readonly showBill?: PlaceOpen<string> | null | undefined;
   /** Opens the servisan or sale a part ready to claim came from. */
@@ -248,11 +250,13 @@ export function PurchasingSurface({
   showSupplier,
   showRestock,
   showReturn,
+  showClaims,
   showBill,
   openRecord,
 }: PurchasingSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
   const filterStep = useListFilterStep();
+  const narrowing = useListNarrowing();
   useToastScope(shownRecord(view));
   const [filter, setFilter] = useState<BelanjaTab>('open');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
@@ -300,6 +304,12 @@ export function PurchasingSurface({
     if (writing === null && billWriting === null && returnDraft === null) {
       setFromSupplier(null);
       setView({ kind: 'return', returnId });
+    }
+  });
+  usePlaceOpen(showClaims, (groupKey) => {
+    if (writing === null && billWriting === null && returnDraft === null) {
+      setFromSupplier(null);
+      setView({ kind: 'claims', groupKey });
     }
   });
   usePlaceOpen(showBill, (billId) => {
@@ -533,6 +543,7 @@ export function PurchasingSurface({
     <OrderList
       chrome={chrome}
       onFilterStep={filterStep.onStep}
+      narrowing={narrowing}
       filter={filter}
       onFilter={setFilter}
       billFilter={billFilter}

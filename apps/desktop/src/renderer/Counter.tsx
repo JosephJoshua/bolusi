@@ -94,6 +94,7 @@ import {
   BookingsPage,
   CUSTOMER_RECORD_KIND,
   everywhereSources,
+  BOOKING_RECORD_KIND,
   recordOpener,
   type OpenedKind,
   bookingsCount,
@@ -326,6 +327,8 @@ type Page =
       readonly orderId?: string | undefined;
       /** A supplier opened on their page (from the search). */
       readonly supplierId?: string | undefined;
+      /** A supplier's parts ready to claim, opened on Retur (from Perlu dicek). */
+      readonly claimsOf?: string | undefined;
       /** A return to a supplier opened on Retur (from an item's history). */
       readonly returnId?: string | undefined;
       /** A supplier's bill opened on Tagihan (a card in the chat). */
@@ -342,7 +345,12 @@ type Page =
       /** What another store asked for, opened beside the requests (from Tanya AI). */
       readonly requestId?: string | undefined;
     }
-  | { readonly kind: 'opname'; readonly unapplied?: boolean }
+  /** One opname opened by an item's history, or the approved one Perlu dicek points at. */
+  | {
+      readonly kind: 'opname';
+      readonly unapplied?: boolean;
+      readonly opnameId?: string | undefined;
+    }
   | {
       readonly kind: 'kas';
       /** Tutup kas from Mulai, or a monthly cost's Uang keluar, filled in to check and save. */
@@ -1465,6 +1473,9 @@ function CounterPages({
       case REPAIR_DOCUMENT_KIND:
         openTicket(id);
         return;
+      case BOOKING_RECORD_KIND:
+        go({ kind: 'bookings', bookingId: id });
+        return;
       case SALES_DOCUMENT_KIND:
         openSaleRecord(record);
         return;
@@ -1493,6 +1504,9 @@ function CounterPages({
         if (transfersFilter === 'requests') setTransfersFilter('all');
         go({ kind: 'transfers', transferId: id });
         return;
+      case MOVEMENT_RECORD.opname:
+        go({ kind: 'opname', opnameId: id });
+        return;
       case PERSON_RECORD_KIND:
         go({ kind: 'pay', userId: id });
         return;
@@ -1502,7 +1516,7 @@ function CounterPages({
     }
   };
   const openRecord = (record: Parameters<typeof openHere>[0]): void => jump(() => openHere(record));
-  const records = recordOpener(placesShown, repair, openRecord);
+  const records = recordOpener(placesShown, { purchasing: repair.purchasing, sales }, openRecord);
   // Cards in the chat: a record of each place this person has here, found by that place's own
   // search, read by its own read, and opened where it lives.
   // What Tanya AI drafts is checked and saved on a card under its answer, by whoever could save it
@@ -2213,6 +2227,7 @@ function CounterPages({
               key={visit}
               restock={page.restock !== undefined}
               openOrderId={page.orderId}
+              openClaimsOf={page.claimsOf}
               openReturnId={page.returnId}
               openBillId={page.billId}
               openSupplierId={page.supplierId}
@@ -2238,6 +2253,8 @@ function CounterPages({
       ) : page.kind === 'opname' && showsOpname && inventory !== undefined ? (
         <InventoryRuntimeProvider runtime={inventory}>
           <OpnamePage
+            key={page.opnameId === undefined ? 'opname' : visit}
+            openOpnameId={page.opnameId}
             place={{ title: ti('inventory.opname.section'), trail: itemsTrail }}
             printer={documentPrinter}
             showUnapplied={page.unapplied === true}
@@ -2280,9 +2297,9 @@ function CounterPages({
           onOpenReturns={
             visiting
               ? undefined
-              : (returnId) => {
+              : (opened) => {
                   setOrdersFilter('returns');
-                  jump(() => go({ kind: 'purchasing', returnId }));
+                  jump(() => go({ kind: 'purchasing', ...opened }));
                 }
           }
           onOpenTicket={showsRepair ? (ticketId) => jump(() => openTicket(ticketId)) : undefined}

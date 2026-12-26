@@ -45,6 +45,7 @@ import {
 import type { BookingRow } from './bookings.queries.js';
 import { bookingPartStandings, type BookingPartStanding } from './booking-part.js';
 import { REPAIR_PERMISSION } from './constants.js';
+import { normalizePhone } from './contact.js';
 import {
   bookingIntakeDraft,
   emptyIntakeDraft,
@@ -326,7 +327,8 @@ type SendMessage = (
   link?: LinkOf,
 ) => Promise<boolean | null>;
 
-export function useBookings(now: () => number): Bookings {
+/** Janji's list; `openedId`: the booking it opens on, in the list that holds it. */
+export function useBookings(now: () => number, openedId: string | null = null): Bookings {
   const canBook = useRepairRuntime().hasPermission(REPAIR_PERMISSION.intake);
   const [picked, setFilter] = useState<BookingFilter | null>(null);
   const [search, setSearch] = useState('');
@@ -348,8 +350,15 @@ export function useBookings(now: () => number): Bookings {
   const all = useWithParts(query.status === 'ready' ? query.data : NONE, now);
   const count = (one: BookingFilter): number =>
     all.filter((row) => FILTER_OF[row.status] === one).length;
+  const opened = all.find((row) => row.id === openedId);
   // Customers waiting for an answer come first, until someone looks elsewhere.
-  const filter = picked ?? (count('requests') > 0 ? 'requests' : 'upcoming');
+  const filter =
+    picked ??
+    (opened !== undefined
+      ? FILTER_OF[opened.status]
+      : count('requests') > 0
+        ? 'requests'
+        : 'upcoming');
   const inFilter = useMemo(() => {
     const rows = all.filter((row) => FILTER_OF[row.status] === filter);
     return filter === 'upcoming' || filter === 'requests' ? rows : rows.reverse();
@@ -393,6 +402,41 @@ export function useBookings(now: () => number): Bookings {
     intake: (booking) => bookingIntakeDraft(booking, options.lists),
     runner,
   };
+}
+
+type Numbered = { readonly phone: string | null };
+
+/**
+ * The bookings a customer still has to come for or be answered on, the next first. A booking keeps a
+ * name and a number, not a customer, so theirs are those under a number of any of their `records`.
+ */
+export function customerBookings(
+  records: readonly Numbered[],
+  bookings: readonly ListedBooking[],
+): readonly ListedBooking[] {
+  const phones = new Set(records.flatMap(({ phone }) => normalizePhone(phone ?? '') ?? []));
+  return bookings.filter(
+    (row) =>
+      (row.status === 'requested' || row.status === 'booked') &&
+      phones.has(normalizePhone(row.customerPhone ?? '') ?? ''),
+  );
+}
+
+export function useCustomerBookings(
+  records: readonly Numbered[],
+  now: () => number,
+): readonly ListedBooking[] {
+  const tick = useTick(CLOCK_MS);
+  const query = useRepairQuery(
+    async (rt) => {
+      const at = now();
+      const hours = await readHours(rt);
+      const { rows } = await rt.query('listBookings', { from: storeDayBounds(at).start });
+      return rows.map((row) => listedBooking(row, at, hours));
+    },
+    `customerBookings:${String(tick)}`,
+  );
+  return query.status === 'ready' ? customerBookings(records, query.data) : NONE;
 }
 
 interface BookingMessages {

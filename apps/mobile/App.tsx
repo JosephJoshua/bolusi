@@ -88,7 +88,11 @@ import {
 } from '@bolusi/modules/sales/screens';
 import { SellHome, type SellOpenTarget } from './src/screens/sales/SellHome.js';
 import { EverywhereButton } from './src/screens/search/EverywhereButton.js';
-import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
+import {
+  ItemsHome,
+  type ItemsOpen,
+  type ItemsOpenTarget,
+} from './src/screens/inventory/ItemsHome.js';
 import { AuditLogScreen } from '@bolusi/modules/audit/screens';
 import {
   DownloadProvider,
@@ -264,6 +268,7 @@ import {
   type AnswerTap,
   leaverHolds,
   useBookingsWaiting,
+  BOOKING_RECORD_KIND,
   recordOpener,
   type OpenedKind,
   NewServisanCard,
@@ -1812,7 +1817,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
   // What Perlu dicek asked the other places to show, each ask a new nonce.
   const askNonce = useRef(0);
   const [repairOpen, setRepairOpen] = useState<PlaceOpen<RepairOpenTarget> | null>(null);
-  const [itemsOpen, setItemsOpen] = useState<PlaceOpen<ItemsOpenTarget> | null>(null);
+  const [itemsOpen, setItemsOpen] = useState<ItemsOpen | null>(null);
   const [kasOpen, setKasOpen] = useState<PlaceOpen<KasOpenTarget> | null>(null);
   useEffect(() => {
     if (kasOpen !== null) setKasOpen(null);
@@ -2047,13 +2052,17 @@ function AppScreens(props: AppProps): React.JSX.Element {
         // Within its own place, back goes on to wherever that place was opened from.
         if (next !== from) selectTab(next, from);
       };
-      const items = (target: NonNullable<typeof itemsOpen>['target']): void => {
-        setItemsOpen({ nonce, target });
+      const items = (target: ItemsOpenTarget): void => {
+        setItemsOpen({ nonce, target, within: from === 'items' });
         show('items');
       };
       switch (record.kind) {
         case REPAIR_DOCUMENT_KIND:
           setRepairOpen({ nonce, target: { kind: 'ticket', ticketId: id } });
+          show('repair');
+          return;
+        case BOOKING_RECORD_KIND:
+          setRepairOpen({ nonce, target: { kind: 'booking', bookingId: id } });
           show('repair');
           return;
         case SALES_DOCUMENT_KIND:
@@ -2086,6 +2095,9 @@ function AppScreens(props: AppProps): React.JSX.Element {
         case MOVEMENT_RECORD.supplierReturn:
           items({ section: 'orders', orders: 'returns', returnId: id });
           return;
+        case MOVEMENT_RECORD.opname:
+          items({ section: 'opname', show: { opnameId: id } });
+          return;
         case PERSON_RECORD_KIND:
           leaveHome(() => {
             setTeamOpen({ section: 'pay', payOf: id });
@@ -2096,25 +2108,28 @@ function AppScreens(props: AppProps): React.JSX.Element {
     },
     [selectTab, leaveHome],
   );
+  const recordOwners = useMemo(
+    () => ({ purchasing: props.repair?.purchasing, sales: salesRuntime }),
+    [props.repair, salesRuntime],
+  );
   const records = useMemo(
-    () => recordOpener(placesShown, props.repair ?? {}, (record) => openRecordFrom(record, tab)),
-    [placesShown, props.repair, openRecordFrom, tab],
+    () => recordOpener(placesShown, recordOwners, (record) => openRecordFrom(record, tab)),
+    [placesShown, recordOwners, openRecordFrom, tab],
   );
   const openHit = useMemo(
-    () =>
-      recordOpener(placesShown, props.repair ?? {}, (record) => openRecordFrom(record, null)).open,
-    [placesShown, props.repair, openRecordFrom],
+    () => recordOpener(placesShown, recordOwners, (record) => openRecordFrom(record, null)).open,
+    [placesShown, recordOwners, openRecordFrom],
   );
   // From a note over any page, asking first about anything unsaved on it.
   const answerOpener = useMemo(
     () =>
-      recordOpener(placesShown, props.repair ?? {}, (record) =>
+      recordOpener(placesShown, recordOwners, (record) =>
         leaveHome(() => {
           setRoute('home');
           openRecordFrom(record, null);
         }),
       ),
-    [placesShown, props.repair, openRecordFrom, leaveHome],
+    [placesShown, recordOwners, openRecordFrom, leaveHome],
   );
   // Out of someone's pay, a page over the places: the record shows in its place, and back returns to
   // that person.
@@ -2124,7 +2139,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
   }, []);
   const recordsFromPay = useMemo(
     () =>
-      recordOpener(placesShown, props.repair ?? {}, (record) => {
+      recordOpener(placesShown, recordOwners, (record) => {
         const from = route;
         const person = payPerson.current;
         leaveHome(() => {
@@ -2139,7 +2154,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
           };
         });
       }),
-    [placesShown, props.repair, openRecordFrom, leaveHome, selectTab, route, tab],
+    [placesShown, recordOwners, openRecordFrom, leaveHome, selectTab, route, tab],
   );
   // Cards in the chat: a record of each place this person has here, found by that place's own
   // search, read by its own read, and opened where it lives.

@@ -13,6 +13,7 @@ import {
   dayFilterGroup,
   ListFilterStep,
   ListSearchBar,
+  type ListNarrowing,
   type OnFilterStep,
   useFilterStep,
   pickedCount,
@@ -45,6 +46,8 @@ export interface TransferListProps {
   readonly chrome: ScreenChrome;
   readonly filter: TransferFilter;
   readonly onFilter: (filter: KirimanView) => void;
+  /** The words typed and choices picked, kept while a record opened from here is on screen. */
+  readonly narrowing: ListNarrowing;
   /** The Barang place's title and the switch to its other sections. */
   readonly place: PlaceHeader;
   readonly onOpen: (transferId: string) => void;
@@ -68,6 +71,7 @@ export function TransferList({
   onMarkups,
   selectedId = null,
   onFilterStep,
+  narrowing,
   testID = 'inventory.transfers',
 }: TransferListProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
@@ -77,8 +81,7 @@ export function TransferList({
   const stores = useStores();
   const synonyms = useShopSynonyms();
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [text, setText] = useState('');
-  const [picked, setPicked] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const { text, setText, picked, setPicked } = narrowing;
   const { open: filtering, show: showFilter, close: closeFilter } = useFilterStep(onFilterStep);
   const query = useInventoryQuery(
     async (rt) => (await rt.query('listTransfers', { filter })).rows,
@@ -279,7 +282,7 @@ export function TransferList({
         value={filter}
         onChange={(next) => {
           // A stage the other list cannot hold is dropped, so no hidden filter empties it.
-          setPicked((now) => ({ ...now, stages: [] }));
+          setPicked({ ...picked, stages: [] });
           onFilter(next);
         }}
         testID={`${testID}.filter`}

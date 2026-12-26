@@ -293,7 +293,32 @@ test('the owner approves, and the next opname starts', async ({ page }) => {
   await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText('Disetujui');
   await shoot(page, 'phone-15-approved');
 
+  // The stock it changed names it in the item's history, and opens it from there.
   await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await page.getByTestId('items.sections.stock').filter({ visible: true }).click();
+  await page.getByTestId('inventory.list.search.field').first().fill('redmi note 10');
+  await page
+    .locator('[data-testid^="inventory.list.row."]')
+    .filter({ hasText: 'LCD Xiaomi Redmi Note 10' })
+    .first()
+    .click();
+  const counted = page
+    .getByTestId(/^inventory\.part\.timeline\.entry\..+\.open$/)
+    .filter({ hasText: 'opname' })
+    .first();
+  await counted.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-15a-item-history');
+  await counted.click();
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText('Disetujui');
+  // Back returns to the item, then to the search it was found by.
+  await page.getByTestId('inventory.opname.detail.back').first().click();
+  await expect(counted).toBeVisible();
+  await page.getByTestId('inventory.part.back').first().click();
+  await expect(page.getByTestId('inventory.list.search.field').first()).toHaveValue(
+    'redmi note 10',
+  );
+  await page.getByTestId('items.sections.opname').filter({ visible: true }).click();
+
   await tap(page, 'inventory.opname.new');
   await expect(page.getByTestId('inventory.opname.start')).toBeVisible();
   await tap(page, 'inventory.opname.start.what.pick');

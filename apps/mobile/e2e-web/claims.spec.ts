@@ -169,6 +169,20 @@ test('Perlu dicek reminds of claims running out and returns not answered', async
   await readKind(page, 'claimSoon', 'Klaim garansi supplier');
   await expect(page.getByTestId('attention.claimSoons')).toBeVisible();
   await shoot(page, '12-attention-claim-soon');
+  // A row opens its supplier's parts, and back returns to the list.
+  await page
+    .getByTestId('attention.claimSoons')
+    .locator('[data-testid^="attention.claimSoon."]')
+    .first()
+    .click();
+  await expect(page.getByTestId('purchasing.claims.summary')).toBeVisible();
+  await shoot(page, '12b-claims-of-supplier');
+  await page
+    .getByTestId('purchasing.claims')
+    .getByRole('button', { name: 'Kembali' })
+    .first()
+    .click();
+  await expect(page.getByTestId('attention.claimSoons')).toBeVisible();
   await readKind(page, 'unanswered', 'Retur belum dijawab');
   const waiting = page.getByTestId('attention.unanswereds');
   await shoot(page, '13-attention-unanswered');

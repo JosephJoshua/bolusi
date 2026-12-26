@@ -17,7 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { navButton, openPlace, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard, openFoundItem } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -86,12 +86,7 @@ for (const [width, height] of [
 
     // The part's pane says how the supplier sells it.
     await page.getByTestId('nav.parts').first().click();
-    await page.getByTestId('inventory.desk.search').fill('9D');
-    await page
-      .getByTestId('inventory.desk.parts')
-      .getByRole('row', { name: /Tempered glass 9D/ })
-      .first()
-      .click();
+    await openFoundItem(page, '9D', /Tempered glass 9D/);
     await expect(page.getByTestId('inventory.desk.part.pack')).toContainText('Pak isi 10');
     await check(`part-${size}`);
     await page.getByTestId('inventory.desk.part.pack.edit').click();

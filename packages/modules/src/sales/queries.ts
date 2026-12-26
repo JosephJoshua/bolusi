@@ -2281,6 +2281,34 @@ export const paketsQuery = {
   handler: paketsHandler,
 } as const;
 
+export const claimedSaleInput = z.object({ claimId: zUuid }).strict();
+
+/** The sale a warranty claim was made on: an item's history names the claim, not the sale. */
+async function claimedSaleHandler(
+  input: z.output<typeof claimedSaleInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly saleId: string; readonly soldAt: number }>> {
+  const row = await qctx.db
+    .selectFrom('salesWarrantyClaims as c')
+    .innerJoin('salesSales as s', 's.id', 'c.saleId')
+    .select(['s.id as saleId', 's.soldAt'])
+    .where('c.id', '=', input.claimId)
+    .where('c.tenantId', '=', qctx.tenantId)
+    .where('c.storeId', '=', qctx.storeId ?? '')
+    .executeTakeFirst();
+  return {
+    rows: row === undefined ? [] : [{ saleId: row.saleId, soldAt: Number(row.soldAt) }],
+    nextCursor: null,
+  };
+}
+
+export const claimedSaleQuery = {
+  name: 'claimedSale',
+  permission: SALES_PERMISSION.read,
+  input: claimedSaleInput,
+  handler: claimedSaleHandler,
+} as const;
+
 export const salesByNumberInput = z
   .object({
     /** A receipt number or any part of it, with or without its dashes. */

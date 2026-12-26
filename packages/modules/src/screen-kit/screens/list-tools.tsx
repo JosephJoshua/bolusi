@@ -25,7 +25,13 @@ import { useListDownload } from '../download.js';
 import type { ListDownload } from '../sheet.js';
 import { FlowScreen, type ScreenChrome } from './views.js';
 
-export { useFilterStep, useListFilterStep, type OnFilterStep } from '../filter-step.js';
+export {
+  useFilterStep,
+  useListFilterStep,
+  useListNarrowing,
+  type ListNarrowing,
+  type OnFilterStep,
+} from '../filter-step.js';
 
 /** The quick day choices of a phone's filter step, as one group; `pickedDayBounds` reads the answer. */
 export const dayFilterGroup = (key: string, label: string): FilterGroup => ({

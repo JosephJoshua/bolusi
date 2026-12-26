@@ -645,7 +645,8 @@ export function opensPriceCheck(
 
 /**
  * The records a stock movement can open from an item's history, by the movement's use kind: the
- * servisan a part went into and the sale it left with. Apps map each to their own page.
+ * servisan a part went into, the sale it left with, the count that corrected it. What opens each is
+ * in one place (repair/record-kinds.tsx).
  */
 export const MOVEMENT_RECORD = {
   ticket: 'repair_ticket',
@@ -653,17 +654,28 @@ export const MOVEMENT_RECORD = {
   transfer: 'transfer',
   receipt: 'purchase_receipt',
   supplierReturn: 'supplier_return',
+  /** What a supplier answered to a return, by the answer's own id. */
+  returnReplaced: 'return_replacement',
+  returnRefused: 'return_refused',
+  /** A sold piece swapped under warranty, by the claim's own id. */
+  warranty: 'warranty',
+  opname: OPNAME_USE_KIND,
 } as const satisfies {
   readonly ticket: PartUseKind;
   readonly sale: OutsideStockSinkKind;
   readonly transfer: StockSinkKind;
   readonly receipt: OutsideStockSourceKind;
   readonly supplierReturn: OutsideStockSinkKind;
+  readonly returnReplaced: OutsideStockSourceKind;
+  readonly returnRefused: OutsideStockSourceKind;
+  readonly warranty: OutsideStockSinkKind;
+  readonly opname: typeof OPNAME_USE_KIND;
 };
 
 /**
- * The record a movement opens: its servisan, sale, delivery, supplier return, or the Kiriman it
- * was sent, cancelled, received or settled on. Null for a count, a correction or anything else.
+ * The record a movement opens: its servisan, sale, warranty claim, delivery, supplier return or the
+ * answer to one, stock opname, or the Kiriman it was sent, cancelled, received or settled on. Null
+ * for a count outside an opname, a correction or anything else.
  */
 export function movementRecord(movement: {
   readonly useKind: string | null;
@@ -677,6 +689,10 @@ export function movementRecord(movement: {
     case MOVEMENT_RECORD.sale:
     case MOVEMENT_RECORD.receipt:
     case MOVEMENT_RECORD.supplierReturn:
+    case MOVEMENT_RECORD.returnReplaced:
+    case MOVEMENT_RECORD.returnRefused:
+    case MOVEMENT_RECORD.warranty:
+    case MOVEMENT_RECORD.opname:
       return { kind: useKind, id: useId };
     case 'transfer':
     case 'transfer_cancel':

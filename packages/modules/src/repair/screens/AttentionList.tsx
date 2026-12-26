@@ -7,6 +7,7 @@
  * nothing waiting the screen says so.
  */
 import type { MoneyEntryRow } from '../../money/queries.js';
+import type { OpenedReturn } from '../../purchasing/claims/claim-list.js';
 import { formatMoney, t } from '@bolusi/i18n';
 import {
   AppShell,
@@ -163,10 +164,10 @@ export interface AttentionListProps {
    */
   readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
   /**
-   * Belanja's Retur list, where "Siap diklaim" sits, or one return opened there; absent where
+   * Belanja's Retur with one return open, or one supplier's parts of "Siap diklaim"; absent where
    * Belanja does not open.
    */
-  readonly onOpenReturns?: ((returnId?: string) => void) | undefined;
+  readonly onOpenReturns?: ((open: OpenedReturn) => void) | undefined;
   readonly onOpenSyncStatus: () => void;
   /** Work of staff who have since left, for an owner who may take it in; online only. */
   readonly heldWork?: HeldWorkPort | undefined;
@@ -285,8 +286,8 @@ export function AttentionList({
     else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
     else if (item.section === 'recurring') setDueOpen(item.due);
     else if (item.section === 'thr') onOpenPay?.(item.thr.userId);
-    else if (item.section === 'claimSoon') onOpenReturns?.();
-    else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
+    else if (item.section === 'claimSoon') onOpenReturns?.({ claimsOf: item.claim.key });
+    else if (item.section === 'unanswered') onOpenReturns?.({ returnId: item.waiting.id });
     else {
       setZoomed(false);
       setOpened({
