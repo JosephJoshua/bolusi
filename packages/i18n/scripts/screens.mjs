@@ -47,8 +47,8 @@ const SCREEN_FILES = {
     [`${MODULES}/sales/desktop/SalesHistoryPage.tsx`],
   ],
   customers: [
-    [`${MODULES}/sales/screens/Customers.tsx`],
-    [`${MODULES}/sales/desktop/CustomersPage.tsx`],
+    [`${MODULES}/sales/screens/Customers.tsx`, `${MODULES}/repair/screens/ComingBookings.tsx`],
+    [`${MODULES}/sales/desktop/CustomersPage.tsx`, `${MODULES}/repair/desktop/ComingBookings.tsx`],
   ],
   board: [
     [

@@ -51,7 +51,7 @@ import {
   phoneFilterCount,
   type ListFilter,
 } from '../list-filter.js';
-import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import { ListSearchBar, type ListNarrowing } from '../../screen-kit/screens/list-tools.js';
 import type { ItemRow } from '../queries.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
@@ -69,6 +69,8 @@ export interface PartListProps {
   readonly onOpenFilters: () => void;
   /** The Barang place's title and the switch to its other sections. */
   readonly place: PlaceHeader;
+  /** The words typed and choices picked, kept while a record opened from here is on screen. */
+  readonly narrowing: ListNarrowing;
   readonly onOpenPart: (itemId: string) => void;
   readonly onAddPart: () => void;
   /** Brings in the product list exported from Olsera, offered while there is no item yet. */
@@ -126,13 +128,14 @@ export function PartList({
   onImportOlsera,
   onOrderLow,
   onPrices,
+  narrowing,
   selectedId = null,
   ticks,
   testID = 'inventory.list',
 }: PartListProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
-  const [text, setText] = useState('');
+  const { text, setText } = narrowing;
   // Pages scrolled to, for this search and filter; a new one starts from the first page.
   const [paging, setPaging] = useState({ key: '', pages: 1 });
   const [reloadNonce, setReloadNonce] = useState(0);

@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { MOVEMENT_RECORD } from '../src/inventory/constants.js';
 import { DEPOSIT_DOCUMENT_KIND } from '../src/money/constants.js';
 import { entryLink, type PartyEntry } from '../src/money/kas.js';
-import { CUSTOMER_RECORD_KIND } from '../src/repair/everywhere.js';
+import { BOOKING_RECORD_KIND, CUSTOMER_RECORD_KIND } from '../src/repair/everywhere.js';
 import { REPAIR_DOCUMENT_KIND } from '../src/repair/money-document.js';
 import { moneyParties } from '../src/repair/money-parties.js';
 import type { Place } from '../src/repair/place-map.js';
@@ -30,8 +30,8 @@ const runtimeOf = (modules: { repair?: Answers } & Record<string, unknown>): Rep
 
 const EVERYWHERE: readonly Place[] = [
   { key: 'sell', sections: ['history', 'customers'] },
-  { key: 'repair', sections: ['board'] },
-  { key: 'items', sections: ['stock', 'orders', 'transfers'] },
+  { key: 'repair', sections: ['board', 'bookings'] },
+  { key: 'items', sections: ['stock', 'orders', 'transfers', 'opname'] },
   { key: 'team', sections: ['pay'] },
 ];
 
@@ -72,6 +72,38 @@ describe('what opens a record', () => {
         { kind: SALES_DOCUMENT_KIND, id: 's-1', at: 7 },
       ]),
     );
+  });
+});
+
+describe('a record with no page of its own', () => {
+  test('a claim opens its sale on the day it sold, an answer its return', async () => {
+    const opened: unknown[] = [];
+    const { open } = recordOpener(
+      EVERYWHERE,
+      {
+        purchasing: port({ answeredReturn: [{ returnId: 'rt-1' }] }) as never,
+        sales: port({ claimedSale: [{ saleId: 's-1', soldAt: 3 }] }) as never,
+      },
+      (record) => opened.push(record),
+    );
+    open({ kind: MOVEMENT_RECORD.warranty, id: 'cl-1', at: 9 });
+    open({ kind: MOVEMENT_RECORD.returnReplaced, id: 'a-1', at: 9 });
+    open({ kind: MOVEMENT_RECORD.returnRefused, id: 'a-2', at: 9 });
+    await vi.waitFor(() => expect(opened).toHaveLength(3));
+    expect(opened).toEqual(
+      expect.arrayContaining([
+        { kind: SALES_DOCUMENT_KIND, id: 's-1', at: 3 },
+        { kind: MOVEMENT_RECORD.supplierReturn, id: 'rt-1', at: 9 },
+      ]),
+    );
+  });
+
+  test('a stock count and a booking open only where those sections show', () => {
+    const { kinds } = recordOpener(EVERYWHERE, {}, () => undefined);
+    expect(kinds).toEqual(expect.arrayContaining([MOVEMENT_RECORD.opname, BOOKING_RECORD_KIND]));
+    const board = recordOpener([{ key: 'repair', sections: ['board'] }], {}, () => undefined).kinds;
+    expect(board).not.toContain(BOOKING_RECORD_KIND);
+    expect(board).not.toContain(MOVEMENT_RECORD.opname);
   });
 });
 

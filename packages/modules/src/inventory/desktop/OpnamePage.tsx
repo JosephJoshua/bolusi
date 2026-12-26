@@ -49,6 +49,8 @@ export interface OpnamePageProps {
   readonly printer: DocumentPrinter | null;
   /** Opened from Perlu dicek: show the latest approved opname whose stock changes did not arrive. */
   readonly showUnapplied?: boolean;
+  /** One opname to open (an item's stock history). */
+  readonly openOpnameId?: string | undefined;
 }
 
 type View = 'current' | 'history';
@@ -57,11 +59,12 @@ export function OpnamePage({
   place,
   printer,
   showUnapplied = false,
+  openOpnameId,
 }: OpnamePageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [view, setView] = useState<View>('current');
-  const [openedId, setOpenedId] = useState<string | null>(null);
+  const [openedId, setOpenedId] = useState<string | null>(openOpnameId ?? null);
   useToastScope(openedId);
   const [starting, setStarting] = useState(false);
   const { say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
@@ -70,14 +73,17 @@ export function OpnamePage({
 
   const query = useInventoryQuery(
     async (rt) => {
-      const [current, history, categories] = await Promise.all([
+      const [current, history, categories, asked] = await Promise.all([
         rt.query('currentOpname', {}),
         rt.query('listOpnames', {}),
         rt.query('listCategories', { includeArchived: true }),
+        // The history holds the latest ones; the one asked for may be older.
+        openOpnameId === undefined ? null : rt.query('opnameSheet', { opnameId: openOpnameId }),
       ]);
       return {
         current: current.rows[0] ?? null,
         history: history.rows,
+        asked: asked?.rows[0]?.opname ?? null,
         categories: categories.rows,
         approvals: await readApprovals(
           rt,
@@ -114,8 +120,8 @@ export function OpnamePage({
   const opened =
     openedId === null
       ? null
-      : (loaded?.history.find((row) => row.id === openedId) ??
-        (current?.id === openedId ? current : null));
+      : ([current, loaded?.asked, ...(loaded?.history ?? [])].find((row) => row?.id === openedId) ??
+        null);
   // The open opname, unless the history was asked for; with none open, the history is the page.
   const showsCurrent = current !== null && view === 'current' && opened === null;
   const backToList: Crumb = {

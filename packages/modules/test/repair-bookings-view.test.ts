@@ -22,6 +22,7 @@ import {
   bookingMoveLabel,
   bookingTimeInText,
   bookingsCount,
+  customerBookings,
   listedBooking,
   owesMovedNews,
   proposeHint,
@@ -175,6 +176,24 @@ test('rows group under their day, said as people say it', () => {
   ]);
   expect(plain(bookingTimeInText(NOON + DAY, NOON))).toBe('besok jam 12.00');
   expect(plain(bookingTimeInText(NOON + 3 * DAY, NOON))).toBe('Jumat, 24 Jul jam 12.00');
+});
+
+test('a customer’s page lists what they still come for, by any number they are known under', () => {
+  const rows = [
+    booking({ id: 'theirs', customerPhone: '+6281344556601', customerName: 'Yo' }),
+    booking({ id: 'joined', customerPhone: '0821-3344-5566', at: NOON + DAY }),
+    booking({ id: 'gone', customerPhone: '+6281344556601', cancelledAt: NOON }),
+    booking({ id: 'missed', customerPhone: '+6281344556601', at: NOON - DAY }),
+    booking({ id: 'namesake', customerPhone: '+6285200001111' }),
+    booking({ id: 'numberless', customerPhone: null }),
+  ].map((row) => listedBooking(row, NOON, HOURS));
+  const shown = (...phones: (string | null)[]): string[] =>
+    customerBookings(
+      phones.map((phone) => ({ phone })),
+      rows,
+    ).map((row) => row.id);
+  expect(shown('0813-4455-6601', '+6282133445566', null)).toEqual(['theirs', 'joined']);
+  expect(shown(null)).toEqual([]);
 });
 
 describe('the WhatsApp message', () => {

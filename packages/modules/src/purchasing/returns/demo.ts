@@ -295,6 +295,15 @@ export function demoReturns(options: DemoReturnsOptions) {
           nextCursor: null,
         });
       },
+      answeredReturn: (input: Input) => {
+        const answer = [...settlements, ...undone.map((one) => one.answer)].find(
+          (one) => one.id === input['answerId'],
+        );
+        return Promise.resolve({
+          rows: answer === undefined ? [] : [{ returnId: answer.returnId }],
+          nextCursor: null,
+        });
+      },
       returnCredits: (input: Input) =>
         Promise.resolve({
           rows: credits

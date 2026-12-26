@@ -173,6 +173,26 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.intake')).toContainText('Yulianus Wenda');
     await check(`customer-servisan-${size}`);
 
+    // What a customer still comes for is on their page, and opens on Janji.
+    await page.getByTestId('desktop.everywhere').click();
+    await page.getByTestId('everywhere.field').fill('ester mandowen');
+    await page
+      .getByTestId('everywhere.group.repair.customers')
+      .locator('[data-testid^="everywhere.hit."]')
+      .first()
+      .click();
+    const coming = page.locator('[data-testid^="sales.desk.customers.pane.bookings.row."]');
+    await coming.scrollIntoViewIfNeeded();
+    await check(`customer-booking-${size}`);
+    await coming.click();
+    // Beside the list that holds it.
+    await expect(
+      page.getByTestId('repair.desk.bookings').getByRole('row').filter({ hasText: 'Ester' }),
+    ).toBeVisible();
+    await check(`booking-from-customer-${size}`);
+    await page.getByTestId('desktop.backTo').click();
+    await expect(coming).toBeVisible();
+
     // An item says which servisan waits for it, and opens it.
     await openPlace(page, 'Barang');
     await page.getByTestId('desktop.everywhere').click();

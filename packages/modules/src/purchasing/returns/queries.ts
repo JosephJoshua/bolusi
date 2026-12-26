@@ -297,6 +297,36 @@ export const getReturnQuery = {
   handler: getReturnHandler,
 } as const;
 
+// ── answeredReturn ─────────────────────────────────────────────────────────────────────────────
+
+export const answeredReturnInput = z.object({ answerId: z.string().min(1) }).strict();
+
+/** The return a supplier's answer belongs to, standing or undone since: an item's history names the answer. */
+export async function answeredReturnHandler(
+  input: z.output<typeof answeredReturnInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly returnId: string }>> {
+  for (const table of ['purchasingReturnSettlements', 'purchasingReturnUndone'] as const) {
+    const row = await qctx.db
+      .selectFrom(table)
+      .innerJoin('purchasingReturns as r', 'r.id', `${table}.returnId`)
+      .select('r.id as returnId')
+      .where(`${table}.id`, '=', input.answerId)
+      .where('r.tenantId', '=', qctx.tenantId)
+      .where('r.storeId', '=', qctx.storeId)
+      .executeTakeFirst();
+    if (row !== undefined) return { rows: [row], nextCursor: null };
+  }
+  return { rows: [], nextCursor: null };
+}
+
+export const answeredReturnQuery = {
+  name: 'answeredReturn',
+  permission: PURCHASING_PERMISSION.buy,
+  input: answeredReturnInput,
+  handler: answeredReturnHandler,
+} as const;
+
 // ── returnCredits ──────────────────────────────────────────────────────────────────────────────
 
 export interface ReturnCreditRow {

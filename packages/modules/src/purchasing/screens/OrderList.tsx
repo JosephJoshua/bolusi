@@ -31,6 +31,7 @@ import {
   dayFilterGroup,
   ListFilterStep,
   ListSearchBar,
+  type ListNarrowing,
   type OnFilterStep,
   pickedCount,
   useFilterStep,
@@ -94,6 +95,8 @@ export interface OrderListProps {
   readonly onNewOrder: () => void;
   /** "Buat pesanan dari Perlu dipesan": order drafts from the parts running low. */
   readonly onRestock?: (() => void) | undefined;
+  /** The words typed and choices picked, kept while a record opened from here is on screen. */
+  readonly narrowing: ListNarrowing;
   readonly onOpenBill: (billId: string) => void;
   readonly onNewBill: () => void;
   /** Open what the store owes a Gudang (Bayar ke Gudang), shown above the bills. */
@@ -138,6 +141,7 @@ export function OrderList({
   onOpenAllClaims,
   selectedId = null,
   onFilterStep,
+  narrowing,
   testID = 'purchasing.orders',
 }: OrderListProps): React.JSX.Element {
   const runtime = usePurchasingRuntime();
@@ -151,8 +155,7 @@ export function OrderList({
   const debts = useConsignmentDebts();
   const [pages, setPages] = useState(1);
   // One search, one choice of suppliers and of days across the views: switching view keeps what is looked for.
-  const [text, setText] = useState('');
-  const [picked, setPicked] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const { text, setText, picked, setPicked } = narrowing;
   const { open: filtering, show: showFilter, close: closeFilter } = useFilterStep(onFilterStep);
   // The day the list was read on: overdue counts from its start.
   const today = dayStart(Date.now());
@@ -348,7 +351,7 @@ export function OrderList({
   const pick = (next: BelanjaTab): void => {
     setPages(1);
     // A stage the other view cannot hold is dropped, so no hidden filter empties it.
-    setPicked((now) => ({ ...now, stages: [] }));
+    setPicked({ ...picked, stages: [] });
     onFilter(next);
   };
 

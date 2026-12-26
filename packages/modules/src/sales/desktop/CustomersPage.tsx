@@ -35,6 +35,7 @@ import { CalendarClock, MessageCircle, SearchX, Undo2, Users, Wrench, X } from '
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CopyablePhone } from '../../repair/desktop/parts.js';
+import { ComingBookings } from '../../repair/desktop/ComingBookings.js';
 import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
 import {
   ActionError,
@@ -854,6 +855,11 @@ function CustomerPane({
                       />
                     </FactGrid>
                   ) : null}
+                  <ComingBookings
+                    records={[row, ...row.joined]}
+                    now={Date.now}
+                    testId={`${pane}.bookings`}
+                  />
                   <PastRepairs
                     customerId={row.id}
                     ticketId=""

@@ -340,3 +340,39 @@ test('an order from their link is on the customer page, and back returns there',
   await tap(page, 'sales.quotes.quote.primary');
   await expect(page.getByTestId('sales.sell.checkout.quote').first()).toBeVisible();
 });
+
+test('what a customer still comes for is on their page, and back from it returns there', async ({
+  page,
+}) => {
+  await openList(page, 'owner');
+  await page.getByTestId('sales.customers.search.field').first().fill('ester');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  const coming = page.getByTestId(/^sales\.customers\.page\.bookings\.row\./).first();
+  await expect(coming).toContainText('iPhone 11');
+  await coming.scrollIntoViewIfNeeded();
+  await shoot(page, 'bookings');
+  await coming.click();
+  await expect(page.getByTestId('repair.bookings.booking').first()).toContainText('Ester Mandowen');
+  await shoot(page, 'booking');
+  await page
+    .getByTestId('repair.bookings.booking')
+    .getByRole('button', { name: 'Kembali' })
+    .first()
+    .click();
+  await expect(coming).toBeVisible();
+  // Opened from Janji itself, back shows Janji.
+  await page.getByTestId('sales.customers.page.back').first().click();
+  await page.getByTestId('shell-tabs.repair').filter({ visible: true }).click();
+  await expect(page.getByTestId('repair.bookings').first()).toBeVisible();
+  await tap(page, 'repair.bookings.filter.upcoming');
+  await page.getByTestId('repair.bookings.row.b-5').first().click();
+  await page
+    .getByTestId('repair.bookings.booking')
+    .getByRole('button', { name: 'Kembali' })
+    .first()
+    .click();
+  await expect(page.getByTestId('repair.bookings.row.b-5').first()).toBeVisible();
+});

@@ -65,6 +65,9 @@ test('an item sent to another store opens its Kiriman from the history', async (
   await sent.click();
   await expect(page.getByTestId('inventory.transfer.stage').first()).toBeVisible();
   await shoot(page, 'transfer');
+  // Back returns to the item, not to the Kiriman list.
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await expect(sent).toBeVisible();
 });
 
 test('a quote short of stock opens the item, and an item says which servisan waits for it', async ({

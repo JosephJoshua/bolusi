@@ -7,7 +7,11 @@ import { formatDay, joinFactsWhole, t, translateErrorCode } from '@bolusi/i18n';
 import { AppShell, Button, List, type ListState } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
-import { ListSearchBar, useRowsShown } from '../../../screen-kit/screens/list-tools.js';
+import {
+  ListSearchBar,
+  useRowsShown,
+  type ListNarrowing,
+} from '../../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { RecordRow } from '../../../screen-kit/screens/record-row.js';
 import { useShopSynonyms } from '../../../screen-kit/shop-words.js';
@@ -34,6 +38,8 @@ export interface RequestListProps {
   readonly onView: (view: KirimanView) => void;
   readonly onOpen: (requestId: string) => void;
   readonly onAsk: () => void;
+  /** The words typed and choices picked, kept while a record opened from here is on screen. */
+  readonly narrowing: ListNarrowing;
   /** The request open beside the list on a wide screen. */
   readonly selectedId?: string | null | undefined;
   readonly testID?: string | undefined;
@@ -52,6 +58,7 @@ export function RequestList({
   onView,
   onOpen,
   onAsk,
+  narrowing,
   selectedId = null,
   testID = 'inventory.requests',
 }: RequestListProps): React.JSX.Element {
@@ -60,7 +67,7 @@ export function RequestList({
   const stores = useStores();
   const synonyms = useShopSynonyms();
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [text, setText] = useState('');
+  const { text, setText } = narrowing;
   const query = useStockRequests(reloadNonce);
   const { limit, more } = useRowsShown(text);
   const all = useMemo(

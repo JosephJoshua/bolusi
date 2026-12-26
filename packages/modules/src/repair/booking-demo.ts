@@ -296,7 +296,8 @@ function seedBookings(now: number, neededPart: BookingRow['part']): BookingRow[]
     seed(
       'b-5',
       at(3, 9),
-      ['Dorkas Mambrasar', '+6285244110905'],
+      // Has had a servisan here (demo.tsx), so it shows on her customer page too.
+      ['Ester Mandowen', '+6282133445566'],
       ['Apple', 'iPhone 11'],
       [battery],
       'Kesehatan baterai tinggal 71%',

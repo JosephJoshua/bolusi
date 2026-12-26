@@ -510,6 +510,8 @@ const WATCHED: Readonly<Record<string, Read>> = {
   listReturns: { of, query: 'listReturns', input: () => all },
   'listReturns, all': { of, query: 'listReturns', input: () => ({ ...all, filter: 'all' }) },
   getReturn: one('getReturn', 'returnId', 'returned', 'returnId'),
+  'answeredReturn, undone since': one('answeredReturn', 'answerId', 'one refused', 'settlementId'),
+  'answeredReturn, standing': one('answeredReturn', 'answerId', 'one credited', 'settlementId'),
   returnCredits: one('returnCredits', 'returnId', 'returned', 'returnId'),
   returnShipping: one('returnShipping', 'returnId', 'returned', 'returnId'),
   claimable: { of, query: 'claimable' },

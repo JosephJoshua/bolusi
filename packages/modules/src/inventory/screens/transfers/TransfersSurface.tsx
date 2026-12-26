@@ -15,7 +15,7 @@ import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { DiscardGuard, PlaceStep } from '../../../screen-kit/index.js';
-import { useListFilterStep } from '../../../screen-kit/screens/list-tools.js';
+import { useListFilterStep, useListNarrowing } from '../../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
 import {
@@ -117,6 +117,8 @@ export function TransfersSurface({
     }
   });
   const filterStep = useListFilterStep();
+  const narrowing = useListNarrowing();
+  const requestsNarrowing = useListNarrowing();
   useToastScope(shownTransfer(view));
   const [listView, setListView] = useState<KirimanView>('open');
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
@@ -248,6 +250,7 @@ export function TransfersSurface({
       <RequestList
         chrome={chrome}
         place={place}
+        narrowing={requestsNarrowing}
         onView={setListView}
         onOpen={(requestId) => {
           if (requestId !== openId) openRequest(requestId);
@@ -262,6 +265,7 @@ export function TransfersSurface({
       <TransferList
         chrome={chrome}
         onFilterStep={filterStep.onStep}
+        narrowing={narrowing}
         filter={listView}
         onFilter={setListView}
         place={place}

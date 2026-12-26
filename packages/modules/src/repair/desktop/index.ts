@@ -91,6 +91,7 @@ export type { BoardView, IntakeDraft } from '../flows.js';
 export { EverywhereDialog } from '../../screen-kit/desktop/everywhere.js';
 export { overlayOpen } from '../../screen-kit/desktop/index.js';
 export {
+  BOOKING_RECORD_KIND,
   CUSTOMER_RECORD_KIND,
   customerCardHit,
   customerSearchSources,

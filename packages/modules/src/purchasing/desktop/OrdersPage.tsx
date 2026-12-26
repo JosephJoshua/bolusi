@@ -128,6 +128,8 @@ export interface OrdersPageProps {
   readonly openOrderId?: string | undefined;
   /** A new order filled in by Tanya AI: the order form opens on it, to check and place. */
   readonly newOrder?: OrderDraft | undefined;
+  /** A supplier's parts ready to claim to open on Retur, by `ClaimGroup.key` (Perlu dicek). */
+  readonly openClaimsOf?: string | undefined;
   /** A return to a supplier to open beside Retur (an item's stock history). */
   readonly openReturnId?: string | undefined;
   /** A supplier's bill to open beside Tagihan (a card in the chat). */
@@ -147,6 +149,7 @@ export function OrdersPage({
   openOrderId,
   newOrder,
   openSupplierId,
+  openClaimsOf,
   openReturnId,
   openBillId,
   restock = false,
@@ -540,6 +543,7 @@ export function OrdersPage({
                   <ClaimsPanel
                     key={reloadNonce}
                     openRecord={openClaimRecord}
+                    openGroup={openClaimsOf}
                     onMakeReturn={(draft) => {
                       setReturnStart(draft);
                       setTask('newReturn');

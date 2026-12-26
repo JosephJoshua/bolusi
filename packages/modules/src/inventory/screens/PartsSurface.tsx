@@ -11,6 +11,7 @@ import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { leaveStep } from '../../screen-kit/screens/leave-step.js';
+import { useListNarrowing } from '../../screen-kit/screens/list-tools.js';
 import {
   type BulkRefusal,
   type BulkRow,
@@ -162,6 +163,7 @@ function PartsViews({
   useToastScope(shownPart(view));
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
+  const narrowing = useListNarrowing();
   const labels = useLabelsHere();
   const priceList = usePriceSheetList();
   const { say: sayLabels } = useDoneNote();
@@ -292,6 +294,7 @@ function PartsViews({
       : undefined;
   const list = (
     <PartList
+      narrowing={narrowing}
       chrome={chrome}
       filter={filter}
       onOpenFilters={() => setView({ kind: 'filter' })}

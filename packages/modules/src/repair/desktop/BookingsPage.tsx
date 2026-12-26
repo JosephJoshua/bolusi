@@ -91,7 +91,7 @@ const BRIEF = new Set(['time', 'customer', 'act']);
 export interface BookingsPageProps {
   readonly trail: readonly Crumb[];
   readonly now: () => number;
-  /** The booking open at first, from its notification. */
+  /** The booking open at first (its notification, its customer's page). */
   readonly bookingId?: string | undefined;
   /** "Terima HP": the intake filled in from the booking. Absent on a store visit. */
   readonly onArrive?: ((draft: IntakeDraft) => void) | undefined;
@@ -110,7 +110,7 @@ export function BookingsPage({
   onArrive,
   onOpenTicket,
 }: BookingsPageProps): React.JSX.Element {
-  const bookings = useBookings(now);
+  const bookings = useBookings(now, bookingId);
   const { filter, canBook } = bookings;
   const [selected, setSelected] = useState<string | null>(bookingId ?? null);
   /** The booking just moved and its new hour, until its customer is told. */
@@ -187,8 +187,8 @@ export function BookingsPage({
       meta: { track: '170px' },
       cell: ({ row: { original } }) => (
         <span className="flex flex-col items-start gap-1">
-          <Flag flag={bookingFlag(original)} />
-          <Flag flag={bookingPartFlag(original, 'row')} />
+          <BookingFlagChip flag={bookingFlag(original)} />
+          <BookingFlagChip flag={bookingPartFlag(original, 'row')} />
         </span>
       ),
     },
@@ -394,7 +394,11 @@ const MOVE_ICON = {
 
 const FLAG_ICON = { clock: Clock, check: Check, close: X, warning: TriangleAlert } as const;
 
-function Flag({ flag }: { readonly flag: BookingFlag | null }): React.JSX.Element | null {
+export function BookingFlagChip({
+  flag,
+}: {
+  readonly flag: BookingFlag | null;
+}): React.JSX.Element | null {
   return flag === null ? null : (
     <Chip label={flag.text} icon={FLAG_ICON[flag.icon]} tone={flag.tone} />
   );
@@ -540,7 +544,7 @@ function BookingPane({
               <ActionError errorCode={view.runner.errorCode} onDismiss={view.runner.clearError} />
               {flag === null ? null : (
                 <div className="flex">
-                  <Flag flag={flag} />
+                  <BookingFlagChip flag={flag} />
                 </div>
               )}
               {moves.lead === null ? null : (
@@ -596,7 +600,7 @@ function BookingPane({
               </FactGrid>
               {row.partStanding === null ? null : (
                 <div className="-mt-2 flex flex-col items-start gap-2">
-                  <Flag flag={bookingPartFlag(row, 'page')} />
+                  <BookingFlagChip flag={bookingPartFlag(row, 'page')} />
                   {view.part.hint === null ? null : (
                     <p className="text-small text-text-muted">{view.part.hint}</p>
                   )}

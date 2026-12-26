@@ -114,8 +114,10 @@ export interface BookingsSurfaceProps {
   readonly onArrive: (draft: IntakeDraft) => void;
   /** The servisan a booking became. */
   readonly onOpenTicket: (ticketId: string) => void;
-  /** A booking to open, from its notification: a new `nonce` for each tap. */
+  /** A booking to open (its notification, its customer's page): a new `nonce` for each ask. */
   readonly openBooking?: { readonly nonce: number; readonly bookingId: string } | null | undefined;
+  /** Backing out of the booking `openBooking` asked for: the shell goes back to where it was asked. */
+  readonly onReturn?: (() => void) | undefined;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID?: string | undefined;
@@ -130,6 +132,7 @@ export function BookingsSurface({
   onArrive,
   onOpenTicket,
   openBooking = null,
+  onReturn,
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
   testID = 'repair.bookings',
@@ -144,6 +147,21 @@ export function BookingsSurface({
     setOpened(openBooking);
     setStep(opensAt(openBooking));
   }
+  // The booking another place asked for, until it closes.
+  const asked = useRef<string | null>(null);
+  const askedNonce = openBooking?.nonce;
+  useEffect(() => {
+    asked.current = openBooking?.bookingId ?? null;
+  }, [askedNonce]);
+  const closeBooking = useCallback(
+    (bookingId: string): void => {
+      setStep({ kind: 'list' });
+      const returns = asked.current === bookingId;
+      asked.current = null;
+      if (returns) onReturn?.();
+    },
+    [onReturn],
+  );
   const guardRef = useRef<DiscardGuard | null>(null);
   const formBackRef = useRef<(() => boolean) | null>(null);
   const registerFormBack = useCallback((back: (() => boolean) | null): void => {
@@ -157,12 +175,14 @@ export function BookingsSurface({
     [onRegisterDiscardGuard],
   );
   const stepBack = useCallback((): void => {
-    setStep(
-      (step.kind === 'form' || step.kind === 'propose') && step.booking !== null
-        ? { kind: 'booking', bookingId: step.booking.id }
-        : { kind: 'list' },
-    );
-  }, [step]);
+    if (step.kind === 'booking') closeBooking(step.bookingId);
+    else
+      setStep(
+        (step.kind === 'form' || step.kind === 'propose') && step.booking !== null
+          ? { kind: 'booking', bookingId: step.booking.id }
+          : { kind: 'list' },
+      );
+  }, [step, closeBooking]);
   useEffect(() => {
     if (step.kind === 'list') {
       onRegisterPlaceStep?.(null);
@@ -233,7 +253,7 @@ export function BookingsSurface({
         onOpenTicket={onOpenTicket}
         onChange={(booking) => setStep({ kind: 'form', booking })}
         onPropose={(booking) => setStep({ kind: 'propose', booking })}
-        onBack={() => setStep({ kind: 'list' })}
+        onBack={() => closeBooking(step.bookingId)}
         onRegisterStepBack={registerFormBack}
         testID={`${testID}.booking`}
       />

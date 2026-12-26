@@ -464,6 +464,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   cashRounding: { of, query: 'cashRounding' },
   pakets: { of, query: 'pakets' },
   'pakets, taken off too': { of, query: 'pakets', input: () => ({ withArchived: true }) },
+  claimedSale: {
+    of,
+    query: 'claimedSale',
+    input: (_, s) => s['claimed'] && { claimId: s['claimed'].claimId },
+  },
   salesByNumber: {
     of,
     query: 'salesByNumber',

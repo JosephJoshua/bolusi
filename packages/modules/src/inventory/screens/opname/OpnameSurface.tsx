@@ -73,12 +73,13 @@ export interface OpnameSurfaceProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   /**
    * Another place asks to show an opname from Perlu dicek: the open one waiting on its approver, or
-   * the latest approved one whose stock changes did not all arrive.
+   * the latest approved one whose stock changes did not all arrive. A part's stock history asks for
+   * the one it names.
    */
   readonly show?: PlaceOpen<OpnameShow> | null | undefined;
 }
 
-export type OpnameShow = 'waiting' | 'unapplied';
+export type OpnameShow = 'waiting' | 'unapplied' | { readonly opnameId: string };
 
 /** The count a view is about, which its toasts stay with. */
 function shownOpname(view: View): string | null {
@@ -129,13 +130,15 @@ export function OpnameSurface({
   usePlaceOpen(show, (which) => {
     const found =
       which === 'waiting'
-        ? runtime.query('currentOpname', {}).then((page) => page.rows[0])
-        : runtime
-            .query('listOpnames', {})
-            .then((page) => page.rows.find((row) => row.unapplied > 0));
-    void found.then((opname) => {
+        ? runtime.query('currentOpname', {}).then((page) => page.rows[0]?.id)
+        : which === 'unapplied'
+          ? runtime
+              .query('listOpnames', {})
+              .then((page) => page.rows.find((row) => row.unapplied > 0)?.id)
+          : Promise.resolve(which.opnameId);
+    void found.then((opnameId) => {
       const go = (): void =>
-        opname === undefined ? setView({ kind: 'list' }) : openOpname(opname.id);
+        opnameId === undefined ? setView({ kind: 'list' }) : openOpname(opnameId);
       const guard = guardRef.current;
       if (guard === null) go();
       else guard(go);

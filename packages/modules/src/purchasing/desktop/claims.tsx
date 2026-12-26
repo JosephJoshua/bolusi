@@ -109,14 +109,17 @@ function ClaimGroupButton({
 export function ClaimsPanel({
   onMakeReturn,
   openRecord,
+  openGroup = null,
 }: {
+  /** The supplier's parts to open first, by `ClaimGroup.key` (Perlu dicek). */
+  readonly openGroup?: string | null | undefined;
   /** Opens the return dialog filled in for a supplier's lots. */
   readonly onMakeReturn: (draft: ReturnDraft) => void;
   readonly openRecord?: RecordOpener | undefined;
 }): React.JSX.Element | null {
   const query = useClaimable();
   const [now] = useState(() => Date.now());
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(openGroup);
   const [listing, setListing] = useState(false);
   if (query.status !== 'ready' || query.data.length === 0) return null;
   const groups = query.data;
