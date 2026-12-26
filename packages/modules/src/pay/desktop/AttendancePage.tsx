@@ -160,6 +160,7 @@ function ClockToday({
         clock.done ? 'pay.clock.close' : next === 'in' ? 'pay.clock.in' : 'pay.clock.out',
       )}
       onSubmit={clock.done ? onClose : clock.clock}
+      nothingToKeep={clock.done}
       submitDisabled={phase !== 'idle' || today.status !== 'ready'}
       hint={phase === 'locating' ? tpay('pay.clock.locating') : null}
       summary={

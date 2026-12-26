@@ -64,14 +64,16 @@ test('someone who left stays listed, marked, while their kasbon is owed', async 
   await openPay(page, 'owner');
   const row = page.getByTestId('pay.list.row.u-yohan');
   await expect(row).toBeVisible();
-  await expect(page.getByTestId('pay.list.row.u-yohan.former.label')).toHaveText('Nonaktif');
+  await expect(page.getByTestId('pay.list.row.u-yohan.former.label')).toHaveText(
+    'Tidak di toko ini',
+  );
   await row.scrollIntoViewIfNeeded();
   await shoot(page, '01b-list-former');
   await row.click();
   await expect(page.getByTestId('pay.person.kasbon')).toBeVisible();
   // Their name leads, marked; their terms are no longer set (the server refuses them anyway).
   await expect(page.getByTestId('pay.person.title')).toHaveText('Yohan Tabuni');
-  await expect(page.getByTestId('pay.person.former.label')).toHaveText('Nonaktif');
+  await expect(page.getByTestId('pay.person.former.label')).toHaveText('Tidak di toko ini');
   await expect(page.getByTestId('pay.person.setTerms')).toHaveCount(0);
   await shoot(page, '02b-former-person');
   // The owner settles what a leaver still owes here, as on the PC: paid back or written off.
