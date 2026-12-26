@@ -46,6 +46,7 @@ import {
   MONEY_PERMISSION,
   paymentAccountIdOf,
   SYSTEM_ACCOUNT,
+  movesNoStoreMoney,
 } from '../money/constants.js';
 import type { PayoutKind } from '../money/payouts.js';
 import {
@@ -218,7 +219,7 @@ export async function requirePayAccount(
   account: string,
   direction: 'out' | 'in',
 ): Promise<void> {
-  if (account === SYSTEM_ACCOUNT.ownerCapital || account === SYSTEM_ACCOUNT.openingBalance) {
+  if (movesNoStoreMoney(account)) {
     if (
       direction === 'out' &&
       (await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))

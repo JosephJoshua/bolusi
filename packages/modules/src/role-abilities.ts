@@ -168,6 +168,8 @@ export const ROLE_ABILITY_GROUPS = [
       { id: 'aiAsk', permissionIds: [PLATFORM_PERMISSION.aiAsk] },
       // Beranda's figures need no AI: owners and managers keep it with AI off (Joseph 2026-12-09).
       { id: 'overview', permissionIds: [PLATFORM_PERMISSION.viewOverview] },
+      // Laporan's bookkeeping, for the accountant: nothing else of the store (Joseph 2026-12-26).
+      { id: 'booksRead', permissionIds: [PLATFORM_PERMISSION.readBooks] },
       // An announcement asks every reader to confirm it: owners and managers by default.
       { id: 'chatAnnounce', permissionIds: [PLATFORM_PERMISSION.chatAnnounce] },
     ],
@@ -242,6 +244,7 @@ export const PRESET_ROLE_ABILITIES = {
     'overview',
     'chatAnnounce',
   ],
+  accountant: ['booksRead'],
   staff: ['notes'],
 } as const satisfies Record<string, readonly RoleAbilityId[]>;
 
@@ -412,6 +415,7 @@ export function normalizeRolePermissions(
  * without every module; `riskyAbilities(ALL_MODULES)` must give exactly these (role-abilities.test).
  */
 export const RISKY_ABILITIES: ReadonlySet<string> = new Set<RoleAbilityId>([
+  'booksRead',
   'repairPrice',
   'repairDiscount',
   'repairCancel',

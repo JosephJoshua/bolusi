@@ -512,6 +512,7 @@ const source = {
           cashier: 'Menerima dan menyerahkan HP, menjual barang, dan memegang kas',
           technician: 'Mengerjakan servisan, termasuk foto sebelum dan sesudah',
           manager: 'Pekerjaan kasir dan teknisi, ditambah diskon dan pengembalian dana terbatas',
+          accountant: 'Hanya membaca laporan, jurnal, dan pajak toko tempatnya bekerja',
           staff: 'Hanya menulis catatan',
           storeOwner:
             'Semua pekerjaan toko, termasuk mengatur karyawan, diskon, dan pembatalan servisan',
@@ -927,6 +928,8 @@ const source = {
           aiAskHint: 'Tanya angka usaha dari kuota AI',
           overview: 'Beranda',
           overviewHint: 'Melihat angka usaha tanpa AI',
+          booksRead: 'Baca pembukuan',
+          booksReadHint: 'Laba rugi, neraca, jurnal dan pajak, dengan gaji sebagai satu total',
           chatAnnounce: 'Kirim pengumuman di Chat',
           chatAnnounceHint: 'Pesan yang ditandai pembaca dengan “Sudah dibaca”',
         },
@@ -2267,7 +2270,7 @@ const source = {
             general:
               'Bentuk usaha ini menggunakan tarif PPh umum, yang dihitung dari laba setahun. Di sini hanya omzetnya.',
             omzet:
-              'Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko.',
+              'Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko, sebelum diskon.',
           },
         },
         busiest: 'Paling ramai pukul {hour}.',
@@ -3118,6 +3121,7 @@ const source = {
       cashier: { name: 'Kasir' },
       technician: { name: 'Teknisi' },
       manager: { name: 'Manajer' },
+      accountant: { name: 'Akuntan' },
     },
   },
 };
@@ -3657,6 +3661,7 @@ export const resources = {
             cashier: 'Take in and hand back devices, sell items and run the cash drawer',
             technician: 'Work on repairs, including before and after photos',
             manager: 'Cashier and technician work, plus limited discounts and refunds',
+            accountant: 'Only reads the reports, journal and tax of the stores they work at',
             staff: 'Notes only',
             storeOwner:
               'Everything in the store, including staff, discounts and cancelling repairs',
@@ -4079,6 +4084,8 @@ export const resources = {
             aiAskHint: 'Questions about the business’s figures, using the AI budget',
             overview: 'Beranda',
             overviewHint: 'The business’s figures they may read, without AI',
+            booksRead: 'Read the books',
+            booksReadHint: 'Profit, balance, journal and tax, with pay as one total',
             chatAnnounce: 'Send announcements in Chat',
             chatAnnounceHint: 'A message each reader confirms with “Sudah dibaca”',
           },
@@ -5431,7 +5438,8 @@ export const resources = {
               final: 'PPh final is 0.5% of turnover, paid by the 15th of the next month.',
               general:
                 'This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.',
-              omzet: 'Turnover is repair income, goods sold and other income from every store.',
+              omzet:
+                'Turnover is repair income, goods sold and other income from every store, before discounts.',
             },
           },
           busiest: 'Busiest at {hour}.',
@@ -6292,6 +6300,7 @@ export const resources = {
         cashier: { name: 'Cashier' },
         technician: { name: 'Technician' },
         manager: { name: 'Manager' },
+        accountant: { name: 'Accountant' },
       },
     },
   },

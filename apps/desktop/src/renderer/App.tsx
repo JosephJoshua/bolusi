@@ -1317,6 +1317,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     };
   }, [person, capture, visit]);
   const demoAssistant = useMemo(() => createDemoAssistantControls(), []);
+  const demoBooks = useMemo(() => createDemoAssistantControls({ booksOnly: true }), []);
   const demoChat = useMemo(
     () => createDemoChatController(demoChatState(Date.now()), () => Date.now()),
     [],
@@ -1388,12 +1389,19 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
           chatVoices={DEMO_CHAT_VOICES}
           chatFiles={DEMO_CHAT_FILES}
           assistant={
-            person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF
+            person.role === 'counter' ||
+            person.role === 'technician' ||
+            person.role === 'accountant' ||
+            DEMO_AI_OFF
               ? undefined
               : demoAssistant
           }
           overview={
-            person.role === 'counter' || person.role === 'technician' ? undefined : demoAssistant
+            person.role === 'counter' || person.role === 'technician'
+              ? undefined
+              : person.role === 'accountant'
+                ? demoBooks
+                : demoAssistant
           }
         />
         {decision.prompt}
