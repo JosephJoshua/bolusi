@@ -737,9 +737,9 @@ export function ReceiveDebtStep({
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
-  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
+  const { receipt, notice, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
   const { entry, inputs, qris } = receipt;
-  const heading = debtsHeading(balances);
+  const heading = debtsHeading(receipt.debts.length > 0 ? receipt.debts : balances);
   const leave = useStepLeave(
     receipt.dirty && !receipt.paidByQr,
     {
@@ -791,6 +791,9 @@ export function ReceiveDebtStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {notice === null ? null : (
+        <Banner variant="warning" message={notice} testID={`${testID}.changed`} />
+      )}
       <Text style={styles.heading}>{heading.title}</Text>
       {heading.detail === null ? null : <Text style={styles.muted}>{heading.detail}</Text>}
       <View style={styles.sum}>

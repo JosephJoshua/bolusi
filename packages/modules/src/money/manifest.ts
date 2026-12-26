@@ -32,6 +32,8 @@ import {
   moveBankMoneyHandler,
   moveCashHandler,
   moveCashInput,
+  receiveDebtsHandler,
+  receiveDebtsInput,
   receivePaymentsHandler,
   receivePaymentsInput,
   reduceChargeHandler,
@@ -261,6 +263,11 @@ function moneyManifest(
         permission: MONEY_PERMISSION.receive,
         input: receivePaymentsInput,
         handler: receivePaymentsHandler,
+      },
+      receiveDebts: {
+        permission: MONEY_PERMISSION.receive,
+        input: receiveDebtsInput,
+        handler: receiveDebtsHandler,
       },
       voidPayment: {
         permission: MONEY_PERMISSION.voidPayment,

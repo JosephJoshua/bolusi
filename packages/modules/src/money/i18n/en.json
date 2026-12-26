@@ -321,7 +321,9 @@
     "saveEmpty": "Take payment",
     "hint": "Enter what was paid, up to what is left.",
     "waitQr": "Wait for the customer to pay the QR.",
-    "several": "{count} bills: {labels}"
+    "several": "{count} bills: {labels}",
+    "changed": "The bill changed. Unpaid now: {amount}. Check the amount again.",
+    "settled": "This bill is already paid."
   },
   "discard": {
     "title": "Leave without saving?",

@@ -372,6 +372,24 @@ export function receivePaymentsHandler(
   return { ops, result: { entryIds: ops.map((op) => op.entityId) } };
 }
 
+export const receiveDebtsInput = z
+  .object({ receipts: z.array(receivePaymentsInput).min(1).max(500) })
+  .strict();
+
+/**
+ * One payment over several of a customer's debts, recorded as one: all of it is saved or none, so
+ * trying again after a refusal never takes the first debt's part twice.
+ */
+export function receiveDebtsHandler(
+  input: z.output<typeof receiveDebtsInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ entryIds: string[] }> {
+  const ops = input.receipts.flatMap(({ document, payments }) =>
+    payments.map((payment) => paymentOp(ctx, document, payment)),
+  );
+  return { ops, result: { entryIds: ops.map((op) => op.entityId) } };
+}
+
 export const voidPaymentInput = z.object({ entryId: zUuid, reason: zReason }).strict();
 
 export function voidPaymentHandler(

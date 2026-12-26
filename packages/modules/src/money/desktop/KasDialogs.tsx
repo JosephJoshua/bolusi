@@ -627,10 +627,10 @@ export function ReceiveDebtDialog({
   readonly onAsked?: (() => void) | undefined;
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
-  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
+  const { receipt, notice, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
   const { entry, inputs, qris } = receipt;
   const balance = balances[0]!;
-  const heading = debtsHeading(balances);
+  const heading = debtsHeading(receipt.debts.length > 0 ? receipt.debts : balances);
   // An owner lowers the bill over this dialog, so what was typed here waits underneath.
   const [reducing, setReducing] = useState(false);
   const testId = 'money.desk.receive';
@@ -652,6 +652,11 @@ export function ReceiveDebtDialog({
         size="md"
         testId={testId}
       >
+        {notice === null ? null : (
+          <div data-testid={`${testId}.changed`}>
+            <Banner tone="warning" message={notice} />
+          </div>
+        )}
         <div className="rounded-sm bg-surface-alt p-3">
           <AmountLine
             label={tm('money.receive.owed')}

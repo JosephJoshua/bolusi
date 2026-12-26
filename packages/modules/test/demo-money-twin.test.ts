@@ -434,6 +434,20 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     const all = await w.purchasing('owner').query('paymentSources', {});
     return new Told(all.rows.filter((row) => row.name === 'BCA pusat').length);
   },
+  'one payment over several bills': (w) =>
+    w.money('counter').run('receiveDebts', {
+      receipts: [10_000, 5_000].map((amount) => ({
+        document: w.ticket,
+        payments: [{ account: 'cash', amount }],
+      })),
+    }),
+  'one payment over several bills, the last of them refused': (w) =>
+    w.money('counter').run('receiveDebts', {
+      receipts: ['cash', `account:${NOBODY}`].map((account) => ({
+        document: w.ticket,
+        payments: [{ account, amount: 10_000, reference: '123' }],
+      })),
+    }),
   'money through an account for another store only': async (w) => {
     const { accountId } = await elsewhere(w);
     return w.money('counter').run('receivePayments', {

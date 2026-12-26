@@ -777,6 +777,34 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     return { expected: cashNow(ref), counts, untouched };
   };
 
+  /** A customer pays on one document: its payments, by id. */
+  const receive = (input: Input): string[] => {
+    const doc = input['document'] as { kind: string; id: string; label: string };
+    const entryIds: string[] = [];
+    for (const payment of input['payments'] as readonly {
+      readonly account: string;
+      readonly amount: number;
+      readonly reference?: string | null;
+      readonly tendered?: number | null;
+    }[]) {
+      const entry = add({
+        kind: 'payment_received',
+        account: payment.account,
+        amount: payment.amount,
+        reference: payment.reference ?? null,
+        tendered: payment.tendered ?? null,
+        documentKind: doc.kind,
+        documentId: doc.id,
+        documentLabel: doc.label,
+      });
+      const customerId = options.customerOf?.(doc.id) ?? null;
+      if (payment.account === SYSTEM_ACCOUNT.customerDeposits && customerId !== null) {
+        spentFrom.set(entry, customerId);
+      }
+      entryIds.push(entry);
+    }
+    return entryIds;
+  };
   const openBalances = (): OpenBalanceRow[] => {
     const byDocument = new Map<string, OpenBalanceRow>();
     for (const e of entries) {
@@ -1864,33 +1892,12 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           });
           return Promise.resolve({ entryId });
         }
-        case 'receivePayments': {
-          const doc = input['document'] as { kind: string; id: string; label: string };
-          const entryIds: string[] = [];
-          for (const payment of input['payments'] as readonly {
-            readonly account: string;
-            readonly amount: number;
-            readonly reference?: string | null;
-            readonly tendered?: number | null;
-          }[]) {
-            const entry = add({
-              kind: 'payment_received',
-              account: payment.account,
-              amount: payment.amount,
-              reference: payment.reference ?? null,
-              tendered: payment.tendered ?? null,
-              documentKind: doc.kind,
-              documentId: doc.id,
-              documentLabel: doc.label,
-            });
-            const customerId = options.customerOf?.(doc.id) ?? null;
-            if (payment.account === SYSTEM_ACCOUNT.customerDeposits && customerId !== null) {
-              spentFrom.set(entry, customerId);
-            }
-            entryIds.push(entry);
-          }
-          return Promise.resolve({ entryIds });
-        }
+        case 'receivePayments':
+          return Promise.resolve({ entryIds: receive(input) });
+        case 'receiveDebts':
+          return Promise.resolve({
+            entryIds: (input['receipts'] as readonly Input[]).flatMap(receive),
+          });
         case 'refund': {
           // As refundHandler: an owner giving back beyond the overpayment lowers the bill first.
           const doc = input['document'] as MoneyDocument;

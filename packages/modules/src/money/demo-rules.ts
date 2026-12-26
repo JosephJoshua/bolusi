@@ -903,6 +903,9 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
       return adjustCash(book, input);
     case 'receivePayments':
       return receivePayments(book, input);
+    case 'receiveDebts':
+      for (const receipt of input['receipts'] as readonly Input[]) receivePayments(book, receipt);
+      return;
     case 'voidPayment':
       return voidEntry(book, input, 'payment_received', 'paymentNotFound');
     case 'voidCashMove':
