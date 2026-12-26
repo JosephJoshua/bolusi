@@ -249,7 +249,7 @@ async function returnable(
         left: await stillBilled(db, scope.storeId, input.saleId),
         lines,
         pakets: await salePaketsWithItems(sales, scope.tenantId, input.saleId, sale.soldAt, lines),
-        swaps: await saleSwaps(sales, scope.tenantId, input.saleId),
+        swaps: await saleSwaps(sales, scope, input.saleId),
       },
       before.pieces,
       input.lines,

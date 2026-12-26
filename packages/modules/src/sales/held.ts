@@ -1,5 +1,5 @@
 // How a held cart reads in the list, the same on the phone and the PC.
-import { formatDayTimeInText, formatTime } from '@bolusi/i18n';
+import { formatDayTimeInText, formatNumber, formatTime } from '@bolusi/i18n';
 
 import { cartPieces, type CartDraft } from './cart-draft.js';
 import { tsales } from './i18n.js';
@@ -12,7 +12,7 @@ import { dayOf } from '../screen-kit/days.js';
  */
 export function heldLines(cart: CartDraft): { readonly title: string; readonly detail: string } {
   const names = cart.lines.map((line) => line.name).join(', ');
-  const pieces = cartPieces(cart);
+  const pieces = formatNumber(cartPieces(cart));
   return cart.customer === null
     ? { title: names, detail: tsales('sales.sell.cartSummary', { pieces }) }
     : { title: cart.customer.name, detail: tsales('sales.held.summary', { pieces, names }) };

@@ -50,6 +50,7 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   accountClosed: 'loss',
   refundedUnheard: 'loss',
   takenOffTwice: 'loss',
+  refundedTooMuch: 'loss',
   outsideJobMissing: 'loss',
   nota: 'loss',
   stock: 'loss',

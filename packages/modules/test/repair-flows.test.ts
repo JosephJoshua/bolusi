@@ -1495,6 +1495,7 @@ describe('asking an owner instead', () => {
     expect(payLaterAccess({ ...base, requests: [row('approved', 100_000)] })).toEqual({
       kind: 'permitted',
       by: 'Bu Maria',
+      payNow: 0,
     });
     // Approved for less than is due now (the price went up): asked again.
     expect(payLaterAccess({ ...base, requests: [row('approved', 90_000)] }).kind).toBe('ask');
@@ -1504,12 +1505,41 @@ describe('asking an owner instead', () => {
     ).toBe('ask');
     expect(payLaterAccess({ ...base, requests: [row('waiting', 100_000)] })).toEqual({
       kind: 'waiting',
+      payNow: 0,
+      short: false,
+    });
+    // Asked with part paid now: it covers the rest only while that part is paid.
+    const total = 150_000;
+    const asked = row('waiting', 100_000, { mine: true });
+    expect(payLaterAccess({ ...base, total, requests: [asked] })).toMatchObject({
+      kind: 'waiting',
+      payNow: 50_000,
+    });
+    expect(payLaterAccess({ ...base, due: 120_000, total, requests: [asked] })).toMatchObject({
+      kind: 'ask',
+      asked,
+      payNow: 50_000,
+    });
+    const approved = row('approved', 100_000);
+    expect(payLaterAccess({ ...base, due: 120_000, total, requests: [approved] })).toMatchObject({
+      kind: 'ask',
+      asked: null,
+      payNow: 50_000,
+    });
+    // A colleague's is not theirs to take back, so there is nothing new to ask.
+    const others = row('waiting', 100_000, { mine: false });
+    expect(payLaterAccess({ ...base, due: 120_000, total, requests: [others] })).toEqual({
+      kind: 'waiting',
+      payNow: 50_000,
+      short: true,
     });
     const no = row('rejected', 100_000, { note: 'Telepon dulu' });
     expect(payLaterAccess({ ...base, requests: [no] })).toEqual({
       kind: 'ask',
       because: 'repair.approval.needsApproval',
       rejected: no,
+      asked: null,
+      payNow: 0,
     });
     expect(payLaterAccess({ ...base, canAsk: false })).toEqual({ kind: 'none' });
   });

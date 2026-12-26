@@ -38,6 +38,11 @@ export function quoteHolds(
   return quote.cancelledAt === null && now <= quote.validUntil;
 }
 
+/** "Sisa pembayaran": what is still to pay on it once its DP is counted, which may be more than it. */
+export function quoteLeft(quote: { readonly total: number; readonly downPaid: number }): number {
+  return Math.max(0, quote.total - quote.downPaid);
+}
+
 export interface QuoteRow {
   readonly id: string;
   readonly quoteNumber: string;
@@ -58,7 +63,8 @@ export interface QuoteRow {
   readonly saleId: string | null;
   readonly saleNumber: string | null;
   /**
-   * The DP waiting on it: what the buyer paid ahead for it and still has as Titipan. 0 once it is
+   * The DP waiting on it: what the buyer paid ahead for it and still has as Titipan, their older
+   * quotes counted first. 0 once it is
    * sold or withdrawn, when what is left is plain Titipan.
    */
   readonly downPaid: number;
@@ -114,8 +120,27 @@ async function salesOf(
 }
 
 /**
- * The DP standing on each quote: its payments not cancelled in Kas since, at most what its buyer
- * still has as Titipan, under all their records (it may have paid for something else).
+ * What of a buyer's Titipan (`left`) stands on each of their open quotes as its DP: at most what was
+ * paid on it, the oldest first, so no rupiah stands on two.
+ */
+export function shareDownPaid(
+  paid: readonly { readonly quoteId: string; readonly paid: number }[],
+  left: number,
+): Map<string, number> {
+  const shares = new Map<string, number>();
+  let rest = left;
+  for (const quote of paid) {
+    const share = Math.min(quote.paid, rest);
+    shares.set(quote.quoteId, share);
+    rest -= share;
+  }
+  return shares;
+}
+
+/**
+ * The DP standing on each quote not sold or withdrawn: its payments not cancelled in Kas since, out
+ * of what its buyer still has as Titipan, under all their records (it may have paid for something
+ * else, and is shared with their other open quotes: `shareDownPaid`).
  */
 async function downPaidOn(
   qctx: Qctx,
@@ -123,31 +148,37 @@ async function downPaidOn(
 ): Promise<ReadonlyMap<string, number>> {
   if (heads.length === 0) return new Map();
   const storeId = qctx.storeId ?? '';
-  const rows = await (qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>)
+  const records = await customerRecords(qctx.db, storeId);
+  const buyers = [...new Set(heads.flatMap((head) => records.all(head.customerId)))];
+  const paid = await (qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>)
     .selectFrom('salesQuoteDownPayments as dp')
     .innerJoin('moneyEntries as e', 'e.id', 'dp.entryId')
-    .select(['dp.quoteId', sql<number | string>`SUM(e.amount)`.as('paid')])
+    .innerJoin('salesQuotes as q', 'q.id', 'dp.quoteId')
+    .select(['dp.quoteId', 'q.customerId', sql<number | string>`SUM(e.amount)`.as('paid')])
     .where('dp.tenantId', '=', qctx.tenantId)
-    .where(
-      'dp.quoteId',
-      'in',
-      heads.map((head) => head.id),
-    )
+    .where('q.storeId', '=', storeId)
+    .where('q.customerId', 'in', buyers)
+    .where('q.cancelledAt', 'is', null)
     .where('e.voidedAt', 'is', null)
-    .groupBy('dp.quoteId')
+    .groupBy(['dp.quoteId', 'q.customerId', 'q.writtenAt'])
+    .orderBy('q.writtenAt')
+    .orderBy('dp.quoteId')
     .execute();
-  if (rows.length === 0) return new Map();
-  const customerOf = new Map(heads.map((head) => [head.id, head.customerId]));
-  const records = await customerRecords(qctx.db, storeId);
-  const buyers = [...new Set(rows.map((row) => customerOf.get(row.quoteId)!))];
-  const left = underKept(
-    await depositsOf(qctx, storeId, [...new Set(buyers.flatMap((id) => records.all(id)))]),
-    records,
+  if (paid.length === 0) return new Map();
+  const sold = await salesOf(
+    qctx,
+    paid.map((row) => row.quoteId),
   );
+  const left = underKept(await depositsOf(qctx, storeId, buyers), records);
+  const open = paid
+    .filter((row) => !sold.has(row.quoteId))
+    .map((row) => ({ ...row, buyer: records.kept(row.customerId), paid: Number(row.paid) }));
   return new Map(
-    rows.map((row) => [
-      row.quoteId,
-      Math.min(Number(row.paid), left.get(records.kept(customerOf.get(row.quoteId)!)) ?? 0),
+    [...new Set(open.map((row) => row.buyer))].flatMap((buyer) => [
+      ...shareDownPaid(
+        open.filter((row) => row.buyer === buyer),
+        left.get(buyer) ?? 0,
+      ),
     ]),
   );
 }
@@ -204,7 +235,7 @@ async function quoteRows(
       writtenByName: people.get(head.writtenBy) ?? null,
       saleId: sale?.id ?? null,
       ...times,
-      downPaid: sale === null && times.cancelledAt === null ? (downPaid.get(head.id) ?? 0) : 0,
+      downPaid: downPaid.get(head.id) ?? 0,
       status: quoteStatus(times, now),
     };
   });

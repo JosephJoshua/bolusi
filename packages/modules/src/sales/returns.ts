@@ -13,9 +13,11 @@
 //
 // A piece of a Paket swapped for another option of its product at the same price keeps the Paket
 // whole (Joseph 2026-12-26): it comes back at its own price, which the new piece costs, and the new
-// sale carries the saving. Bringing the new piece back then breaks the Paket like any other. Once
-// every piece of a sale is swapped, what it cost is less than its pieces at their own prices: the
-// new sale takes that rest of the saving off itself (`swapSaving`).
+// sale carries the saving. Bringing the new piece back then breaks the Paket like any other. As
+// pieces are swapped, what is left of the sale falls below the price of the next one: the new sale
+// takes the rest of the saving off itself (`swapSaving`). Sales linked by such swaps are
+// weighed together (`swapsOf`), so one Paket's saving is lost once, whichever of them its pieces
+// come back to.
 //
 // Goods are never worth more than what is still billed for them: once an owner lowered or gave back
 // part of the sale, only the rest comes off, and pieces past that come back at nothing.
@@ -65,6 +67,13 @@ export interface SaleSwaps {
   readonly kept: readonly KeptPieces[];
   /** The pakets of the sale its own pieces were swapped from, as long as they are whole there. */
   readonly carried: readonly (ReturnablePaket & { readonly name: string })[];
+  /**
+   * What the goods the buyer still has from all its linked sales cost beyond what was paid for them:
+   * the part of a lost saving a return could not take back yet. Null when no swap kept a paket.
+   */
+  readonly due: number | null;
+  /** The saving new sales took off themselves for its pieces (`swapSaving`). */
+  readonly handed: number;
 }
 
 /** What a new sale takes off itself so the pieces swapped into it cost no more than before. */
@@ -77,7 +86,7 @@ export const zSwapSaving = z
   .strict();
 export type SwapSaving = z.infer<typeof zSwapSaving>;
 
-export const NO_SWAPS: SaleSwaps = { kept: [], carried: [] };
+export const NO_SWAPS: SaleSwaps = { kept: [], carried: [], due: null, handed: 0 };
 
 /** A line of the goods taken instead of pieces brought back. */
 export interface TakenLine extends ReturnableLine {
@@ -85,30 +94,44 @@ export interface TakenLine extends ReturnableLine {
   readonly productId: string | null;
 }
 
-/** Which of the pieces brought back keep their paket, for the goods taken instead of them. */
+/**
+ * Which of the pieces brought back keep their paket, for the goods taken instead of them, the first
+ * listed first: no more than its pakets still hold, so a loose piece is swapped as any other.
+ */
 export function keptPieces(
   sale: {
     readonly lines: readonly ReturnableLine[];
     readonly pakets: readonly ReturnablePaket[];
     readonly swaps: SaleSwaps;
   },
+  before: ReadonlyMap<string, number>,
   back: readonly { readonly itemId: string; readonly qty: number }[],
   taken: readonly ReturnableLine[],
   productOf: (itemId: string) => string | null,
 ): KeptPieces[] {
-  if ([...sale.pakets, ...sale.swaps.carried].every((paket) => paket.saving === 0)) return [];
-  const free = new Map<string, number>();
-  for (const line of taken) free.set(line.itemId, (free.get(line.itemId) ?? 0) + line.qty);
-  const priceOf = new Map(sale.lines.map((line) => [line.itemId, line.unitPrice]));
+  const pakets = [...sale.pakets, ...sale.swaps.carried].filter((paket) => paket.saving > 0);
+  if (pakets.length === 0) return [];
+  const gone = goneFrom(before, sale.swaps.kept);
+  const whole = wholePakets(sale.lines, pakets, gone);
+  const free = taken.map((line) => ({ ...line }));
   const kept: KeptPieces[] = [];
   for (const { itemId, qty } of back) {
-    let left = qty;
-    for (const one of taken) {
-      const count = Math.min(left, free.get(one.itemId) ?? 0);
-      if (count === 0 || one.unitPrice !== priceOf.get(itemId)) continue;
+    const line = sale.lines.find((one) => one.itemId === itemId);
+    if (line === undefined) continue;
+    const held = pakets.reduce(
+      (sum, { items }, i) =>
+        sum + whole[i]! * (items.find((item) => item.itemId === itemId)?.qty ?? 0),
+      0,
+    );
+    let left = Math.min(qty, held - (line.qty - (gone.get(itemId) ?? 0) - qty));
+    for (const one of free) {
+      const count = Math.min(left, one.qty);
+      if (count <= 0 || one.unitPrice !== line.unitPrice) continue;
       if (!sameProduct(itemId, one.itemId, productOf)) continue;
-      kept.push({ itemId, by: one.itemId, qty: count });
-      free.set(one.itemId, free.get(one.itemId)! - count);
+      const same = kept.findIndex((k) => k.itemId === itemId && k.by === one.itemId);
+      if (same === -1) kept.push({ itemId, by: one.itemId, qty: count });
+      else kept[same] = { ...kept[same]!, qty: kept[same]!.qty + count };
+      one.qty -= count;
       left -= count;
     }
   }
@@ -140,7 +163,7 @@ function goneFrom(
  * The pakets a new sale carries for the pieces it gave in a swap: those of the sale `from` that are
  * whole only because of `here`, the pieces swapped into it, each with the new pieces that hold it.
  */
-export function carriedPakets(
+function carriedPakets(
   from: {
     readonly lines: readonly ReturnableLine[];
     readonly pakets: readonly (ReturnablePaket & { readonly name: string })[];
@@ -176,6 +199,115 @@ export function carriedPakets(
       };
     }).filter((paket) => paket.items.length > 0),
   );
+}
+
+/** One of the sales swaps link, as it stands. */
+export interface LinkedSale {
+  readonly id: string;
+  readonly total: number;
+  readonly cancelled: boolean;
+  readonly lines: readonly ReturnableLine[];
+  readonly pakets: readonly (ReturnablePaket & {
+    readonly paketId: string;
+    readonly name: string;
+  })[];
+  readonly returns: readonly {
+    readonly amount: number;
+    readonly lines: readonly { readonly itemId: string; readonly qty: number }[];
+    /** The sale of the goods taken instead; null for a return for money. */
+    readonly to: string | null;
+    readonly kept: readonly KeptPieces[];
+  }[];
+}
+
+/**
+ * What swaps for the same product did to the pakets of sale `id`, read from every sale they link: a
+ * piece keeps its paket while the one taken instead, or the one that replaced it in turn, is still
+ * with the buyer. A cancelled sale keeps none.
+ */
+export function swapsOf(sales: readonly LinkedSale[], id: string): SaleSwaps {
+  const byId = new Map(sales.filter((sale) => !sale.cancelled).map((sale) => [sale.id, sale]));
+  const links = [...byId.values()].flatMap((from) =>
+    from.returns.flatMap(({ to, kept }) =>
+      to === null || kept.length === 0 || !byId.has(to) ? [] : [{ from, to, kept }],
+    ),
+  );
+  const family = new Set([id]);
+  for (let size = 0; size < family.size;) {
+    size = family.size;
+    for (const { from, to } of links) {
+      if (family.has(from.id) || family.has(to)) family.add(from.id).add(to);
+    }
+  }
+  if (family.size === 1 || !byId.has(id)) return NO_SWAPS;
+  // Goods are swapped only out of an older sale, so these end.
+  const here = (link: (typeof links)[number]): KeptPieces[] => {
+    const sale = byId.get(link.to)!;
+    const gone = goneFrom(returnedOf(sale), keptOf(sale.id));
+    const left = new Map(
+      sale.lines.map((line) => [line.itemId, line.qty - (gone.get(line.itemId) ?? 0)]),
+    );
+    return link.kept.flatMap((one) => {
+      const qty = Math.min(one.qty, left.get(one.by) ?? 0);
+      left.set(one.by, (left.get(one.by) ?? 0) - qty);
+      return qty > 0 ? [{ ...one, qty }] : [];
+    });
+  };
+  const keptOf = (sale: string): KeptPieces[] =>
+    links.filter((link) => link.from.id === sale).flatMap(here);
+  const carriedBy = (sale: string): SaleSwaps['carried'] => {
+    const link = links.find((one) => one.to === sale);
+    if (link === undefined) return [];
+    const { from } = link;
+    const swaps = { ...NO_SWAPS, kept: keptOf(from.id), carried: carriedBy(from.id) };
+    return carriedPakets({ ...from, swaps, returned: returnedOf(from) }, here(link));
+  };
+  let due = 0;
+  for (const one of family) {
+    const sale = byId.get(one)!;
+    const back = returnedOf(sale);
+    // The saving a swap into it carries is of a paket counted where it was sold.
+    const own = sale.pakets.filter(({ paketId }) => !family.has(paketId));
+    const paid = sale.total - sale.returns.reduce((sum, { amount }) => sum + amount, 0);
+    due += costKept(sale, back) - heldSaving(sale.lines, own, goneFrom(back, keptOf(one))) - paid;
+  }
+  const handed = [...family]
+    .flatMap((one) => byId.get(one)!.pakets)
+    .reduce((sum, paket) => (paket.paketId === id ? sum + paket.saving : sum), 0);
+  return { kept: keptOf(id), carried: carriedBy(id), due, handed };
+}
+
+function returnedOf(sale: Pick<LinkedSale, 'returns'>): ReadonlyMap<string, number> {
+  const back = new Map<string, number>();
+  for (const { itemId, qty } of sale.returns.flatMap((one) => one.lines)) {
+    back.set(itemId, (back.get(itemId) ?? 0) + qty);
+  }
+  return back;
+}
+
+/**
+ * What the pieces the buyer keeps of a sale cost before any paket's saving: its discount and
+ * rounding shared over the pieces by their price.
+ */
+function costKept(
+  sale: {
+    readonly total: number;
+    readonly lines: readonly ReturnableLine[];
+    readonly pakets?: readonly ReturnablePaket[] | undefined;
+  },
+  returned: ReadonlyMap<string, number>,
+): number {
+  const subtotal = sale.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+  if (subtotal <= 0) return 0;
+  const base = (sale.pakets ?? []).reduce(
+    (sum, paket) => sum + paket.count * paket.saving,
+    sale.total,
+  );
+  const back = sale.lines.reduce(
+    (sum, line) => sum + Math.min(returned.get(line.itemId) ?? 0, line.qty) * line.unitPrice,
+    0,
+  );
+  return base - Math.round((back * base) / subtotal);
 }
 
 /** How many of each paket are still whole among the pieces the buyer keeps, in the sale's order. */
@@ -255,64 +387,52 @@ export function paketsBroken(
   return saving > 0 ? { names, saving } : { names: [], saving: 0 };
 }
 
-/**
- * What a sale with pakets gives back for `returned` pieces: what was paid less what the kept pieces
- * cost, each paket's saving only while it is whole. The discount and rounding stay shared by value.
- */
-function worthWithPakets(
-  lines: readonly ReturnableLine[],
-  pakets: readonly ReturnablePaket[],
-  total: number,
-  returned: ReadonlyMap<string, number>,
-  step: number,
-  kept: readonly KeptPieces[],
-  /** The sale as it was billed: the most its pieces are worth. */
-  billed: number,
-): number {
-  const subtotal = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
-  if (subtotal <= 0) return 0;
-  const back = (line: ReturnableLine) => Math.min(returned.get(line.itemId) ?? 0, line.qty);
-  const held = heldSaving(lines, pakets, goneFrom(returned, kept));
-  if (lines.every((line) => back(line) === line.qty)) return Math.min(billed, total + held);
-  // The total before any paket saving: the lines less the discount, with the rounding.
-  const base = total + pakets.reduce((sum, paket) => sum + paket.count * paket.saving, 0);
-  const keptValue = lines.reduce((sum, line) => sum + (line.qty - back(line)) * line.unitPrice, 0);
-  const exact = Math.max(0, total - (Math.round((keptValue * base) / subtotal) - held));
-  return Math.min(billed, exact + cashRounding(exact, step));
+/** A sale as what its pieces are worth is worked out from. */
+interface ReturnableSale {
+  readonly total: number;
+  readonly lines: readonly ReturnableLine[];
+  readonly pakets?: readonly ReturnablePaket[] | undefined;
+  readonly swaps?: SaleSwaps | undefined;
 }
 
 /**
- * What `returned` pieces (by item) are worth of a sale that cost `total` for these lines: to the
- * nearest `step` (the store's cash step), and the whole total once every piece is back.
+ * What these pieces give back before it is rounded and held to what is still billed: what the kept
+ * ones cost less than before, and less what earlier returns gave too much of.
  */
-function worth(
-  lines: readonly ReturnableLine[],
-  total: number,
-  returned: ReadonlyMap<string, number>,
-  step: number,
-): number {
-  const subtotal = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
-  if (subtotal <= 0) return 0;
-  const back = (line: ReturnableLine) => Math.min(returned.get(line.itemId) ?? 0, line.qty);
-  if (lines.every((line) => back(line) === line.qty)) return total;
-  const value = lines.reduce((sum, line) => sum + back(line) * line.unitPrice, 0);
-  const exact = Math.round((value * total) / subtotal);
-  return Math.min(total, exact + cashRounding(exact, step));
+function worthNow(
+  sale: ReturnableSale,
+  before: ReadonlyMap<string, number>,
+  lines: readonly { readonly itemId: string; readonly qty: number }[],
+  refunded: number,
+  keptNow: readonly KeptPieces[],
+): { readonly worth: number; readonly allBack: boolean } {
+  const after = new Map(before);
+  for (const line of lines) after.set(line.itemId, (after.get(line.itemId) ?? 0) + line.qty);
+  const { kept, carried, due, handed } = sale.swaps ?? NO_SWAPS;
+  const own = sale.pakets ?? [];
+  const held = (back: ReadonlyMap<string, number>, pieces: readonly KeptPieces[]): number =>
+    heldSaving(sale.lines, [...own, ...carried], goneFrom(back, pieces));
+  const cost = costKept(sale, before);
+  // What the kept pieces cost beyond what was paid for them; below nothing when rounding or an
+  // owner's price drop gave back less than they were worth.
+  const here =
+    cost - heldSaving(sale.lines, own, goneFrom(before, kept)) + handed - (sale.total - refunded);
+  const owed = due === null ? here : Math.max(due, Math.min(0, here));
+  const worth =
+    cost - costKept(sale, after) - held(before, kept) + held(after, [...kept, ...keptNow]) - owed;
+  return { worth, allBack: sale.lines.every((l) => (after.get(l.itemId) ?? 0) >= l.qty) };
 }
 
 /**
- * The amount this return takes off the sale, after what its earlier returns already gave back, at
- * the cash step in force at the store when it is returned: a step changed between returns still
- * gives back the whole total once every piece is back. Never more than is still billed (`left`).
+ * The amount this return takes off the sale, after what its earlier returns already gave back, to
+ * the nearest `step`: the cash step in force at the store when it is returned. The last pieces back
+ * take exactly what is left, so a step changed between returns still gives back the whole total.
+ * Never more than is still billed (`left`).
  */
 export function returnAmount(
-  sale: {
-    readonly total: number;
+  sale: ReturnableSale & {
     /** What is still billed on the sale: its charge less everything taken off it so far. */
     readonly left: number;
-    readonly lines: readonly ReturnableLine[];
-    readonly pakets?: readonly ReturnablePaket[] | undefined;
-    readonly swaps?: SaleSwaps | undefined;
   },
   before: ReadonlyMap<string, number>,
   lines: readonly { readonly itemId: string; readonly qty: number }[],
@@ -322,46 +442,32 @@ export function returnAmount(
   /** Of these pieces, those swapped for the same product. */
   keptNow: readonly KeptPieces[] = [],
 ): number {
-  const after = new Map(before);
-  for (const line of lines) after.set(line.itemId, (after.get(line.itemId) ?? 0) + line.qty);
-  const { kept, carried } = sale.swaps ?? NO_SWAPS;
-  const pakets = [...(sale.pakets ?? []), ...carried].filter((paket) => paket.saving > 0);
-  // What the pakets it carries saved was taken off the sale they came from, not off this one.
-  const total = sale.total - carried.reduce((sum, paket) => sum + paket.count * paket.saving, 0);
-  const target =
-    pakets.length > 0
-      ? worthWithPakets(sale.lines, pakets, total, after, step, [...kept, ...keptNow], sale.total)
-      : worth(sale.lines, sale.total, after, step);
-  return Math.max(0, Math.min(target - refunded, sale.left));
+  const { worth, allBack } = worthNow(sale, before, lines, refunded, keptNow);
+  const rounded = allBack ? worth : worth + cashRounding(worth, step);
+  return Math.max(0, Math.min(rounded, sale.left));
 }
 
 /**
- * The saving a sale cannot give back for its last pieces, swapped for the same product, as it was
- * never charged there: the new sale takes it off instead. Null when nothing is left to carry.
+ * The saving a sale cannot give back for pieces swapped for the same product, as it was never
+ * charged there: the new sale takes it off instead. Null when nothing is left to carry.
  */
 export function swapSaving(
-  sale: {
-    readonly total: number;
-    readonly lines: readonly ReturnableLine[];
+  sale: ReturnableSale & {
     readonly pakets: readonly (ReturnablePaket & { readonly name: string })[];
     readonly swaps: SaleSwaps;
   },
   before: ReadonlyMap<string, number>,
   lines: readonly { readonly itemId: string; readonly qty: number }[],
+  refunded: number,
   keptNow: readonly KeptPieces[],
 ): SwapSaving | null {
   if (keptNow.length === 0) return null;
-  const after = new Map(before);
-  for (const line of lines) after.set(line.itemId, (after.get(line.itemId) ?? 0) + line.qty);
-  if (sale.lines.some((line) => (after.get(line.itemId) ?? 0) < line.qty)) return null;
-  const { kept, carried } = sale.swaps;
-  const pakets = [...sale.pakets, ...carried].filter((paket) => paket.saving > 0);
-  const whole = wholePakets(sale.lines, pakets, goneFrom(after, [...kept, ...keptNow]));
-  const held = pakets.reduce((sum, paket, i) => sum + whole[i]! * paket.saving, 0);
-  const saving = held - carried.reduce((sum, paket) => sum + paket.count * paket.saving, 0);
+  const { worth } = worthNow(sale, before, lines, refunded, keptNow);
+  const saving = worth - (sale.total - refunded);
   if (saving <= 0) return null;
-  const names = new Set(pakets.filter((_, i) => whole[i]! > 0).map((paket) => paket.name));
-  return { name: [...names].join(', ').slice(0, MAX_PAKET_NAME).trim(), saving };
+  const pakets = [...sale.pakets, ...sale.swaps.carried].filter((paket) => paket.saving > 0);
+  const names = [...new Set(pakets.map((paket) => paket.name))];
+  return { name: names.join(', ').slice(0, MAX_PAKET_NAME).trim(), saving };
 }
 
 /**

@@ -111,6 +111,10 @@ export function describeRepairApproval(
                 room: Math.max(0, row.subject.bon.limit - row.subject.bon.owed),
               }),
             ]),
+        // The amount above is what is left after it, and all the approval allows.
+        ...(Number(input['paidNow'] ?? 0) > 0
+          ? [tn('repair.approval.payLaterPaid', { amount: formatMoney(Number(input['paidNow'])) })]
+          : []),
         tn('repair.approval.payLaterAfter'),
       ],
     };

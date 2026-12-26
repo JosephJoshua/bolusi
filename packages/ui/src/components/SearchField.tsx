@@ -50,6 +50,8 @@ export interface SearchFieldProps {
   readonly autoFocus?: boolean | undefined;
   /** The person went to the field, before typing anything. */
   readonly onFocus?: (() => void) | undefined;
+  /** The keyboard's search key, or Enter. */
+  readonly onSubmit?: (() => void) | undefined;
 }
 
 /**
@@ -118,6 +120,7 @@ export function SearchField({
   testID = 'ui.searchField',
   autoFocus,
   onFocus,
+  onSubmit,
 }: SearchFieldProps): React.JSX.Element {
   const { width, textScale } = useViewport();
   const field = (
@@ -130,6 +133,7 @@ export function SearchField({
       testID={testID}
       autoFocus={autoFocus}
       onFocus={onFocus}
+      onSubmit={onSubmit}
     />
   );
   if (scan === undefined && photo === undefined) return field;
@@ -177,6 +181,7 @@ function Field({
   testID,
   autoFocus,
   onFocus,
+  onSubmit,
 }: Omit<SearchFieldProps, 'scan' | 'testID'> & { readonly testID: string }): React.JSX.Element {
   const reveal = useRevealOnFocus();
   const [focused, setFocused] = useState(false);
@@ -214,6 +219,7 @@ function Field({
           value={value}
           onChangeText={onChangeText}
           returnKeyType="search"
+          onSubmitEditing={onSubmit}
           autoCorrect={false}
           autoFocus={autoFocus}
           style={styles.input}

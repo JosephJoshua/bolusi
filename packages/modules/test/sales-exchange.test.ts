@@ -878,6 +878,208 @@ describe('a paket piece swapped for another option of its product', () => {
     );
   });
 
+  /** The LCD, a black glass and a softcase in one paket: Rp 380.000 in place of 400.000. */
+  async function three(seed: number) {
+    const s = await sold(seed);
+    const { itemId: box } = (await h.runInventory(
+      'addItem',
+      { name: 'Kotak HP', fits: [] },
+      h.storeOwnerId,
+    )) as { itemId: string };
+    await h.runInventory('countStock', { counts: [{ itemId: box, counted: 5 }] }, h.storeOwnerId);
+    await h.sales(
+      'setPrices',
+      { itemId: box, prices: [{ categoryId: h.tenantId, price: 35_000 }] },
+      h.ownerId,
+    );
+    const items = [s.lcd, s.black, box].map((itemId) => ({ itemId, qty: 1 }));
+    const { paketId } = (await h.sales(
+      'setPaket',
+      { paketId: null, name: 'Paket lengkap', items, price: 380_000, archived: false },
+      h.ownerId,
+    )) as { paketId: string };
+    const sale = await sell({
+      lines: items,
+      pakets: [{ paketId, count: 1 }],
+      payments: [cash(380_000)],
+    });
+    return { ...s, box, sale };
+  }
+
+  test('one lost saving is taken back once, over the sale and its swaps', async () => {
+    const s = await three(7425);
+    const swapped = await swap(back(s.sale.saleId, s.black), one(s.white));
+    // The glass gives back Rp 15.000 less the Rp 20.000 lost; the box the Rp 5.000 less.
+    expect(await bring(swapped.saleId, s.white)).toBe(0);
+    expect(await bring(s.sale.saleId, s.box)).toBe(30_000);
+    // The LCD stays at its own price: Rp 350.000 of the 380.000 paid.
+    expect((await saleRow(s.sale.saleId)).left).toBe(335_000);
+  });
+
+  test('three pieces swapped one by one lose the saving once when all come back', async () => {
+    const s = await three(7426);
+    const swaps: [string, string][] = [];
+    for (const [from, to] of [
+      [s.black, s.white],
+      [s.box, s.box],
+      [s.lcd, s.lcd],
+    ] as const) {
+      const taken = await swap(back(s.sale.saleId, from), one(to));
+      expect(taken.left).toBe(0);
+      swaps.push([taken.saleId, to]);
+    }
+    let given = 0;
+    for (const [saleId, itemId] of swaps) given += await bring(saleId, itemId);
+    expect(given).toBe(360_000);
+  });
+
+  test('the cheapest piece swapped last still costs nothing', async () => {
+    const s = await three(7431);
+    for (const [from, to] of [
+      [s.lcd, s.lcd],
+      [s.box, s.box],
+      [s.black, s.white],
+    ] as const) {
+      const taken = await swap(back(s.sale.saleId, from), one(to));
+      expect(taken.left).toBe(0);
+      expect((await money(taken.saleId)).balance).toBe(0);
+    }
+    expect(await drawer()).toBe(730_000);
+  });
+
+  test('a sale is not credited with what an owner took off the sale swapped from it', async () => {
+    const s = await three(7432);
+    const lines = (...items: string[]) => items.map((itemId) => ({ itemId, qty: 1 }));
+    const most = (saleId: string) => ({
+      ...back(saleId, s.lcd),
+      lines: lines(s.lcd, s.box).map((line) => ({ ...line, damaged: false })),
+    });
+    const both = await swap(most(s.sale.saleId), { lines: lines(s.lcd, s.box), payments: [] });
+    expect(both.total).toBe(380_000);
+    await h.money(
+      'reduceCharge',
+      {
+        document: { kind: 'sales.sale', id: both.saleId, label: both.saleNumber },
+        amount: 38_000,
+        reason: 'Lecet',
+      },
+      h.storeOwnerId,
+    );
+    await swap(most(both.saleId), { lines: lines(s.lcd, s.box), payments: [cash(38_000)] });
+    const glass = await swap(back(s.sale.saleId, s.black), one(s.white));
+    expect(glass).toMatchObject({ total: 0, left: 0 });
+  });
+
+  test('a loose piece swapped is no part of the old paket', async () => {
+    const s = await sold(7433);
+    const old = await sell({
+      lines: [s.lcd, s.black, s.cable].map((itemId) => ({ itemId, qty: 1 })),
+      payments: [cash(385_000)],
+    });
+    const row = await saleRow(old.saleId);
+    const held = { ...row, pakets: (await saleRow(s.sale.saleId)).pakets };
+    const taken = [s.cable, s.white].map((itemId) => ({
+      itemId,
+      qty: 1,
+      unitPrice: itemId === s.cable ? 20_000 : 15_000,
+      productId: itemId === s.white ? PRODUCT : null,
+    }));
+    const worth = (itemId: string) => exchangeWorth([{ itemId, qty: 1 }], held, 0, 0, taken).kept;
+    expect(worth(s.cable)).toBeUndefined();
+    expect(worth(s.black)).toEqual([{ itemId: s.black, by: s.white, qty: 1 }]);
+  });
+
+  test('a piece kept from a cancelled sale comes back at its own price', async () => {
+    const s = await sold(7427);
+    const swapped = await swap(back(s.sale.saleId, s.black), one(s.white));
+    await h.sales('cancelSale', { saleId: s.sale.saleId, reason: 'Batal' }, h.ownerId);
+    expect(await bring(swapped.saleId, s.white)).toBe(15_000);
+  });
+
+  test('a cancelled swap ends the paket: the rest comes back less its saving', async () => {
+    const s = await sold(7428);
+    const swapped = await swap(back(s.sale.saleId, s.black), one(s.white));
+    await h.sales('cancelSale', { saleId: swapped.saleId, reason: 'Batal' }, h.ownerId);
+    // Rp 350.000 paid and 15.000 given back: the LCD is worth no more than the rest.
+    expect(await bring(s.sale.saleId, s.lcd)).toBe(335_000);
+  });
+
+  test('another paket in the new cart leaves the swapped piece in its own', async () => {
+    const s = await sold(7429);
+    const { paketId } = (await h.sales(
+      'setPaket',
+      {
+        paketId: null,
+        name: 'Paket kabel',
+        items: [
+          { itemId: s.cable, qty: 1 },
+          { itemId: s.other, qty: 1 },
+        ],
+        price: 30_000,
+        archived: false,
+      },
+      h.ownerId,
+    )) as { paketId: string };
+    const swapped = await swap(back(s.sale.saleId, s.black), {
+      lines: [s.white, s.cable, s.other].map((itemId) => ({ itemId, qty: 1 })),
+      pakets: [{ paketId, count: 1 }],
+      payments: [cash(30_000)],
+    });
+    expect(swapped).toMatchObject({ total: 45_000, left: 0 });
+    const [exchanged] = await ops('sales.sale_exchanged');
+    await expect(saleExchangeWhole(exchanged!, h.db)).resolves.toBeUndefined();
+    // A piece the new paket holds cannot stand in for the old one as well.
+    const kept = [{ itemId: s.black, by: s.other, qty: 1 }];
+    await expectRefused(
+      saleExchangeWhole(withPayload(exchanged!, { kept }), h.db),
+      'sales.refusal.wrongReturnAmount',
+    );
+  });
+
+  test('a piece taken back before the counter heard of its other sales stands', async () => {
+    const s = await three(7430);
+    const swapped = await swap(back(s.sale.saleId, s.black), one(s.white));
+    const did = async (act: () => Promise<unknown>) => {
+      const held = new Set((await h.ownOps()).map((op) => op.id));
+      await act();
+      return (await h.ownOps()).filter((op) => !held.has(op.id));
+    };
+    const others = {
+      returned: () => bring(s.sale.saleId, s.lcd),
+      cancelled: () =>
+        h.sales('cancelSale', { saleId: swapped.saleId, reason: 'Batal' }, h.ownerId),
+    };
+    const mine = {
+      returned: () => bring(swapped.saleId, s.white),
+      cancelled: () => swap(back(s.sale.saleId, s.box), one(s.box)),
+    };
+    for (const step of ['returned', 'cancelled'] as const) {
+      h.advance(60_000);
+      const offline = await h.attempt(() => did(mine[step]));
+      const [op] = offline.filter((one) => /sale_(returned|exchanged)$/.test(one.type));
+      await h.attempt(async () => {
+        h.advance(-1_000);
+        const theirs = await did(others[step]);
+        const hidden = new Set(theirs.map((one) => one.entityId));
+        const push = (heard: boolean) =>
+          h.checkRule({ ...op!, seq: op!.seq + 1_000 }, undefined, {
+            unheard: (ids) =>
+              Promise.resolve(new Set(heard ? [] : ids.filter((id) => hidden.has(id)))),
+            unheardFrom: (types, ids) =>
+              Promise.resolve(
+                heard
+                  ? null
+                  : (theirs.find((one) => types.includes(one.type) && ids.includes(one.entityId))
+                      ?.timestamp ?? null),
+              ),
+          });
+        await expect(push(false)).resolves.toBeUndefined();
+        await expectRefused(push(true), 'sales.refusal.wrongReturnAmount');
+        return null;
+      });
+    }
+  });
+
   test('for another product the saving is lost, whatever the phone says', async () => {
     const s = await sold(7422);
     const other = await swap(back(s.sale.saleId, s.black), one(s.other, 15_000));

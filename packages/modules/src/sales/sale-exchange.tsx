@@ -12,7 +12,14 @@ import { tsales } from './i18n.js';
 import { saleAllows, saleStage } from './machine.js';
 import type { CartExchange } from './sale.js';
 import type { SaleCustomerRow, SaleRef, SaleRow } from './queries.js';
-import { keptPieces, returnAmount, returnSplit, swapSaving, type TakenLine } from './returns.js';
+import {
+  keptPieces,
+  returnAmount,
+  returnSplit,
+  swapSaving,
+  type KeptPieces,
+  type TakenLine,
+} from './returns.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 import { useMoneyBack } from './sale-cancel.js';
 import { usePiecesBack, type PiecesForm } from './sale-return.js';
@@ -92,18 +99,19 @@ export function exchangeWorth(
   owed: number,
   /** The goods picked instead of them so far. */
   taken: readonly TakenLine[] = [],
-): Pick<ExchangeDraft, 'credit' | 'offBon' | 'paketKept' | 'saving'> {
+): Pick<ExchangeDraft, 'credit' | 'offBon' | 'paketKept' | 'kept' | 'saving'> {
   const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
   const productOf = new Map([...sale.lines, ...taken].map((one) => [one.itemId, one.productId]));
-  const kept = keptPieces(sale, lines, taken, (itemId) => productOf.get(itemId) ?? null);
+  const kept = keptPieces(sale, before, lines, taken, (itemId) => productOf.get(itemId) ?? null);
   const amount = returnAmount(sale, before, lines, step, sale.returnedAmount, kept);
   const { refunds, reduces } = returnSplit(amount, owed);
   const broken = returnAmount(sale, before, lines, step, sale.returnedAmount);
-  const saving = swapSaving(sale, before, lines, kept);
+  const saving = swapSaving(sale, before, lines, sale.returnedAmount, kept);
   return {
     credit: refunds,
     offBon: reduces,
     ...(amount > broken || saving !== null ? { paketKept: true } : {}),
+    ...(kept.length === 0 ? {} : { kept }),
     ...(saving === null ? {} : { saving }),
   };
 }
@@ -136,6 +144,7 @@ export function useExchangeNow(
   const credit = worth?.credit ?? 0;
   const offBon = worth?.offBon ?? 0;
   const paketKept = worth?.paketKept === true;
+  const keptKey = JSON.stringify(worth?.kept ?? []);
   const carriedName = worth?.saving?.name;
   const carried = worth?.saving?.saving ?? 0;
   return useMemo(
@@ -144,6 +153,7 @@ export function useExchangeNow(
       (draft.credit === credit &&
         draft.offBon === offBon &&
         (draft.paketKept ?? false) === paketKept &&
+        JSON.stringify(draft.kept ?? []) === keptKey &&
         draft.saving?.name === carriedName &&
         (draft.saving?.saving ?? 0) === carried)
         ? draft
@@ -152,9 +162,10 @@ export function useExchangeNow(
             credit,
             offBon,
             paketKept,
+            kept: keptKey === '[]' ? undefined : (JSON.parse(keptKey) as KeptPieces[]),
             saving: carriedName === undefined ? undefined : { name: carriedName, saving: carried },
           },
-    [draft, credit, offBon, paketKept, carriedName, carried],
+    [draft, credit, offBon, paketKept, keptKey, carriedName, carried],
   );
 }
 

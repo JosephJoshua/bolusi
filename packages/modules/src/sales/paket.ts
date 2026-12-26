@@ -224,6 +224,21 @@ export function linesHoldPakets(
   );
 }
 
+/** The lines without the pieces these pakets hold. */
+export function outsidePakets<T extends { readonly itemId: string; readonly qty: number }>(
+  lines: readonly T[],
+  pakets: readonly { readonly items: readonly PaketItem[]; readonly count: number }[],
+): T[] {
+  return lines.map((line) => ({
+    ...line,
+    qty: pakets.reduce(
+      (left, { items, count }) =>
+        left - count * (items.find((item) => item.itemId === line.itemId)?.qty ?? 0),
+      line.qty,
+    ),
+  }));
+}
+
 /** What the pakets take off a sale in all. */
 export function paketsSaving(pakets: readonly Pick<SalePaket, 'count' | 'saving'>[]): number {
   return pakets.reduce((sum, paket) => sum + paket.count * paket.saving, 0);

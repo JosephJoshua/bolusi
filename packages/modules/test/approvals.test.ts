@@ -1105,6 +1105,24 @@ describe('Bayar nanti asked for by the counter', () => {
     expect((await ticket(h, ticketId)).location).toBe('returned');
   });
 
+  test('asked with a part paid now, it is for the rest alone', async () => {
+    h = await openRepairHarness(9536);
+    const ticketId = await repaired(h);
+    const requestId = await ask(h, 'repair.payLater', { ticketId, paidNow: 670_000 }, h.cashierId);
+    expect((await request(h, requestId, h.cashierId)).amount).toBe(80_000);
+    // The rest is within the manager's 100.000, the whole 750.000 is not.
+    await h.approvals('approveRequest', { requestId }, h.managerId);
+    for (const paid of [0, 600_000]) {
+      await refused(
+        h.run('returnDevice', unpaidHandover(h, ticketId, paid), h.cashierId),
+        'repair.refusal.unpaidOwnerOnly',
+      );
+    }
+    expect((await ticket(h, ticketId)).location).toBe('in_store');
+    await h.run('returnDevice', unpaidHandover(h, ticketId, 670_000), h.cashierId);
+    expect((await ticket(h, ticketId)).location).toBe('returned');
+  });
+
   test('an approval covers only the debt it was asked for', async () => {
     h = await openRepairHarness(9532);
     const ticketId = await repaired(h, { downPayment: 100_000 });

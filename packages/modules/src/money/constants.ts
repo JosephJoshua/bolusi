@@ -245,6 +245,12 @@ export const MONEY_CONFLICT_KEY = {
    */
   takenOffTwice: 'money.refusal.aboveCharged',
   /**
+   * Cash given back on a phone that had not heard what took the reason for it away: its return or
+   * cancel was refused, or the payment was cancelled elsewhere. The cash is gone, so it stands
+   * (rules.ts `refundPaidRule`), under the refusal's own key. An owner checks what is owed.
+   */
+  refundedTooMuch: 'money.refusal.refundAboveCredit',
+  /**
    * A store cost paying an outside repair the server has no record of, because the phone's return
    * was refused: the cash left the drawer all the same, so it stands (rules.ts `cashMovedRule`),
    * under the refusal's own key. An owner checks what it was for.

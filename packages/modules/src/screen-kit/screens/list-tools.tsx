@@ -206,6 +206,7 @@ export function ListSearchBar({
   placeholder,
   shortPlaceholder,
   clearLabel,
+  onSubmit,
   actions: own,
   download,
   narrowed,
@@ -218,6 +219,8 @@ export function ListSearchBar({
   /** Already-localized: what can be searched without the verb, for a field too narrow for the full one. */
   readonly shortPlaceholder?: string | undefined;
   readonly clearLabel: string;
+  /** The keyboard's search key, or Enter. */
+  readonly onSubmit?: (() => void) | undefined;
   readonly actions: readonly ListAction[];
   /**
    * "Unduh Excel" for the owners, last on the row: the list's sheet and every row its search and
@@ -278,6 +281,7 @@ export function ListSearchBar({
           placeholder={shown}
           accessibilityLabel={t('core.action.search')}
           clearLabel={clearLabel}
+          onSubmit={onSubmit}
           testID={`${testID}.search`}
         />
       </View>

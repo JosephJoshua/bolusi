@@ -164,12 +164,10 @@ export function QuantityStepper({
             setText(String(next));
             onChange(next);
           }}
-          // An empty field on leaving is the smallest allowed, said back in the box.
+          // Left empty, the count it still has shows again: leaving the field changes nothing, so a
+          // press on a save beside it saves what is on the screen.
           onBlur={() => {
-            if (text === '' && onInvalid === undefined) {
-              setText(String(min));
-              onChange(min);
-            }
+            if (text === '' && onInvalid === undefined) setText(shown);
           }}
           selectTextOnFocus
           style={styles.input}

@@ -22,6 +22,7 @@ const testId = 'sales.desk.proof';
 export function ProofDialog({
   kind,
   done,
+  change = 0,
   customerId,
   quote = null,
   onOpenSettings,
@@ -29,6 +30,8 @@ export function ProofDialog({
 }: {
   readonly kind: ProofKind;
   readonly done: MoneyDone;
+  /** Change to hand back now, 0 when none. */
+  readonly change?: number | undefined;
   readonly customerId: string;
   /** The penawaran a DP was left for. */
   readonly quote?: DownPaymentFor | null | undefined;
@@ -67,6 +70,17 @@ export function ProofDialog({
               <CircleCheck className="size-6 shrink-0 text-success" aria-hidden />
               {formatMoney(proof.amount)}
             </p>
+            {change === 0 ? null : (
+              <div
+                className="rounded-sm border border-border bg-surface-alt p-4"
+                data-testid={`${testId}.change`}
+              >
+                <div className="text-body text-text-muted">{tsales('sales.done.change')}</div>
+                <div className="tabular text-display font-semibold text-text">
+                  {formatMoney(change)}
+                </div>
+              </div>
+            )}
             <div className="rounded-sm bg-surface-alt p-3">
               {proof.debts.map((debt, index) => (
                 <AmountLine key={index} label={debt.label} value={formatMoney(debt.amount)} />

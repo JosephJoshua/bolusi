@@ -57,6 +57,7 @@
     "notChargeable": "Can’t bill this. The repair isn’t finished or the phone was released.",
     "chargeMismatch": "This was changed on another device, so the bill wasn’t recorded.",
     "aboveCharged": "The reduction is more than the bill.",
+    "goodsNotBack": "These goods were not returned or cancelled.",
     "notReducible": "This bill can only come down by cancelling it.",
     "aboveOwed": "The down payment is more than what is still owed.",
     "accountNotUsable": "This payment method isn’t available in this store.",

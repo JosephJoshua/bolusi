@@ -44,6 +44,7 @@ const NEEDS: Readonly<Record<FlagKey, readonly string[]>> = {
   [MONEY_CONFLICT_KEY.accountClosed]: money,
   [MONEY_CONFLICT_KEY.refundedUnheard]: money,
   [MONEY_CONFLICT_KEY.takenOffTwice]: money,
+  [MONEY_CONFLICT_KEY.refundedTooMuch]: money,
   [MONEY_CONFLICT_KEY.outsideJobMissing]: money,
   [MONEY_CONFLICT_KEY.paidTwice]: money,
   [MONEY_CONFLICT_KEY.refundedTwice]: money,

@@ -51,7 +51,7 @@ import {
   useQuoteView,
   type QuoteView,
 } from '../quote-list.js';
-import type { QuoteDetail } from '../quotes.js';
+import { quoteLeft, type QuoteDetail } from '../quotes.js';
 import { DepositTakeStep } from './CustomerDeposit.js';
 import { QuoteActions } from './QuoteActions.js';
 import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
@@ -459,7 +459,7 @@ export function QuoteLines({
         {quote.downPaid === 0 ? null : (
           <AmountRow
             label={tsales('sales.downPayment.left')}
-            value={quote.total - quote.downPaid}
+            value={quoteLeft(quote)}
             strong
             testID={`${testID}.left`}
           />

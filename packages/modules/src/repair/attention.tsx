@@ -439,6 +439,7 @@ export const FLAGGED_KINDS = [
   'accountClosed',
   'refundedUnheard',
   'takenOffTwice',
+  'refundedTooMuch',
   'outsideJobMissing',
   'nota',
   'stock',
@@ -911,6 +912,15 @@ function takenOffTwiceRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     line: { ...row.line, note: tn('repair.attention.takenOffTwice.note'), noteWarns: true },
+  };
+}
+
+/** Cash given back for a return, cancel or payment that no longer stands: what, and where to look. */
+function refundedTooMuchRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.refundedTooMuch.note'), noteWarns: true },
   };
 }
 
@@ -2111,6 +2121,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     accountClosed,
     refundedUnheard,
     takenOffTwice,
+    refundedTooMuch,
     outsideJobMissing,
     nota,
     stock,
@@ -2149,6 +2160,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.accountClosed),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedUnheard),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.takenOffTwice),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedTooMuch),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.outsideJobMissing),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readFlaggedCounts(rt.inventory, rt.conflicts, INVENTORY_CONFLICT_KEY.stockLowered),
@@ -2236,6 +2248,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'takenOffTwice',
       rows: byTime((takenOffTwice ?? []).map((change) => takenOffTwiceRow(change, now))),
+    },
+    {
+      kind: 'refundedTooMuch',
+      rows: byTime((refundedTooMuch ?? []).map((change) => refundedTooMuchRow(change, now))),
     },
     {
       kind: 'outsideJobMissing',
@@ -2979,6 +2995,7 @@ export const ATTENTION_SECTIONS = [
   'accountClosed',
   'refundedUnheard',
   'takenOffTwice',
+  'refundedTooMuch',
   'outsideJobMissing',
   'nota',
   'stock',
@@ -3034,6 +3051,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   accountClosed: { title: 'repair.attention.accountClosed.title', id: 'accountClosed' },
   refundedUnheard: { title: 'repair.attention.refundedUnheard.title', id: 'refundedUnheard' },
   takenOffTwice: { title: 'repair.attention.takenOffTwice.title', id: 'takenOffTwice' },
+  refundedTooMuch: { title: 'repair.attention.refundedTooMuch.title', id: 'refundedTooMuch' },
   outsideJobMissing: {
     title: 'repair.attention.outsideJobMissing.title',
     id: 'outsideJobMissing',

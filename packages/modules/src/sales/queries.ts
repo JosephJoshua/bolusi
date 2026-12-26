@@ -1689,7 +1689,11 @@ async function saleHandler(
               damaged: Number(line.damaged) === 1,
             })),
         })),
-        swaps: await saleSwaps(qctx.db, qctx.tenantId, sale.id),
+        swaps: await saleSwaps(
+          qctx.db,
+          { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+          sale.id,
+        ),
         returnedAmount: returns.reduce((sum, one) => sum + Number(one.amount), 0),
         depositAfter: await depositAfter(qctx, sale.customerId, sale.settledAt),
         left: await stillBilled(qctx.db, qctx.storeId ?? '', sale.id),

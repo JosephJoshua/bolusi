@@ -636,6 +636,67 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       w.sales('counter').run('cancelQuote', { quoteId: quoteId ?? CART, reason: 'Batal' }),
     );
   },
+  'the counter selling a quote with a discount given on it': async (w) => {
+    const discount = { amount: 5_000, reason: 'Langganan' };
+    const customerId = await buyer(w);
+    const lines = [{ itemId: w.glass, qty: 2 }];
+    await w.sales('owner').run('writeQuote', {
+      quoteId: CART,
+      customerId,
+      lines,
+      discount,
+      validUntil: w.now() + 3 * DAY,
+    });
+    const cart = { customerId, lines, discount, quoteId: CART };
+    await sell(w, 2, { ...cart, payments: cash(2 * PRICE - 5_000) });
+  },
+  'a quote with a discount given on it, sold with fewer goods': async (w) => {
+    const discount = { amount: 5_000, reason: 'Langganan' };
+    const customerId = await buyer(w);
+    await w.sales('owner').run('writeQuote', {
+      quoteId: CART,
+      customerId,
+      lines: [{ itemId: w.glass, qty: 2 }],
+      discount,
+      validUntil: w.now() + 3 * DAY,
+    });
+    await sell(w, 1, { customerId, discount, quoteId: CART, payments: cash(PRICE - 5_000) });
+  },
+  'a quote open again once its sale is cancelled': async (w) => {
+    const customerId = await buyer(w);
+    await quote(w, { customerId });
+    const status = async () => {
+      const [{ status: now, saleNumber }] = await rowsOf(w, 'quote', {
+        quoteId: CART,
+        now: w.now(),
+      });
+      return [now, saleNumber === null];
+    };
+    const { saleId } = await sell(w, 2, { customerId, quoteId: CART });
+    const sold = await status();
+    await cancel(w, saleId);
+    return new Told([sold, await status()]);
+  },
+  'Titipan left on two quotes': async (w) => {
+    const customerId = await buyer(w);
+    const second = '01920000-0000-7000-8000-00000000abce';
+    await quote(w, { customerId });
+    await quote(w, { customerId, quoteId: second });
+    for (const quoteId of [CART, second]) {
+      await w.sales('counter').run('takeQuoteDownPayment', { quoteId, payments: cash(20_000) });
+    }
+    await sell(w, 1, {
+      customerId,
+      payments: [
+        { account: 'customer_deposits', amount: 30_000, depositOf: customerId },
+        ...cash(PRICE - 30_000),
+      ],
+    });
+    const mine = (await rowsOf(w, 'quotes', { now: w.now() })).filter(
+      (row) => row.customerId === customerId,
+    );
+    return new Told(mine.map((row) => row.downPaid));
+  },
   'a DP on a quote': async (w) => {
     await quote(w);
     return w

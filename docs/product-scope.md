@@ -1370,12 +1370,15 @@ checked by the server, and the whole sale works offline.
   server.
 - **Selling by the box (Joseph 2026-12-26):** a cart line of an item with a Satuan beli may count
   in it ("Dus isi 12"), so ten boxes are typed as 10. Only the counting changes: price, stock, sale
-  and struk stay in pieces. A cheaper price by the box is set as a Paket.
+  and struk stay in pieces. A cheaper price by the box is set as a Paket. Loose pieces are made up
+  to a whole box when boxes are chosen, and a line that stops being whole boxes counts in pieces
+  until they are chosen again.
 - **DP on a penawaran (Joseph 2026-12-26):** "Terima DP" takes money on a waiting penawaran. It is
   the customer's Titipan from the start, noted on that penawaran, so the sale made from it starts
   with the DP paid from Titipan. Withdrawn, the DP simply stays their Titipan: spent on anything
   later or given back under the refund rules. It is not locked: Titipan spent elsewhere lowers the
-  DP shown. A penawaran past its day that holds a DP stays in Pesanan until sold or withdrawn. The
+  DP shown, the newest penawaran's first. A penawaran past its day that holds a DP stays in Pesanan
+  until sold (at today's prices) or withdrawn. The
   customer's order page does not show the DP.
 - **Link pesanan (Joseph 2026-12-16):** owner or Manajer give a named customer with a phone one
   standing link (`/p/<code>`, from Pelanggan), replaced or turned off there; anyone who sells

@@ -184,8 +184,14 @@ export const chargeReducedPayload = z
     ...chargeReducedFields,
     /** Made room for an owner's refund, which names it (`reducedBy`): neither stands alone. */
     forRefund: z.literal(true).optional(),
+    /** The share of a sale's cancel or return, whose unit it is in: neither stands alone. */
+    goodsBack: z.literal(true).optional(),
   })
-  .strict();
+  .strict()
+  .refine((payload) => payload.forRefund === undefined || payload.goodsBack === undefined, {
+    message: 'made for a refund or for goods brought back, not both',
+    path: ['goodsBack'],
+  });
 
 /** Where a customer's payment went: an account, or their own deposit ("Titipan"). */
 export const zPaymentAccountRef = z.union([
@@ -504,8 +510,16 @@ const refundUnit: OperationUnit['key'] = (op) => {
   const id = (op.payload as { readonly reducedBy?: unknown }).reducedBy;
   return typeof id === 'string' ? id : exchangeOf(op);
 };
-const reductionUnit: OperationUnit['key'] = (op) =>
-  (op.payload as { readonly forRefund?: unknown }).forRefund === true ? op.entityId : null;
+/** What a reduction stands only with: its refund, or the cancel or return of the sale it is on. */
+const reductionUnit: OperationUnit['key'] = (op) => {
+  const { forRefund, goodsBack, document } = op.payload as {
+    readonly forRefund?: unknown;
+    readonly goodsBack?: unknown;
+    readonly document?: { readonly id?: unknown };
+  };
+  if (forRefund === true) return op.entityId;
+  return goodsBack === true && typeof document?.id === 'string' ? document.id : null;
+};
 
 const NOT_REVERSIBLE = 'Not reversible: money moved. A mistake is corrected by a new record.';
 

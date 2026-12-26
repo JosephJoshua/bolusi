@@ -61,6 +61,11 @@ export interface DepositTake {
   readonly submit: () => void;
 }
 
+/** Money left with the store as it was recorded, with the change its cash lines hand back. */
+export interface DepositTaken extends MoneyDone {
+  readonly change: number;
+}
+
 /** The penawaran a DP is left for: what is still to pay on it. */
 export interface DownPaymentFor {
   readonly quoteId: string;
@@ -82,7 +87,7 @@ export function downPaymentLine(quote: DownPaymentFor): string {
  */
 export function useDepositTake(
   customerId: string,
-  onDone: (taken: MoneyDone) => void,
+  onDone: (taken: DepositTaken) => void,
   quote: DownPaymentFor | null = null,
 ): DepositTake {
   const sales = useSalesRuntime();
@@ -158,6 +163,7 @@ export function useDepositTake(
               entryIds: result.entryIds,
               qr: [],
               at: Date.now(),
+              change: entry.change,
             });
           });
       });

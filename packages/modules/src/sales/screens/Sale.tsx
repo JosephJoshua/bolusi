@@ -7,6 +7,7 @@
 import {
   formatDayInText,
   formatMoney,
+  formatNumber,
   formatPhone,
   joinFactsWhole,
   keepCodeWhole,
@@ -522,6 +523,12 @@ function SaleList({
           placeholder={tsales('sales.sell.search')}
           shortPlaceholder={tsales('sales.sell.searchShort')}
           clearLabel={t('core.action.clearSearch')}
+          onSubmit={() => {
+            // Enter on a code typed whole: its item goes in the cart, or a struk's sale opens.
+            void scanSell.addByCode(text).then((added) => {
+              if (added) setText((now) => (now === text ? '' : now));
+            });
+          }}
           actions={[
             // A camera scan puts the one item its code names in the cart; any other code is searched.
             ...(scanSell.scan === null
@@ -702,9 +709,9 @@ function CartBar({
           {empty
             ? tsales(exchange === null ? 'sales.sell.cartEmpty' : 'sales.exchange.pick')
             : exchange === null
-              ? tsales('sales.sell.cartSummary', { pieces: sale.pieces })
+              ? tsales('sales.sell.cartSummary', { pieces: formatNumber(sale.pieces) })
               : exchange.blocked
-                ? tsales('sales.sell.cartSummary', { pieces: sale.pieces })
+                ? tsales('sales.sell.cartSummary', { pieces: formatNumber(sale.pieces) })
                 : tsales(exchange.left > 0 ? 'sales.exchange.doneBack' : 'sales.exchange.dueNow')}
         </Text>
         {empty ? null : (
@@ -1444,6 +1451,14 @@ function CheckoutStep({
             {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
           </Text>
         </View>
+        {sale.payment.fromDeposit === 0 ? null : (
+          <AmountRow
+            label={tsales('sales.deposit.label')}
+            value={-sale.payment.fromDeposit}
+            signed
+            testID={`${testID}.fromDeposit`}
+          />
+        )}
         {/* The goods brought back pay first: taken off under the total, as money already in. */}
         {sale.exchange === null || sale.exchange.pays === 0 ? null : (
           <AmountRow

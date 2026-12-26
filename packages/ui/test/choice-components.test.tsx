@@ -370,6 +370,18 @@ describe('QuantityStepper', () => {
     expect(onChange).toHaveBeenLastCalledWith(10);
   });
 
+  // Regression: leaving the emptied field set the minimum, just before the tap on "Simpan
+  // penjualan" that left it landed: 1 was saved under a total for 12.
+  test('emptied and left, it shows the count it still has and changes nothing', () => {
+    const onChange = vi.fn();
+    const r = render(stepper(5, onChange));
+    fire(r.get('qty.input'), 'onChangeText', '');
+    expect(r.get('qty.input').props['value']).toBe('');
+    fire(r.get('qty.input'), 'onBlur');
+    expect(r.get('qty.input').props['value']).toBe('5');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   test('a typed number that was changed says so, until the count changes again', () => {
     const r = render(stepper(1, vi.fn()));
     fire(r.get('qty.input'), 'onChangeText', '5');

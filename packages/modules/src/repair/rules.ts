@@ -42,7 +42,13 @@ import {
   WORK_START_KINDS,
 } from './constants.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
-import { depositHeld, depositLeft, documentBalance, documentTotal } from '../money/rules.js';
+import {
+  cancelledUnheard,
+  depositHeld,
+  depositLeft,
+  documentBalance,
+  documentTotal,
+} from '../money/rules.js';
 import { customerBonLimit } from '../sales/bon-limit.js';
 import {
   handoverProblem,
@@ -3008,6 +3014,21 @@ async function requirePaid(
     payloadOf<Partial<Payload<typeof deviceReturnedPayload>>>(op).unpaidReason ?? null;
   const { owed, balance, expected, charged } = await ticketLedger(ctx.db, op);
   if (!owed && balance <= 0) return;
+  // Paid before the counter handed back what was over: a payment cancelled on another phone, unheard,
+  // leaves the customer owing what went back (money `refundPaidRule`), and the phone is gone. Never
+  // more than was cancelled: any other refund leaves a debt.
+  if (!owed && balance <= (await handedBackWith(ctx.db, op))) {
+    const cancelled = await cancelledUnheard(
+      ctx.db as unknown as Kysely<MoneyDatabase>,
+      ctx,
+      storeOf(op),
+      {
+        kind: REPAIR_DOCUMENT_KIND,
+        id: op.entityId,
+      },
+    );
+    if (balance <= cancelled.amount) return;
+  }
   // A cancel that crossed an offline paid handover refuses its charge, not the money or the phone:
   // paid at least the fee, it leaves, and Kas shows the rest as owed back.
   if (ticket.outcome === 'cancelled' && balance + expected - charged <= 0) return;
@@ -3056,6 +3077,21 @@ async function requirePaid(
   if (permitted) return;
   // A limited role (a manager) lets a phone go only for a debt within its store's limit.
   await requireWithinLimit(op, ctx, MONEY_PERMISSION.extendCredit, balance);
+}
+
+/** What the handover itself gave back to the customer: one command's records share their time. */
+async function handedBackWith(db: Db, op: SignedOperation): Promise<number> {
+  const row = await (db as unknown as Kysely<MoneyDatabase>)
+    .selectFrom('moneyEntries')
+    .select((eb) => eb.fn.coalesce(eb.fn.sum<number | string>('amount'), eb.lit(0)).as('sum'))
+    .where('storeId', '=', storeOf(op))
+    .where('kind', '=', 'refund_paid')
+    .where('documentKind', '=', REPAIR_DOCUMENT_KIND)
+    .where('documentId', '=', op.entityId)
+    .where('createdBy', '=', op.userId)
+    .where('createdAt', '=', op.timestamp)
+    .executeTakeFirstOrThrow();
+  return Number(row.sum);
 }
 
 /** Whether the servisan is charged less than it costs, and what is left to pay on what it is. */

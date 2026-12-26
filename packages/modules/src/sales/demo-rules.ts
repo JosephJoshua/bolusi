@@ -81,9 +81,14 @@ export function judgeSale(
     readonly bon: number;
     readonly rounding: number;
     readonly roundingStep: number;
+    /** The quote it is sold from while it holds: its discount carries over, on no smaller a cart. */
+    readonly quote: { readonly discount: number; readonly total: number } | null;
   },
 ): void {
-  judgeCart(book, sale);
+  const { quote } = sale;
+  const quoted =
+    quote !== null && sale.discount <= quote.discount && sale.gross >= quote.total + quote.discount;
+  judgeCart(book, quoted ? { ...sale, discount: 0 } : sale);
   if (
     sale.rounding !== 0 &&
     !roundingAllowed(sale.gross - sale.discount, sale.rounding, sale.roundingStep)

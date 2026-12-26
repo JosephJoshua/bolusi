@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import { RUSAK_CAUSES } from '../inventory/constants.js';
 import { MAX_DISCOUNT_REASON, MAX_SALE_LINES, MAX_SALE_QTY } from './constants.js';
-import { zSwapSaving } from './returns.js';
+import { zKeptPieces, zSwapSaving } from './returns.js';
 
 /** How many carts a device may hold aside at once. */
 export const MAX_HELD_CARTS = 20;
@@ -20,6 +20,8 @@ const zCartLine = z
     onHand: z.number().int().nullable(),
     /** Counted in the item's pack (cart-packs.ts). */
     inPacks: z.boolean().optional(),
+    /** The pieces it held before it was switched to packs (cart-packs.ts). */
+    before: z.number().int().min(1).max(MAX_SALE_QTY).optional(),
   })
   .strict();
 
@@ -51,13 +53,15 @@ const zExchange = z
     rounding: z.number().int().min(0).optional(),
     /** The goods picked instead keep the paket of those brought back, as the cart stands. */
     paketKept: z.boolean().optional(),
+    /** Those goods, piece for piece: they make up no paket of this cart. */
+    kept: zKeptPieces.optional(),
     /** What of that paket's saving this cart takes off itself (`swapSaving`). */
     saving: zSwapSaving.optional(),
   })
   .strict();
 export type ExchangeDraft = z.infer<typeof zExchange>;
 const zTakenOffLine = zCartLine
-  .omit({ onHand: true, inPacks: true })
+  .omit({ onHand: true, inPacks: true, before: true })
   .extend({ unitPrice: z.number().int().nullable() })
   .strict();
 export type TakenOffLine = z.infer<typeof zTakenOffLine>;

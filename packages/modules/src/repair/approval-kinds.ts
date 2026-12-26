@@ -228,6 +228,9 @@ async function chargedFeeCut(
 /** A permit's input: the servisan it lets go. */
 const ticketInput = z.object({ ticketId: z.string().min(1) }).strict();
 
+/** Bayar nanti's, with what the customer pays at the handover: only the rest is asked for. */
+const payLaterInput = ticketInput.extend({ paidNow: z.number().int().min(0).default(0) }).strict();
+
 export const repairApprovalKinds: ApprovalKinds = {
   /** A price line that lowers the price (a discount), applied as the approver's. */
   [REPAIR_APPROVAL_KIND.discount]: approvalKind({
@@ -470,20 +473,21 @@ export const repairApprovalKinds: ApprovalKinds = {
     blocked: stepBlocked('undoHandover'),
   }),
   /**
-   * Letting the phone go unpaid at handover, up to what is left to pay now: a permit the counter
-   * uses with the customer there, so nothing happens when it is approved.
+   * Letting the phone go unpaid at handover, up to what is left to pay after what is paid then: a
+   * permit the counter uses with the customer there, so nothing happens when it is approved.
    */
   [REPAIR_APPROVAL_KIND.payLater]: approvalKind({
     id: REPAIR_APPROVAL_KIND.payLater,
-    input: ticketInput,
+    input: payLaterInput,
     commandPermission: MONEY_PERMISSION.extendCredit,
     permission: MONEY_PERMISSION.extendCredit,
     askPermission: REPAIR_PERMISSION.handover,
     fits: () => true,
     target: ticketTarget,
-    amount: (db, scope, input) => {
+    amount: async (db, scope, input) => {
       const at = ticketRef(db, scope, input.ticketId);
-      return handoverDebt(at.db, at.ref);
+      const debt = await handoverDebt(at.db, at.ref);
+      return debt === null ? null : Math.max(0, debt - input.paidNow);
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
     subject: (db, scope, input) => handoverSubject(db, scope, input.ticketId),

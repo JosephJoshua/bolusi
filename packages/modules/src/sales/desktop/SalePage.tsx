@@ -2,7 +2,14 @@
 // each priced at the customer's category with its stock, a click adding one; the cart and the
 // payment on the right, saved with Enter-free clicks only. The rules live in `useSale`, the same
 // as the phone's.
-import { formatDayInText, formatMoney, formatPhone, keepCodeWhole, t } from '@bolusi/i18n';
+import {
+  formatDayInText,
+  formatMoney,
+  formatNumber,
+  formatPhone,
+  keepCodeWhole,
+  t,
+} from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -999,28 +1006,29 @@ function CartPane({
           />
         </div>
       )}
-      {/* A cart taken from a quote says whether its prices still hold, and lets go of it. */}
-      {fromQuote === null ? null : (
-        <div className="px-4 pt-3" data-testid={`${pane}.quote`}>
-          <Banner
-            tone={fromQuote.variant}
-            message={fromQuote.message}
-            action={
-              sale.locked ? undefined : (
-                <Button
-                  label={tsales('sales.quote.detach')}
-                  size="sm"
-                  variant="text"
-                  edge="start"
-                  onClick={() => sale.quote?.detach()}
-                  data-testid={`${pane}.quoteDetach`}
-                />
-              )
-            }
-          />
-        </div>
-      )}
       <div className="min-h-0 flex-1 scroll-pane-4">
+        {/* A cart taken from a quote says whether its prices still hold, and lets go of it. It scrolls
+            with the goods, which a short window has little room for. */}
+        {fromQuote === null ? null : (
+          <div className="pt-3" data-testid={`${pane}.quote`}>
+            <Banner
+              tone={fromQuote.variant}
+              message={fromQuote.message}
+              action={
+                sale.locked ? undefined : (
+                  <Button
+                    label={tsales('sales.quote.detach')}
+                    size="sm"
+                    variant="text"
+                    edge="start"
+                    onClick={() => sale.quote?.detach()}
+                    data-testid={`${pane}.quoteDetach`}
+                  />
+                )
+              }
+            />
+          </div>
+        )}
         {sale.lines.length === 0 ? (
           <StatePanel
             icon={ShoppingCart}
@@ -1030,7 +1038,7 @@ function CartPane({
           <>
             <div className="flex items-center justify-between overflow-x-clip pt-3">
               <span className="text-small font-semibold text-text">
-                {tsales('sales.sell.cartSummary', { pieces: sale.pieces })}
+                {tsales('sales.sell.cartSummary', { pieces: formatNumber(sale.pieces) })}
               </span>
               {/* A paid cart only saves: nothing to hold or clear. One whose discount waits may be
                   set aside for the next customer. */}
@@ -1196,6 +1204,15 @@ function CartPane({
                 {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
               </span>
             </div>
+            {sale.payment.fromDeposit === 0 ? null : (
+              <div
+                className="-mt-1 flex items-baseline justify-between pb-3 text-body"
+                data-testid={`${pane}.fromDeposit`}
+              >
+                <span className="text-text-muted">{tsales('sales.deposit.label')}</span>
+                <span className="tabular text-text">{`−${formatMoney(sale.payment.fromDeposit)}`}</span>
+              </div>
+            )}
             {sale.exchange === null || sale.exchange.pays === 0 ? null : (
               <div
                 className="-mt-1 flex items-baseline justify-between pb-3 text-body"

@@ -40,6 +40,7 @@ import {
   MONEY_APPROVAL_KIND,
   MONEY_CONFLICT_KEY,
   MONEY_ENTRY_ENTITY,
+  MONEY_OP,
   MONEY_OWNER_ENTRY_ENTITY,
   MONEY_PERMISSION,
   NO_MONEY_ACCOUNTS,
@@ -70,6 +71,7 @@ import { isOpenCheck, openingOfCounts, type OpenCheckFacts } from './count-check
 import type { OutsideJobSource } from './outside-job.js';
 import type { MoneyDatabase } from './schema.js';
 import { voidedOff, type VoidsJudged } from './voided-off.js';
+import { SALES_DOCUMENT_KIND, SALES_OP } from '../sales/constants.js';
 import { customerRecords } from '../shared/same-customer.js';
 
 type Rule = OpRule<MoneyDatabase>;
@@ -85,6 +87,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'chargeMismatch',
     'aboveCharged',
     'notReducible',
+    'goodsNotBack',
     'aboveOwed',
     'accountNotUsable',
     'referenceRequired',
@@ -412,22 +415,7 @@ export async function paymentAwaitsOwner(
   storeId: string,
   document: { readonly kind: string; readonly id: string },
 ): Promise<PaymentAwaiting | null> {
-  const flagged = await (db as unknown as Kysely<FlagsDatabase>)
-    .selectFrom('conflicts')
-    .select(['entityId', 'conflictKey'])
-    .where('conflictKey', 'in', [MONEY_CONFLICT_KEY.paidAfterCancel, MONEY_CONFLICT_KEY.paidTwice])
-    .where('status', 'in', ['detected', 'surfaced'])
-    .execute();
-  if (flagged.length === 0) return null;
-  const payments = await db
-    .selectFrom('moneyEntries')
-    .select('id')
-    .where('storeId', '=', storeId)
-    .where('documentKind', '=', document.kind)
-    .where('documentId', '=', document.id)
-    .execute();
-  const here = new Set(payments.map((row) => row.id));
-  const flags = flagged.filter((row) => here.has(row.entityId));
+  const flags = await flaggedPayments(db, storeId, document);
   if (flags.some((row) => row.conflictKey === MONEY_CONFLICT_KEY.paidAfterCancel)) {
     return 'paidAfterCancel';
   }
@@ -437,10 +425,35 @@ export async function paymentAwaitsOwner(
   return null;
 }
 
+/** The payments on this document flagged as `PaymentAwaiting` that no owner has looked at. */
+async function flaggedPayments(
+  db: Db,
+  storeId: string,
+  document: { readonly kind: string; readonly id: string },
+) {
+  const flagged = await (db as unknown as Kysely<FlagsDatabase>)
+    .selectFrom('conflicts')
+    .select(['entityId', 'conflictKey'])
+    .where('conflictKey', 'in', [MONEY_CONFLICT_KEY.paidAfterCancel, MONEY_CONFLICT_KEY.paidTwice])
+    .where('status', 'in', ['detected', 'surfaced'])
+    .execute();
+  if (flagged.length === 0) return [];
+  const payments = await db
+    .selectFrom('moneyEntries')
+    .select('id')
+    .where('storeId', '=', storeId)
+    .where('documentKind', '=', document.kind)
+    .where('documentId', '=', document.id)
+    .execute();
+  const here = new Set(payments.map((row) => row.id));
+  return flagged.filter((row) => here.has(row.entityId));
+}
+
 /**
  * The other refunds that may be the same money given back as refund `entryId`, latest first. Those of
  * the same amount where there are any; else all the document has, once more went back on it than it
- * was overpaid or than was paid. An exchange's value moving on is no money.
+ * was overpaid or than was paid. An exchange's value moving on is no money, so one of the same
+ * amount repeats nothing; but it takes from what was paid, so past that it is named too.
  */
 export async function otherRefundsOf(
   db: Db,
@@ -459,17 +472,19 @@ export async function otherRefundsOf(
   const document = { kind: refund.documentKind, id: refund.documentId };
   const others = await db
     .selectFrom('moneyEntries')
-    .select(['id', 'amount'])
+    .select(['id', 'amount', 'account'])
     .where('storeId', '=', storeId)
     .where('kind', '=', 'refund_paid')
     .where('documentKind', '=', document.kind)
     .where('documentId', '=', document.id)
     .where('id', '!=', entryId)
-    .where('account', '!=', SYSTEM_ACCOUNT.exchangedSale)
     .orderBy('createdAt', 'desc')
     .orderBy('id', 'desc')
     .execute();
-  const same = others.filter((row) => Number(row.amount) === Number(refund.amount));
+  const same = others.filter(
+    (row) =>
+      row.account !== SYSTEM_ACCOUNT.exchangedSale && Number(row.amount) === Number(refund.amount),
+  );
   if (same.length > 0) return same.map((row) => row.id);
   const above =
     (await documentBalance(db, storeId, document)) > 0 ||
@@ -934,13 +949,17 @@ export function refundSplit(
   return refunds;
 }
 
-/** What the counter may give back through one account of a document (`overpaidByAccount`). */
+/**
+ * What the counter may give back through one account of a document (`overpaidByAccount`), as its
+ * phone knew it: without the `unseen` entries, and with the payments cancelled `unheard` of.
+ */
 async function overpaidThrough(
   db: Db,
   storeId: string,
   document: { kind: string; id: string },
   account: string,
-  unseen: readonly string[] = [],
+  unseen: readonly string[],
+  unheard: readonly string[],
 ): Promise<number> {
   const rows = await db
     .selectFrom('moneyEntries')
@@ -956,7 +975,11 @@ async function overpaidThrough(
     (await documentTotal(db, storeId, document, 'charge_reduced'));
   const entries = rows
     .filter((row) => !unseen.includes(row.id))
-    .map((row) => ({ ...row, amount: Number(row.amount) }));
+    .map((row) => ({
+      ...row,
+      amount: Number(row.amount),
+      voidedBy: unheard.includes(row.id) ? null : row.voidedBy,
+    }));
   return Math.max(0, overpaidByAccount(entries, bill).get(account) ?? 0);
 }
 
@@ -1756,6 +1779,13 @@ export async function exchangeEntries(
   return Number(row?.total ?? 0);
 }
 
+interface ChargeReduced {
+  readonly document: MoneyDocument;
+  readonly amount: number;
+  readonly forRefund?: true;
+  readonly goodsBack?: true;
+}
+
 interface UnheardEntry {
   readonly id: string;
   readonly amount: number;
@@ -1790,6 +1820,160 @@ async function unheardOn(
       at: Number(row.createdAt),
       account: row.account,
     }));
+}
+
+/** A document's payments cancelled on another phone, and what was recorded in their place. */
+interface CancelledPayments {
+  /** What the document's paid comes to less for it. */
+  readonly amount: number;
+  readonly ids: readonly string[];
+  readonly replacements: readonly string[];
+}
+const NONE_CANCELLED: CancelledPayments = { amount: 0, ids: [], replacements: [] };
+
+/**
+ * Of these records, the ones another phone changed that this one had not heard of, nor pulled since:
+ * an old time on the op brings none of them back. For what lets money go out.
+ */
+async function neverHeard(
+  ctx: Pick<Parameters<Rule>[1], 'unheard' | 'pulled'>,
+  entityIds: readonly string[],
+  types?: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (ctx.unheard === undefined || entityIds.length === 0) return new Set();
+  const never = new Set<string>();
+  for (const id of await ctx.unheard(entityIds)) {
+    if ((await ctx.pulled?.([id], types)) !== true) never.add(id);
+  }
+  return never;
+}
+
+/** The cancelled payments of a document that the op's phone had not heard were cancelled. */
+export async function cancelledUnheard(
+  db: Db,
+  ctx: Pick<Parameters<Rule>[1], 'unheard' | 'pulled'>,
+  storeId: string,
+  document: { readonly kind: string; readonly id: string },
+): Promise<CancelledPayments> {
+  if (ctx.unheard === undefined) return NONE_CANCELLED;
+  const payments = await db
+    .selectFrom('moneyEntries')
+    .select(['id', 'amount', 'voidedBy', 'relatedEntryId'])
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'payment_received')
+    .where('documentKind', '=', document.kind)
+    .where('documentId', '=', document.id)
+    .execute();
+  const cancelled = payments.filter((row) => row.voidedBy !== null);
+  const unheard = await neverHeard(
+    ctx,
+    cancelled.map((row) => row.id),
+    [MONEY_OP.paymentVoided],
+  );
+  if (unheard.size === 0) return NONE_CANCELLED;
+  const ids = cancelled.filter((row) => unheard.has(row.id));
+  const replacements = payments.filter((row) => unheard.has(row.relatedEntryId ?? ''));
+  const sum = (rows: typeof payments) => rows.reduce((all, row) => all + Number(row.amount), 0);
+  return {
+    amount: Math.max(0, sum(ids) - sum(replacements)),
+    ids: ids.map((row) => row.id),
+    replacements: replacements.map((row) => row.id),
+  };
+}
+
+/**
+ * Whether another phone took something off a sale, or for a cancel counted the drawer it was paid
+ * into, without this one having heard: why a return or cancel its counter knew nothing against is
+ * refused.
+ */
+async function changedElsewhere(
+  op: SignedOperation,
+  ctx: Pick<Parameters<Rule>[1], 'db' | 'unheard' | 'pulled'>,
+  document: { readonly kind: string; readonly id: string },
+  type: string,
+): Promise<boolean> {
+  const { db } = ctx;
+  const rows = await db
+    .selectFrom('moneyEntries')
+    .select(['id', 'kind', 'account', 'createdAt'])
+    .where('storeId', '=', storeOf(op))
+    .where('documentKind', '=', document.kind)
+    .where('documentId', '=', document.id)
+    .execute();
+  const reductions = rows.filter((row) => row.kind === 'charge_reduced').map((row) => row.id);
+  if ((await neverHeard(ctx, reductions)).size > 0) return true;
+  if (type !== SALES_OP.saleCancelled) return false;
+  const drawers: string[] = [];
+  for (const { kind, account } of rows) {
+    if (kind !== 'payment_received' || account === null) continue;
+    if (await isDrawerAccount(db, op, account)) drawers.push(account);
+  }
+  const charged = rows.filter((row) => row.kind === 'charge_recorded');
+  const counts = await db
+    .selectFrom('moneyEntries')
+    .select(['id', 'drawer'])
+    .where('storeId', '=', storeOf(op))
+    .where('kind', '=', 'cash_counted')
+    .where('createdAt', '>', Math.min(...charged.map((row) => Number(row.createdAt))))
+    .execute();
+  // A sale paid without cash waits on any drawer's count (sales `saleCancelledRule`).
+  const closing = counts.filter(
+    (row) => drawers.length === 0 || drawers.includes(row.drawer ?? CASH_ACCOUNT),
+  );
+  const ids = closing.map((row) => row.id);
+  return (await neverHeard(ctx, ids)).size > 0;
+}
+
+/**
+ * What a sale's cancels and returns refused earlier in this push took off it, each with the
+ * reduction its own command made: their goods came over the counter on a phone that had not heard
+ * why they no longer could, so money given back for them is gone. 0 unless their authors may still
+ * take that much off the sale together.
+ */
+async function refusedGoodsBack(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+  document: { readonly kind: string; readonly id: string },
+  takenOffWith: (reduced: number) => Promise<number>,
+): Promise<number> {
+  if (document.kind !== SALES_DOCUMENT_KIND || ctx.refusedBefore === undefined) return 0;
+  const reductions = await ctx.refusedBefore(MONEY_OP.chargeReduced);
+  if (reductions.length === 0) return 0;
+  const steps = [
+    ...(await ctx.refusedBefore(SALES_OP.saleCancelled)),
+    ...(await ctx.refusedBefore(SALES_OP.saleReturned)),
+  ];
+  const authors = new Set<string>();
+  let sum = 0;
+  for (const step of steps) {
+    const { saleId = step.entityId, amount } = payloadOf<{ saleId?: string; amount?: number }>(
+      step,
+    );
+    if (saleId !== document.id || step.storeId !== op.storeId) continue;
+    const reduction = reductions.find((one) => {
+      const of = payloadOf<ChargeReduced>(one);
+      return (
+        of.goodsBack === true &&
+        of.document.kind === document.kind &&
+        of.document.id === saleId &&
+        one.storeId === step.storeId &&
+        one.userId === step.userId &&
+        one.timestamp === step.timestamp &&
+        (amount === undefined || of.amount === amount)
+      );
+    });
+    if (reduction === undefined) continue;
+    if (!(await changedElsewhere(op, ctx, document, step.type))) continue;
+    sum += payloadOf<ChargeReduced>(reduction).amount;
+    authors.add(step.userId);
+  }
+  if (sum === 0) return 0;
+  const takenOff = await takenOffWith(sum);
+  for (const author of authors) {
+    const may = await ctx.withinLimit(author, MONEY_PERMISSION.refund, takenOff, { uses: false });
+    if (!may) return 0;
+  }
+  return sum;
 }
 
 /** What was taken off a document that the op's phone had not heard of, with when. */
@@ -1974,11 +2158,7 @@ export function createMoneyRules(
    */
   const chargeReducedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
-    const { document, amount, forRefund } = payloadOf<{
-      document: MoneyDocument;
-      amount: number;
-      forRefund?: true;
-    }>(op);
+    const { document, amount, forRefund, goodsBack: ofGoods } = payloadOf<ChargeReduced>(op);
     await requireFreshEntry(db, op);
     const { source, lookup } = await requireDocument(db, op, document);
     if (
@@ -1997,6 +2177,13 @@ export function createMoneyRules(
         at: op.timestamp,
         amount,
       })) === true;
+    // One made for goods brought back stands only with the cancel or return that says so.
+    if (ofGoods === true && !goodsBack) {
+      throw refuse('goodsNotBack', {
+        code: 'VALIDATION_FAILED',
+        details: { entityType: document.kind, entityId: document.id },
+      });
+    }
     // Taken off for money already handed back, it stands with that refund, which carries the flag.
     const judge = forRefund === true ? { ...ctx, stands: () => undefined } : ctx;
     const happened = goodsBack || forRefund === true;
@@ -2527,18 +2714,48 @@ export function createMoneyRules(
     }
     // Nobody, not even an owner, gives back more than came in, as the phone knew it. Two phones
     // offline that each hand back the same money both stand, as the cash has gone, and an owner looks
-    // at the second (server sync/money-conflicts.ts). (A deposit is held to what was left of it above.)
+    // at the second (server sync/money-conflicts.ts); so does money back of a payment another phone
+    // cancelled. (A deposit is held to what was left of it above.)
     const unheard =
       depositKnown === null ? await unheardOn(db, ctx, store, document, 'refund_paid') : [];
     const unseen = unheard.reduce((sum, row) => sum + row.amount, 0);
+    const cancelled =
+      depositKnown === null &&
+      // Not while a payment here is flagged: the counter then gives nothing back.
+      ((await flaggedPayments(db, store, document)).length === 0 ||
+        (await holdsPermission(op.userId, MONEY_PERMISSION.refund, { uses: false })))
+        ? await cancelledUnheard(db, ctx, store, document)
+        : NONE_CANCELLED;
     const refunded = (await documentTotal(db, store, document, 'refund_paid')) - unseen;
-    const paidIn = await documentPaidIn(db, store, document);
+    const paidIn = (await documentPaidIn(db, store, document)) + cancelled.amount;
     if (depositKnown === null && refunded + amount > paidIn) {
       throw refuse('refundAbovePaid', {
         code: 'VALIDATION_FAILED',
         details: { field: 'amount', issue: `at most ${Math.max(0, paidIn - refunded)}` },
       });
     }
+    const balance = -(await documentBalance(db, store, document));
+    // What the document owes back, but for what another phone gave of it; `known`, as this one saw it.
+    const credit = depositKnown ?? balance + unseen;
+    const known = credit + cancelled.amount;
+    // What other phones took out of a deposit unseen widens what came in through this account too,
+    // and so does what they gave back through it or cancelled of its payments.
+    const overpaid =
+      (await overpaidThrough(
+        db,
+        store,
+        document,
+        account,
+        [...unheard.map((row) => row.id), ...cancelled.replacements],
+        cancelled.ids,
+      )) + (depositKnown === null ? 0 : credit - balance);
+    const aboveCredit = refuse('refundAboveCredit', {
+      code: 'PERMISSION_DENIED',
+      details: {
+        permissionId: MONEY_PERMISSION.refund,
+        issue: `at most ${Math.min(known, overpaid)}`,
+      },
+    });
     const counterRefusal = await (async () => {
       // Money that arrived after the document was called off, or that two devices may both have
       // recorded, waits for an owner to look.
@@ -2577,30 +2794,27 @@ export function createMoneyRules(
         if (changed == null) return notCharged;
         ctx.stands?.(notCharged.refusal);
       }
-      const balance = -(await documentBalance(db, store, document));
-      const credit = depositKnown ?? balance + unseen;
-      // What other phones took out of a deposit unseen widens what came in through this account too,
-      // and so does what they gave back through it.
-      const overpaid =
-        (await overpaidThrough(
-          db,
-          store,
-          document,
-          account,
-          unheard.map((row) => row.id),
-        )) + (depositKnown === null ? 0 : credit - balance);
-      if (amount > credit || amount > overpaid) {
-        return refuse('refundAboveCredit', {
-          code: 'PERMISSION_DENIED',
-          details: {
-            permissionId: MONEY_PERMISSION.refund,
-            issue: `at most ${Math.min(credit, overpaid)}`,
-          },
-        });
-      }
-      return null;
+      return amount > known || amount > overpaid ? aboveCredit : null;
     })();
+    // Cash given back for a payment its phone had not heard was cancelled, or for goods whose return
+    // it had not heard could no longer stand, is gone: it stands, and an owner looks at it.
+    const flagged = () => ctx.stands?.(aboveCredit.refusal);
+    if (cancelled.amount > 0 && amount > credit) flagged();
     if (counterRefusal === null) return;
+    if (counterRefusal === aboveCredit) {
+      const reductions = await unheardReductions(db, ctx, store, document);
+      const unheardOff = reductions.reduce((sum, row) => sum + row.amount, 0);
+      const refusedGoods = await refusedGoodsBack(
+        op,
+        ctx,
+        document,
+        async (reduced) => (await takenOffBy(ctx, op, document, { reduced })) - unheardOff,
+      );
+      if (amount <= refusedGoods && amount <= Math.min(known, overpaid) + refusedGoods) {
+        flagged();
+        return;
+      }
+    }
     if (!(await holdsPermission(op.userId, MONEY_PERMISSION.refund))) throw counterRefusal;
     // A limited role (a manager): everything taken off the document, this with it, within limit.
     const takenOff = await takenOffBy(ctx, op, document, { refund: { account, amount } });
