@@ -236,7 +236,9 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
   color: #555; border-bottom: 0.4pt solid #ccc; padding: ${v(4)} 0 ${v(1.5)}; break-after: avoid; page-break-after: avoid; }
 .grid tr { break-inside: avoid; page-break-inside: avoid; }
 .grid .fit { width: 1%; white-space: nowrap; }
+.grid .fit + .fit { padding-left: 2mm; }
 .grid .num { text-align: right; }
+.grid .num:last-child { padding-right: 0; }
 .grid .write { width: 24mm; padding-right: 0; }
 .grid td.write { border-bottom: 0.8pt solid #111; }
 /* A sheet to write on: the printed words sit on the line the pen writes along. */

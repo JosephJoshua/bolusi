@@ -158,6 +158,7 @@
     "amount": "Jumlah",
     "unclear": "Jumlah belum jelas. Tulis lengkap, contoh 50.000.",
     "tendered": "Uang diterima",
+    "exact": "Uang pas",
     "change": "Kembalian",
     "approvalCode": "Kode approval",
     "reference": "No. referensi (opsional)",
@@ -444,6 +445,18 @@
     "exampleTransfer": "Contoh: Transfer BCA",
     "connectAndSave": "Hubungkan dan simpan"
   },
+  "bank": {
+    "title": "Rekening bank",
+    "hint": "Ditulis di tagihan, faktur, dan penawaran agar pelanggan tahu harus transfer ke mana.",
+    "bank": "Bank",
+    "bankPlaceholder": "Contoh: BCA",
+    "bankRequired": "Isi nama bank.",
+    "number": "Nomor rekening",
+    "numberInvalid": "Isi 6 sampai 20 angka.",
+    "holder": "Atas nama",
+    "holderRequired": "Isi nama pemilik rekening.",
+    "line": "{bank} {number} a.n. {holder}"
+  },
   "fee": {
     "title": "Biaya bank",
     "hint": "Bolusi mencatat biaya bank setiap malam. Tanyakan persennya ke bank Anda.",
@@ -729,7 +742,19 @@
       "missing": "Tidak ada di struk",
       "doneMissing": "{title} ditandai tidak ada di struk.",
       "none": "Tidak ada pembayaran EDC yang tercatat untuk settlement ini."
-    }
+    },
+    "qris": {
+      "arrives": "Masuk sekitar {amount} setelah potongan bank",
+      "named": "{name} {date}",
+      "ask": "Tandai pembayaran yang tidak ada di mutasi.",
+      "empty": "Tidak ada pembayaran yang perlu dicek di sini.",
+      "view": "Lihat",
+      "fee": "Perkiraan potongan bank",
+      "net": "Perkiraan masuk"
+    },
+    "voidLabel": "Batalkan pembayaran {title} {amount}",
+    "open": "Buka",
+    "voided": "Pembayaran dibatalkan."
   },
   "statement": {
     "action": "Cocokkan dengan file",

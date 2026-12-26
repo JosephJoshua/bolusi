@@ -53,6 +53,8 @@ import {
   voidPaymentInput,
   checkPaymentHandler,
   checkPaymentInput,
+  checkPaymentsHandler,
+  checkPaymentsInput,
   writeOffDepositHandler,
   writeOffDepositInput,
   openDepositHandler,
@@ -76,6 +78,7 @@ import {
   voidBookEntryInput,
 } from './book-entries.js';
 import { methodFeesQuery, moneyFeeRatesTable } from './bank-fees.js';
+import { qrisDayPaymentsQuery, qrisDaysQuery } from './qris-days.js';
 import { cardMachinesQuery, cardPaymentsQuery, cardSettlementsQuery } from './card-settlements.js';
 import { MONEY_MODULE_ID, MONEY_PERMISSION, MONEY_TABLE } from './constants.js';
 import type { MoneyDocumentSources } from './documents.js';
@@ -287,6 +290,11 @@ function moneyManifest(
         input: checkPaymentInput,
         handler: checkPaymentHandler,
       },
+      checkPayments: {
+        permission: MONEY_PERMISSION.checkPayments,
+        input: checkPaymentsInput,
+        handler: checkPaymentsHandler,
+      },
       refund: {
         permission: MONEY_PERMISSION.receive,
         input: refundInput,
@@ -395,6 +403,8 @@ function moneyManifest(
       cardMachines: cardMachinesQuery,
       cardSettlements: cardSettlementsQuery,
       cardPayments: cardPaymentsQuery,
+      qrisDays: qrisDaysQuery,
+      qrisDayPayments: qrisDayPaymentsQuery,
       openBalances: createOpenBalancesQuery(sources),
       voidCount: createVoidCountQuery(sources),
       bookEntries: bookEntriesQuery,

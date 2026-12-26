@@ -32,6 +32,9 @@ export interface ReceiptPrintSettings {
   /** Cash paid by or given back to a customer opens the drawer wired to this printer. Null with no printer picked. */
   readonly opensDrawer: boolean | null;
   readonly setOpensDrawer: (on: boolean) => void;
+  /** "Cetak struk otomatis"; null with no printer picked. */
+  readonly printsAlone: boolean | null;
+  readonly setPrintsAlone: (on: boolean) => void;
   readonly testing: boolean;
   /** After a sample: null printed; a message when it did not. Undefined before one. */
   readonly sampleProblem: string | null | undefined;
@@ -60,6 +63,7 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
   const { state, choose, reload } = useDevicePrinters(printers);
   const [width, setWidth] = useState<ReceiptWidth | null>(null);
   const [opensDrawer, setOpensDrawer] = useState<boolean | null>(null);
+  const [printsAlone, setPrintsAlone] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
     void receipt?.width().then((read) => {
@@ -67,6 +71,9 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
     });
     void receipt?.printers?.opensDrawer().then((read) => {
       if (live) setOpensDrawer(read);
+    });
+    void receipt?.printers?.printsAlone().then((read) => {
+      if (live) setPrintsAlone(read);
     });
     return () => {
       live = false;
@@ -104,6 +111,11 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
       setOpensDrawer(on);
       void pick.setOpensDrawer(on);
     },
+    printsAlone: chosen === null ? null : printsAlone,
+    setPrintsAlone: (on) => {
+      setPrintsAlone(on);
+      void pick.setPrintsAlone(on);
+    },
     testing,
     sampleProblem,
     printSample: () => {
@@ -124,6 +136,8 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
                   qty: 2,
                   unitPrice: 25_000,
                   service: false,
+                  warrantyDays: 0,
+                  returned: 0,
                 },
               ],
               total: 50_000,
@@ -135,6 +149,7 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
               unpaid: 0,
               dueAt: null,
               depositLeft: null,
+              since: null,
               payments: [
                 { method: tsales('sales.receipt.sampleMethod'), amount: 50_000, tendered: null },
               ],

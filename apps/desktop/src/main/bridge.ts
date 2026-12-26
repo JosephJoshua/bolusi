@@ -35,6 +35,8 @@ export interface PrinterSettings {
   readonly receiptWidth: 58 | 80;
   /** Cash paid by or given back to a customer opens the drawer wired to the receipt printer. */
   readonly opensDrawer: boolean;
+  /** A sale's receipt prints by itself once it is saved. */
+  readonly receiptPrintsAlone: boolean;
 }
 
 export interface PrintersBridge {
@@ -49,12 +51,18 @@ export interface PrintersBridge {
     html: string,
     paper: { readonly widthMm: number; readonly heightMm: number },
   ): Promise<PrintResult>;
+  /** The same page as a PDF, for the window to save; no printer is needed. */
+  pagePdf(
+    html: string,
+    paper: { readonly widthMm: number; readonly heightMm: number },
+  ): Promise<Uint8Array>;
   chooseLabel(printer: string | null): Promise<void>;
   /** TSPL bytes as one RAW job on the label printer. */
   printLabels(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
   chooseReceipt(printer: string | null): Promise<void>;
   setReceiptWidth(width: 58 | 80): Promise<void>;
   setOpensDrawer(on: boolean): Promise<void>;
+  setReceiptPrintsAlone(on: boolean): Promise<void>;
   /** ESC/POS bytes as one RAW job on the receipt printer. */
   printReceipt(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
   /**

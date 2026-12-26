@@ -1110,6 +1110,10 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
   await open(page, 'reports', 'profit');
   // Part of a month is not a month to close.
   await page.getByTestId('reports-period').click();
+  await page.getByTestId('reports-period-today').click();
+  await expect(page.getByTestId('reports-period')).toContainText('Hari ini');
+  await check(page, 'screens', 'reports-today');
+  await page.getByTestId('reports-period').click();
   await page.getByTestId('reports-period-last7').click();
   await expect(page.getByTestId('reports-table-profit')).toBeVisible();
   await expect(page.getByTestId('reports-month')).toHaveCount(0);

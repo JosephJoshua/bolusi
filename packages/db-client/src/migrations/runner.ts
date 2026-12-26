@@ -137,6 +137,7 @@ import { moneyLateRecordsMigration } from './141-money-late-records.js';
 import { salesOpeningAnswersMigration } from './142-sales-opening-answers.js';
 import { moneyCostMonthsMigration } from './143-money-cost-months.js';
 import { moneyTaxPaidMigration } from './144-money-tax-paid.js';
+import { moneyBankAccountsMigration } from './145-money-bank-accounts.js';
 import { visitedPeopleMigration } from './146-visited-people.js';
 import type { ClientMigration } from './types.js';
 
@@ -279,6 +280,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesOpeningAnswersMigration,
   moneyCostMonthsMigration,
   moneyTaxPaidMigration,
+  moneyBankAccountsMigration,
   visitedPeopleMigration,
 ];
 
