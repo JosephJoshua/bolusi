@@ -1920,10 +1920,8 @@
     "search": "Search {what}",
     "showMore": "Show more",
     "shownOf": "{shown} of {total}",
-    "newShort": "New",
+    "newShort": "From 0",
     "before": "Was {before}",
-    "larger": "Larger by {change}",
-    "smaller": "Smaller by {change}",
     "unpricedBoth": "Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost."
   },
   "web": {

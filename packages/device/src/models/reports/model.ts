@@ -225,6 +225,8 @@ export interface ReportTableModel {
   readonly lead: number;
   /** Whether that figure needs its name beside it: one count among several (Kartu stok's "Stok akhir"). */
   readonly leadNamed: boolean;
+  /** Whether the note is read before the rows: what they count, or their answer (the busiest hour). */
+  readonly noteFirst: boolean;
   /** For records: the heading of each one's where and who; null for a report's tables. */
   readonly detailHeader: string | null;
 }
@@ -375,6 +377,11 @@ function money(value: number): string {
   return value < 0 ? `\u2212${formatMoney(-value)}` : formatMoney(value);
 }
 
+/** A drawer's difference: more cash than expected reads "+Rp 12.000", less "−Rp 12.000". */
+function differenceText(value: number): string {
+  return value > 0 ? `+${money(value)}` : money(value);
+}
+
 /** Tenths of a percent as "12,5%". */
 function percent(permille: number): string {
   if (permille < 0) return `\u2212${percent(-permille)}`;
@@ -412,7 +419,7 @@ const OFF_TERMS: ReadonlySet<string> = new Set(['line.cash', 'flow.cash']);
  * owner holds) moves by its sign, so a loss that grows "turun", as does a figure that crossed zero.
  * A share moves by points; an amount that crossed or started from zero, or a result below it,
  * moves by rupiah, as a percent of it says nothing. A Selisih kas (`off`) has no up or down to read
- * as good or bad: it is larger or smaller, or, once it changed sides, what it was.
+ * as good or bad: it says what it was.
  */
 function changeOf(
   column: ReportColumn,
@@ -431,17 +438,8 @@ function changeOf(
   const started = () => ({ full: t('auth.reports.new'), short: t('auth.reports.newShort') });
   if (off) {
     if (before === 0) return started();
-    if (now === 0 || crossed) {
-      const was = t('auth.reports.before', { before: money(before) });
-      return { full: was, short: was };
-    }
-    const apart = Math.abs(Math.abs(now) - Math.abs(before));
-    const percentApart = Math.round((apart * 100) / Math.abs(before));
-    if (percentApart === 0) return null;
-    const sized = t(up ? 'auth.reports.larger' : 'auth.reports.smaller', {
-      change: `${formatNumber(percentApart)}%`,
-    });
-    return { full: sized, short: sized };
+    const was = t('auth.reports.before', { before: differenceText(before) });
+    return { full: was, short: was };
   }
   if (column.unit === 'permille') {
     // The share it was, as people read it ("turun dari 30%" under 25,6%), not a difference in points.
@@ -520,7 +518,12 @@ function rowModel(
       return {
         value,
         // An account sits on one side: the other is left blank, as an accountant writes it.
-        text: table === 'trial' && value === 0 ? '' : reportValueText(column.unit, value),
+        text:
+          table === 'trial' && value === 0
+            ? ''
+            : OFF_COLUMNS.has(column.id) && value !== null
+              ? differenceText(value)
+              : reportValueText(column.unit, value),
         change: change?.full ?? null,
         changeShort: change?.short ?? null,
         fell: change !== null && (value ?? 0) < (before ?? 0),
@@ -604,6 +607,7 @@ export function reportModel(res: ReportRes): ReportModel {
         apart: APART_TABLES.has(table.id),
         lead: leadOf(table.id, figures),
         leadNamed: LEAD_NAMED.has(table.id),
+        noteFirst: LEAD_NAMED.has(table.id) || table.id === 'hours',
         detailHeader: table.id === 'records' ? t('auth.reports.detail') : null,
       };
     }),
