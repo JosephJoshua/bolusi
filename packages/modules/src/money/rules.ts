@@ -26,7 +26,7 @@ import {
 import { storeDayBounds, storeDayOf, type SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermitInputs } from '../approvals/permits.js';
-import { isBankMove } from './bank-moves.js';
+import { isBankMove, OWNER_MONEY_KIND } from './bank-moves.js';
 import { bookAccountOf, isBookKind, LOAN_DOCUMENT, type BookRecorded } from './books.js';
 import { startsInTime, type CostMonths } from './cost-months.js';
 import { lateDayProblem, recordTimes } from './late.js';
@@ -1221,7 +1221,7 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
 /**
  * What one person (or everyone) took out of a drawer between `from` and `before` for the owner and
  * as store costs together (`CASH_OUT_KINDS`), not counting cancelled ones: what a drawer's limit is held to
- * over a store day.
+ * over a store day. Out of a bank account, the owner's own money counts from the owners' book too.
  */
 export async function cashedOut(
   db: Db,
@@ -1246,6 +1246,34 @@ export async function cashedOut(
         ? eb.or([eb('drawer', '=', CASH_ACCOUNT), eb('drawer', 'is', null)])
         : eb('drawer', '=', move.drawer),
     )
+    .where('createdAt', '>=', move.from)
+    .where('createdAt', '<', move.before);
+  if (move.userId !== null) query = query.where('createdBy', '=', move.userId);
+  const row = await query.executeTakeFirst();
+  return Number(row?.total ?? 0) + (await ownerMoneyOut(db, storeId, move));
+}
+
+/** The owner's own money taken out of a bank account; none of a drawer, whose devices lack that book. */
+async function ownerMoneyOut(
+  db: Db,
+  storeId: string,
+  move: Parameters<typeof cashedOut>[2],
+): Promise<number> {
+  const id = paymentAccountIdOf(move.drawer);
+  if (id === null) return 0;
+  const account = await db
+    .selectFrom('moneyAccounts')
+    .select('kind')
+    .where('id', '=', id)
+    .executeTakeFirst();
+  if (account === undefined || account.kind === DRAWER_KIND) return 0;
+  let query = db
+    .selectFrom('moneyOwnerEntries')
+    .select(sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'))
+    .where('storeId', '=', storeId)
+    .where('kind', '=', OWNER_MONEY_KIND.withdrawal)
+    .where('voidedBy', 'is', null)
+    .where('account', '=', move.drawer)
     .where('createdAt', '>=', move.from)
     .where('createdAt', '<', move.before);
   if (move.userId !== null) query = query.where('createdBy', '=', move.userId);
@@ -3779,7 +3807,12 @@ export const bankMovedRule: Rule = async (op, ctx) => {
 /** The owner's own money through one of the store's bank accounts. */
 export const ownerMoneyMovedRule: Rule = async (op, ctx) => {
   await requireFreshEntry(ctx.db, op);
-  const { kind, account, on } = payloadOf<{ kind: string; account: string; on: string | null }>(op);
+  const { kind, account, amount, on } = payloadOf<{
+    kind: string;
+    account: string;
+    amount: number;
+    on: string | null;
+  }>(op);
   // QRIS and card machines only take customers' payments, and a drawer's cash is a cash move.
   if ((await requireAccountUsed(ctx, op, account)) !== 'transfer') {
     throw refuse('accountNotUsable', {
@@ -3788,6 +3821,7 @@ export const ownerMoneyMovedRule: Rule = async (op, ctx) => {
     });
   }
   await requireLateDay(ctx, op, on);
+  await requireCashOutAllowed(ctx, op, { kind, amount, drawer: account, account: null });
 };
 
 /** A charge stands only with its move, from the same command (`bankChargeUnit`). */

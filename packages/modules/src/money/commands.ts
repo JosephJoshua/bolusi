@@ -651,6 +651,7 @@ export async function moveCashHandler(
         amount: input.amount,
         reason: input.reason,
         on: input.on,
+        bankLine: input.bankLine,
       },
     });
     return { ops: [own], result: { entryId: own.entityId } };

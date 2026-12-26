@@ -1829,6 +1829,7 @@ function journey(world: ChainWorld): OpSpec[] {
         amount: 250_000,
         reason: 'Untuk keluarga',
         on: null,
+        bankLine: null,
       },
     },
     {

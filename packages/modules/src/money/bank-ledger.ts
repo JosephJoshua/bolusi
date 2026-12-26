@@ -6,6 +6,7 @@ import { sql } from 'kysely';
 
 import type { StatementLedger } from '@bolusi/schemas';
 
+import { BANK_MOVE_KINDS } from './bank-moves.js';
 import { paymentAccountRef } from './constants.js';
 import type { StatementAsk } from './statement-claims.js';
 import type { MoneyDatabase } from './schema.js';
@@ -71,14 +72,24 @@ export async function startedAccounts(
   return new Set(rows.filter(({ voided }) => !voided).map(({ account }) => account));
 }
 
-/** When these stores' first money record was written, whatever earlier day it names; null before one. */
+/**
+ * When these stores' first money record was written, whatever earlier day it names; null before one.
+ * Of the owners' book only money moved through a bank: its guided entries set up what was before.
+ */
 async function firstRecord(db: Db, storeIds: readonly string[]): Promise<number | null> {
-  const row = await db
+  const shared = await db
     .selectFrom('moneyEntries')
     .select((eb) => eb.fn.min(eb.fn.coalesce('recordedAt', 'createdAt')).as('first'))
     .where('storeId', 'in', [...storeIds])
     .executeTakeFirst();
-  return row?.first == null ? null : Number(row.first);
+  const owners = await db
+    .selectFrom('moneyOwnerEntries')
+    .select((eb) => eb.fn.min(eb.fn.coalesce('recordedAt', 'createdAt')).as('first'))
+    .where('storeId', 'in', [...storeIds])
+    .where('kind', 'in', [...BANK_MOVE_KINDS])
+    .executeTakeFirst();
+  const firsts = [shared, owners].flatMap((row) => (row?.first == null ? [] : [Number(row.first)]));
+  return firsts.length === 0 ? null : Math.min(...firsts);
 }
 
 export async function bankLedger(

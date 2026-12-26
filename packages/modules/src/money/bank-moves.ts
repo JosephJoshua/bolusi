@@ -26,6 +26,7 @@ import {
   CASH_ACCOUNT,
   FROM_BANK,
   MAX_AMOUNT,
+  MAX_BANK_LINE,
   MAX_REASON,
   MONEY_ENTRY_ENTITY,
   MONEY_OP,
@@ -91,7 +92,10 @@ export const bankChargedPayloadV1 = z.object(bankChargedFields).strict();
 export const bankChargedPayload = z.object({ ...bankChargedFields, on: zLateDay }).strict();
 type BankCharged = z.output<typeof bankChargedPayload>;
 
-/** The owner's own money out of a bank account (`withdrawal`) or into it (`float`), and what for. */
+/**
+ * The owner's own money out of a bank account (`withdrawal`) or into it (`float`), and what for;
+ * `bankLine` is the statement line it was recorded from, in the bank's words.
+ */
 export const ownerMoneyMovedPayload = z
   .object({
     kind: z.enum(['withdrawal', 'float']),
@@ -99,6 +103,7 @@ export const ownerMoneyMovedPayload = z
     amount: zPositive,
     reason: z.string().trim().min(1).max(MAX_REASON),
     on: zLateDay,
+    bankLine: z.string().trim().min(1).max(MAX_BANK_LINE).nullable(),
   })
   .strict();
 type OwnerMoneyMoved = z.output<typeof ownerMoneyMovedPayload>;
@@ -191,7 +196,7 @@ export const bankMovedApplier = ownerApplier((payload) => {
 });
 
 export const ownerMoneyMovedApplier = ownerApplier((payload) => {
-  const { kind, account, amount, reason, on } = payload as OwnerMoneyMoved;
+  const { kind, account, amount, reason, on, bankLine } = payload as OwnerMoneyMoved;
   const out = kind === 'withdrawal';
   return {
     kind: OWNER_MONEY_KIND[kind],
@@ -199,7 +204,8 @@ export const ownerMoneyMovedApplier = ownerApplier((payload) => {
     amount,
     debit: out ? SYSTEM_ACCOUNT.ownerDraw : account,
     credit: out ? account : SYSTEM_ACCOUNT.ownerCapital,
-    name: reason,
+    // The bank's words stay findable where the owner wrote their own.
+    name: bankLine === null || bankLine.startsWith(reason) ? reason : `${reason} · ${bankLine}`,
     toAccount: null,
     moveId: null,
     on,
