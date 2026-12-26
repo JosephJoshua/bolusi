@@ -318,3 +318,17 @@ test('someone moved to another store stays named in the old one, with no role an
   await work([s1]);
   expect((await inBundle(old))?.elsewhereUntil).toEqual(expect.any(Number));
 });
+
+test('the first open month of the books goes only to an app that says it knows it', async () => {
+  const { tenantId, s1 } = await twoStoreTenant();
+  const { token } = await seedDevice(h, { tenantId, storeId: s1 });
+  const ask = async (query: string) => {
+    const res = await h.app.request(`http://srv.test/v1/devices/me/bundle${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return ((await res.json()) as { bundle: Record<string, unknown> }).bundle;
+  };
+  // An older app refuses a whole bundle over a key it does not know.
+  expect(await ask('')).not.toHaveProperty('booksOpenFrom');
+  expect((await ask('?knows=booksOpenFrom'))['booksOpenFrom']).toMatch(/^\d{4}-\d{2}$/);
+});

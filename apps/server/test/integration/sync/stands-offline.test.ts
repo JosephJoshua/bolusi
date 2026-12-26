@@ -1061,8 +1061,7 @@ test('a claim names the figure of a count made in the same command', async () =>
 test('with money moved before it, the first count’s surplus is opening money once an owner settles it', async () => {
   const s = await store(7552);
   await s.pushPhone(1, [float(0x620, 100_000)]);
-  await s.pcHears(5);
-  // The counter had heard of the money put in: its claim is refused, its count stands.
+  // The counter had not heard of the money put in: its claim is refused, its count stands.
   expect(await s.pushPc(10, [count(0x621, 600_000), opened(0x622, 0x621, 600_000)])).toEqual([
     'accepted',
     NOT_FIRST,
@@ -1661,42 +1660,22 @@ const seen = (counted: number, over: Record<string, unknown>) => ({
   payload: { counted, note: '', firstCounted: null, checkedCount: null, expectedSeen: 0, ...over },
 });
 
-test.each([true, false])(
-  'opening money leaves out cash taken before the first count, however late it comes in (%s)',
-  async (countFirst) => {
-    const s = await store(countFirst ? 7403 : 7404);
-    await seedRepairTicket(db, s.pc, TICKET);
-    // 500.000 lay in the drawer, 100.000 of it taken by the phone while it was offline.
-    const steps = [
-      () => s.pushPc(10, [count(0x600, 500_000), opened(0x601, 0x600, 500_000)]),
-      () => s.pushPhone(20, [paidAt(0x602, 100_000, 5)]),
-    ];
-    for (const step of countFirst ? steps : steps.reverse()) {
-      expect((await step()).every((answer) => answer === 'accepted')).toBe(true);
-    }
-    expect(await book()).toEqual({
-      receivable: -100_000,
-      opening_balance: -400_000,
-      cash: 500_000,
-    });
-    await s.pcHears(21);
-    // Nothing is left to settle on it.
-    await db
-      .updateTable('devices')
-      .set({ personalUserId: s.phone.userId })
-      .where('id', '=', s.phone.deviceId)
-      .execute();
-    expect(
-      await s.pushPhone(31, [
-        settled(0x604, 0x600, {
-          amount: 400_000,
-          countedAt: T0 + 10 * MINUTE - 1_000,
-          opening: 400_000,
-        }),
-      ]),
-    ).toEqual(['money.refusal.countSettled']);
-  },
-);
+test('cash dated before the first count that comes in after it leaves a shortage, never less opening money', async () => {
+  const s = await store(7403);
+  await seedRepairTicket(db, s.pc, TICKET);
+  expect(await s.pushPc(10, [count(0x600, 500_000), opened(0x601, 0x600, 500_000)])).toEqual([
+    'accepted',
+    'accepted',
+  ]);
+  // Honest from another device, or stamped back on the counter's own: neither is told from the
+  // other here, and cash that is not in the drawer must show.
+  expect(await s.pushPc(20, [paidAt(0x602, 100_000, 5)])).toEqual(['accepted']);
+  expect(await book()).toEqual({
+    receivable: -100_000,
+    opening_balance: -500_000,
+    cash: 600_000,
+  });
+});
 
 test('a settled count that a late sale moved is settled again for what is left, once', async () => {
   const s = await store(7405);

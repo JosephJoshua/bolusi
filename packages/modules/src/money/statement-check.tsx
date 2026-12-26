@@ -362,10 +362,16 @@ function booksOf(
     .at(-1)?.day;
   const since = paidOut ?? to - MATCH_DAYS.after;
   // A payout recorded by hand moves money both accounts hold together: it leaves nothing waiting.
+  // Where the file names no payout, that move is what tells the payment it paid out is in.
   const moved = new Set(moves.map(({ id }) => id));
   const waiting = [...ledger.qris, ...unsentQris].filter(({ id, at }) => {
     const day = bankDayOf(at);
-    return day >= since && day <= to && !match.proved.has(id) && !moved.has(id);
+    return (
+      day >= since &&
+      day <= to &&
+      !match.proved.has(id) &&
+      (paidOut === undefined || !moved.has(id))
+    );
   });
   const unknown = unknownLines(
     lines.filter(

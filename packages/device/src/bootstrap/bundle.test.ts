@@ -91,7 +91,7 @@ describe('the conditional GET /v1/devices/me/bundle (api/02-auth §5.2)', () => 
     expect(await readMeta(db.db, BUNDLE_ETAG_META_KEY)).toBe('etag-2');
 
     const [url, init] = doFetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('https://api.example.com/v1/devices/me/bundle');
+    expect(url).toBe('https://api.example.com/v1/devices/me/bundle?knows=booksOpenFrom');
     expect(init.method).toBe('GET');
     expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer bdt_secret');
     // No stored ETag on a fresh device ⇒ no conditional header on the first fetch.

@@ -456,9 +456,12 @@ export const MONEY_CASH_OUT_BACKDATED: InvariantCheck = {
 
 /**
  * `money:count_backdated`: a drawer counted under an earlier time than money its own device had
- * already moved through it. That money falls after the count, so the count reads exact while it is
- * missing. A device's own operations are signed in order, so only a clock set back does this.
+ * already moved through it, or had pulled from another. That money falls after the count, so the
+ * count reads exact while it is missing. A device's own operations are signed in order, and it
+ * pushes before it pulls, so only a clock set back does this; another device's clock may run a
+ * little ahead.
  */
+const CLOCKS_APART_MS = 10 * 60_000;
 export const MONEY_COUNT_BACKDATED: InvariantCheck = {
   name: 'money:count_backdated',
   appliesTo: [MONEY_OP.cashCounted],
@@ -469,11 +472,23 @@ export const MONEY_COUNT_BACKDATED: InvariantCheck = {
     const moved = await db
       .selectFrom('operations as o')
       .innerJoin('moneyLines as l', 'l.entryId', 'o.entityId')
+      .innerJoin('devices as d', (join) => join.on('d.id', '=', op.deviceId))
       .select('l.id')
-      .where('o.deviceId', '=', op.deviceId)
       .where('o.storeId', '=', op.storeId)
-      .where('o.seq', '<', String(op.seq))
-      .where('o.timestampMs', '>', String(op.timestamp))
+      .where((eb) =>
+        eb.or([
+          eb.and([
+            eb('o.deviceId', '=', op.deviceId),
+            eb('o.seq', '<', String(op.seq)),
+            eb('o.timestampMs', '>', String(op.timestamp)),
+          ]),
+          eb.and([
+            eb('o.deviceId', '!=', op.deviceId),
+            eb('o.serverSeq', '<=', eb.ref('d.lastPullCursor')),
+            eb('o.timestampMs', '>', String(op.timestamp + CLOCKS_APART_MS)),
+          ]),
+        ]),
+      )
       .where('l.storeId', '=', op.storeId)
       .where('l.account', '=', drawer ?? CASH_ACCOUNT)
       .where('l.at', '>', String(op.timestamp))

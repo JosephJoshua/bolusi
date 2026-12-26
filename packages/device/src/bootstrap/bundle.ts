@@ -101,7 +101,7 @@ export function createFetchBundleRefresh(config: BundleRefreshConfig): BundleRef
     if (etag !== null) headers['If-None-Match'] = etag;
 
     const body = await withDeadline(BUNDLE_REQUEST_TIMEOUT_MS, async (signal) => {
-      const response = await doFetch(`${config.baseUrl}/v1/devices/me/bundle`, {
+      const response = await doFetch(`${config.baseUrl}/v1/devices/me/bundle?knows=booksOpenFrom`, {
         method: 'GET',
         headers,
         signal,

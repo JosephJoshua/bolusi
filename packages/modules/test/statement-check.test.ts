@@ -554,6 +554,35 @@ describe('the balance beside the bank’s', () => {
       expect([view.agrees, view.unknown]).toEqual([true, []]);
     });
 
+    test('a top-up’s admin and the account’s own card fee are no fee Bolusi records by itself', async () => {
+      const lines = [
+        row(0, D, 'TOPUP GOPAY 0812 ADMIN 1000', -501_000, 499_000),
+        row(1, D, 'BIAYA ADM KARTU DEBIT', -5_000, 494_000),
+      ];
+      const view = await books(lines, { start: 1_000_000 }, { through: [qris!] });
+      expect(view.unknown.map(({ amount, is }) => [amount, is])).toEqual([
+        [-501_000, null],
+        [-5_000, null],
+      ]);
+    });
+
+    test('a payout moved by hand settles its payment where the file does not name it', async () => {
+      const lines = [row(0, D, 'SETORAN PJSP NUSANTARA', 100_000, 1_100_000)];
+      const view = await books(
+        lines,
+        {
+          start: 1_000_000,
+          qris: [
+            { id: 'p', at: noon(D - 2), amount: 100_000 },
+            { id: 'm', at: noon(D), amount: -100_000 },
+          ],
+          bank: [{ id: 'm', at: noon(D), amount: 100_000 }],
+        },
+        { through: [qris!] },
+      );
+      expect(view.agrees).toBe(true);
+    });
+
     test('card money is named as such, and never taken for a starting balance', async () => {
       const lines = [row(0, D, 'SETTLEMENT EDC', 148_000, 148_000)];
       const view = await books(lines, {});

@@ -94,8 +94,10 @@ function paidMonths(
     if (month >= first) sums.set(month, (sums.get(month) ?? 0) + amount);
   }
   const paid = new Set(sums.keys());
-  for (const sum of sums.values()) {
-    let month = first;
+  for (const [answered, sum] of sums) {
+    // Of what was open then: a month long before says nothing of what this one was paid for.
+    const back = addMonths(answered, -RECURRING_MONTHS_BACK);
+    let month = first > back ? first : back;
     for (let more = Math.floor(sum / installment) - 1; more > 0; more -= 1) {
       while (paid.has(month)) month = addMonths(month, 1);
       paid.add(month);
@@ -108,12 +110,11 @@ function paidMonths(
 export function installmentsUntil(loan: LoanToPay, today: string, until: string): Installment[] {
   const { due, from, payments } = loan;
   const firstMonth = from.slice(0, 7);
-  const starts = [
-    recurringDueOn(firstMonth, due.day) < from ? addMonths(firstMonth, 1) : firstMonth,
-    addMonths(today.slice(0, 7), -RECURRING_MONTHS_BACK),
-  ];
-  const first = starts.reduce((latest, one) => (one > latest ? one : latest));
-  const paid = paidMonths(payments, due, first);
+  const begins = recurringDueOn(firstMonth, due.day) < from ? addMonths(firstMonth, 1) : firstMonth;
+  // What each payment answered is told from the first due date on, however few months are shown.
+  const paid = paidMonths(payments, due, begins);
+  const back = addMonths(today.slice(0, 7), -RECURRING_MONTHS_BACK);
+  const first = begins > back ? begins : back;
   const coming: Installment[] = [];
   let owed = loan.owed;
   let month = first;

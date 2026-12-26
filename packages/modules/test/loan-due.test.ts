@@ -89,6 +89,18 @@ describe('the instalments still to pay', () => {
   });
 });
 
+test('payments older than the months shown still answer theirs', () => {
+  const day25 = (payments: LoanToPay['payments']): LoanToPay =>
+    loan({ from: '2026-01-01', due: { ...loan().due, day: 25 }, payments });
+  const one = loan().due.installment;
+  // Six months paid ahead at once.
+  const ahead = loan({ from: '2026-01-01', payments: [{ day: '2026-01-05', amount: one * 6 }] });
+  expect(days(ahead, '2026-04-10', '2026-04-30')).toEqual([]);
+  // Each paid some two weeks late: the last month is still open.
+  const late = ['2026-02-10', '2026-03-10', '2026-04-10'].map((day) => ({ day, amount: one }));
+  expect(days(day25(late), '2026-04-27', '2026-04-27')).toEqual(['2026-04-25']);
+});
+
 describe('set on a loan', () => {
   let h: RepairHarness | null = null;
   afterEach(async () => {

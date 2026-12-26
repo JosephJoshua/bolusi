@@ -971,3 +971,34 @@ test('a drawer counted under an earlier time than cash its own device had taken 
   await s.pushPc([float(0x55, T0 + 30 * MIN), count(0x56, T0 + 15 * MIN)]);
   expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([id(0x56)]);
 });
+
+test('a drawer counted under an earlier time than cash its device had heard of is flagged', async () => {
+  const s = await store(7392);
+  const MIN = 60_000;
+  const float = (n: number, at: number): OpSpec => ({
+    ...cashOut(n, at),
+    payload: {
+      kind: 'float',
+      amount: 100_000,
+      reason: 'Modal',
+      account: null,
+      category: null,
+      receipt: null,
+    },
+  });
+  await s.pushPhone([float(0x61, T0 + 60 * MIN)]);
+  const { serverSeq } = await db
+    .selectFrom('operations')
+    .select((eb) => eb.fn.max('serverSeq').as('serverSeq'))
+    .executeTakeFirstOrThrow();
+  await db
+    .updateTable('devices')
+    .set({ lastPullCursor: Number(serverSeq) })
+    .where('id', '=', s.pcUser.deviceId)
+    .execute();
+  // The phone's clock a little ahead of the PC's is no sign of anything.
+  await s.pushPc([count(0x62, T0 + 55 * MIN)]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([]);
+  await s.pushPc([count(0x63, T0 + 30 * MIN)]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([id(0x63)]);
+});

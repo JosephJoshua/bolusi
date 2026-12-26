@@ -75,6 +75,8 @@ export async function buildBundle(
   personalUserId: string | null = null,
   /** The person of a personal device no longer works here: it is told that, and of nobody else. */
   personLeft = false,
+  /** What the asking app says it knows: an older app refuses a whole bundle over a key it does not. */
+  knows: ReadonlySet<string> = new Set(),
 ): Promise<DeviceBundle> {
   const tenant = await db
     .selectFrom('tenants')
@@ -211,7 +213,7 @@ export async function buildBundle(
       kind: StoreKindSchema.parse(row.kind),
     })),
     settings: { idleLockSeconds: readIdleLock(tenant.configuration) },
-    booksOpenFrom: await booksOpenFrom(db),
+    ...(knows.has('booksOpenFrom') ? { booksOpenFrom: await booksOpenFrom(db) } : {}),
     // Only on a personal device: an older app parses the bundle strictly and knows no such key, and
     // a shared device's bundle (and so its etag) stays as it was.
     ...(personalUserId === null

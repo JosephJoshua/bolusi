@@ -468,7 +468,6 @@ function opensBooks(period: Period, firstOpen: string): boolean {
 
 /** What Koreksi bulan lalu counts in a period; null for one that carries none. */
 function lateRecords(
-  scope: ReportScope,
   period: Period,
   closes: readonly MonthClose[],
   firstOpen: string,
@@ -476,7 +475,7 @@ function lateRecords(
   const month = wholeMonth(period.from, period.to);
   const at = closes.findIndex((close) => close.month === month);
   if (at >= 0) return correctedBy(closes.slice(0, at), closes[at]!.closedAt);
-  return period === scope.now && opensBooks(period, firstOpen) ? correctedBy(closes) : null;
+  return opensBooks(period, firstOpen) ? correctedBy(closes) : null;
 }
 
 /**
@@ -502,7 +501,7 @@ async function profitBooks(
   const corrected = table === 'profit' && (row === '' || row === 'correction');
   if (kept === null && !(corrected && opensBooks(scope.now, firstOpen))) return plain;
   const own: Stretch = kept === null ? scope.now : { ...scope.now, upTo: kept.closedAt };
-  const late = lateRecords(scope, scope.now, closes, firstOpen);
+  const late = lateRecords(scope.now, closes, firstOpen);
   const profit = (await tablesOf(db, 'profit', scope, key, closes, firstOpen)).find(
     (one) => one.id === table,
   );
@@ -535,7 +534,7 @@ async function readTables(...args: Parameters<typeof tablesOf>): Promise<ReportT
   const merged = payInCosts(tables);
   if (report !== 'profit' || key === null || !(await readsCostsEverywhere(scope))) return merged;
   const lateIn = async (period: Period) => {
-    const late = lateRecords(scope, period, closes, firstOpen);
+    const late = lateRecords(period, closes, firstOpen);
     return late === null ? 0 : payIn(db, scope.storeIds, late);
   };
   return latePayInCosts(merged, {

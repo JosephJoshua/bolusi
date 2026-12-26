@@ -678,22 +678,16 @@ export async function drawerUntouched(
   storeId: string,
   drawer: string,
   first?: { readonly id: string; readonly at: number },
-  ctx?: Pick<DrawerCtx, 'unheard'>,
 ): Promise<boolean> {
   if ((await countsOf(db, storeId, drawer)).some((count) => count.id !== first?.id)) return false;
   let lines = db
     .selectFrom('moneyLines')
-    .select('entryId')
-    .distinct()
+    .select('id')
     .where('storeId', '=', storeId)
     .where('account', '=', drawer);
   // What moved after that count, and reached this side first, changes nothing about it.
   if (first !== undefined) lines = lines.where('at', '<', first.at);
-  const moved = await lines.execute();
-  if (moved.length === 0) return true;
-  // What the counting device had not heard of comes off its opening money (applier.ts).
-  const unheard = await ctx?.unheard?.(moved.map((line) => line.entryId));
-  return moved.every((line) => unheard?.has(line.entryId) === true);
+  return (await lines.executeTakeFirst()) === undefined;
 }
 
 /** Everything a drawer's book holds, from an index alone (client migration 99). */
@@ -2882,9 +2876,8 @@ export function createMoneyRules(
 
   /**
    * A drawer's opening money is all its very first count found, recorded in that count's own
-   * command while the book, as its device knew it, held nothing before it. A count already here
-   * from another device, or money it knew had moved earlier, leaves the count as it stands and its
-   * difference to an owner.
+   * command while the book held nothing before it. A count already here from another device, or
+   * money that moved earlier, leaves the count as it stands and its difference to an owner.
    */
   const drawerOpenedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
@@ -2912,7 +2905,7 @@ export function createMoneyRules(
       .executeTakeFirst();
     if (
       settled !== undefined ||
-      !(await drawerUntouched(db, store, drawer, { id: count.id, at: count.createdAt }, ctx))
+      !(await drawerUntouched(db, store, drawer, { id: count.id, at: count.createdAt }))
     ) {
       throw refuse('openingNotFirst', { details: { entityId: countId } });
     }

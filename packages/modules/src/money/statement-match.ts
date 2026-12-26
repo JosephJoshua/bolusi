@@ -77,10 +77,13 @@ export const saysCard = (text: string): boolean =>
     text,
   );
 
-/** Whether a line out is what the bank keeps of QRIS or card payments ("BIAYA MDR QRIS"). */
+/**
+ * Whether a line out is what the bank keeps of QRIS or card payments ("BIAYA MDR QRIS"). A top-up
+ * with its admin, the account's own card fee or a machine's rent is not: nothing else records those.
+ */
 export const isSettlementFee = (text: string): boolean =>
-  /(?<![a-z])mdr(?![a-z])/i.test(text) ||
-  (isSettlement(text) && /(?<![a-z])(biaya|potongan|adm|admin|fee|charge)(?![a-z])/i.test(text));
+  /(?<![a-z])mdr(?![a-z])|merchant discount/i.test(text) ||
+  (saysQris(text) && /(?<![a-z])(biaya|potongan|adm|admin|fee|charge)(?![a-z])/i.test(text));
 
 /** Lines that each may be this claim's, by place. */
 function linesFor(claim: Claim, lines: readonly StatementLine[]): StatementLine[] {
