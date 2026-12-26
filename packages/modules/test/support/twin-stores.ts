@@ -21,7 +21,7 @@ import {
 } from '../../src/repair/demo.js';
 import { repairModule } from '../../src/repair/index.js';
 import { DEMO_STORE_ID } from '../../src/inventory/transfers/demo.js';
-import { openRepairHarness, type RepairHarness } from './repair-harness.js';
+import { ACCOUNTANT_ID, openRepairHarness, type RepairHarness } from './repair-harness.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- each step reads its own command's answer */
 export interface TwinPort {
@@ -75,8 +75,7 @@ export async function realStore(
     manager: harness.managerId,
     counter: harness.cashierId,
     technician: harness.technicianId,
-    // An accountant records nothing.
-    accountant: '01920000-0000-7000-8000-0000000ffffe',
+    accountant: ACCOUNTANT_ID,
   };
   const as =
     (module: ModuleOperations): As =>
