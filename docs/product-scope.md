@@ -395,7 +395,7 @@ Agreed with the owner after reviewing what the repair release still lacks.
   pelanggan" on a price change waiting for the customer open WhatsApp on the
   customer's number with the message written (number, what is owed, the DP). The
   person checks it and presses send. The counter PC opens
-  `wa.me` links outside the app and no other link.
+  `wa.me` links outside the app, and since 2026-12-26 any web address (see Internal chat).
 
 ## Reminders and a customer's past repairs (2026-11-28)
 
@@ -1994,6 +1994,15 @@ Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
   videos, PDF files, and any record as a card (servisan, barang, pelanggan,
   penjualan, tagihan, kiriman). A card shows each reader only what their role may
   see. No calls, no polls.
+- **Links and numbers (2026-12-26):** a web address in a message opens in the browser and an
+  Indonesian mobile number offers WhatsApp, a call (phone only) and copying. Only http and https
+  open, always at the address shown, and nothing is fetched for a preview. Amounts, IMEIs, record
+  numbers and bank accounts are left alone.
+- **Several photos at once (2026-12-26):** up to 10 are chosen together, or pasted or dropped into
+  the chat on the PC and web, where a PDF can be dropped too.
+- **Second part (agreed 2026-12-26):** sending on, pinned messages, marking unread, more
+  reactions, the "Pesan baru" line, a notice to people added to a group, "Info pesan", typing and
+  last seen. The rules are below.
 - **Work on top:** an announcement lists who has read it ("Sudah dibaca", small and
   inline), and any message can become a task for someone.
 - **Offline:** messages written offline wait with a clear mark and send on their
@@ -2032,7 +2041,45 @@ find was opened are offered again at the field (the last 8, per person; kept on 
 person's own phone, on a shared device only while they stay signed in) and are
 emptied after asking.
 
-A reaction is one of six emoji, one per person per message: another replaces it and
+"Teruskan" sends a message on to up to 5 chats the person can write in, offline too. The server
+takes its words, files and card from the original, so nobody can put words in it; it is marked
+"Diteruskan", never says whose it was and cannot be edited. Only someone who may read the original now can send it
+on, not once it is deleted, and what was sent on before stays. A card still needs the sender's own
+permission to read the record. Answers, names, tasks and announcements do not go along.
+
+Anyone in a chat can pin a message for everyone there ("Sematkan") or take it off. A chat keeps 3,
+and one more takes the place of the oldest. The chat says who pinned; a deleted message leaves.
+
+A person can mark a chat unread for themselves. It follows them to every device, counts one on the
+Chat place unless the chat is muted, never takes back a read tick, and goes when they open the
+chat. People added to a group find it marked so, and are notified once ("Anda ditambahkan ke grup",
+no names).
+
+"Info pesan" shows the writer of a message in a group or a store's chat who has read it and who has
+not. Someone who came later is in neither list. For a store's chat that is known from this part on:
+who came to the store before it may be listed as having read what was written before they came.
+
+A chat with unread messages opens at a "Pesan baru" line over the first of them. The line stays
+where it is until the person leaves the chat. The pins stand in a bar under the chat's name, newest
+first: a press goes to the one shown, and the next press to the one before it. Taking one off can be
+undone at once, and pinning a 4th asks first which one goes. A notice about a new group opens that group, fetching it first if the device
+does not have it yet.
+
+While someone types, the others who have that chat open see it under its name, and those who look at
+the chat list see it on its row. It is never stored, wakes no phone and ends after 7 seconds of
+silence. Nothing is told about someone whose app is behind another, locked, signed out or without a
+connection. A one-to-one chat shows "Sedang aktif" or when the other person last
+had Bolusi open, unlocked as themselves; background work and notifications do not count. The server
+keeps one time per person for each device they used in the last day, and they are active while any
+of them is. With no connection neither is shown.
+
+What is being written stays with its chat on the device, on a shared one too: the words, the message
+answered or rewritten, and the photos or file added, which the device keeps for a day. The list
+marks it "Draf". Only a voice note still being recorded is asked about before its chat is left. A
+person taken out of a chat is told, and can copy what they had not sent there. A task that was not
+made because someone else had already made the message one is told too.
+
+A reaction is one of 36 emoji (six at hand, the rest behind "+"), one per person per message: another replaces it and
 the same one again takes it back. It shows under the message with a count, the
 person's own marked, and who gave what is listed. Given with no connection it shows
 at once and only the last one waiting is sent. A deleted message takes and shows none.
@@ -2044,7 +2091,10 @@ unread count in grey, and is left out of the count on the Chat place.
 
 A person is named in a group or a store's chat by typing "@" and choosing them from
 the people of that chat; the name is written into the words and marked where the
-message is read. The server keeps only names of people who are in the chat. An
+message is read. The server keeps only names of people who are in the chat. Where
+two people have one name, every list to choose from shows what they do and their
+store beside it, and the one chosen is the one named; a shared name typed by hand
+names them all. An
 unread message that names the reader marks its chat in the list and counts on the
 Chat place even where the chat is muted. A rewrite keeps the names a message went
 out with.

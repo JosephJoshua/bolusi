@@ -285,6 +285,13 @@ export const ICON_GLYPHS = Object.freeze({
   read: 'check-all',
   /** Chat: answer a message. */
   reply: 'reply-outline',
+  /** A chat: sends a message on to other conversations. */
+  forward: 'share-outline',
+  /** A chat: keeps a message at the top of the conversation, or lets it go. */
+  pinned: 'pin-outline',
+  unpin: 'pin-off-outline',
+  /** A chat: marks a conversation as having something still to read. */
+  markUnread: 'message-badge-outline',
   /** Chat: copy a message's text. */
   copy: 'content-copy',
   /** Chat: leave a group. */

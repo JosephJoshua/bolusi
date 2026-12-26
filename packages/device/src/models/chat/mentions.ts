@@ -5,9 +5,13 @@
  */
 import { CHAT_MENTIONS_MAX } from '@bolusi/schemas';
 
+import type { ChatLink } from './links.js';
+
 export interface ChatMentionPerson {
   readonly userId: string;
   readonly name: string;
+  /** What tells them apart from someone else there of the same name ("Kasir ·\u00a0Toko A"). */
+  readonly about?: string | null;
 }
 
 /** The most people offered at once while a name is being typed. */
@@ -36,8 +40,10 @@ export function mentionChoices(
 ): readonly ChatMentionPerson[] {
   if (ask === null) return [];
   const asked = fold(ask);
-  // A whole name already written (by a pick, or by hand) is no longer a question.
-  if (asked !== '' && people.some((person) => fold(person.name) === asked)) return [];
+  // A whole name already written (by a pick, or by hand) is no longer a question, but for one that
+  // several people have: a pick, which ends in a space, then says whose it is.
+  const whole = people.filter((person) => asked !== '' && fold(person.name) === asked);
+  if (whole.length > 0) return whole.length > 1 && !/\s$/.test(ask) ? whole : [];
   const starts: ChatMentionPerson[] = [];
   const holds: ChatMentionPerson[] = [];
   for (const person of people) {
@@ -79,17 +85,31 @@ function spans(text: string, names: readonly string[]): { from: number; to: numb
   return found.sort((a, b) => a.from - b.from);
 }
 
-/** The people the words name, each once, in the order they are first named. */
-export function mentionsIn(text: string, people: readonly ChatMentionPerson[]): string[] {
-  const named: string[] = [];
-  for (const span of spans(
+/**
+ * The people the words name, each once, in the order they are first named. Of several people with
+ * one name, the ones `picked` for it (oldest first); a name written by hand means them all.
+ */
+export function mentionsIn(
+  text: string,
+  people: readonly ChatMentionPerson[],
+  picked: readonly ChatMentionPerson[] = [],
+): string[] {
+  const written = new Map<string, number>();
+  for (const { at } of spans(
     text,
     people.map((person) => person.name),
   )) {
-    const userId = people[span.at]?.userId;
-    if (userId !== undefined && !named.includes(userId)) named.push(userId);
+    const name = fold(people[at]?.name ?? '');
+    written.set(name, (written.get(name) ?? 0) + 1);
   }
-  return named.slice(0, CHAT_MENTIONS_MAX);
+  const named = [...written].flatMap(([name, times]) => {
+    const sharing = people.filter((person) => fold(person.name) === name);
+    if (sharing.length < 2) return sharing;
+    // A name picked and taken out again leaves its pick behind: the latest ones count.
+    const picks = picked.filter((one) => sharing.some(({ userId }) => userId === one.userId));
+    return picks.length < times ? sharing : picks.slice(-times);
+  });
+  return [...new Set(named.map((person) => person.userId))].slice(0, CHAT_MENTIONS_MAX);
 }
 
 export interface ChatBodyPart {
@@ -98,6 +118,8 @@ export interface ChatBodyPart {
   readonly mention: boolean;
   /** The named person is the reader. */
   readonly me?: boolean;
+  /** This part is a web address or a phone number: what a press on it opens. */
+  readonly link?: ChatLink;
 }
 
 /** A message's words cut where they name one of `names`, so the screen can mark the names. */
@@ -121,14 +143,14 @@ export interface ChatNaming {
   choices(text: string): readonly ChatMentionPerson[];
   /** `text` with the name being typed finished as this person's. */
   finish(text: string, person: ChatMentionPerson): string;
-  /** The people `text` names. */
-  named(text: string): string[];
+  /** The people `text` names; `picked` are those chosen for it, oldest first. */
+  named(text: string, picked?: readonly ChatMentionPerson[]): string[];
 }
 
 export function chatNaming(people: readonly ChatMentionPerson[]): ChatNaming {
   return {
     choices: (text) => mentionChoices(mentionAsk(text), people),
     finish: (text, person) => withMention(text, person.name),
-    named: (text) => mentionsIn(text, people),
+    named: (text, picked) => mentionsIn(text, people, picked),
   };
 }

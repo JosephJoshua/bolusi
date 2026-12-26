@@ -31,6 +31,8 @@ export interface PickedImage {
 /** The gallery seam: resolves null when the person backs out of the picker. */
 export interface GalleryPort {
   pick(use: 'logo' | 'photo'): Promise<PickedImage | null>;
+  /** Photos picked together, in the order picked; each is resized only when it is asked for. */
+  pickSeveral(most: number): Promise<readonly (() => Promise<PickedImage>)[]>;
 }
 
 export interface ImportDeps<DB> extends FinalizeMediaDeps<DB> {

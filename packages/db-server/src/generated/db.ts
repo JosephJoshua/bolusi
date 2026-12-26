@@ -339,6 +339,7 @@ export interface ChatMessages {
   deviceId: string | null;
   editedAt: Int8 | null;
   event: Json | null;
+  forwarded: Generated<boolean>;
   id: string;
   photoText: Generated<string>;
   receivedAt: Int8;
@@ -375,9 +376,27 @@ export interface ChatPhotoTexts {
   tries: Generated<number>;
 }
 
+export interface ChatPins {
+  conversationId: string;
+  messageId: string;
+  pinnedAt: Int8;
+  pinnedBy: string;
+  pinSeq: Int8;
+  tenantId: string;
+}
+
+export interface ChatPresence {
+  away: boolean;
+  place: string;
+  seenAt: Int8;
+  tenantId: string;
+  userId: string;
+}
+
 export interface ChatReads {
   conversationId: string;
   readSeq: Int8;
+  startSeq: Generated<Int8>;
   tenantId: string;
   userId: string;
 }
@@ -392,6 +411,13 @@ export interface ChatTasks {
   dueDay: string | null;
   messageId: string;
   tenantId: string;
+}
+
+export interface ChatUnreadMarks {
+  conversationId: string;
+  markedAt: Int8;
+  tenantId: string;
+  userId: string;
 }
 
 export interface Conflicts {
@@ -2784,8 +2810,11 @@ export interface DB {
   chatMessageVersions: ChatMessageVersions;
   chatMutes: ChatMutes;
   chatPhotoTexts: ChatPhotoTexts;
+  chatPins: ChatPins;
+  chatPresence: ChatPresence;
   chatReads: ChatReads;
   chatTasks: ChatTasks;
+  chatUnreadMarks: ChatUnreadMarks;
   conflicts: Conflicts;
   controlSessions: ControlSessions;
   costNotaChecks: CostNotaChecks;

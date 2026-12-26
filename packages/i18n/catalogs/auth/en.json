@@ -2226,7 +2226,8 @@
       "renamed": "{name} renamed the group to “{title}”",
       "added": "{name} added {people}",
       "removed": "{name} removed {person}",
-      "left": "{name} left the group"
+      "left": "{name} left the group",
+      "pinned": "{name} pinned a message"
     },
     "day": {
       "today": "Today",
@@ -2251,7 +2252,8 @@
       "notAllowed": "You are not allowed to do this.",
       "unknownPerson": "This person is no longer active.",
       "editWindowClosed": "A message can only be changed within 15 minutes of sending.",
-      "deleted": "This message was deleted."
+      "deleted": "This message was deleted.",
+      "forwardGone": "The original message is no longer there."
     },
     "retry": "Send again",
     "discard": "Discard",
@@ -2267,7 +2269,12 @@
       "open": "Not made: the chat with {name}.",
       "send": "Not sent: the message “{text}”. You are no longer in “{title}”.",
       "seen": "Got it",
-      "sendPlain": "Not sent: the message “{text}”. You are not in that chat."
+      "sendPlain": "Not sent: the message “{text}”. You are not in that chat.",
+      "task": "Not saved: the task for {name}.",
+      "taskTaken": "{name} already made this message a task.",
+      "closed": "You are no longer in “{title}”.",
+      "closedPlain": "You are no longer in one of your chats.",
+      "closedDraft": "Not sent: “{text}”."
     },
     "waitingNote": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection",
     "older": "Show earlier messages",
@@ -2332,7 +2339,9 @@
       "takeBack": "Take back {emoji}",
       "count": "{emoji} {count} people",
       "who": "Reactions",
-      "yours": "Take back"
+      "yours": "Take back",
+      "more": "More reactions",
+      "less": "Back"
     },
     "newest": "Go to the newest message",
     "quoteOpen": "See the answered message",
@@ -2341,7 +2350,11 @@
       "edit": "Edit",
       "delete": "Delete message",
       "copy": "Copy",
-      "history": "See before edits"
+      "history": "See before edits",
+      "forward": "Forward",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "info": "Message info"
     },
     "replyingTo": "Replying to {name}",
     "editing": "Editing message",
@@ -2406,7 +2419,15 @@
       "next": "Next photo",
       "download": "Save photo",
       "gallery": "Choose a photo from the gallery",
-      "computer": "Choose a photo from this computer"
+      "computer": "Choose a photo from this computer",
+      "most": "At most {count} photos in one message. The rest were not added.",
+      "notPhoto": "Only JPG, PNG or WebP photos and PDF documents can be added.",
+      "onePdf": "PDF documents are sent one at a time, without photos.",
+      "blocked": "Photos cannot be added to this message now.",
+      "full": "{count} photos already. Remove one first.",
+      "drop": "Drop photos or a PDF here",
+      "atMost": "{count} photos (the most)",
+      "gone": "The waiting photo or file was deleted. Add it again."
     },
     "voice": {
       "name": "Voice note",
@@ -2425,7 +2446,13 @@
       "mismatch": "Voice note is damaged",
       "seconds": "{count} sec",
       "minutes": "{count} min",
-      "minutesSeconds": "{minutes} min {seconds} sec"
+      "minutesSeconds": "{minutes} min {seconds} sec",
+      "leave": {
+        "title": "Discard this recording?",
+        "body": "The voice note has not been sent.",
+        "confirm": "Discard recording",
+        "keep": "Keep recording"
+      }
     },
     "video": {
       "name": "Video",
@@ -2528,6 +2555,57 @@
     "draft": "Draft: {text}",
     "peerGone": "{name} is no longer active. New messages cannot be sent.",
     "keptHere": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection. Sent only while you are signed in on this device.",
-    "newestCount": "{count, plural, one {# new message} other {# new messages}}"
+    "newestCount": "{count, plural, one {# new message} other {# new messages}}",
+    "link": {
+      "whatsApp": "Chat on WhatsApp",
+      "call": "Call",
+      "copyNumber": "Copy number",
+      "copyLink": "Copy link",
+      "failed": "This link cannot be opened.",
+      "whatsAppFailed": "WhatsApp is not installed on this device.",
+      "callFailed": "This device cannot make calls."
+    },
+    "presence": {
+      "typing": "Typing…",
+      "typingOne": "{name} is typing…",
+      "typingTwo": "{name} and {other} are typing…",
+      "typingMany": "{count} people are typing…",
+      "online": "Active now",
+      "last": "Last active {when}"
+    },
+    "newLine": "New messages",
+    "forward": {
+      "mark": "Forwarded",
+      "title": "Forward to",
+      "submit": "Forward",
+      "count": "Forward ({count})",
+      "need": "Choose at least one chat.",
+      "room": "{count} chats at most.",
+      "search": "Search chats",
+      "empty": "No chat matches.",
+      "done": "Message forwarded."
+    },
+    "pins": {
+      "removed": "Unpinned.",
+      "position": "{index} of {total}",
+      "open": "Show the pinned message",
+      "lost": "This message cannot be opened yet. Connect to the internet first.",
+      "fullTitle": "Replace a pinned message?",
+      "fullBody": "{count} messages at most. This one goes: “{text}”.",
+      "fullConfirm": "Replace"
+    },
+    "mark": {
+      "on": "Mark as unread",
+      "off": "Mark as read",
+      "dot": "Unread"
+    },
+    "readers": {
+      "read": "Read",
+      "waiting": "Not read yet",
+      "nobody": "Nobody yet",
+      "everyone": "Everyone has read it"
+    },
+    "rowMore": "Chat options",
+    "tooLong": "A message holds up to {count} letters. The rest was left out."
   }
 }

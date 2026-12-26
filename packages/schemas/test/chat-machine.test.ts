@@ -31,7 +31,7 @@ describe('a chat message as one machine', () => {
 
   it('leaves a voice note nothing to copy or to change', () => {
     const voice = { ...fresh, voice: true };
-    expect(chatMessageSteps('sent', voice)).toEqual(['react', 'reply', 'delete']);
+    expect(chatMessageSteps('sent', voice)).toEqual(['react', 'reply', 'forward', 'pin', 'delete']);
     expect(chatMessageSteps('waiting', voice)).toEqual(['discard']);
     expect(chatMessageSteps('refused', voice)).toEqual(['retry', 'discard']);
     expect(chatMessageStep('sent', 'edit', voice)).toBe('impossible');
@@ -40,11 +40,43 @@ describe('a chat message as one machine', () => {
   it('offers each stage its own steps, in menu order', () => {
     expect(chatMessageSteps('waiting', fresh)).toEqual(['copy', 'discard']);
     expect(chatMessageSteps('refused', fresh)).toEqual(['retry', 'copy', 'discard']);
-    expect(chatMessageSteps('sent', fresh)).toEqual(['react', 'reply', 'copy', 'edit', 'delete']);
+    expect(chatMessageSteps('sent', fresh)).toEqual([
+      'react',
+      'reply',
+      'copy',
+      'forward',
+      'pin',
+      'edit',
+      'delete',
+    ]);
     expect(chatMessageSteps('sent', { ...fresh, edited: true })).toContain('history');
-    expect(chatMessageSteps('sent', { ...fresh, mine: false })).toEqual(['react', 'reply', 'copy']);
+    expect(chatMessageSteps('sent', { ...fresh, mine: false })).toEqual([
+      'react',
+      'reply',
+      'copy',
+      'forward',
+      'pin',
+    ]);
     expect(chatMessageSteps('deleted', fresh)).toEqual([]);
     expect(chatMessageSteps('note', fresh)).toEqual([]);
+  });
+
+  it('lets nobody rewrite a message sent on from another chat', () => {
+    const forwarded = { ...fresh, forwarded: true };
+    expect(chatMessageStep('sent', 'edit', forwarded)).toBe('impossible');
+    expect(chatMessageSteps('sent', forwarded)).toContain('delete');
+  });
+
+  it('takes a pinned message off the top, and tells only its author, in a shared chat, who read it', () => {
+    const pinned = { ...fresh, pinned: true, shared: true };
+    expect(chatMessageStep('sent', 'pin', pinned)).toBe('impossible');
+    expect(chatMessageStep('sent', 'unpin', { ...pinned, mine: false })).toBeNull();
+    expect(chatMessageStep('sent', 'info', pinned)).toBeNull();
+    expect(chatMessageStep('sent', 'info', { ...pinned, mine: false })).toBe('impossible');
+    expect(chatMessageStep('sent', 'info', fresh)).toBe('impossible');
+    expect(chatMessageStep('deleted', 'pin', fresh)).toBe('deleted');
+    expect(chatMessageStep('deleted', 'forward', fresh)).toBe('deleted');
+    expect(chatMessageStep('waiting', 'forward', fresh)).toBe('impossible');
   });
 
   it('closes the edit after the window and says why', () => {

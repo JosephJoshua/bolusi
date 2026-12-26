@@ -15,10 +15,11 @@ import {
   personFace,
   type ChatLineAction,
 } from '@bolusi/device/models/chat/rules';
+import type { ChatLink } from '@bolusi/device/models/chat/links';
 import { chatNaming } from '@bolusi/device/models/chat/mentions';
 import { refusedNotices } from '@bolusi/device/models/chat/refusals';
-import type { ChatState } from '@bolusi/device/models/chat/state';
-import { conversationsOf } from '@bolusi/device/models/chat/view';
+import { sameTalk, stagedIn, type ChatState } from '@bolusi/device/models/chat/state';
+import { conversationsOf, firstUnread, readUpTo } from '@bolusi/device/models/chat/view';
 import {
   actionLabel,
   conversationEntries,
@@ -27,6 +28,9 @@ import {
   announcementReaders,
   conversationTitle,
   mentionPeople,
+  pinEntries,
+  presenceText,
+  readerNames,
   voiceLength,
   type ChatEntry,
 } from '@bolusi/device/models/chat/words';
@@ -36,11 +40,18 @@ import {
   taskDueChoice,
   type ChatTaskAction,
 } from '@bolusi/device/models/chat/tasks';
-import { formatDayTime, holdLastWord, t } from '@bolusi/i18n';
+import { formatDayTime, formatNumber, holdLastWord, t } from '@bolusi/i18n';
 import {
+  type DiscardGuard,
   ARRIVED_MS,
   FOUND_MS,
+  useDoneNote,
+  useStaffChatPins,
+  useStaffChatPresence,
   useStaffChatRoom,
+  useStaffChatStart,
+  useStaffChatStartOlder,
+  useStaffChatTalk,
   useStaffChatTask,
   type StaffChatPhotoSource,
   type StaffChatCards,
@@ -51,22 +62,25 @@ import {
   type ThumbnailLoader,
   useVoiceLevel,
 } from '@bolusi/modules/screen-kit';
+import { useDiscardConfirm } from '@bolusi/modules/screen-kit/screens/discard';
 import { EverywhereSearch } from '@bolusi/modules/repair/screens';
 import {
   CHAT_BODY_MAX,
-  CHAT_REACTIONS,
-  type ChatCardKind,
+  CHAT_MEDIA_MAX,
+  CHAT_PINS_MAX,
   type ChatPhoto as ChatPhotoItem,
 } from '@bolusi/schemas';
 import {
   ActionChip,
   Avatar,
+  Banner,
   Button,
   touch,
   border,
   AppShell,
   ChatComposer,
   ConfirmSheet,
+  SCROLLS_SIDEWAYS,
   Icon,
   ListRow,
   SegmentedControl,
@@ -92,6 +106,10 @@ import { NotDoneBanner, WaitingBanner } from './banners.js';
 import { ChatPhoto, ChatPhotoGrid, ChatPhotoViewer } from './photos.js';
 import { useAppInFront, useRoomSizes } from './room-size.js';
 import { ChatCardRow } from './card.js';
+import { ChatLinkText, useChatLinks } from './links.js';
+import { ForwardSheet } from './forward.js';
+import { PinsBar } from './pins.js';
+import { ReactionPick } from './reactions.js';
 import { SwipeToReply } from './swipe.js';
 import { ChatFileRow, ChatStagedFile } from './file.js';
 import { ChatVideoRow } from './video.js';
@@ -110,6 +128,8 @@ export interface ChatRoomProps {
   readonly onBack: () => void;
   /** Opens who is in it; absent one to one. */
   readonly onInfo: () => void;
+  /** Asked before the conversation is left by the phone's back; null while nothing would be lost. */
+  readonly onRegisterLeave?: ((guard: DiscardGuard | null) => void) | undefined;
   /** Opens the search of this conversation. */
   readonly onSearch: () => void;
   /** The person may send announcements (the server decides in the end). */
@@ -157,6 +177,10 @@ const TASK_ICON: Record<ChatTaskAction, IconName> = {
 };
 
 const ACTION_ICON: Record<ChatLineAction, IconName> = {
+  forward: 'forward',
+  pin: 'pinned',
+  unpin: 'unpin',
+  info: 'read',
   reply: 'reply',
   copy: 'copy',
   edit: 'edit',
@@ -183,6 +207,7 @@ export function ChatRoom({
   offline,
   onBack,
   onInfo,
+  onRegisterLeave,
   onSearch,
   copyText,
   canAnnounce = false,
@@ -194,16 +219,28 @@ export function ChatRoom({
 }: ChatRoomProps): React.JSX.Element {
   // The microphone lives as long as this conversation is open and in sight, and no longer.
   const deviceRecorder = (voices?.useRecorder ?? useNoRecorder)();
-  const recorder = useOutOfSight() ? undefined : deviceRecorder;
+  const outOfSight = useOutOfSight();
+  const recorder = outOfSight ? undefined : deviceRecorder;
   const roomVoices = useMemo(
     () => (voices === undefined ? undefined : { recorder, keep: voices.keep }),
     [recorder, voices],
   );
-  const names = useMemo(() => namesOf(state), [state]);
-  const conversation = conversationsOf(state).get(conversationId);
+  const { talk, minute } = useStaffChatTalk(state, now, sameTalk);
+  const names = useMemo(() => namesOf(talk), [talk]);
+  const conversation = useMemo(
+    () => conversationsOf(talk).get(conversationId),
+    [talk, conversationId],
+  );
+  const start = useStaffChatStart(
+    readUpTo(state, conversationId),
+    (after) => firstUnread(state, conversationId, after),
+    find !== undefined,
+    () => controller.sync(),
+  );
+  const { newFrom, placed, known: toPlace } = start;
   const entries = useMemo(
-    () => [...conversationEntries(state, conversationId, names, now)].reverse(),
-    [state, conversationId, names, now],
+    () => [...conversationEntries(talk, conversationId, names, minute, newFrom)].reverse(),
+    [talk, conversationId, names, minute, newFrom],
   );
   const list = useRef<FlatList<ChatEntry>>(null);
   // Scrolled up from the newest line: a button brings the person back down, and nothing new
@@ -214,25 +251,34 @@ export function ChatRoom({
   // another until it is here, then it is brought into view and marked for a moment.
   const [seeking, setSeeking] = useState(find ?? null);
   const inFront = useAppInFront();
+  // Who is there is asked, and what the person does here is told, only while they are here.
+  const here = inFront && !outOfSight && !offline;
+  const presence = useStaffChatPresence(controller, conversationId, here);
   const sizes = useRoomSizes();
   const [noticeTall, setNoticeTall] = useState(0);
   const [targetTall, setTargetTall] = useState(0);
+  const [pinsTall, setPinsTall] = useState(0);
   const writing = useRef<ScrollView>(null);
   const { unread, lastSeq } = state.conversations.get(conversationId) ?? NOTHING_HERE;
   const naming = useMemo(
-    () =>
-      conversation === undefined
-        ? undefined
-        : chatNaming(mentionPeople(conversation, state.userId, names)),
-    [conversation, names, state.userId],
+    () => (conversation === undefined ? undefined : chatNaming(mentionPeople(talk, conversation))),
+    [conversation, talk],
+  );
+  const kept = useMemo(
+    () => stagedIn(state, conversationId, minute),
+    [state, conversationId, minute],
   );
   const room = useStaffChatRoom({
     actions: controller,
     conversationId,
     draft: state.drafts.get(conversationId) ?? '',
+    staged: kept.staged,
+    filesGone: kept.filesGone,
     unread,
+    marked: conversation?.marked,
     lastSeq,
-    seen: inFront && !away && seeking === null,
+    seen: inFront && !away && seeking === null && !start.placing,
+    here,
     onSent: useCallback(() => {
       setAway(false);
       list.current?.scrollToOffset({ offset: 0, animated: true });
@@ -241,12 +287,26 @@ export function ChatRoom({
     }, []),
     capture: photos?.capture,
     pick: photos?.pick,
+    pickMany: photos?.pickMany,
     recordVideo: videos?.record,
     pickFile: files?.pick,
     canCard: cards !== undefined && cards.sources.length > 0,
     voices: roomVoices,
     naming,
     canAnnounce: canAnnounce && conversation !== undefined && conversation.kind !== 'direct',
+  });
+  useStaffChatStartOlder(start, room);
+  // Words and files stay with their conversation; a voice note being recorded would be dropped.
+  const leaving = useDiscardConfirm({
+    dirty: room.voice.busy,
+    copy: {
+      title: t('auth.chat.voice.leave.title'),
+      message: t('auth.chat.voice.leave.body'),
+      confirm: t('auth.chat.voice.leave.confirm'),
+      keep: t('auth.chat.voice.leave.keep'),
+    },
+    onRegisterDiscardGuard: onRegisterLeave,
+    testID: 'chat-voice-leave',
   });
   // The search for a record takes the list's place, which is then drawn anew from its newest line.
   const pickingCard = room.pickingCard;
@@ -270,12 +330,26 @@ export function ChatRoom({
     readonly from: string;
   } | null>(null);
   const loadPhoto = photos?.load;
+  const { onLink, sheet: linkSheet } = useChatLinks();
   const [picked, setPicked] = useState<MessageEntry | null>(null);
+  /** The reactions behind "+" are open for the picked message. */
+  const [reactAll, setReactAll] = useState(false);
   /** The message whose reactions are listed by who gave them. */
   const [reacted, setReacted] = useState<MessageEntry | null>(null);
   // The announcement whose readers are listed.
   const [readersOf, setReadersOf] = useState<MessageEntry | null>(null);
+  // The person's own message whose readers are listed ("Info pesan").
+  const [infoOf, setInfoOf] = useState<MessageEntry | null>(null);
+  const [forwarding, setForwarding] = useState<MessageEntry | null>(null);
+  const { note: doneNote, say } = useDoneNote();
   const ack = useCallback((entry: MessageEntry) => controller.ack(entry.line.id), [controller]);
+  const unpin = (messageId: string): void => {
+    controller.pin(messageId, false);
+    say(t('auth.chat.pins.removed'), () => {
+      controller.pin(messageId, true);
+      return Promise.resolve();
+    });
+  };
   const [deleting, setDeleting] = useState<MessageEntry | null>(null);
   const [discarding, setDiscarding] = useState<MessageEntry | null>(null);
   const [versions, setVersions] = useState<Versions | null>(null);
@@ -283,6 +357,14 @@ export function ChatRoom({
   const title =
     conversation === undefined ? '' : conversationTitle(conversation, state.userId, names);
   const subtitle = conversation === undefined ? null : conversationSubtitle(conversation);
+  // Who is there now, else how many are in it: short enough for the bar of a small phone.
+  const there =
+    conversation === undefined
+      ? undefined
+      : (presenceText(presence, conversation.kind, names, now) ??
+        (conversation.kind === 'direct'
+          ? undefined
+          : t('auth.chat.members', { count: conversation.members.length })));
   const hasOlder = state.loaded.get(conversationId)?.hasOlder ?? false;
   const waiting = state.outbox.filter(
     ({ change, refused }) =>
@@ -312,6 +394,17 @@ export function ChatRoom({
     switch (action) {
       case 'reply':
         room.reply(targetOf(entry));
+        return;
+      case 'pin':
+      case 'unpin':
+        if (action === 'pin') pins.pin(entry.line.id);
+        else unpin(entry.line.id);
+        return;
+      case 'forward':
+        setForwarding(entry);
+        return;
+      case 'info':
+        setInfoOf(entry);
         return;
       case 'copy':
         copyText(entry.line.body);
@@ -393,6 +486,8 @@ export function ChatRoom({
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
   const markedFor = useRef(FOUND_MS);
+  /** Where on the screen the row being gone to belongs: 0.5 its middle, 1 its top. */
+  const aim = useRef(0.5);
   const jump = useCallback((messageId: string) => {
     markedFor.current = FOUND_MS;
     const index = entriesRef.current.findIndex(
@@ -402,9 +497,16 @@ export function ChatRoom({
       setSeeking(messageId);
       return;
     }
+    aim.current = 0.5;
     list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
     setFound(messageId);
   }, []);
+  const pins = useStaffChatPins({
+    pins: useMemo(() => pinEntries(talk, conversationId, names), [talk, conversationId, names]),
+    most: CHAT_PINS_MAX,
+    onPin: useCallback((messageId: string) => controller.pin(messageId, true), [controller]),
+    onGo: jump,
+  });
   useEffect(() => {
     if (found === null) return undefined;
     const timer = setTimeout(() => setFound(null), markedFor.current);
@@ -425,10 +527,31 @@ export function ChatRoom({
       setTimeout(() => setAway(scrolled.current > AWAY_AT), 600);
     } else if (!hasOlder || room.older === 'offline' || room.older === 'failed') {
       setSeeking(null);
+      if (hasOlder) say(t('auth.chat.pins.lost'), undefined, undefined, 'danger');
     } else if (room.older === 'idle') {
       loadOlder();
     }
-  }, [seeking, entries, hasOlder, room.older, loadOlder, jump]);
+  }, [seeking, entries, hasOlder, room.older, loadOlder, jump, say]);
+  // Opened with something unread, the conversation starts at the first of it.
+  useEffect(() => {
+    if (!toPlace) return undefined;
+    const go = setTimeout(() => {
+      const index = entriesRef.current.findIndex((entry) => entry.kind === 'new');
+      aim.current = 1;
+      if (index >= 0) {
+        list.current?.scrollToIndex({ index, viewPosition: 1, animated: false });
+      }
+    }, 50);
+    // What fits on the screen needs no scrolling, and then all of it counts as seen.
+    const settle = setTimeout(() => {
+      setAway(scrolled.current > AWAY_AT);
+      placed();
+    }, 600);
+    return () => {
+      clearTimeout(go);
+      clearTimeout(settle);
+    };
+  }, [toPlace, placed]);
   const renderEntry = useCallback(
     ({ item, index }: { readonly item: ChatEntry; readonly index: number }) => (
       <Entry
@@ -446,13 +569,28 @@ export function ChatRoom({
         found={item.kind === 'message' && item.line.id === found}
         loadPhoto={loadPhoto}
         onOpenPhoto={openPhoto}
+        onLink={onLink}
         voices={voices}
         videos={videos}
         files={files}
         cards={cards}
       />
     ),
-    [act, ack, closed, finishTask, jump, found, loadPhoto, openPhoto, voices, videos, files, cards],
+    [
+      act,
+      ack,
+      closed,
+      finishTask,
+      jump,
+      found,
+      loadPhoto,
+      openPhoto,
+      onLink,
+      voices,
+      videos,
+      files,
+      cards,
+    ],
   );
   // The list follows the message as confirmations arrive while it is open.
   const liveLine = (entry: MessageEntry): MessageEntry['line'] => {
@@ -511,13 +649,17 @@ export function ChatRoom({
       />
     ) : waiting > 0 && offline ? (
       <WaitingBanner count={waiting} shared={controller.shared()} />
+    ) : doneNote !== null ? (
+      <Banner variant="info" message={doneNote} testID="chat-done-note" />
     ) : null;
 
   return (
     <AppShell
       title={title}
       titleVariant="detail"
-      onBack={onBack}
+      subtitle={there}
+      subtitleLive={presence !== null && presence.typing.length > 0}
+      onBack={() => leaving.requestLeave(onBack)}
       backLabel={t('core.action.back')}
       syncChip={null}
       avatar={
@@ -526,7 +668,7 @@ export function ChatRoom({
             icon="search"
             label={t('auth.chat.find.inChat')}
             labelShown={false}
-            onPress={onSearch}
+            onPress={() => leaving.requestLeave(onSearch)}
             testID="chat-search-in"
           />
           {conversation === undefined || conversation.kind === 'direct' ? (
@@ -536,7 +678,7 @@ export function ChatRoom({
               icon="staff"
               label={t('auth.chat.group.info')}
               labelShown={false}
-              onPress={onInfo}
+              onPress={() => leaving.requestLeave(onInfo)}
               testID="chat-info"
             />
           )}
@@ -586,7 +728,9 @@ export function ChatRoom({
               ref={writing}
               style={{
                 maxHeight: sizes.writing(
-                  (notice === null ? 0 : noticeTall) + (target === null ? 0 : targetTall),
+                  (notice === null ? 0 : noticeTall) +
+                    (target === null ? 0 : targetTall) +
+                    (pins.shown === null ? 0 : pinsTall),
                 ),
               }}
               contentContainerStyle={styles.composer}
@@ -596,8 +740,14 @@ export function ChatRoom({
               onContentSizeChange={() => writing.current?.scrollToEnd({ animated: false })}
               testID="chat-writing"
             >
+              {room.photos.length < CHAT_MEDIA_MAX ? null : (
+                <Text style={styles.photosFull} testID="chat-photos-full">
+                  {t('auth.chat.photo.atMost', { count: CHAT_MEDIA_MAX })}
+                </Text>
+              )}
               {room.photos.length === 0 || loadPhoto === undefined ? null : (
                 <ScrollView
+                  {...SCROLLS_SIDEWAYS}
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.staged}
@@ -611,15 +761,17 @@ export function ChatRoom({
                         load={loadPhoto}
                         testID={`chat-staged-${photo.mediaId}`}
                       />
-                      <View style={styles.stagedRemove}>
-                        <ActionChip
-                          icon="close"
-                          label={t('auth.chat.photo.remove')}
-                          labelShown={false}
-                          onPress={() => room.removePhoto(photo.mediaId)}
-                          testID={`chat-staged-remove-${photo.mediaId}`}
-                        />
-                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('auth.chat.photo.remove')}
+                        onPress={() => room.removePhoto(photo.mediaId)}
+                        style={styles.stagedRemove}
+                        testID={`chat-staged-remove-${photo.mediaId}`}
+                      >
+                        <View style={styles.stagedRemoveDisc}>
+                          <Icon name="close" size={size.iconChip} color={color.text} />
+                        </View>
+                      </Pressable>
                     </View>
                   ))}
                 </ScrollView>
@@ -652,9 +804,7 @@ export function ChatRoom({
                 <View style={styles.stagedVideo} testID="chat-staged">
                   <ChatCardRow
                     card={{
-                      kind: room.card.kind as ChatCardKind,
-                      id: room.card.id,
-                      title: room.card.title,
+                      ...room.card,
                       storeId: null,
                     }}
                     staged
@@ -700,6 +850,23 @@ export function ChatRoom({
                   )}
                 </Text>
               ) : null}
+              {room.photosComing ? (
+                <Text style={styles.photosComing} testID="chat-photos-coming">
+                  {t('auth.assistant.photo.reading')}
+                </Text>
+              ) : null}
+              {room.photoNote === null ? null : (
+                <Text style={styles.photoFailed} testID="chat-photo-note">
+                  {room.photoNote === 'most'
+                    ? t('auth.chat.photo.most', { count: CHAT_MEDIA_MAX })
+                    : t(`auth.chat.photo.${room.photoNote}`)}
+                </Text>
+              )}
+              {room.tooLong ? (
+                <Text style={styles.photoFailed} testID="chat-too-long">
+                  {t('auth.chat.tooLong', { count: formatNumber(CHAT_BODY_MAX) })}
+                </Text>
+              ) : null}
               {voiceTrouble === null ? null : (
                 <Text style={styles.photoFailed} testID="chat-voice-trouble">
                   {voiceTrouble}
@@ -715,7 +882,12 @@ export function ChatRoom({
                     <Pressable
                       key={person.userId}
                       accessibilityRole="button"
-                      accessibilityLabel={t('auth.chat.mention.pick', { name: person.name })}
+                      accessibilityLabel={[
+                        t('auth.chat.mention.pick', { name: person.name }),
+                        person.about,
+                      ]
+                        .filter((part) => part != null)
+                        .join(', ')}
                       onPress={() => room.name(person)}
                       style={({ pressed }) => [
                         styles.namingRow,
@@ -725,9 +897,14 @@ export function ChatRoom({
                       testID={`chat-name-${person.userId}`}
                     >
                       <ChatFaceView face={personFace(person.userId, person.name)} />
-                      <ValueText lines={1} style={styles.namingName}>
-                        {person.name}
-                      </ValueText>
+                      <View style={styles.namingWords}>
+                        <ValueText lines={1} style={styles.namingName}>
+                          {person.name}
+                        </ValueText>
+                        {person.about == null ? null : (
+                          <Text style={styles.meta}>{person.about}</Text>
+                        )}
+                      </View>
                     </Pressable>
                   ))}
                 </View>
@@ -784,7 +961,6 @@ export function ChatRoom({
                       : 'auth.chat.composer.placeholder',
                   )}
                   accessibilityLabel={t('auth.chat.composer.field')}
-                  maxLength={CHAT_BODY_MAX}
                   onSend={room.submit}
                   canSend={room.canSend}
                   focusCount={toField}
@@ -797,7 +973,9 @@ export function ChatRoom({
         )
       }
       overlay={
-        viewing !== null && photos !== undefined ? (
+        leaving.overlay !== null ? (
+          leaving.overlay
+        ) : viewing !== null && photos !== undefined ? (
           <ChatPhotoViewer
             photos={viewing.photos}
             initialIndex={viewing.index}
@@ -805,6 +983,8 @@ export function ChatRoom({
             kit={photos}
             onClose={() => setViewing(null)}
           />
+        ) : linkSheet !== null ? (
+          linkSheet
         ) : choosingSource ? (
           <Sheet
             title={addLabel}
@@ -900,6 +1080,7 @@ export function ChatRoom({
                 <ListRow
                   key={person.userId}
                   primaryText={person.me ? `${person.name} (${t('auth.chat.you')})` : person.name}
+                  secondaryText={person.about ?? undefined}
                   leading={<Avatar userId={person.userId} initials={person.initials} size="row" />}
                   selected={taskForm.assigneeId === person.userId}
                   onPress={() => taskForm.setAssignee(person.userId)}
@@ -956,20 +1137,64 @@ export function ChatRoom({
               </View>
             )}
           </Sheet>
+        ) : pins.replacing !== null ? (
+          <ConfirmSheet
+            title={t('auth.chat.pins.fullTitle')}
+            message={t('auth.chat.pins.fullBody', {
+              count: CHAT_PINS_MAX,
+              text: oneLine(pins.replacing.text),
+            })}
+            confirmLabel={t('auth.chat.pins.fullConfirm')}
+            tone="primary"
+            onConfirm={pins.replace}
+            cancelLabel={t('core.action.back')}
+            onCancel={pins.keep}
+            testID="chat-pins-full"
+          />
+        ) : forwarding !== null ? (
+          <ForwardSheet
+            state={state}
+            names={names}
+            now={now}
+            said={oneLine(forwarding.said)}
+            onForward={(conversationIds) => {
+              const sent = controller.forward(forwarding.line.id, conversationIds);
+              setForwarding(null);
+              if (sent.length > 0) say(t('auth.chat.forward.done'));
+            }}
+            onClose={() => setForwarding(null)}
+          />
+        ) : infoOf !== null ? (
+          <Sheet
+            title={actionLabel('info', infoOf.line)}
+            closeLabel={t('core.action.close')}
+            onClose={() => setInfoOf(null)}
+            testID="chat-message-info"
+          >
+            <View style={styles.infoSaid}>
+              <ValueText lines={2} style={styles.infoSaidText} testID="chat-info-said">
+                {infoOf.said.replace(/[ \t\r\n]+/g, ' ')}
+              </ValueText>
+            </View>
+            <ReadersList readers={readerNames(state, liveLine(infoOf), names)} words="seen" />
+          </Sheet>
         ) : readersOf !== null ? (
           <Sheet
             title={t('auth.chat.announce.who')}
-            subtitle={readersOf.said.replace(/\s+/g, ' ').slice(0, 80)}
+            subtitle={oneLine(readersOf.said)}
             closeLabel={t('core.action.close')}
             onClose={() => setReadersOf(null)}
             testID="chat-readers-sheet"
           >
-            <ReadersList readers={announcementReaders(state, liveLine(readersOf), names)} />
+            <ReadersList
+              readers={announcementReaders(state, liveLine(readersOf), names)}
+              words="confirmed"
+            />
           </Sheet>
         ) : reacted !== null ? (
           <Sheet
             title={t('auth.chat.reaction.who')}
-            subtitle={reacted.said.replace(/\s+/g, ' ').slice(0, 80)}
+            subtitle={oneLine(reacted.said)}
             closeLabel={t('core.action.close')}
             onClose={() => setReacted(null)}
             testID="chat-reacted"
@@ -1006,89 +1231,73 @@ export function ChatRoom({
             title={
               picked.line.mine ? t('auth.chat.you') : (names.person(picked.line.authorId) ?? '…')
             }
-            subtitle={picked.said.replace(/\s+/g, ' ').slice(0, 80)}
+            subtitle={oneLine(picked.said)}
             closeLabel={t('core.action.close')}
-            onClose={() => setPicked(null)}
+            onClose={() => {
+              setPicked(null);
+              setReactAll(false);
+            }}
             testID="chat-actions"
           >
             {lineReacts(picked.line) ? (
-              <View
-                style={styles.reactPick}
-                accessibilityLabel={t('auth.chat.reaction.pick')}
-                testID="chat-react"
-              >
-                {CHAT_REACTIONS.map((emoji) => {
-                  const own = picked.line.reactions.some(
-                    (reaction) => reaction.userId === state.userId && reaction.emoji === emoji,
-                  );
-                  return (
-                    <Pressable
-                      key={emoji}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: own }}
-                      accessibilityLabel={t(
-                        own ? 'auth.chat.reaction.takeBack' : 'auth.chat.reaction.give',
-                        { emoji },
-                      )}
-                      onPress={() => {
-                        controller.react(picked.line.id, own ? null : emoji);
-                        setPicked(null);
-                      }}
-                      style={({ pressed }) => [
-                        styles.reactOne,
-                        own ? styles.reactionOwn : null,
-                        pressed ? styles.pressed : null,
-                      ]}
-                      testID={`chat-react-${CHAT_REACTIONS.indexOf(emoji)}`}
-                    >
-                      <Text style={styles.reactEmoji}>{emoji}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <ReactionPick
+                own={
+                  picked.line.reactions.find((one) => one.userId === state.userId)?.emoji ?? null
+                }
+                all={reactAll}
+                onAll={setReactAll}
+                onReact={(emoji) => {
+                  controller.react(picked.line.id, emoji);
+                  setPicked(null);
+                  setReactAll(false);
+                }}
+              />
             ) : null}
-            <View style={styles.actions}>
-              {pickedActions.map((action) => (
-                <ListRow
-                  key={action}
-                  primaryText={actionLabel(action, picked.line)}
-                  leading={
-                    <Icon
-                      name={ACTION_ICON[action]}
-                      size={size.iconInline}
-                      color={
-                        action === 'delete' || action === 'discard' ? color.danger : color.text
-                      }
-                    />
-                  }
-                  danger={action === 'delete' || action === 'discard'}
-                  onPress={() => run(action, picked)}
-                  testID={`chat-action-${action}`}
-                />
-              ))}
-              {taskActions(picked.line, state.userId).map((action) => (
-                <ListRow
-                  key={action}
-                  primaryText={taskActionLabel(action)}
-                  leading={
-                    <Icon
-                      name={TASK_ICON[action]}
-                      size={size.iconInline}
-                      color={action === 'remove' ? color.danger : color.text}
-                    />
-                  }
-                  danger={action === 'remove'}
-                  onPress={() => runTask(action, picked)}
-                  testID={`chat-task-${action}`}
-                />
-              ))}
-            </View>
+            {reactAll ? null : (
+              <View style={styles.actions}>
+                {pickedActions.map((action) => (
+                  <ListRow
+                    key={action}
+                    primaryText={actionLabel(action, picked.line)}
+                    leading={
+                      <Icon
+                        name={ACTION_ICON[action]}
+                        size={size.iconInline}
+                        color={
+                          action === 'delete' || action === 'discard' ? color.danger : color.text
+                        }
+                      />
+                    }
+                    danger={action === 'delete' || action === 'discard'}
+                    onPress={() => run(action, picked)}
+                    testID={`chat-action-${action}`}
+                  />
+                ))}
+                {taskActions(picked.line, state.userId).map((action) => (
+                  <ListRow
+                    key={action}
+                    primaryText={taskActionLabel(action)}
+                    leading={
+                      <Icon
+                        name={TASK_ICON[action]}
+                        size={size.iconInline}
+                        color={action === 'remove' ? color.danger : color.text}
+                      />
+                    }
+                    danger={action === 'remove'}
+                    onPress={() => runTask(action, picked)}
+                    testID={`chat-task-${action}`}
+                  />
+                ))}
+              </View>
+            )}
           </Sheet>
         ) : undefined
       }
       testID="chat-room"
     >
       <View style={styles.bleed}>
+        <PinsBar pins={pins} onUnpin={unpin} onTall={setPinsTall} />
         <FlatList
           ref={list}
           data={entries}
@@ -1111,7 +1320,12 @@ export function ChatRoom({
           onScrollToIndexFailed={({ index, averageItemLength }) => {
             list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
             setTimeout(
-              () => list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }),
+              () =>
+                list.current?.scrollToIndex({
+                  index,
+                  viewPosition: aim.current,
+                  animated: aim.current !== 1,
+                }),
               100,
             );
           }}
@@ -1180,6 +1394,9 @@ export function ChatRoom({
   );
 }
 
+/** A message in one short line, under a sheet's title. The spaces that hold an amount together stay. */
+const oneLine = (said: string): string => said.replace(/[ \t\r\n]+/g, ' ').slice(0, 80);
+
 const entryKey = (entry: ChatEntry): string => entry.key;
 
 /** A message under one from someone else stands a little apart from it. */
@@ -1194,19 +1411,24 @@ function apartFrom(entry: ChatEntry, older: ChatEntry | undefined): boolean {
 /** How far up from the newest line the list is before the way back down is offered. */
 const AWAY_AT = 160;
 
-/** Who confirmed an announcement and who has not yet, each under its own heading. */
+/**
+ * Who has read a message and who has not yet, each under its own heading: those who confirmed an
+ * announcement, or those the conversation was open in front of ("Info pesan").
+ */
 function ReadersList({
   readers,
+  words,
 }: {
+  readonly words: 'confirmed' | 'seen';
   readonly readers: { readonly read: readonly string[]; readonly waiting: readonly string[] };
 }): React.JSX.Element {
   const group = (title: string, people: readonly string[], testID: string, read: boolean) => (
     <View style={styles.readersGroup} testID={testID}>
       <View style={styles.readersHead}>
         <Icon
-          name={read ? 'success' : 'pending'}
+          name={words === 'seen' ? (read ? 'read' : 'check') : read ? 'success' : 'pending'}
           size={size.iconChip}
-          color={read ? color.success : color.textMuted}
+          color={!read ? color.textMuted : words === 'seen' ? color.primary : color.success}
         />
         <Text style={styles.readersTitle} accessibilityRole="header">
           {`${title} (${String(people.length)})`}
@@ -1214,7 +1436,9 @@ function ReadersList({
       </View>
       {people.length === 0 ? (
         <Text style={[styles.readersName, styles.readersNone]}>
-          {t('auth.chat.announce.nobody')}
+          {words === 'confirmed'
+            ? t('auth.chat.announce.nobody')
+            : t(read ? 'auth.chat.readers.nobody' : 'auth.chat.readers.everyone')}
         </Text>
       ) : (
         people.map((name, at) => (
@@ -1225,6 +1449,14 @@ function ReadersList({
       )}
     </View>
   );
+  if (words === 'seen') {
+    return (
+      <View style={styles.readersList}>
+        {group(t('auth.chat.readers.read'), readers.read, 'chat-info-read', true)}
+        {group(t('auth.chat.readers.waiting'), readers.waiting, 'chat-info-waiting', false)}
+      </View>
+    );
+  }
   return (
     <View style={styles.readersList}>
       {group(t('auth.chat.announce.waiting'), readers.waiting, 'chat-readers-waiting', false)}
@@ -1253,6 +1485,7 @@ export const Entry = memo(function Entry({
   apart,
   loadPhoto,
   onOpenPhoto,
+  onLink,
   voices,
   videos,
   files,
@@ -1284,11 +1517,22 @@ export const Entry = memo(function Entry({
   readonly apart: boolean;
   readonly loadPhoto: ThumbnailLoader | undefined;
   readonly onOpenPhoto: (entry: MessageEntry, index: number) => void;
+  /** A web address or a phone number in the words is pressed. */
+  readonly onLink: (link: ChatLink) => void;
   readonly voices: ChatVoices | undefined;
   readonly videos: StaffChatVideos | undefined;
   readonly files: StaffChatFiles | undefined;
   readonly cards: StaffChatCards | undefined;
 }): React.JSX.Element {
+  if (entry.kind === 'new') {
+    return (
+      <View style={styles.newLine} accessibilityRole="header" testID="chat-new-line">
+        <View style={styles.newRule} />
+        <Text style={styles.newText}>{entry.text}</Text>
+        <View style={styles.newRule} />
+      </View>
+    );
+  }
   if (entry.kind === 'day') {
     return (
       <View style={styles.day} testID="chat-day">
@@ -1320,9 +1564,9 @@ export const Entry = memo(function Entry({
       style={
         drawsVoice
           ? styles.footVoice
-          : wordless
+          : wordless && hasPhotos
             ? styles.footRow
-            : counted
+            : wordless || counted
               ? styles.footOwn
               : styles.foot
       }
@@ -1350,7 +1594,13 @@ export const Entry = memo(function Entry({
         <View style={[styles.message, line.mine ? styles.mine : styles.theirs]}>
           <Pressable
             accessibilityRole={open === undefined ? 'text' : 'button'}
-            accessibilityLabel={[entry.author, entry.said, entry.time, entry.tickLabel]
+            accessibilityLabel={[
+              entry.author,
+              line.forwarded ? t('auth.chat.forward.mark') : null,
+              entry.said,
+              entry.time,
+              entry.tickLabel,
+            ]
               .filter((part) => part !== null)
               .join(', ')}
             onPress={open}
@@ -1358,6 +1608,7 @@ export const Entry = memo(function Entry({
             style={({ pressed }) => [
               styles.bubble,
               hasPhotos ? styles.bubblePhotos : null,
+              entry.parts.some((part) => part.link !== undefined) ? styles.bubbleLinked : null,
               line.mine ? styles.bubbleMine : styles.bubbleTheirs,
               found ? styles.bubbleFound : null,
               entry.announcement === null ? null : styles.bubbleAnnounce,
@@ -1386,6 +1637,15 @@ export const Entry = memo(function Entry({
                 <Text style={styles.removedLabel}>{removed}</Text>
               </View>
             )}
+            {line.forwarded ? (
+              <View
+                style={[styles.announceHead, hasPhotos ? styles.authorPhotos : null]}
+                testID="chat-forwarded"
+              >
+                <Icon name="forward" size={size.iconChip} color={color.textMuted} />
+                <Text style={styles.forwardLabel}>{t('auth.chat.forward.mark')}</Text>
+              </View>
+            ) : null}
             {entry.announcement === null ? null : (
               <View style={[styles.announceHead, hasPhotos ? styles.authorPhotos : null]}>
                 <Icon name="announcement" size={size.iconChip} color={color.primary} />
@@ -1484,6 +1744,8 @@ export const Entry = memo(function Entry({
                     <Text key={at} style={[styles.mention, part.me ? styles.mentionMe : null]}>
                       {part.text}
                     </Text>
+                  ) : part.link !== undefined ? (
+                    <ChatLinkText key={at} part={part} onLink={onLink} onLongPress={open} />
                   ) : at === entry.parts.length - 1 ? (
                     holdLastWord(part.text)
                   ) : (
@@ -1592,17 +1854,17 @@ export const Entry = memo(function Entry({
             {entry.refusal === null ? null : <Text style={styles.refused}>{entry.refusal}</Text>}
             <View style={styles.refusedActions}>
               <TextButton
+                label={retryLabel(entry.line)}
+                icon="retry"
+                onPress={() => onAct('retry', entry)}
+                testID="chat-refused-retry"
+              />
+              <TextButton
                 label={t('auth.chat.discard')}
                 icon="discard"
                 tone="danger"
                 onPress={() => onAct('discard', entry)}
                 testID="chat-refused-discard"
-              />
-              <TextButton
-                label={retryLabel(entry.line)}
-                icon="retry"
-                onPress={() => onAct('retry', entry)}
-                testID="chat-refused-retry"
               />
             </View>
           </View>
@@ -1624,6 +1886,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: color.surfaceAlt,
   },
+  newLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    marginVertical: space.sm,
+  },
+  newRule: { flex: 1, height: border.hairline, backgroundColor: color.primary },
+  newText: { ...type.caption, fontWeight: '600', color: color.primary },
   dayText: { ...type.caption, color: color.textMuted, fontWeight: '600' },
   note: {
     ...type.caption,
@@ -1642,6 +1912,8 @@ const styles = StyleSheet.create({
   },
   // Photos reach nearer the bubble's edge than words do.
   bubblePhotos: { paddingHorizontal: space.xs, paddingTop: space.xs, paddingBottom: space.xs },
+  // A web address has no spaces to wrap at: it breaks inside the bubble, never out of it.
+  bubbleLinked: { maxWidth: '100%' },
   bubbleAnnounce: { borderLeftWidth: 3, borderLeftColor: color.primary },
   // A deleted message as its owner reads it: the whole bubble says so, not a note beside it.
   bubbleRemoved: {
@@ -1671,7 +1943,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  newestNew: { width: undefined, flexDirection: 'row', gap: space.xs, paddingHorizontal: space.md },
+  newestNew: { width: 'auto', flexDirection: 'row', gap: space.xs, paddingHorizontal: space.md },
   newestText: { ...type.bodySm, fontWeight: '600', color: color.primary },
   closed: {
     flexDirection: 'row',
@@ -1719,7 +1991,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md - space.xs,
   },
   meta: { ...type.caption, color: color.textMuted },
-  staged: { gap: space.sm, paddingTop: space.sm, paddingRight: space.sm },
+  staged: { gap: space.md, paddingTop: space.sm },
   stagedVideo: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1727,10 +1999,32 @@ const styles = StyleSheet.create({
     paddingTop: space.sm,
   },
   stagedTile: { width: STAGED, height: STAGED },
-  stagedRemove: { position: 'absolute', top: -space.sm, right: -space.sm },
+  // A small disc in the photo's corner, so the photo stays plain to see; the finger has more room.
+  stagedRemove: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: touch.min,
+    height: touch.min,
+    alignItems: 'flex-end',
+    padding: space.xs,
+  },
+  stagedRemoveDisc: {
+    width: space.xl,
+    height: space.xl,
+    borderRadius: radius.full,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   photoFailed: { ...type.caption, color: color.danger },
+  photosFull: { ...type.caption, fontWeight: '600', color: color.textMuted },
+  photosComing: { ...type.caption, color: color.textMuted },
   mention: { color: color.primary, fontWeight: '600' },
   announceHead: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  forwardLabel: { ...type.caption, fontStyle: 'italic', color: color.textMuted },
   announceLabel: { ...type.caption, fontWeight: '600', color: color.primary },
   // As tall as a finger needs; the pill inside stays small.
   ackTarget: {
@@ -1799,6 +2093,13 @@ const styles = StyleSheet.create({
   },
   announcingText: { ...type.bodySm, fontWeight: '600', color: color.primary, flex: 1 },
   readersList: { paddingTop: space.sm },
+  infoSaid: {
+    marginTop: space.sm,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.surfaceAlt,
+  },
+  infoSaidText: { ...type.body, color: color.text },
   readersHead: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   readersGroup: { gap: space.xs, paddingBottom: space.md },
   readersTitle: { ...type.caption, fontWeight: '600', color: color.textMuted },
@@ -1822,7 +2123,8 @@ const styles = StyleSheet.create({
   },
   namingNext: { borderTopWidth: border.hairline, borderTopColor: color.border },
   namingPressed: { backgroundColor: color.surfaceAlt },
-  namingName: { ...type.body, color: color.text, flex: 1 },
+  namingWords: { flex: 1 },
+  namingName: { ...type.body, color: color.text },
   refusedBlock: { alignSelf: 'flex-end', alignItems: 'flex-end', marginTop: space.xs / 2 },
   refusedTitle: { ...type.caption, fontWeight: '600', color: color.danger, textAlign: 'right' },
   refused: { ...type.caption, color: color.danger, textAlign: 'right' },
@@ -1853,17 +2155,6 @@ const styles = StyleSheet.create({
   targetTitle: { ...type.caption, fontWeight: '600', color: color.primary },
   targetText: { ...type.bodySm, color: color.textMuted },
   actions: { marginHorizontal: -space.lg },
-  reactPick: { flexDirection: 'row', justifyContent: 'space-between', paddingBottom: space.sm },
-  reactOne: {
-    width: touch.min,
-    height: touch.min,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.surfaceAlt,
-    borderWidth: 2,
-    borderColor: color.surfaceAlt,
-  },
   reactEmoji: { ...type.title },
   // Under the bubble, on its side and from its edge.
   reactions: {

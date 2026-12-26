@@ -1,22 +1,35 @@
 // A person's chats on a device (bootstrap/chat.ts, models/chat) against a fake server that follows
 // the real one's contract: what the person writes shows at once and waits offline, is sent once,
 // and what the server says replaces it; the cache brings it all back, sealed, on the next run.
+import { encryptColumnValue, openColumnValue } from '@bolusi/core';
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
 import {
+  CHAT_NOTHING_STAGED,
   CHAT_OPENING_PAGE,
   CHAT_RECENT_SEARCHES_MAX,
+  CHAT_LEVEL,
   directConversationId,
   type ChatConversation,
   type ChatMessage,
+  type ChatPresence,
   type ChatSyncRequest,
   type ChatSyncResponse,
 } from '@bolusi/schemas';
 import { nodeColumnAead } from '@bolusi/test-support';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
+import { refusedNotices } from '../models/chat/refusals.js';
 import { lineAcks, lineActions, namesOf } from '../models/chat/rules.js';
-import { inboxOf, timelineOf, unreadTotal } from '../models/chat/view.js';
+import { stagedIn } from '../models/chat/state.js';
+import {
+  firstUnread,
+  inboxOf,
+  pinsOf,
+  readUpTo,
+  timelineOf,
+  unreadTotal,
+} from '../models/chat/view.js';
 import { fileSize, inboxEntries, voiceLength } from '../models/chat/words.js';
 
 import { sendWaitingChats } from './chat-background.js';
@@ -27,7 +40,7 @@ import {
   deleteChatCacheExcept,
   type KeptChatCache,
 } from './chat-cache.js';
-import type { ChatTransport } from './chat-transport.js';
+import type { ChatAnswer, ChatTransport } from './chat-transport.js';
 
 const ME = '018f0000-0000-7000-8000-000000000001';
 const ANI = '018f0000-0000-7000-8000-000000000002';
@@ -42,6 +55,13 @@ function server() {
   const conversations = new Map<string, ChatConversation>();
   const reads = new Map<string, number>();
   const calls: ChatSyncRequest[] = [];
+  const marks = new Set<string>();
+  const pins = new Map<string, (typeof messages)[number][]>();
+  const said: string[] = [];
+  const presence: { answers: ChatAnswer<ChatPresence>[]; known: (string | null)[] } = {
+    answers: [],
+    known: [],
+  };
   const room = (id: string, kind: ChatConversation['kind'], members: string[]): void => {
     if (conversations.has(id)) return;
     conversations.set(id, {
@@ -50,11 +70,19 @@ function server() {
       storeId: null,
       title: kind === 'group' ? 'Grup' : null,
       createdAt: 1,
-      members: members.map((userId) => ({ userId, admin: false, readSeq: 0, active: true })),
+      members: members.map((userId) => ({
+        userId,
+        admin: false,
+        readSeq: 0,
+        startSeq: 0,
+        active: true,
+      })),
       lastSeq: 0,
       unread: 0,
       muted: false,
       mentioned: 0,
+      marked: false,
+      pins: [],
     });
   };
   room(ROOM, 'group', [ME, ANI]);
@@ -68,6 +96,7 @@ function server() {
     card: ChatMessage['card'] = null,
     mentions: string[] = [],
     announcement = false,
+    forwarded = false,
   ): void => {
     seq += 1;
     messages.push({
@@ -82,6 +111,7 @@ function server() {
       reactions: [],
       mentions,
       announcement,
+      forwarded,
       acks: [],
       task: null,
       replyTo: null,
@@ -112,12 +142,18 @@ function server() {
             continue;
           }
           if (!messages.some((m) => m.id === change.messageId)) {
+            // Sent on: the words and files are the original's, whatever the device wrote.
+            const from = messages.find((m) => m.id === change.forwardOf);
+            if (change.forwardOf !== null && from === undefined) {
+              results.push({ changeId: change.changeId, status: 'refused', reason: 'notFound' });
+              continue;
+            }
             add(
               change.conversationId,
               ME,
-              change.body,
+              from?.body ?? change.body,
               change.messageId,
-              change.media,
+              from?.media ?? change.media,
               // The server writes the title everyone reads, whatever the device called it.
               change.card === null
                 ? null
@@ -125,8 +161,10 @@ function server() {
               // The server keeps only the people who are in the conversation.
               change.mentions.filter((userId) => userId === ANI),
               change.announcement,
+              from !== undefined,
             );
             reads.set(change.conversationId, seq);
+            marks.delete(change.conversationId);
           }
         } else if (change.type === 'message.react') {
           const message = messages.find((m) => m.id === change.messageId);
@@ -184,6 +222,21 @@ function server() {
                   : { ...message.task, doneAt: change.done ? seq : null };
           message.changeSeq = seq;
           changed.set(message.conversationId, seq);
+        } else if (change.type === 'message.pin') {
+          const message = messages.find((m) => m.id === change.messageId);
+          if (message === undefined) {
+            results.push({ changeId: change.changeId, status: 'refused', reason: 'notFound' });
+            continue;
+          }
+          const others = (pins.get(message.conversationId) ?? []).filter((m) => m !== message);
+          pins.set(message.conversationId, change.pinned ? [message, ...others] : others);
+          seq += 1;
+          changed.set(message.conversationId, seq);
+        } else if (change.type === 'unread') {
+          if (change.marked) marks.add(change.conversationId);
+          else marks.delete(change.conversationId);
+          seq += 1;
+          changed.set(change.conversationId, seq);
         } else if (change.type === 'mute') {
           const muted = conversations.get(change.conversationId);
           if (muted !== undefined) muted.muted = change.muted;
@@ -196,6 +249,7 @@ function server() {
           changed.set(id, seq);
         } else if (change.type === 'read') {
           reads.set(change.conversationId, change.throughSeq);
+          marks.delete(change.conversationId);
           seq += 1;
           changed.set(change.conversationId, seq);
         }
@@ -219,6 +273,21 @@ function server() {
             lastSeq: here[here.length - 1]?.seq ?? 0,
             unread: here.filter((m) => m.authorId !== ME && m.seq > mine).length,
             mentioned: here.filter((m) => m.seq > mine && m.mentions.includes(ME)).length,
+            marked: marks.has(c.id),
+            pins: (pins.get(c.id) ?? []).map((m) => ({
+              seq: m.seq,
+              message: {
+                id: m.id,
+                authorId: m.authorId,
+                body: m.body,
+                photos: 0,
+                voice: false,
+                video: false,
+                file: null,
+                card: null,
+                deleted: false,
+              },
+            })),
             members: c.members.map((member) =>
               member.userId === ME ? { ...member, readSeq: mine } : member,
             ),
@@ -264,6 +333,23 @@ function server() {
     search: () => Promise.resolve({ ok: true, value: { messages: [], hasMore: false } }),
     oversee: () => Promise.resolve({ ok: false, reason: 'refused' }),
     overseeHistory: () => Promise.resolve({ ok: false, reason: 'gone' }),
+    active: (active) => {
+      said.push(`active ${String(active)}`);
+      return Promise.resolve({ ok: true, value: { ok: true } });
+    },
+    typing: (_conversationId, typing) => {
+      said.push(`typing ${String(typing)}`);
+      return Promise.resolve({ ok: true, value: { ok: true } });
+    },
+    // Answers what the test lined up, then holds the question until it is given up.
+    presence: ({ known }, gone) => {
+      presence.known.push(known);
+      const next = presence.answers.shift();
+      if (next !== undefined) return Promise.resolve(next);
+      return new Promise((resolve) => {
+        gone?.addEventListener('abort', () => resolve({ ok: false, reason: 'offline' }));
+      });
+    },
     people: () =>
       online
         ? Promise.resolve({
@@ -274,6 +360,7 @@ function server() {
                 name: userId === ME ? 'Budi' : 'Ani',
                 storeIds: [],
                 active: true,
+                roles: [],
               })),
               stores: [],
             },
@@ -283,6 +370,8 @@ function server() {
   return {
     transport,
     calls,
+    said,
+    presence,
     say: (body: string, conversationId = ROOM, mentions: string[] = [], announcement = false) =>
       add(
         conversationId,
@@ -440,6 +529,117 @@ test('a conversation the person is no longer in disappears with its messages', a
   expect(chat.state().messages.has(ROOM)).toBe(false);
 });
 
+test('someone taken out of a group is told, with the words they had not sent there', async () => {
+  const s = server();
+  s.say('rahasia');
+  const chat = device(s);
+  await chat.start();
+  chat.setDraft(ROOM, 'Besok saya bawa LCD.');
+  s.removeRoom(ROOM);
+  await chat.sync();
+  expect(chat.state().drafts.size).toBe(0);
+  const notices = () => refusedNotices(chat.state(), namesOf(chat.state()));
+  expect(notices()).toMatchObject([
+    {
+      text: 'Anda sudah bukan anggota “Grup”. Belum terkirim: “Besok saya bawa LCD.”',
+      copy: 'Besok saya bawa LCD.',
+    },
+  ]);
+  // The field closes after the chat did: its last letters are in the notice too.
+  chat.setDraft(ROOM, 'Besok saya bawa LCD dan baterai');
+  expect(notices()[0]?.copy).toBe('Besok saya bawa LCD dan baterai');
+  await chat.sync();
+  chat.discard(notices()[0]!.changeId);
+  expect(notices()).toEqual([]);
+});
+
+test('a chat that closed while the shared PC was off gives its draft back too, a new one is left', async () => {
+  const s = server();
+  const kept = diskCache(false);
+  const first = device(s, kept);
+  await first.start();
+  first.setDraft(ROOM, 'Belum selesai');
+  s.setOnline(false);
+  const direct = first.openDirect(ANI);
+  first.setDraft(direct, 'Bu Ani');
+  await settle();
+  s.removeRoom(ROOM);
+  const again = device(s, diskCache(false));
+  await again.start();
+  s.setOnline(true);
+  await again.sync();
+  expect(refusedNotices(again.state(), namesOf(again.state()))).toMatchObject([
+    { copy: 'Belum selesai' },
+  ]);
+  expect(again.state().drafts.get(direct)).toBe('Bu Ani');
+});
+
+test('files waiting in a chat are named in the list and there on the next run, for a day', async () => {
+  const s = server();
+  const photo = {
+    mediaId: '018f0000-0000-7000-8000-0000000000f1',
+    sha256: 'a'.repeat(64),
+    kind: 'image',
+    mime: 'image/jpeg',
+    sizeBytes: 1200,
+  } as const;
+  const first = device(s, diskCache(false));
+  await first.start();
+  first.setDraft(ROOM, '', {
+    ...CHAT_NOTHING_STAGED,
+    photos: [photo],
+    replying: { messageId: ROOM, author: 'Ani', text: 'Mana fotonya?' },
+  });
+  expect(inboxEntries(first.state(), namesOf(first.state()), 1_000)[0]?.draft).toBe('Foto');
+  await settle();
+  const again = device(s, diskCache(false));
+  await again.start();
+  const day = 24 * 60 * 60 * 1000;
+  expect(stagedIn(again.state(), ROOM, day)).toMatchObject({
+    filesGone: false,
+    staged: { photos: [photo], replying: { author: 'Ani' } },
+  });
+  // By then the device has deleted the file: only what it answers is left.
+  expect(stagedIn(again.state(), ROOM, day + 2_000)).toMatchObject({
+    filesGone: true,
+    staged: { photos: [], replying: { author: 'Ani' } },
+  });
+});
+
+test('names are read again after a while, not with every sync', async () => {
+  const s = server();
+  const people = vi.spyOn(s.transport, 'people');
+  let now = 1_000;
+  const chat = createChatController({
+    userId: ME,
+    transport: s.transport,
+    cache: memory(),
+    now: () => now,
+    newId: () => ROOM,
+  });
+  await chat.start();
+  await chat.sync();
+  await chat.sync();
+  expect(people).toHaveBeenCalledTimes(1);
+  const listed = await s.transport.people();
+  people.mockClear();
+  if (!listed.ok) throw new Error('offline');
+  people.mockResolvedValue({
+    ok: true,
+    value: {
+      ...listed.value,
+      people: listed.value.people.map((one) =>
+        one.userId === ANI ? { ...one, name: 'Ani Baru', active: false } : one,
+      ),
+    },
+  });
+  now += 16 * 60_000;
+  await chat.sync();
+  await chat.sync();
+  expect(people).toHaveBeenCalledTimes(1);
+  expect(chat.state().people.get(ANI)).toMatchObject({ name: 'Ani Baru', active: false });
+});
+
 let db: ClientDb;
 beforeEach(async () => {
   await closeClientDb();
@@ -487,6 +687,30 @@ test('a person’s own phone brings their chats back offline, sealed on disk', a
   s.setOnline(true);
   await second.sync();
   expect(s.bodies()).toEqual(['Stok LCD tinggal dua', 'Siap, saya pesan']);
+});
+
+test('chats fetched by an app that could show less are fetched again whole', async () => {
+  const s = server();
+  s.say('Stok LCD tinggal dua');
+  const first = device(s, diskCache(true));
+  await first.start();
+  s.setOnline(false);
+  first.send(ROOM, 'Siap, saya pesan');
+  await settle();
+  const { rows } = await db.driver.execute('SELECT body FROM chat_cache');
+  const opened = openColumnValue(db.db, (rows[0] as { body: string }).body);
+  const head = JSON.parse(String(opened.value)) as { level?: number };
+  expect(head.level).toBe(CHAT_LEVEL);
+  delete head.level;
+  await db.driver.execute('UPDATE chat_cache SET body = ?', [
+    encryptColumnValue(db.db, JSON.stringify(head)),
+  ]);
+
+  const second = device(s, diskCache(true));
+  s.setOnline(true);
+  await second.start();
+  expect(s.calls.at(-1)?.cursor === 0 || s.calls.some((call) => call.cursor === 0)).toBe(true);
+  expect(bodies(second)).toEqual(['Stok LCD tinggal dua', 'Siap, saya pesan']);
 });
 
 test('a shared device keeps only what waits to be sent', async () => {
@@ -622,7 +846,7 @@ test('an announcement is confirmed once, at once, and a confirmation the server 
   expect(lineAcks(sent!, ME)).toBe(false);
 });
 
-test('a message becomes a task at once, is finished while offline, and a refused one just goes', async () => {
+test('a message becomes a task at once, is finished while offline, and a refused one is told', async () => {
   const s = server();
   s.say('Tolong cek stok LCD');
   const mine = device(s);
@@ -656,6 +880,9 @@ test('a message becomes a task at once, is finished while offline, and a refused
   // Someone who is not in the chat: the server refuses, and the task stays as it was.
   mine.setTask(messageId, 'stranger', null);
   await mine.sync();
+  const [refused] = refusedNotices(mine.state(), namesOf(mine.state()));
+  expect(refused?.text).toContain('tugas');
+  mine.discard(refused!.changeId);
   expect(mine.state().outbox).toEqual([]);
   expect(timelineOf(mine.state(), ROOM)[0]?.task?.assigneeId).toBe(ANI);
 
@@ -1009,7 +1236,13 @@ test('a voice note stands as its own line: named in the list, with nothing to co
   // Kept apart from photos, so a screen never tries to draw it as one.
   expect(line).toMatchObject({ tick: 'sent', media: [], voice });
   if (line === undefined) return;
-  expect(lineActions(line, line.sentAt + 1_000)).toEqual(['reply', 'delete']);
+  expect(lineActions(line, line.sentAt + 1_000)).toEqual([
+    'reply',
+    'forward',
+    'pin',
+    'info',
+    'delete',
+  ]);
   expect(inboxEntries(chat.state(), namesOf(chat.state()), 2_000)[0]?.preview).toContain(
     'Pesan suara',
   );
@@ -1093,4 +1326,226 @@ test('text the server cannot store is dropped from what is written, and the rest
   chat.send(ROOM, 'baik 👍');
   await chat.sync();
   expect(s.bodies()).toEqual(['halo semua ', 'baik 👍']);
+});
+
+test('a message is sent on with what it carries, waits offline, and holds no file again', async () => {
+  const s = server();
+  s.say('Rak dua kosong');
+  const held: string[] = [];
+  const chat = device(s, memory(), (messageId) => held.push(messageId));
+  await chat.start();
+  const other = chat.openDirect(ANI);
+  await chat.sync();
+  const original = timelineOf(chat.state(), ROOM)[0]!;
+  s.setOnline(false);
+  const [sentOn] = chat.forward(original.id, [other, other]);
+  expect(timelineOf(chat.state(), other)).toMatchObject([
+    { id: sentOn, body: 'Rak dua kosong', forwarded: true, tick: 'waiting' },
+  ]);
+  expect(held).toEqual([]);
+
+  s.setOnline(true);
+  await chat.sync();
+  expect(timelineOf(chat.state(), other)).toMatchObject([
+    { id: sentOn, body: 'Rak dua kosong', forwarded: true, tick: 'sent' },
+  ]);
+  // Its words are someone else's: the person can take it back, not rewrite it.
+  const [line] = timelineOf(chat.state(), other);
+  expect(lineActions(line!, line!.sentAt)).toContain('delete');
+  expect(lineActions(line!, line!.sentAt)).not.toContain('edit');
+  expect(chat.forward('018f0000-0000-7000-8000-00000000ffff', [other])).toEqual([]);
+  // Five conversations at most in one go.
+  const many = Array.from({ length: 7 }, (_, n) => `018f0000-0000-7000-8000-0000000001${n}0`);
+  s.setOnline(false);
+  expect(chat.forward(original.id, many)).toHaveLength(5);
+});
+
+test('a pin shows at once, only the last choice is sent, and a refused one goes quietly', async () => {
+  const s = server();
+  s.say('Kunci di laci kiri');
+  const chat = device(s);
+  await chat.start();
+  const line = () => timelineOf(chat.state(), ROOM)[0]!;
+  s.setOnline(false);
+  chat.pin(line().id, true);
+  expect(line().pinned).toBe(true);
+  expect(lineActions(line(), 0)).toContain('unpin');
+  expect(lineActions(line(), 0)).not.toContain('pin');
+  expect(pinsOf(chat.state(), ROOM).map((pin) => pin.message.body)).toEqual(['Kunci di laci kiri']);
+  chat.pin(line().id, false);
+  chat.pin(line().id, true);
+  expect(chat.state().outbox).toHaveLength(1);
+  s.setOnline(true);
+  await chat.sync();
+  expect(chat.state().outbox).toEqual([]);
+  expect(pinsOf(chat.state(), ROOM)).toHaveLength(1);
+  chat.pin('018f0000-0000-7000-8000-00000000ffff', true);
+  await chat.sync();
+  expect(chat.state().outbox).toEqual([]);
+});
+
+test('a chat marked unread counts once until it is opened, offline too', async () => {
+  const s = server();
+  s.say('Halo');
+  const chat = device(s);
+  await chat.start();
+  chat.markRead(ROOM);
+  await chat.sync();
+  s.setOnline(false);
+  chat.markUnread(ROOM, true);
+  expect(unreadTotal(chat.state())).toBe(1);
+  expect(inboxEntries(chat.state(), namesOf(chat.state()), 1)[0]).toMatchObject({
+    marked: true,
+    unread: 0,
+  });
+  chat.markRead(ROOM);
+  expect(unreadTotal(chat.state())).toBe(0);
+  // Opened again with nothing new, nothing more is asked of the server.
+  const waits = chat.state().outbox.length;
+  chat.markRead(ROOM);
+  expect(chat.state().outbox).toHaveLength(waits);
+
+  s.setOnline(true);
+  chat.markUnread(ROOM, true);
+  await chat.sync();
+  expect(unreadTotal(chat.state())).toBe(1);
+  chat.mute(ROOM, true);
+  expect(unreadTotal(chat.state())).toBe(0);
+  chat.markRead(ROOM);
+  await chat.sync();
+  expect(inboxOf(chat.state())[0]?.marked).toBe(false);
+});
+
+test('"Pesan baru" stands over the first unread message, and says when older ones are due', async () => {
+  const s = server();
+  s.say('lama');
+  const chat = device(s);
+  await chat.start();
+  chat.markRead(ROOM);
+  await chat.sync();
+  expect(readUpTo(chat.state(), ROOM)).toBeNull();
+  s.say('baru satu');
+  s.say('baru dua');
+  await chat.sync();
+  const after = readUpTo(chat.state(), ROOM);
+  chat.markRead(ROOM);
+  const first = firstUnread(chat.state(), ROOM, after ?? null);
+  expect(timelineOf(chat.state(), ROOM).find(({ id }) => id === first.messageId)?.body).toBe(
+    'baru satu',
+  );
+  expect(first.older).toBe(false);
+  expect(readUpTo(chat.state(), '018f0000-0000-7000-8000-00000000ffff')).toBeUndefined();
+
+  const long = server();
+  for (let i = 1; i <= CHAT_OPENING_PAGE + 3; i += 1) long.say(`pesan ${i}`);
+  const other = device(long);
+  await other.start();
+  const from = readUpTo(other.state(), ROOM) ?? null;
+  expect(firstUnread(other.state(), ROOM, from).older).toBe(true);
+  await other.loadOlder(ROOM);
+  expect(firstUnread(other.state(), ROOM, from).older).toBe(false);
+});
+
+test('typing is told now and then, and ends with the message', async () => {
+  vi.useFakeTimers();
+  try {
+    const s = server();
+    let now = 100_000;
+    const chat = createChatController({
+      userId: ME,
+      transport: s.transport,
+      cache: memory(),
+      now: () => now,
+      newId: () => `018f0000-0000-7000-9000-${String((now += 1)).padStart(12, '0')}`,
+    });
+    // A conversation the server has not told of yet has nobody to tell.
+    chat.typing(ROOM, true);
+    await chat.start();
+    chat.typing(ROOM, true);
+    chat.typing(ROOM, true);
+    now += 4_000;
+    chat.typing(ROOM, true);
+    chat.typing(ROOM, false);
+    chat.typing(ROOM, false);
+    chat.typing(ROOM, true);
+    chat.send(ROOM, 'Siap');
+    chat.typing(ROOM, false);
+    expect(s.said).toEqual(['typing true', 'typing true', 'typing false', 'typing true']);
+
+    s.said.length = 0;
+    chat.setActive(true);
+    chat.setActive(true);
+    vi.advanceTimersByTime(120_000);
+    chat.setActive(false);
+    vi.advanceTimersByTime(120_000);
+    expect(s.said).toEqual(['active true', 'active true', 'active true', 'active false']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('who is there is asked again with what is shown, and is unknown without a connection', async () => {
+  vi.useFakeTimers();
+  try {
+    const s = server();
+    const at = (mark: string, typing: string[]): ChatAnswer<ChatPresence> => ({
+      ok: true,
+      value: { typing, peer: null, rooms: [], mark },
+    });
+    s.presence.answers.push(
+      at('a', [ANI]),
+      at('b', []),
+      { ok: false, reason: 'offline' },
+      at('b', []),
+      at('b', []),
+    );
+    const chat = device(s);
+    const heard: (readonly string[] | null)[] = [];
+    const stop = chat.watchPresence(ROOM, (presence) => heard.push(presence?.typing ?? null));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heard).toEqual([[ANI], [], null]);
+    expect(s.presence.known).toEqual([null, 'a', 'b']);
+    // After a failure it starts over; an answer that was not held is not asked for again at once.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(heard).toEqual([[ANI], [], null, []]);
+    expect(s.presence.known).toEqual([null, 'a', 'b', null, 'b']);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(s.presence.known).toHaveLength(6);
+    stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.presence.known).toHaveLength(6);
+    expect(heard).toHaveLength(4);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('who types is told for the list of conversations, by conversation, until stopped', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  try {
+    const s = server();
+    s.presence.answers.push(
+      {
+        ok: true,
+        value: {
+          typing: [],
+          peer: null,
+          rooms: [{ conversationId: ROOM, typing: [ANI] }],
+          mark: 'a',
+        },
+      },
+      { ok: false, reason: 'offline' },
+    );
+    const chat = device(s);
+    const heard: (readonly string[] | undefined)[] = [];
+    const stop = chat.watchTyping((typing) => heard.push(typing.get(ROOM)));
+    await vi.advanceTimersByTimeAsync(0);
+    // With no connection nobody is said to type.
+    expect(heard).toEqual([[ANI], undefined]);
+    stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.presence.known).toEqual([null, 'a']);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -29,6 +29,7 @@ import {
   actingDeviceBlocker,
   actingSession,
   actingStaffAdmin,
+  chatKeeping,
   readForActing,
 } from '../src/core/acting.js';
 import { colleaguePermissions, heldPermissions } from '../src/core/permissions.js';
@@ -222,6 +223,19 @@ describe('who a window call may act as', () => {
     );
     expect(code(() => actingSession(sessionAs(null), 'u-1'))).toBe('NOT_AUTHENTICATED');
     expect(code(() => actingSession(null, 'u-1'))).toBe('NOT_AUTHENTICATED');
+  });
+
+  it('may still keep the chats they had open once the screen locks, but nobody removed or since', () => {
+    const lockedFor = (...users: string[]) =>
+      ({
+        snapshot: () => ({ session: null, locked: true, users: users.map((id) => ({ id })) }),
+      }) as unknown as AppSessionController;
+    expect(code(() => chatKeeping(lockedFor('u-1', 'u-2'), 'u-1', 'u-1'))).toBeUndefined();
+    expect(code(() => chatKeeping(lockedFor('u-1', 'u-2'), 'u-2', 'u-1'))).toBe(
+      'NOT_AUTHENTICATED',
+    );
+    expect(code(() => chatKeeping(lockedFor('u-2'), 'u-1', 'u-1'))).toBe('NOT_AUTHENTICATED');
+    expect(code(() => chatKeeping(sessionAs('u-1'), null, 'u-1'))).toBeUndefined();
   });
 
   it('keeps a slow read only if its person is still signed in when it lands', async () => {

@@ -14,8 +14,10 @@ import type {
   ChatOverseeResponse,
   ChatOverseenHistoryResponse,
   ChatPeopleResponse,
+  ChatPresence,
   ChatSyncResponse,
   ChatSearchResponse,
+  ChatTold,
   ChatVersionsResponse,
 } from '@bolusi/schemas';
 
@@ -74,6 +76,20 @@ export function createWindowChat(client: Client, userId: string): ChatController
           limit,
         ),
       ),
+    active: (active) =>
+      answered(client.call<ChatAnswer<ChatTold> | undefined>('chat.active', userId, active)),
+    typing: (conversationId, typing) =>
+      answered(
+        client.call<ChatAnswer<ChatTold> | undefined>(
+          'chat.typing',
+          userId,
+          conversationId,
+          typing,
+        ),
+      ),
+    // The core's question runs out by itself: a newer one on this PC ends it at the server.
+    presence: (request) =>
+      answered(client.call<ChatAnswer<ChatPresence> | undefined>('chat.presence', userId, request)),
   };
   let keepsConversations = false;
   let shared = false;

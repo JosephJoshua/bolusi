@@ -31,6 +31,8 @@ export function Menu({
   header,
   align = 'end',
   tooltip,
+  open: asked = false,
+  onOpenChange,
 }: {
   readonly trigger: ReactNode;
   /** Names a trigger that shows only an icon or a face. */
@@ -39,9 +41,17 @@ export function Menu({
   readonly items: readonly MenuItem[];
   readonly header?: ReactNode;
   readonly align?: 'start' | 'end';
+  /** Opens it from elsewhere too (a right click on the row it is for); goes with `onOpenChange`. */
+  readonly open?: boolean | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }): React.JSX.Element {
   const portalHost = usePortalHost();
-  const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const open = pressed || asked;
+  const setOpen = (next: boolean): void => {
+    setPressed(next);
+    onOpenChange?.(next);
+  };
   // The open menu holds the focus, so a field chosen to go on in is focused as it closes.
   const goesTo = useRef<RefObject<HTMLElement | null> | undefined>(undefined);
   return (

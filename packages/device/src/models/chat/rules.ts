@@ -1,7 +1,7 @@
 // What a person may do with a message or a group on the chat screens, and who they can pick to
 // write to (product-scope.md, "Internal chat"). The server decides for real (chat/service.ts);
 // these keep the phone and the PC from offering what it would refuse.
-import { t } from '@bolusi/i18n';
+import { t, translateRoleKey } from '@bolusi/i18n';
 import {
   chatGroupStep,
   chatMemberStage,
@@ -38,6 +38,11 @@ export function lineStage(line: ChatLine): ChatMessageStage {
   });
 }
 
+/** A message sent on that the server did not take because its original is no longer there. */
+export function forwardGone(line: ChatLine): boolean {
+  return line.forwarded && (line.refused === 'notFound' || line.refused === 'deleted');
+}
+
 /** `closed`: nothing more is written in the conversation (`peerGone`). */
 export function lineActions(
   line: ChatLine,
@@ -49,9 +54,16 @@ export function lineActions(
     edited: line.edited,
     age: now - line.sentAt,
     voice: line.voice !== null,
+    pinned: line.pinned,
+    shared: line.shared,
+    forwarded: line.forwarded,
   }).filter(
     (step): step is ChatLineAction =>
-      step !== 'react' && step !== 'ack' && !(closed && (step === 'reply' || step === 'edit')),
+      step !== 'react' &&
+      step !== 'ack' &&
+      !(closed && (step === 'reply' || step === 'edit')) &&
+      // What was to be sent on is gone: sending it again brings the same answer.
+      !(step === 'retry' && forwardGone(line)),
   );
   // Photos sent with no text leave nothing to copy.
   return line.body.trim() === '' ? steps.filter((step) => step !== 'copy') : steps;
@@ -81,6 +93,26 @@ export function lineAcks(line: ChatLine, me: string): boolean {
       announcement: line.announcement,
     }) === null
   );
+}
+
+/**
+ * Who has read one of the person's own messages and who has not yet ("Info pesan"), by id. Someone
+ * who came to the conversation after it was written is in neither.
+ */
+export function messageReaders(
+  state: ChatState,
+  line: ChatLine,
+): { readonly read: readonly string[]; readonly waiting: readonly string[] } {
+  const { seq } = line;
+  const members = state.conversations.get(line.conversationId)?.members ?? [];
+  const there = members.filter(
+    (member) => member.userId !== line.authorId && (seq === null || member.startSeq < seq),
+  );
+  const has = (member: (typeof there)[number]): boolean => seq !== null && member.readSeq >= seq;
+  return {
+    read: there.filter(has).map((member) => member.userId),
+    waiting: there.filter((member) => !has(member)).map((member) => member.userId),
+  };
 }
 
 /** One reaction under a message: how many gave it, and whether the person is among them. */
@@ -152,22 +184,44 @@ export interface ChatPick {
   readonly initials: string;
   /** The stores they work at, by name: tells two people of one name apart. */
   readonly stores: string;
+  /** What tells them apart from someone else of the same name: what they do, and where; else null. */
+  readonly about: string | null;
 }
 
-function pickOf(state: ChatState, person: ChatPerson): ChatPick {
+/** The names more than one person here goes by who can be written to. */
+function sharedNames(state: ChatState): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const { name, active } of state.people.values()) {
+    if (!active) continue;
+    const said = plain(name);
+    (seen.has(said) ? shared : seen).add(said);
+  }
+  return shared;
+}
+
+function pickOf(state: ChatState, person: ChatPerson, shared: ReadonlySet<string>): ChatPick {
+  const stores = storesOf(state, person);
+  const about = [person.roles.map((role) => translateRoleKey(role)).join(', '), stores]
+    .filter((part) => part !== '')
+    .join(' ·\u00a0');
   return {
     userId: person.userId,
     name: person.name,
     initials: initialsOf(person.name),
-    // Someone at every store (an owner) reads as that, not as a list of them all.
-    stores:
-      state.stores.size > 1 && person.storeIds.length >= state.stores.size
-        ? t('auth.chat.allStores')
-        : person.storeIds
-            .map((id) => state.stores.get(id))
-            .filter((name): name is string => name !== undefined)
-            .join(', '),
+    stores,
+    about: about !== '' && shared.has(plain(person.name)) ? about : null,
   };
+}
+
+function storesOf(state: ChatState, person: ChatPerson): string {
+  // Someone at every store (an owner) reads as that, not as a list of them all.
+  return state.stores.size > 1 && person.storeIds.length >= state.stores.size
+    ? t('auth.chat.allStores')
+    : person.storeIds
+        .map((id) => state.stores.get(id))
+        .filter((name): name is string => name !== undefined)
+        .join(', ');
 }
 
 /**
@@ -181,9 +235,10 @@ export function pickPeople(
 ): readonly ChatPick[] {
   const words = plain(query).split(' ').filter(Boolean);
   const picks: ChatPick[] = [];
+  const shared = sharedNames(state);
   for (const person of state.people.values()) {
     if (!person.active || person.userId === state.userId || without.has(person.userId)) continue;
-    const pick = pickOf(state, person);
+    const pick = pickOf(state, person, shared);
     const text = plain(`${pick.name} ${pick.stores}`);
     if (words.every((word) => text.includes(word))) picks.push(pick);
   }
@@ -202,13 +257,14 @@ export function memberRows(
   state: ChatState,
   conversation: ChatConversation,
 ): readonly ChatMemberRow[] {
+  const shared = sharedNames(state);
   return conversation.members
     .map((member) => {
       const person = state.people.get(member.userId);
       const pick =
         person === undefined
-          ? { userId: member.userId, name: '…', initials: '', stores: '' }
-          : pickOf(state, person);
+          ? { userId: member.userId, name: '…', initials: '', stores: '', about: null }
+          : pickOf(state, person, shared);
       return { ...pick, me: member.userId === state.userId, admin: member.admin };
     })
     .sort(

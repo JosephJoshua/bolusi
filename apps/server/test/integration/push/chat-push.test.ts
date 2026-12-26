@@ -236,6 +236,33 @@ test("a message made a task tells only the person it is for, in a task's words",
   expect(() => validateComposedPush(push)).not.toThrow();
 });
 
+test('people added to a group are told so, without its name, and nobody else is', async () => {
+  const budi = await h.seedDevice('ca-budi');
+  const at = { tenantId: budi.tenantId, storeId: budi.storeId };
+  const ani = await h.seedDeviceInTenant('ca-ani', at);
+  const citra = await h.seedDeviceInTenant('ca-citra', at);
+  await phoneOf(budi);
+  await phoneOf(ani);
+  const tCitra = await phoneOf(citra);
+  const room = await group('added', [budi, ani, citra]);
+  const note = await said(room, budi);
+
+  await sendChatMessage(deps(), {
+    tenantId: budi.tenantId,
+    conversationId: room,
+    messageId: note.messageId,
+    added: [citra.userId],
+  });
+  expect(port.allSent.map((m) => m.to)).toEqual([tCitra]);
+  const push = port.allSent[0]!.push;
+  expect(push).toMatchObject({
+    data: { category: 'chat', route: 'chat', params: { conversationId: room } },
+    title: 'Anda ditambahkan ke grup',
+  });
+  expect(JSON.stringify(push)).not.toContain('Teknisi');
+  expect(() => validateComposedPush(push)).not.toThrow();
+});
+
 test('someone who left, a deleted message and a device nobody is signed in on are told nothing', async () => {
   const budi = await h.seedDevice('cl-budi');
   const at = { tenantId: budi.tenantId, storeId: budi.storeId };

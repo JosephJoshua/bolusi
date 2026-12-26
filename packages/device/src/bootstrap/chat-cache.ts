@@ -3,13 +3,15 @@
 // once and read offline. NODE-SAFE: raw `sql` over the client DDL, generic in `DB`, as
 // core auth/work-store.ts does.
 //
-// A shared store device keeps only the outbox and drafts. What its people wrote must survive until sent, but
-// a counter PC holds nobody's private talk on disk: there the chats are fetched after sign-in and
-// live in memory for as long as the person stays signed in (least-privilege sync).
+// A shared store device keeps only the outbox and what is being written. What its people wrote must
+// survive until sent, but a counter PC holds nobody's private talk on disk: there the chats are
+// fetched after sign-in and live in memory for as long as the person stays signed in
+// (least-privilege sync).
 //
 // Every `body` is sealed with the connection's column cipher.
 import { encryptColumnValue } from '@bolusi/core';
 import {
+  CHAT_LEVEL,
   zChatCacheConversation,
   zChatCacheHead,
   type ChatCacheConversation,
@@ -67,8 +69,11 @@ export function createChatCache<DB>(db: Kysely<DB>, options: ChatCacheOptions): 
       db,
       JSON.stringify({
         cursor: keep ? state.cursor : 0,
+        level: CHAT_LEVEL,
         outbox: state.outbox,
         drafts: [...state.drafts].map(([conversationId, text]) => ({ conversationId, text })),
+        staged: [...state.staged].map(([conversationId, staged]) => ({ conversationId, staged })),
+        closed: state.closed,
         people: keep ? [...state.people.values()] : [],
         searches: keep ? state.searches : [],
         tasks: keep ? state.tasks : [],
@@ -132,9 +137,14 @@ export function createChatCache<DB>(db: Kysely<DB>, options: ChatCacheOptions): 
           ...emptyChatState(userId),
           outbox: parsed.outbox,
           drafts: new Map(parsed.drafts.map((draft) => [draft.conversationId, draft.text])),
+          staged: new Map(parsed.staged.map((one) => [one.conversationId, one.staged])),
+          closed: parsed.closed,
         };
         // A shared device never wrote them: there they last only while the person is signed in.
         if (!options.keepConversations) return state;
+        // Fetched by an app that could show less: the server left things out for it, so the chats
+        // are fetched again whole.
+        if (parsed.level < CHAT_LEVEL) return { ...state, searches: parsed.searches };
         const rows = await sql<{ body: string }>`
           SELECT body FROM chat_cache_conversations WHERE user_id = ${userId}
         `.execute(db);
