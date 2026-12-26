@@ -645,6 +645,7 @@ export function SettleCountStep({
     hint,
     submit,
     opening,
+    changed,
     title,
     save,
   } = useSettleCount(count, onDone, drawer);
@@ -695,6 +696,7 @@ export function SettleCountStep({
           </Text>
         )}
       </View>
+      {changed === null ? null : <Text style={styles.muted}>{changed}</Text>}
       {live.note === null || live.note === '' ? null : (
         <Text style={styles.muted} testID={`${testID}.note`}>
           {tm('money.settle.note', { note: live.note })}

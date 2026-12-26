@@ -1984,6 +1984,8 @@ export function createCoreHost(deps: CoreHostDeps) {
         commandFrom(from),
       ),
     'money.stores': (userId: string) => repairFor(userId).money.stores(),
+    'money.booksOpenFrom': (userId: string) =>
+      repairFor(userId).money.booksOpenFrom?.() ?? Promise.resolve(null),
     'money.roles': (userId: string) => repairFor(userId).money.roles(),
     'money.readReceipt': (
       userId: string,

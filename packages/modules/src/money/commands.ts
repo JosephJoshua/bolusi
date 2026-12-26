@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 import { zMediaRef, zUuid, zUuidV7 } from '@bolusi/schemas';
 
-import { chargeVoids, createMoveBankMoneyHandler } from './bank-moves.js';
+import { chargeVoids, createMoveBankMoneyHandler, isOwnerMoney } from './bank-moves.js';
 import {
   CASH_ACCOUNT,
   CASH_MOVE_KINDS,
@@ -23,6 +23,7 @@ import {
   MONEY_ACCOUNT_KINDS,
   MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
+  MONEY_OWNER_ENTRY_ENTITY,
   MONEY_FEE_RATE_ENTITY,
   MONEY_OP,
   MONEY_RECURRING_ENTITY,
@@ -636,6 +637,24 @@ export async function moveCashHandler(
         details: { field: 'amount', issue: `at most ${Math.max(0, drawer)}` },
       });
     }
+  }
+  // The owner's own money through a bank is the owners' business alone: their book keeps it, off the
+  // store's devices (bank-moves.ts). Apps from before still send it as a cash move.
+  if (throughAccount && isOwnerMoney(kind)) {
+    const own = ctx.op({
+      type: MONEY_OP.ownerMoneyMoved,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+      entityId: input.entryId ?? ctx.newId(),
+      payload: {
+        kind,
+        account: input.drawer,
+        amount: input.amount,
+        reason: input.reason,
+        on: input.on,
+        bankLine: input.bankLine,
+      },
+    });
+    return { ops: [own], result: { entryId: own.entityId } };
   }
   const op = entryOp(
     ctx,

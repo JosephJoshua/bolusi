@@ -160,6 +160,22 @@ async function targetStoreIds(db: TenantDb, userId: string): Promise<string[]> {
   return rows.map((r) => r.storeId);
 }
 
+/**
+ * The person a change is about, or 404; held to the end of the transaction, so two changes to one
+ * person run one after the other and the second reads the stores and roles the first left. NO KEY:
+ * what only points at the person (a departure, an audit row) does not wait for it.
+ */
+async function lockTarget(db: TenantDb, userId: string): Promise<{ status: string; name: string }> {
+  const target = await db
+    .selectFrom('users')
+    .select(['status', 'name'])
+    .where('id', '=', userId)
+    .forNoKeyUpdate()
+    .executeTakeFirst();
+  if (target === undefined) throw new ApiError('NOT_FOUND');
+  return target;
+}
+
 /** Throw the owner-powers restriction unless the acting user is a tenant admin. */
 async function requireTenantAdmin(
   db: TenantDb,
@@ -340,7 +356,7 @@ export function createUsersRouter(deps: ServerDeps) {
             for (const storeId of body.storeIds) {
               await db
                 .insertInto('userStores')
-                .values({ userId: newUserId, storeId, tenantId })
+                .values({ userId: newUserId, storeId, tenantId, joinedAt: BigInt(t) })
                 .execute();
             }
             await chatStaffChanged(db, {
@@ -457,12 +473,7 @@ export function createUsersRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
-            const target = await db
-              .selectFrom('users')
-              .select(['id', 'status', 'name'])
-              .where('id', '=', targetUserId)
-              .executeTakeFirst();
-            if (target === undefined) throw new ApiError('NOT_FOUND');
+            const target = await lockTarget(db, targetUserId);
 
             // Editor must hold auth.user_edit for the target's current stores (and any new ones).
             const currentStores = await targetStoreIds(db, targetUserId);
@@ -522,11 +533,17 @@ export function createUsersRouter(deps: ServerDeps) {
                   at: t,
                 });
               }
-              await db.deleteFrom('userStores').where('userId', '=', targetUserId).execute();
+              // A store they stay at keeps when they joined it.
+              await db
+                .deleteFrom('userStores')
+                .where('userId', '=', targetUserId)
+                .where('storeId', 'not in', body.storeIds)
+                .execute();
               for (const storeId of body.storeIds) {
                 await db
                   .insertInto('userStores')
-                  .values({ userId: targetUserId, storeId, tenantId })
+                  .values({ userId: targetUserId, storeId, tenantId, joinedAt: BigInt(t) })
+                  .onConflict((row) => row.doNothing())
                   .execute();
               }
               await chatStaffChanged(db, {
@@ -624,12 +641,7 @@ export function createUsersRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           const { blocked, blockedBy } = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
-            const target = await db
-              .selectFrom('users')
-              .select(['id', 'status'])
-              .where('id', '=', targetUserId)
-              .executeTakeFirst();
-            if (target === undefined) throw new ApiError('NOT_FOUND');
+            const target = await lockTarget(db, targetUserId);
 
             await requirePermissionInStores(
               db,
@@ -787,12 +799,7 @@ export function createUsersRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
-            const target = await db
-              .selectFrom('users')
-              .select(['id'])
-              .where('id', '=', targetUserId)
-              .executeTakeFirst();
-            if (target === undefined) throw new ApiError('NOT_FOUND');
+            await lockTarget(db, targetUserId);
             await requirePermissionInStores(
               db,
               { actor: acting, permissionId: PERM.userDeactivate },
@@ -851,12 +858,7 @@ export function createUsersRouter(deps: ServerDeps) {
             const acting =
               (await provenActingUser(c, db, t)) ??
               (await firstPinActor(c, db, targetUserId, device.deviceId, t));
-            const target = await db
-              .selectFrom('users')
-              .select(['id'])
-              .where('id', '=', targetUserId)
-              .executeTakeFirst();
-            if (target === undefined) throw new ApiError('NOT_FOUND');
+            await lockTarget(db, targetUserId);
 
             // Own change → auth.pin_change, the same permission its pushed op declares (so a
             // deactivated user cannot set one either); reset of another user → auth.user_reset_pin

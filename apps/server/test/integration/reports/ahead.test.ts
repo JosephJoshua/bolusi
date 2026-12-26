@@ -838,7 +838,7 @@ test("a loan's instalments land on their days, and paying one is no usual cost",
       name: 'KUR BRI',
       dueDay: 5,
       installment: '1200000',
-      dueFrom: '2026-10-01',
+      dueFrom: '2026-11-01',
     })
     .execute();
   await h.idb.db

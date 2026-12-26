@@ -92,7 +92,8 @@ const moneyDb = (db: TenantDb) => db as unknown as Parameters<typeof countAfter>
 
 /**
  * Whether one of the records `op` may repeat (modules money/rules.ts `otherPaymentsOf`,
- * `otherRefundsOf`) came in from another device before it, unseen by the device `op` was made on. A
+ * `otherRefundsOf`) came in from another device before it, unseen by the device `op` was made on, or
+ * after the time `op` says it was made: the rule let it stand by that stamp, true or set back. A
  * payment Xendit confirmed, which the server records itself, repeats nobody's.
  */
 async function repeatsUnheard(
@@ -112,7 +113,12 @@ async function repeatsUnheard(
     .where('o.type', '=', op.type)
     .where('o.deviceId', '!=', op.deviceId)
     .where('d.kind', '!=', 'system')
-    .whereRef('o.serverSeq', '>', 'd.lastPullCursor')
+    .where((eb) =>
+      eb.or([
+        eb('o.serverSeq', '>', eb.ref('d.lastPullCursor')),
+        eb('o.receivedAt', '>', String(op.timestamp)),
+      ]),
+    )
     .whereRef('o.serverSeq', '<', 'me.serverSeq')
     .executeTakeFirst();
   return unheard !== undefined;
@@ -446,4 +452,48 @@ export const MONEY_CASH_OUT_BACKDATED: InvariantCheck = {
   conflictKey: MONEY_CONFLICT_KEY.cashOutBackdated,
   severity: 'significant',
   fires: cashOutBackdated,
+};
+
+/**
+ * `money:count_backdated`: a drawer counted under an earlier time than money its own device had
+ * already moved through it, or had pulled from another. That money falls after the count, so the
+ * count reads exact while it is missing. A device's own operations are signed in order, and it
+ * pushes before it pulls, so only a clock set back does this; another device's clock may run a
+ * little ahead.
+ */
+const CLOCKS_APART_MS = 10 * 60_000;
+export const MONEY_COUNT_BACKDATED: InvariantCheck = {
+  name: 'money:count_backdated',
+  appliesTo: [MONEY_OP.cashCounted],
+  conflictKey: MONEY_CONFLICT_KEY.cashOutBackdated,
+  severity: 'significant',
+  fires: async (db, op) => {
+    const { drawer } = op.payload as { drawer?: string };
+    const moved = await db
+      .selectFrom('operations as o')
+      .innerJoin('moneyLines as l', 'l.entryId', 'o.entityId')
+      .innerJoin('devices as d', (join) => join.on('d.id', '=', op.deviceId))
+      .select('l.id')
+      .where('o.storeId', '=', op.storeId)
+      .where((eb) =>
+        eb.or([
+          eb.and([
+            eb('o.deviceId', '=', op.deviceId),
+            eb('o.seq', '<', String(op.seq)),
+            eb('o.timestampMs', '>', String(op.timestamp)),
+          ]),
+          eb.and([
+            eb('o.deviceId', '!=', op.deviceId),
+            eb('o.serverSeq', '<=', eb.ref('d.lastPullCursor')),
+            eb('o.timestampMs', '>', String(op.timestamp + CLOCKS_APART_MS)),
+          ]),
+        ]),
+      )
+      .where('l.storeId', '=', op.storeId)
+      .where('l.account', '=', drawer ?? CASH_ACCOUNT)
+      .where('l.at', '>', String(op.timestamp))
+      .limit(1)
+      .executeTakeFirst();
+    return moved !== undefined;
+  },
 };

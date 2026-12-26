@@ -40,6 +40,7 @@ import {
 import type { PinVerifierUploadPort, PinVerifierUploadResult } from './ports.js';
 import {
   deleteMeta,
+  deleteVerifier,
   FIRST_PIN_USER_META_KEY,
   readMeta,
   readPinAttempt,
@@ -52,9 +53,10 @@ import {
   writeVerifier,
   type StoredVerifierRow,
 } from './repo.js';
-import { mayManageOwnerPin } from './staff.js';
+import { mayManageOwnerPin, reachesEveryStoreOf } from './staff.js';
 import {
   chooseEffectiveVerifier,
+  compareVerifierAsOf,
   hashNewPin,
   type CanonicalRef,
   type PinVerifier,
@@ -250,10 +252,16 @@ export async function deletePendingVerifiers<DB>(db: Kysely<DB>, userId: string)
   await sql`DELETE FROM pending_pin_verifiers WHERE user_id = ${userId}`.execute(db);
 }
 
-/** POST every pending verifier. Terminal on any HTTP answer; a thrown transport error keeps the row. */
+/**
+ * POST every pending verifier. Terminal on any HTTP answer; a thrown transport error keeps the row.
+ * A refused one signs nobody in here any more; `onRefused` runs first, to have the next bundle sent
+ * in full with the server's.
+ */
 export async function drainPendingVerifiers<DB>(
   db: Kysely<DB>,
   upload: PinVerifierUploadPort,
+  /** The server's own PIN must come back: the next bundle is asked for in full. */
+  onRefused: () => Promise<void>,
 ): Promise<DrainOutcome[]> {
   const outcomes: DrainOutcome[] = [];
   for (const item of await readPendingVerifiers(db)) {
@@ -264,6 +272,13 @@ export async function drainPendingVerifiers<DB>(
         item.verifier,
         item.actorUserId,
       );
+      if (result.refused === true) {
+        await onRefused();
+        const local = await readVerifier(db, item.userId);
+        if (local !== null && compareVerifierAsOf(local, item.verifier) === 0) {
+          await deleteVerifier(db, item.userId);
+        }
+      }
       // Terminal: applied true OR false (§5.4).
       await sql`DELETE FROM pending_pin_verifiers WHERE verifier_ref = ${item.verifierRef}`.execute(
         db,
@@ -397,7 +412,8 @@ export async function changePin<DB>(
 /**
  * Owner PIN reset (api/02-auth §6.6). Applies the §5.4.6 targeting restrictions (target present in
  * the directory) and the §6.6 privileged-target rule (resetting an owner's PIN requires the main
- * owner, {@link mayManageOwnerPin}) BEFORE the command runs, then emits `auth.pin_reset`. Clears the
+ * owner, {@link mayManageOwnerPin}; at someone who works at more stores, the right at each of them,
+ * {@link reachesEveryStoreOf}) BEFORE the command runs, then emits `auth.pin_reset`. Clears the
  * target's lockout. Works offline; the POST rides the next online contact.
  *
  * @throws {DomainError} `PERMISSION_DENIED` `restriction_violated` on a targeting/privileged-target
@@ -423,6 +439,14 @@ export async function resetPin<DB>(
       resetPinCommand.permission,
       resetPinCommand.name,
       'resetting an owner’s PIN requires the main owner (§6.6, owner powers)',
+    );
+  }
+  if (!(await reachesEveryStoreOf(deps.db, input, resetPinCommand.permission))) {
+    return deps.runtime.denyRestriction(
+      input.actorUserId,
+      resetPinCommand.permission,
+      resetPinCommand.name,
+      'the person also works at a store the actor may not reset PINs at',
     );
   }
   return emitVerifierChange(deps, {
@@ -462,6 +486,14 @@ export async function clearPinLockoutFlow<DB>(
       clearPinLockoutCommand.permission,
       clearPinLockoutCommand.name,
       'unlocking an owner’s PIN requires the main owner (§6.6, owner powers)',
+    );
+  }
+  if (!(await reachesEveryStoreOf(deps.db, input, clearPinLockoutCommand.permission))) {
+    return deps.runtime.denyRestriction(
+      input.actorUserId,
+      clearPinLockoutCommand.permission,
+      clearPinLockoutCommand.name,
+      'the person also works at a store the actor may not unlock PINs at',
     );
   }
   // The read→gate→write on `pin_attempt_state` is the SAME read-modify-write `verifyPin` serializes

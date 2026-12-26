@@ -60,6 +60,7 @@ import { INVENTORY_OFTEN_FAULTY } from './often-faulty-conflicts.js';
 import {
   MONEY_CARD_AFTER_MATCH,
   MONEY_CASH_OUT_BACKDATED,
+  MONEY_COUNT_BACKDATED,
   MONEY_CHANGED_AFTER_COUNT,
   MONEY_COUNT_REDONE,
   MONEY_PAID_AFTER_CANCEL,
@@ -213,6 +214,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       MONEY_REFUNDED_TWICE,
       // Before the count it may also move: its false date is why it does.
       MONEY_CASH_OUT_BACKDATED,
+      MONEY_COUNT_BACKDATED,
       MONEY_CHANGED_AFTER_COUNT,
       MONEY_COUNT_REDONE,
       MONEY_CARD_AFTER_MATCH,
