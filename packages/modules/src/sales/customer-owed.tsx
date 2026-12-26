@@ -5,8 +5,11 @@
 import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { useMemo } from 'react';
 
+import { bankAccountText } from '../money/bank-account.js';
+import { readBankAccounts } from '../money/bank-account-form.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION } from '../money/constants.js';
 import type { NamedBalance } from '../money/kas.js';
+import type { BankAccount } from '../money/operations.js';
 import { useMoneyQuery, type MoneyRuntime } from '../money/runtime.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { PAST_REPAIRS_LIMIT } from '../repair/customer-repairs.js';
@@ -171,7 +174,10 @@ function dueOf(debt: CustomerDebt, { bonDays }: DueTerms): number | null {
 }
 
 /** A debt's name; on screen a code is kept whole (`keepCodeWhole`), in a message it is as typed. */
-function debtLabel(debt: CustomerDebt, onScreen: boolean): string {
+export function debtLabel(
+  debt: Pick<CustomerDebt, 'documentKind' | 'documentLabel'>,
+  onScreen: boolean,
+): string {
   const number = onScreen ? keepCodeWhole(debt.documentLabel) : debt.documentLabel;
   switch (debt.documentKind) {
     case REPAIR_DOCUMENT_KIND:
@@ -213,6 +219,8 @@ export function customerBill(
   debts: readonly CustomerDebt[],
   terms: DueTerms,
   storeName: string | null,
+  /** Where they can transfer it to. */
+  accounts: readonly BankAccount[],
 ): { readonly number: string; readonly text: string } | null {
   const number = whatsAppNumber(customer.phone);
   if (number === null || debts.length === 0) return null;
@@ -232,6 +240,7 @@ export function customerBill(
       : tsales('sales.bill.greetingAt', { name: customer.name, store: storeName }),
     ...lines,
     tsales('sales.bill.total', { amount: formatMoney(owedTotal(debts)) }),
+    ...accounts.map((account) => tsales('sales.bill.payTo', { account: bankAccountText(account) })),
     tsales('sales.bill.thanks'),
   ].join('\n');
   return { number, text };
@@ -243,7 +252,24 @@ export function useCustomerBill(
   debts: readonly CustomerDebt[],
 ): { readonly number: string; readonly text: string } | null {
   const storeName = useStoreDisplayName();
-  return customer === null ? null : customerBill(customer, debts, customer, storeName);
+  const accounts = useLiveQuery(
+    useRepairRuntime(),
+    (rt) =>
+      readBankAccounts({
+        hasPermission: rt.hasPermission,
+        query: rt.money.query.bind(rt.money),
+      }),
+    'billAccounts',
+  );
+  // Until they are read, or where they cannot be, the bill goes without them.
+  if (customer === null || accounts.status === 'loading') return null;
+  return customerBill(
+    customer,
+    debts,
+    customer,
+    storeName,
+    accounts.status === 'ready' ? accounts.data : [],
+  );
 }
 
 /** How far their bon is over its limit, in words; null when within it. */

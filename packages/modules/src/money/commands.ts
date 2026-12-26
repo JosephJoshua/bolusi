@@ -28,6 +28,7 @@ import {
   MONEY_RECURRING_ENTITY,
   MONEY_PERMISSION,
   PAYMENT_ACCOUNT_KINDS,
+  MAX_CHECKED_AT_ONCE,
   PAYMENT_CHECK_OUTCOMES,
   SYSTEM_ACCOUNT,
   depositDocument,
@@ -47,6 +48,7 @@ import {
   zAccountRef,
   zAmount,
   zSlipTotal,
+  zMethodBank,
   zPaymentAccountRef,
   zReason,
   zRoleId,
@@ -207,6 +209,7 @@ export const saveAccountInput = z
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).default([]),
     /** Drawers only: the most one cash-out takes without a store owner; null for the default. */
     cashOutLimit: zCashOutLimit,
+    bank: zMethodBank,
   })
   .strict();
 
@@ -266,6 +269,7 @@ function savedAccount(
           ...(input.kind === DRAWER_KIND
             ? { roleIds: [...new Set(input.roleIds)].sort(), cashOutLimit: input.cashOutLimit }
             : {}),
+          ...(input.bank === undefined ? {} : { bank: input.bank }),
         },
       }),
     ],
@@ -336,7 +340,7 @@ export function saveDrawerHandler(
 }
 
 export const saveCentralAccountInput = z
-  .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]) })
+  .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]), bank: zMethodBank })
   .strict();
 
 export async function saveCentralAccountHandler(
@@ -356,6 +360,7 @@ export async function saveCentralAccountHandler(
           name: input.name,
           active: input.active,
           storeIds: [...new Set(input.storeIds)].sort(),
+          ...(input.bank === undefined ? {} : { bank: input.bank }),
         },
       }),
     ],
@@ -405,6 +410,26 @@ export function checkPaymentHandler(
 ): CommandHandlerResult<null> {
   return {
     ops: [entryOp(ctx, MONEY_OP.paymentChecked, { outcome: input.outcome }, input.entryId)],
+    result: null,
+  };
+}
+
+export const checkPaymentsInput = z
+  .object({
+    entryIds: z.array(zUuid).min(1).max(MAX_CHECKED_AT_ONCE),
+    outcome: z.enum(PAYMENT_CHECK_OUTCOMES).nullable(),
+  })
+  .strict();
+
+/** The payments of a QRIS day answered for together: all of them, or none when one is refused. */
+export function checkPaymentsHandler(
+  input: z.output<typeof checkPaymentsInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: [...new Set(input.entryIds)].map((entryId) =>
+      entryOp(ctx, MONEY_OP.paymentChecked, { outcome: input.outcome }, entryId),
+    ),
     result: null,
   };
 }
@@ -503,7 +528,7 @@ export type RefundInput = z.input<typeof refundInput>;
 export async function refundHandler(
   input: z.output<typeof refundInput>,
   ctx: CommandContext,
-): Promise<CommandHandlerResult<null>> {
+): Promise<CommandHandlerResult<{ entryIds: string[] }>> {
   const { kind, id } = input.document;
   const money = (await ctx.query(documentMoneyQuery, { kind, id })).rows[0]!;
   const credit = Math.max(0, -money.balance);
@@ -525,7 +550,10 @@ export async function refundHandler(
     reference: input.reference,
     ...(reduction === null ? {} : { reducedBy: reduction.entityId }),
   });
-  return { ops: reduction === null ? [refund] : [reduction, refund], result: null };
+  return {
+    ops: reduction === null ? [refund] : [reduction, refund],
+    result: { entryIds: [refund.entityId] },
+  };
 }
 
 export const reduceChargeInput = z

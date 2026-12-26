@@ -524,6 +524,14 @@ book for repairs and starts the store's money ledger.
   matched is flagged in Perlu dicek. Bank fees are not covered. A direct
   connection to BCA's machines waits for BCA to accept Bolusi and give its
   integration document.
+- **QRIS a day at a time** (Joseph, 2026-12-26): the bank pays the store's own QRIS out
+  in batches, so Cocokkan mutasi lists it as one line for each method and store day:
+  the total, how many payments, and about what arrives after the bank's fee. "Cocok"
+  answers for the payments the line was shown with; one that syncs later comes back as
+  a line of its own. Opened, a payment that never came is flagged "Tidak ada" alone and
+  leaves the total. Today's line does not count as waiting until the day is over. The
+  counter types nothing. A payment flagged missing can be cancelled, or an owner asked
+  to, from its own row.
 - **Refunds are owners':** the counter gives back only what a customer paid
   beyond their bill, through the method they paid with (a cancelled servisan's
   DP less its fee, an overpayment). Anything more, a lower bill or a cancelled
@@ -1393,6 +1401,22 @@ checked by the server, and the whole sale works offline.
   later change covers only later sales. Riwayat penjualan opens any sale by its
   number. An approval for a return or cancel names the sale and its items, and the
   return shows who asked and who approved.
+- **At the till, and its papers** (Joseph, 2026-12-26): cash offers "Uang pas" and the next
+  notes up. The struk and Faktur name each item's last warranty day; the struk carries its sale
+  number as a barcode, which opens the sale when scanned in Riwayat penjualan. Each device
+  chooses whether a struk prints by itself after a sale (off at first); a reprint is always
+  asked for. "Surat jalan" lists the goods without prices, for the buyer to sign. Pelanggan
+  adds a customer with the till's own form, under the same right. Laporan opens "Hari ini"
+  and "Kemarin" too.
+- **Proof of money** (Joseph, 2026-12-26): Titipan taken or given back and a payment of a
+  customer's debts end on a step that says what was recorded, to print or send by WhatsApp
+  ("Cetak struk", "Kirim struk"). A sale's own struk says what happened since: pieces returned,
+  bon payments, money given back, what is still owed, or that it was cancelled.
+- **Faktur and penawaran as a PDF** (Joseph, 2026-12-26): a phone opens its share sheet, a PC
+  saves an A4 PDF in Unduhan to attach in WhatsApp; no printer is needed.
+- **The store's bank account** (Joseph, 2026-12-26): a transfer method can hold its bank, number
+  and holder. "Kirim tagihan", Faktur and penawaran then say where to transfer, while something
+  is owed. Whoever may change payment methods sets it.
 - **AI order reading:** "Isi dari pesan" in the cart reads a pasted WhatsApp order
   or chat screenshot. The model only copies lines, quantities and colours; the
   device matches them with Bolusi's search and learns each buyer's words; a line that is

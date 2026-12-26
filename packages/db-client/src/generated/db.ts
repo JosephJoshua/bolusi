@@ -479,6 +479,7 @@ export interface Migrations {
 
 export interface MoneyAccounts {
   active: number;
+  bankJson: string | null;
   cashOutLimit: number | null;
   createdAt: number;
   id: string | null;

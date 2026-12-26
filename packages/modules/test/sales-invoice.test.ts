@@ -1,5 +1,8 @@
 // A sale's invoice for a business buyer (Faktur penjualan): the buyer, every line with its amount,
 // what was paid and what is still owed on bon with its due date, on the store's document paper.
+import { registerMoneyCatalog } from '../src/money/i18n.js';
+import moneyEn from '../src/money/i18n/en.json' with { type: 'json' };
+import moneyId from '../src/money/i18n/id.json' with { type: 'json' };
 import { writeFileSync } from 'node:fs';
 
 import { PAPER_PRESETS, layoutGrid, renderHtml, type PaperSettings } from '@bolusi/core';
@@ -9,6 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { registerSalesCatalog } from '../src/sales/i18n.js';
+import { deliveryNoteDocument } from '../src/sales/delivery-note.js';
 import { invoiceDocument, type InvoiceSale } from '../src/sales/invoice.js';
 import { saleOwing } from '../src/sales/receipt.js';
 
@@ -19,10 +23,24 @@ const SALE: InvoiceSale = {
   soldAt: Date.UTC(2026, 11, 9, 1, 30),
   sellerName: 'Siti Rahayu',
   customerName: 'Toko Maju Jaya',
-  customerPhone: '081234567890',
+  customerPhone: '0812-3456-7890',
   lines: [
-    { name: 'Tempered glass 9D Samsung Galaxy A14', qty: 20, unitPrice: 15_000 },
-    { name: 'Softcase Apple iPhone 13 Biru', qty: 10, unitPrice: 25_000 },
+    {
+      name: 'Tempered glass 9D Samsung Galaxy A14',
+      qty: 20,
+      unitPrice: 15_000,
+      warrantyDays: 0,
+      service: false,
+      returned: 0,
+    },
+    {
+      name: 'Softcase Apple iPhone 13 Biru',
+      qty: 10,
+      unitPrice: 25_000,
+      warrantyDays: 0,
+      service: false,
+      returned: 0,
+    },
   ],
   total: 530_000,
   discount: 20_000,
@@ -32,10 +50,12 @@ const SALE: InvoiceSale = {
   reducedAmount: 0,
   owed: 330_000,
   dueAt: Date.UTC(2026, 11, 23, 1, 30),
+  payTo: [{ bank: 'BCA', number: '1234567890', holder: 'Bolusi Cell' }],
 };
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
+  registerMoneyCatalog({ id: moneyId, en: moneyEn });
   registerSalesCatalog({ id: idCatalog, en: enCatalog });
 });
 
@@ -46,7 +66,33 @@ function text(sale: InvoiceSale, paper: PaperSettings): string {
     .join('\n');
 }
 
+describe('the sale’s delivery note', () => {
+  it('lists the goods and how many, never a price, with room for three to sign', () => {
+    const doc = deliveryNoteDocument(SALE, HEADER);
+    const page = layoutGrid(doc, PAPER_PRESETS['a4'])
+      .pages.flat()
+      .flatMap((row) => (row.kind === 'text' ? [row.text] : []))
+      .join('\n');
+    expect(page).toContain('SURAT JALAN');
+    expect(page).toContain('Tempered glass 9D Samsung Galaxy A14');
+    expect(page).toMatch(/Jumlah barang\s+30/);
+    expect(page).not.toMatch(/Rp|15\.000|530\.000/);
+    for (const role of ['Penerima', 'Pengantar', 'Pengirim']) expect(page).toContain(role);
+  });
+});
+
 describe('the sale’s invoice', () => {
+  it('says how long a line’s warranty lasts beside its name', () => {
+    const [first, second] = SALE.lines;
+    const page = text(
+      { ...SALE, lines: [{ ...first!, warrantyDays: 7 }, second!] },
+      PAPER_PRESETS['a4'],
+    );
+    expect(page.replace(/\s+/g, ' ')).toContain('(Garansi sampai 16/12/2026)');
+    // Once on each of the two copies.
+    expect(page.match(/Garansi/g)).toHaveLength(2);
+  });
+
   it('never prints what was not paid as paid: a cancelled payment, or a bill an owner lowered', () => {
     const rows = (sale: InvoiceSale) => {
       const money = invoiceDocument(sale, HEADER).blocks.find((block) => block.kind === 'amounts');
@@ -81,7 +127,7 @@ describe('the sale’s invoice', () => {
     const printed = text(SALE, PAPER_PRESETS.continuous_full);
     for (const words of [
       'Toko Maju Jaya',
-      '081234567890',
+      '0812-3456-7890',
       'Subtotal',
       'Diskon',
       'Dibayar',
@@ -90,6 +136,7 @@ describe('the sale’s invoice', () => {
       'Rp 330.000',
       'Jatuh tempo',
       '23/12/2026',
+      'Transfer ke BCA 1234567890 a.n. Bolusi Cell',
       'Penerima',
     ]) {
       expect(printed.replace(/ /g, ' ')).toContain(words);
@@ -111,6 +158,7 @@ describe('the sale’s invoice', () => {
     // 550.000 less 50.000 returned: 500.000 paid.
     expect(printed).toContain('Rp 500.000');
     expect(printed).not.toContain('Jatuh tempo');
+    expect(printed).not.toContain('Transfer ke');
     expect(printed).not.toContain('Diskon');
   });
 

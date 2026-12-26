@@ -308,7 +308,11 @@ export function KasPage({
         </div>
       ) : null}
       {tab === 'checks' && mayCheck ? (
-        <PaymentChecks now={now} />
+        <PaymentChecks
+          now={now}
+          openDocument={openDocument}
+          onVoid={(entry, accounts) => setTask({ kind: 'void', entry, accounts })}
+        />
       ) : tab === 'positions' && may.read ? (
         <>
           {visiting ? (

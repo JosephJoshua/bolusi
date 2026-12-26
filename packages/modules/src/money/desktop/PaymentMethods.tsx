@@ -52,6 +52,7 @@ import { useXenditMethods } from '../qris-hooks.js';
 import type { DrawerRow, PaymentAccountRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 
+import { BankSection } from './BankSection.js';
 import { FeeSection } from './FeeSection.js';
 import { MoneyDialog } from './parts.js';
 import { QrisConnectSection } from './QrisConnect.js';
@@ -62,7 +63,7 @@ type Editing =
   | { readonly kind: 'drawer'; readonly drawer?: DrawerRow | undefined };
 
 const GRID =
-  'grid w-full grid-cols-[minmax(180px,2fr)_minmax(120px,1fr)_minmax(160px,2fr)_minmax(104px,auto)] items-center gap-x-4 px-4 py-3 text-left';
+  'grid w-full grid-cols-[minmax(150px,4fr)_minmax(190px,5fr)_minmax(130px,4fr)_minmax(104px,auto)] items-center gap-x-4 px-4 py-3 text-left';
 
 export function PaymentMethodsSettings(): React.JSX.Element {
   const access = useMethodAccess();
@@ -122,7 +123,7 @@ export function PaymentMethodsSettings(): React.JSX.Element {
             <div className="rounded-md border border-border bg-surface">
               <div
                 aria-hidden
-                className="grid grid-cols-[minmax(180px,2fr)_minmax(120px,1fr)_minmax(160px,2fr)_minmax(104px,auto)] gap-x-4 border-b border-border px-4 py-2 text-small font-semibold text-text-muted"
+                className="grid grid-cols-[minmax(150px,4fr)_minmax(190px,5fr)_minmax(130px,4fr)_minmax(104px,auto)] gap-x-4 border-b border-border px-4 py-2 text-small font-semibold text-text-muted"
               >
                 {/* Every drawer is cash: its name takes the kind's column, so the columns still
                     line up with the methods table under it. */}
@@ -175,7 +176,7 @@ export function PaymentMethodsSettings(): React.JSX.Element {
             >
               <div
                 aria-hidden
-                className="grid grid-cols-[minmax(180px,2fr)_minmax(120px,1fr)_minmax(160px,2fr)_minmax(104px,auto)] gap-x-4 border-b border-border px-4 py-2 text-small font-semibold text-text-muted"
+                className="grid grid-cols-[minmax(150px,4fr)_minmax(190px,5fr)_minmax(130px,4fr)_minmax(104px,auto)] gap-x-4 border-b border-border px-4 py-2 text-small font-semibold text-text-muted"
               >
                 <span>{tm('money.methods.name')}</span>
                 <span>{tm('money.methods.kind')}</span>
@@ -277,7 +278,7 @@ function MethodRow({
       {kind === undefined ? null : (
         <span className="flex min-w-0 flex-col text-body text-text-muted">
           {kind}
-          {fee === null ? null : <span className="text-small">{fee}</span>}
+          {fee === null ? null : <span className="text-balance break-words text-small">{fee}</span>}
         </span>
       )}
       <span className="min-w-0 break-words text-body text-text-muted">{usedAt}</span>
@@ -400,6 +401,7 @@ export function MethodDialog({
           )}
         </div>
       ) : null}
+      <BankSection form={form.bank} testId={`${testId}.bank`} />
       <FeeSection
         form={form.fee}
         xendit={xendit !== null && xendit.connection !== null}

@@ -1,22 +1,22 @@
-// A saved sale's "Cetak struk", "Kirim struk" and, for a named buyer, "Cetak faktur" on the counter
+// "Cetak struk", "Kirim struk" and the full pages beside them ("Cetak faktur") on the counter
 // PC, under the sale just saved and on a sale opened from Riwayat penjualan. WhatsApp opens on the customer's number; without one the
 // receipt is copied to paste in by hand. A print that cannot go out says why, with the way to
 // this PC's printer settings when that is the fix.
 import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { Banner, Button } from '@bolusi/ui-web';
-import { FileText, Printer, Send } from 'lucide-react';
+import { FileDown, FileText, Printer, Send, Truck } from 'lucide-react';
 import { useState } from 'react';
 
 import { whatsAppUrl } from '../../shared/whatsapp.js';
 import { tsales } from '../i18n.js';
-import type { PrinterKind, SaleReceipt } from '../receipt-actions.js';
+import type { PaperActions, PrinterKind } from '../paper-output.js';
 
 export function ReceiptButtons({
   receipt,
   onOpenSettings,
   testId,
 }: {
-  readonly receipt: SaleReceipt;
+  readonly receipt: PaperActions;
   readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element {
@@ -45,7 +45,7 @@ export function ReceiptButtons({
             variant="secondary"
             onClick={receipt.print}
             busy={receipt.printing}
-            disabled={receipt.sale === null}
+            disabled={!receipt.ready}
             className="flex-1"
             data-testid={`${testId}.print`}
           />
@@ -60,21 +60,6 @@ export function ReceiptButtons({
           data-testid={`${testId}.send`}
         />
       </div>
-      {receipt.invoice === null ? null : (
-        <div>
-          <Button
-            edge="start"
-            label={tsales('sales.invoice.print')}
-            icon={FileText}
-            variant="text"
-            size="sm"
-            onClick={receipt.invoice.print}
-            busy={receipt.invoice.printing}
-            disabled={receipt.invoice.sale === null}
-            data-testid={`${testId}.invoice`}
-          />
-        </div>
-      )}
       {problem !== null ? (
         <div data-testid={`${testId}.receiptProblem`}>
           <Banner
@@ -99,6 +84,24 @@ export function ReceiptButtons({
           {receipt.note}
         </p>
       ) : null}
+      {receipt.pages.length === 0 ? null : (
+        <div className="flex flex-wrap gap-x-5 gap-y-1">
+          {receipt.pages.map((page) => (
+            <Button
+              key={page.key}
+              edge="start"
+              label={page.label}
+              icon={page.kind === 'pdf' ? FileDown : page.key === 'delivery' ? Truck : FileText}
+              variant="text"
+              size="sm"
+              onClick={page.print}
+              busy={page.printing}
+              disabled={!page.ready}
+              data-testid={`${testId}.${page.key}`}
+            />
+          ))}
+        </div>
+      )}
     </>
   );
 }
