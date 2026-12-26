@@ -20,7 +20,7 @@
 import type { ReactNode } from 'react';
 
 import { Text } from '../text.js';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useSheetBack } from '../back.js';
 import { useSheetEntrance } from '../motion.js';
@@ -67,6 +67,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: size.contentMax,
     alignSelf: 'center',
+    maxHeight: '90%',
     backgroundColor: color.surface,
     borderTopLeftRadius: radius.md,
     borderTopRightRadius: radius.md,
@@ -79,6 +80,8 @@ const styles = StyleSheet.create({
      * but could not be pressed.
      */
   },
+  // A long consequence on a small phone scrolls; the question and both buttons always stay.
+  consequence: { flexGrow: 0, flexShrink: 1 },
   title: { ...type.heading, color: color.text },
   message: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   confirm: { marginTop: space.xl },
@@ -112,13 +115,13 @@ export function ConfirmSheet({
           {title}
         </Text>
         {message === undefined ? null : (
-          <View testID={`${testID}.message`}>
+          <ScrollView testID={`${testID}.message`} style={styles.consequence}>
             {(typeof message === 'string' ? [message] : message).map((line) => (
               <Text key={line} style={styles.message}>
                 {line}
               </Text>
             ))}
-          </View>
+          </ScrollView>
         )}
         <View style={styles.confirm}>
           <Button

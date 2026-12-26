@@ -498,7 +498,8 @@
   "leaver": {
     "before": "Was with {name}",
     "servisan": "{count, plural, one {# repair of theirs goes} other {# repairs of theirs go}} back to “Unassigned”.",
-    "kasbon": "Kasbon of {amount} is not paid back."
+    "kasbon": "Kasbon of {amount} is not paid back.",
+    "handedCash": "{amount} handed to the owner is not confirmed yet."
   },
   "ticket": {
     "history": "History",
