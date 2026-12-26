@@ -733,6 +733,8 @@ export interface LeavingCheck {
     readonly servisan: number;
     /** Kasbon they still owe. */
     readonly kasbon: number;
+    /** Cash they took out of a drawer for the owner that no owner says they got. */
+    readonly handedCash: number;
   }[];
 }
 

@@ -211,6 +211,11 @@ describe('"Setor ke pemilik"', () => {
     h = await openRepairHarness(9714);
     const entryId = await handOver(h);
     expect(await waiting(h)).toEqual([{ id: entryId, checkedOutcome: null }]);
+    // Asked of one person, as before they leave, only theirs is counted.
+    const from = async (createdBy: string) =>
+      (await h!.moneyQuery('cashHandovers', { createdBy }, h!.ownerId)).rows.length;
+    expect(await from(h.cashierId)).toBe(1);
+    expect(await from(h.technicianId)).toBe(0);
     // Whoever checks payments but is no owner did not receive it.
     await denied(h.money('checkPayment', { entryId, outcome: 'matched' }, h.managerId));
     await h.money('checkPayment', { entryId, outcome: 'matched' }, h.ownerId);

@@ -315,7 +315,13 @@ export function StaffDemo({
           holds: demoHeldElsewhere(userId),
         })
       }
-      holds={() => Promise.resolve({ servisan: unsynced ? 3 : 0, kasbon: unsynced ? 350_000 : 0 })}
+      holds={() =>
+        Promise.resolve(
+          unsynced
+            ? { servisan: 3, kasbon: 350_000, handedCash: 320_000 }
+            : { servisan: 0, kasbon: 0, handedCash: 0 },
+        )
+      }
       onClose={() => undefined}
     />
   );

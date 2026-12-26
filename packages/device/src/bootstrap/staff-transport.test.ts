@@ -183,7 +183,8 @@ describe('the staff wire', () => {
     const port = admin(doFetch as unknown as typeof fetch);
     await expect(port.beforeLeaving({ actingUserId: 'u-owner', userId: 'u-1' })).resolves.toEqual({
       devices: [{ id: pc, storeId: pc, name: 'Kasir depan', lastContactAt: 5 }],
-      holds: [{ storeId: pc, storeName: 'Toko A', servisan: 2, kasbon: 0 }],
+      // An older server names no cash for the owner.
+      holds: [{ storeId: pc, storeName: 'Toko A', servisan: 2, kasbon: 0, handedCash: 0 }],
     });
     expect(sent(doFetch)).toMatchObject({
       url: 'https://api.example.com/v1/users/u-1/unsynced-devices',

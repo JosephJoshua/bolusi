@@ -365,7 +365,7 @@ describe('an active person', () => {
       });
 
     test('moving someone asks first, and tells what they still hold here', async () => {
-      const holds = vi.fn(() => Promise.resolve({ servisan: 2, kasbon: 0 }));
+      const holds = vi.fn(() => Promise.resolve({ servisan: 2, kasbon: 0, handedCash: 0 }));
       let members = [ME, BUDI];
       const { screen, props, press } = setup({
         workplaces,
@@ -404,8 +404,14 @@ describe('an active person', () => {
           Promise.resolve({
             devices: [],
             holds: [
-              { storeId: 's-1', storeName: 'Toko Sorong', servisan: 9, kasbon: 0 },
-              { storeId: 's-2', storeName: 'Toko Manokwari', servisan: 4, kasbon: 150_000 },
+              { storeId: 's-1', storeName: 'Toko Sorong', servisan: 9, kasbon: 0, handedCash: 0 },
+              {
+                storeId: 's-2',
+                storeName: 'Toko Manokwari',
+                servisan: 4,
+                kasbon: 150_000,
+                handedCash: 75_000,
+              },
             ],
           }),
       });
@@ -419,6 +425,7 @@ describe('an active person', () => {
       const message = textsIn(screen.get('staff-move-confirm')).join(' ');
       expect(message).toContain('Di Toko Manokwari: 4 servisannya');
       expect(message).toContain('150.000 belum lunas');
+      expect(message).toContain('75.000 yang disetor ke pemilik belum dikonfirmasi');
       expect(message).not.toContain('9 servisannya');
     });
 

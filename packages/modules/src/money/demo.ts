@@ -1768,6 +1768,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                   handedToOwner(e) &&
                   e.voidedAt === null &&
                   e.createdBy !== options.actor() &&
+                  (input['createdBy'] === undefined || e.createdBy === input['createdBy']) &&
                   e.checkedOutcome !== 'matched' &&
                   drawerRows.some((row) => row.ref === (e.drawer ?? CASH_ACCOUNT)) &&
                   !depositSettled(e.id),

@@ -105,6 +105,8 @@ export const zUnsyncedDevicesResponse = z.object({
       storeName: z.string(),
       servisan: z.number().int().min(0),
       kasbon: z.number().int(),
+      /** Cash taken for the owner that is not confirmed; an older server does not say it. */
+      handedCash: z.number().int().min(0).default(0),
     }),
   ),
 });
