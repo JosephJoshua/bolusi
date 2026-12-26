@@ -49,6 +49,7 @@ const SALE: InvoiceSale = {
   returnedAmount: 0,
   reducedAmount: 0,
   owed: 330_000,
+  toGiveBack: 0,
   dueAt: Date.UTC(2026, 11, 23, 1, 30),
   payTo: [{ bank: 'BCA', number: '1234567890', holder: 'Bolusi Cell' }],
 };
@@ -112,6 +113,28 @@ describe('the sale’s invoice', () => {
       ['Potongan', '-Rp\u00a030.000'],
       ['Dibayar', 'Rp\u00a0200.000'],
       ['Sisa tagihan', 'Rp\u00a0300.000'],
+    ]);
+  });
+
+  it('says what was really paid when the money of a return is not handed back yet', () => {
+    const returned = {
+      ...SALE,
+      returnedAmount: 25_000,
+      owed: 0,
+      dueAt: null,
+      toGiveBack: 25_000,
+    };
+    const money = invoiceDocument(returned, HEADER).blocks.find(
+      (block) => block.kind === 'amounts',
+    );
+    expect(
+      money?.kind === 'amounts' ? money.totals.map((row) => [row.label, row.amount]) : [],
+    ).toEqual([
+      ['Total', 'Rp\u00a0530.000'],
+      ['Retur', '-Rp\u00a025.000'],
+      ['Dibayar', 'Rp\u00a0530.000'],
+      ['Sisa tagihan', 'Lunas'],
+      ['Belum dikembalikan', 'Rp\u00a025.000'],
     ]);
   });
 

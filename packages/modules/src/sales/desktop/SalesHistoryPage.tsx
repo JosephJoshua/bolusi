@@ -482,7 +482,7 @@ function SalePane({
         });
   const pane = `${testId}.sale`;
   const giveBack = cancel.giveBack;
-  const after = sale === null ? null : saleAfterReturns(sale.total, giveBackGoods.done, cancel);
+  const after = sale === null ? null : saleAfterReturns(giveBackGoods.done, cancel);
   const cancellable = cancel.status !== 'unavailable' && cancel.status !== 'cancelled';
   // Corrections to the finished sale wait under "Lainnya", each opening its own dialog, the cancel
   // last and in red. While a cancel or a return is asked, nothing else is taken back from the sale:
@@ -812,6 +812,19 @@ function SalePane({
                     ) : null}
                   </span>
                   <span className="tabular text-body text-text">{formatMoney(sale.bon)}</span>
+                </li>
+              ) : null}
+              {receipt.reducedAmount > 0 ? (
+                <li
+                  className="flex items-baseline justify-between gap-3 py-0.5 pl-3"
+                  data-testid={`${pane}.reduced`}
+                >
+                  <span className="text-small text-text-muted">
+                    {tsales('sales.receipt.reduced')}
+                  </span>
+                  <span className="tabular text-body text-text">
+                    {`−${formatMoney(receipt.reducedAmount)}`}
+                  </span>
                 </li>
               ) : null}
               {receipt.bonPaid.map((payment, index) => (
