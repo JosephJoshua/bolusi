@@ -5,6 +5,7 @@
  */
 import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { t } from '@bolusi/i18n';
+import type { TaxPayment } from '@bolusi/schemas';
 import { Banner, Button, Fact, FactGrid, Section, Segmented, TextField } from '@bolusi/ui-web';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -14,6 +15,7 @@ import {
   bookFacts,
   bookHeadline,
   bookSections,
+  bookVoidExplain,
   bookVoidLabel,
   loanPayments,
   sourceLabel,
@@ -135,7 +137,7 @@ export function KasBooks({
           }
         />
       ) : open.kind === 'void' ? (
-        <VoidDialog
+        <BookVoidDialog
           entry={entryOf(open.id)!}
           onDone={(saved) => {
             const entry = entryOf(open.id);
@@ -281,20 +283,23 @@ function DetailDialog({
   );
 }
 
-function BookFormDialog({
+export function BookFormDialog({
   kind,
   books,
   loan,
+  tax,
   onDone,
   onClose,
 }: {
   readonly kind: BookKind;
   readonly books: Books;
-  readonly loan: BookEntryRow | undefined;
+  readonly loan?: BookEntryRow | undefined;
+  /** The month a tax payment is for, with what Bolusi counts. */
+  readonly tax?: TaxPayment | undefined;
   readonly onDone: (notice: string) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const form = useBookForm(kind, books, loan);
+  const form = useBookForm(kind, books, { loan, tax });
   const testId = 'money.desk.bookForm';
   // Another device recorded the last one while this dialog was open: nothing to fill in here.
   if (form.noBank !== null) {
@@ -472,7 +477,7 @@ function LoanDueDialog({
   );
 }
 
-function VoidDialog({
+export function BookVoidDialog({
   entry,
   onDone,
   onClose,
@@ -487,7 +492,7 @@ function VoidDialog({
   return (
     <MoneyDialog
       title={label}
-      description={tm('money.book.voidExplain')}
+      description={bookVoidExplain(entry)}
       runner={form.runner}
       dirty={form.reason !== ''}
       onClose={onClose}

@@ -92,6 +92,7 @@ import { recordTimes } from './late.js';
 import type { StatementAsk } from './statement-claims.js';
 import type { LoanDue } from './loan-due.js';
 import { PAYOUT_BOOK_OPS } from './payout-book.js';
+import type { CostMonths } from './cost-months.js';
 import { dueMonths, type RecurringCost } from './recurring.js';
 import type {
   CashCountRow,
@@ -324,6 +325,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     toAccount: null,
     drawer: null,
     category: null,
+    months: null,
     receipt: null,
     firstCounted: null,
     createdBy: 'u-siti',
@@ -358,6 +360,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     interest: 0,
     lifeMonths: null,
     loanId: null,
+    taxMonth: null,
     owed: null,
     due: null,
     dueFrom: null,
@@ -941,6 +944,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       category: null,
       amount: 3_000_000,
       dueDay: 1,
+      everyMonths: 1,
+      dueMonth: null,
       active: true,
       createdAt: now - 4 * MONTH,
     },
@@ -950,6 +955,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       category: 'internet',
       amount: 385_000,
       dueDay: 28,
+      everyMonths: 1,
+      dueMonth: null,
       active: true,
       createdAt: now - 4 * MONTH,
     },
@@ -959,7 +966,20 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       category: 'utilities',
       amount: 120_000,
       dueDay: 15,
+      everyMonths: 1,
+      dueMonth: null,
       active: false,
+      createdAt: now - 4 * MONTH,
+    },
+    {
+      id: 'rc-4',
+      name: 'Asuransi toko',
+      category: null,
+      amount: 2_400_000,
+      dueDay: 10,
+      everyMonths: 12,
+      dueMonth: addMonths(storeMonth(now), 2),
+      active: true,
       createdAt: now - 4 * MONTH,
     },
   ];
@@ -1690,6 +1710,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             aiDrafted: from !== undefined,
             relatedEntryId: (input['outsideJob'] as string | null | undefined) ?? null,
             reference: (input['bankLine'] as string | null | undefined) ?? null,
+            months:
+              input['kind'] === 'expense'
+                ? ((input['months'] as CostMonths | null | undefined) ?? null)
+                : null,
             ...recordTimes(clock.tick(), input['on'] as string | null | undefined),
           });
           const paying = input['recurring'] as { id: string; month: string } | null | undefined;
@@ -1743,6 +1767,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               interest: Number(typed['interest'] ?? 0),
               lifeMonths: (typed['lifeMonths'] as number | undefined) ?? null,
               loanId,
+              taxMonth: (typed['taxMonth'] as string | undefined) ?? null,
               due: (input['due'] as LoanDue | null | undefined) ?? null,
               dueFrom: input['due'] == null ? null : storeDayOf(clock.now()),
               ...recordTimes(clock.tick(), typed['on'] as string | null | undefined),
@@ -1801,6 +1826,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             category: (input['category'] as string | null) ?? null,
             amount: Number(input['amount']),
             dueDay: Number(input['dueDay']),
+            everyMonths: (input['everyMonths'] as RecurringCost['everyMonths'] | undefined) ?? 1,
+            dueMonth: (input['dueMonth'] as string | null | undefined) ?? null,
             active: input['active'] !== false,
             createdAt: before === -1 ? clock.tick() : recurring[before]!.createdAt,
           };

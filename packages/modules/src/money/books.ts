@@ -7,11 +7,13 @@
 // - A loan taken (into a bank account, or still owed from before Bolusi), and each payment on it:
 //   what pays the loan down, and the interest beside it.
 // - A bank account's balance when Bolusi started.
+// - The PPh final paid for a month (Laporan, Pajak): one for each month of the whole business.
 import { z } from 'zod';
 
 import { zUuid } from '@bolusi/schemas';
 
 import { MAX_AMOUNT, MAX_DOCUMENT_LABEL, SYSTEM_ACCOUNT } from './constants.js';
+import { zMonth } from './cost-months.js';
 import { zLateDay } from './late.js';
 import type { Posting } from './postings.js';
 
@@ -20,6 +22,7 @@ export const BOOK_KINDS = [
   'loan_received',
   'loan_paid',
   'opening_balance',
+  'tax_paid',
 ] as const;
 export type BookKind = (typeof BOOK_KINDS)[number];
 
@@ -29,6 +32,7 @@ export const BOOK_DIRECTION = {
   loan_received: 'in',
   loan_paid: 'out',
   opening_balance: 'in',
+  tax_paid: 'out',
 } as const satisfies Readonly<Record<BookKind, 'in' | 'out'>>;
 
 export const isBookKind = (kind: string): kind is BookKind =>
@@ -52,12 +56,14 @@ const BOOK_SOURCES: Readonly<Record<BookKind, readonly string[]>> = {
   loan_received: ['bank', BOOK_OPENING],
   loan_paid: ['bank', BOOK_OWNER],
   opening_balance: ['bank'],
+  tax_paid: ['bank', BOOK_OWNER],
 };
 
 /**
  * One guided entry. A single strict object, each kind's fields checked below: equipment has a name
  * and months of use; a loan a name (before Bolusi, `amount` is what is still owed); a payment its
- * loan and interest beside the principal (`amount`, which may be 0); a bank's balance only itself.
+ * loan and interest beside the principal (`amount`, which may be 0); a bank's balance only itself;
+ * a tax payment the month it is for.
  */
 const bookFields = {
   kind: z.enum(BOOK_KINDS),
@@ -69,18 +75,31 @@ const bookFields = {
   interest: z.number().int().min(0).max(MAX_AMOUNT).optional(),
 };
 export const bookRecordedPayloadV1 = z.object(bookFields).strict().superRefine(checkBookEntry);
+const dayFits = (p: {
+  readonly on?: string | null | undefined;
+  readonly kind: BookKind;
+  readonly source: string;
+}): boolean => p.on == null || (p.kind !== 'opening_balance' && p.source !== BOOK_OPENING);
+const DAY_ISSUE = { path: ['on'], message: 'what was there before Bolusi has no day' };
 /** v2: the earlier day the money moved, when recorded late (late.ts); never what was there before Bolusi. */
-export const bookRecordedPayload = z
-  .object({ ...bookFields, on: zLateDay.optional() })
+const datedFields = { ...bookFields, on: zLateDay.optional() };
+export const bookRecordedPayloadV2 = z
+  .object(datedFields)
   .strict()
   .superRefine(checkBookEntry)
-  .refine((p) => p.on == null || (p.kind !== 'opening_balance' && p.source !== BOOK_OPENING), {
-    path: ['on'],
-    message: 'what was there before Bolusi has no day',
-  });
+  .refine(dayFits, DAY_ISSUE);
+/** v3: the month a tax payment is for. */
+export const bookRecordedPayload = z
+  .object({ ...datedFields, taxMonth: zMonth.optional() })
+  .strict()
+  .superRefine(checkBookEntry)
+  .refine(dayFits, DAY_ISSUE);
 export type BookRecorded = z.output<typeof bookRecordedPayload>;
 
-function checkBookEntry(p: z.output<z.ZodObject<typeof bookFields>>, ctx: z.RefinementCtx): void {
+function checkBookEntry(
+  p: z.output<z.ZodObject<typeof bookFields>> & { readonly taxMonth?: string | undefined },
+  ctx: z.RefinementCtx,
+): void {
   const issue = (path: string, message: string) =>
     ctx.addIssue({ code: 'custom', path: [path], message });
   const source = zBank.safeParse(p.source).success ? 'bank' : p.source;
@@ -93,6 +112,9 @@ function checkBookEntry(p: z.output<z.ZodObject<typeof bookFields>>, ctx: z.Refi
   const payment = p.kind === 'loan_paid';
   if (payment !== (p.loanId !== undefined)) issue('loanId', 'only and always for a payment');
   if (payment !== (p.interest !== undefined)) issue('interest', 'only and always for a payment');
+  if ((p.kind === 'tax_paid') !== (p.taxMonth !== undefined)) {
+    issue('taxMonth', 'only and always for a tax payment');
+  }
   if (payment ? p.amount + (p.interest ?? 0) === 0 : p.amount === 0) {
     issue('amount', 'some money');
   }
@@ -136,6 +158,8 @@ export function bookPostings(entry: BookEntry): Posting[] {
           line(A.interest, interest, 0),
           line(account, 0, amount + interest),
         ];
+      case 'tax_paid':
+        return [line(A.incomeTax, amount, 0), line(account, 0, amount)];
       case 'opening_balance':
         return [line(account, amount, 0), line(A.openingBalance, 0, amount)];
     }

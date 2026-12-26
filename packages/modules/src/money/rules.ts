@@ -27,7 +27,8 @@ import { storeDayBounds, storeDayOf, type SignedOperation } from '@bolusi/schema
 import { approvedPermitInputs } from '../approvals/permits.js';
 import { isBankMove } from './bank-moves.js';
 import { bookAccountOf, isBookKind, LOAN_DOCUMENT, type BookRecorded } from './books.js';
-import { lateDayProblem } from './late.js';
+import { startsInTime, type CostMonths } from './cost-months.js';
+import { lateDayProblem, recordTimes } from './late.js';
 import { lockedSettlements, standingSettlements, tookInWindow } from './card-windows.js';
 import {
   CASH_ACCOUNT,
@@ -149,8 +150,11 @@ export const MONEY_REFUSALS = defineRefusals(
     'loanNotFound',
     'aboveLoan',
     'openingRecorded',
+    'taxPaid',
+    'taxMonthAhead',
     // A record entered late (late.ts).
     'lateDay',
+    'costMonths',
     'lateDrawer',
     'monthClosed',
     'beforeLoan',
@@ -2566,7 +2570,7 @@ export function createMoneyRules(
    */
   const cashMovedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
-    const { kind, amount, account, drawer, category, receipt, outsideJob, on, bankLine } =
+    const { kind, amount, account, drawer, category, receipt, outsideJob, on, bankLine, months } =
       payloadOf<{
         kind: CashMoveKind;
         amount: number;
@@ -2577,8 +2581,15 @@ export function createMoneyRules(
         outsideJob?: string | null;
         on?: string | null;
         bankLine?: string | null;
+        months?: CostMonths | null;
       }>(op);
     await requireFreshEntry(db, op);
+    if (months != null && !startsInTime(months.from, recordTimes(op.timestamp, on).createdAt)) {
+      throw refuse('costMonths', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'months', issue: 'the first month is too far from the payment' },
+      });
+    }
     const from = drawer ?? CASH_ACCOUNT;
     if (goesThroughAccount(kind) && !(await isDrawerAccount(db, op, from))) {
       // A bank account: QRIS and card machines only take customers' payments.
@@ -3539,6 +3550,33 @@ export const bookRecordedRule: Rule = async (op, ctx) => {
       throw refuse('aboveLoan', {
         code: 'VALIDATION_FAILED',
         details: { field: 'amount', issue: 'more than is still owed on the loan' },
+      });
+    }
+  }
+  if (payload.taxMonth !== undefined) {
+    if (payload.taxMonth > storeDayOf(op.timestamp).slice(0, 7)) {
+      throw refuse('taxMonthAhead', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'taxMonth', issue: 'a month still to come' },
+      });
+    }
+    // The business is one taxpayer, so a month paid at any of its stores is paid.
+    const paid = await db
+      .selectFrom('moneyOwnerEntries')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('kind', '=', 'tax_paid')
+      .where('taxMonth', '=', payload.taxMonth)
+      .where('voidedBy', 'is', null)
+      .executeTakeFirst();
+    if (paid !== undefined) {
+      throw refuse('taxPaid', {
+        code: 'INVALID_TRANSITION',
+        details: {
+          field: 'taxMonth',
+          issue: 'this month is already paid',
+          month: payload.taxMonth,
+        },
       });
     }
   }
