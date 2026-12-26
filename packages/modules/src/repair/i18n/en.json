@@ -1480,6 +1480,11 @@
       "other": "Other payment",
       "someone": "Another employee"
     },
+    "refundedTwice": {
+      "title": "Money given back twice",
+      "note": "{name} also gave back {amount} ({time}). Check whether the customer got the money twice, then ask for the extra back.",
+      "other": "Other refund"
+    },
     "countRedone": {
       "title": "Cash difference shrank unsettled",
       "note": "The count before it was off and not settled. Check the drawer."

@@ -19,6 +19,7 @@ import {
   matchedAs,
   matchedOn,
   otherPaymentsOf,
+  otherRefundsOf,
   DRAWER_CHANGING_OPS,
   MONEY_CONFLICT_KEY,
   MONEY_ENTRY_ENTITY,
@@ -90,13 +91,17 @@ export const MONEY_PAID_AFTER_CANCEL: InvariantCheck = {
 const moneyDb = (db: TenantDb) => db as unknown as Parameters<typeof countAfter>[0];
 
 /**
- * Whether one of the payments `op` may repeat (modules money/rules.ts `otherPaymentsOf`) came in
- * from another device before it, unseen by the device `op` was made on. A payment Xendit confirmed,
- * which the server records itself, repeats nobody's.
+ * Whether one of the records `op` may repeat (modules money/rules.ts `otherPaymentsOf`,
+ * `otherRefundsOf`) came in from another device before it, unseen by the device `op` was made on. A
+ * payment Xendit confirmed, which the server records itself, repeats nobody's.
  */
-async function paidTwiceUnheard(db: TenantDb, op: SignedOperation): Promise<boolean> {
+async function repeatsUnheard(
+  db: TenantDb,
+  op: SignedOperation,
+  othersOf: typeof otherPaymentsOf,
+): Promise<boolean> {
   if (op.storeId === null) return false;
-  const others = await otherPaymentsOf(moneyDb(db), op.storeId, op.entityId);
+  const others = await othersOf(moneyDb(db), op.storeId, op.entityId);
   if (others.length === 0) return false;
   const unheard = await db
     .selectFrom('operations as o')
@@ -104,7 +109,7 @@ async function paidTwiceUnheard(db: TenantDb, op: SignedOperation): Promise<bool
     .innerJoin('devices as d', (join) => join.on('d.id', '=', op.deviceId))
     .select('o.id')
     .where('o.entityId', 'in', [...others])
-    .where('o.type', '=', MONEY_OP.paymentReceived)
+    .where('o.type', '=', op.type)
     .where('o.deviceId', '!=', op.deviceId)
     .where('d.kind', '!=', 'system')
     .whereRef('o.serverSeq', '>', 'd.lastPullCursor')
@@ -124,7 +129,21 @@ export const MONEY_PAID_TWICE: InvariantCheck = {
   conflictKey: MONEY_CONFLICT_KEY.paidTwice,
   severity: 'significant',
   locks: true,
-  fires: paidTwiceUnheard,
+  fires: (db, op) => repeatsUnheard(db, op, otherPaymentsOf),
+};
+
+/**
+ * `money:refunded_twice`: two devices offline both gave money back on one servisan or sale. The cash
+ * left both drawers, so both stand (modules money/rules.ts `refundPaidRule`); an owner checks whether
+ * the customer got it twice.
+ */
+export const MONEY_REFUNDED_TWICE: InvariantCheck = {
+  name: 'money:refunded_twice',
+  appliesTo: [MONEY_OP.refundPaid],
+  conflictKey: MONEY_CONFLICT_KEY.refundedTwice,
+  severity: 'significant',
+  locks: true,
+  fires: (db, op) => repeatsUnheard(db, op, otherRefundsOf),
 };
 
 /** The count after `op`'s that came in first and now shows less of a difference than `op`'s did. */

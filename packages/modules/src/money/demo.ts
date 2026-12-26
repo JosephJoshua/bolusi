@@ -817,6 +817,20 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     return money.charged > 0 ? others.map((e) => e.id) : [];
   };
 
+  /** As `otherRefundsOf`. */
+  const otherRefunds = (entryId: string): readonly string[] => {
+    const own = byId(entryId);
+    const moved = (e: DemoEntry) =>
+      e.kind === 'refund_paid' && e.account !== SYSTEM_ACCOUNT.exchangedSale;
+    if (own === undefined || !moved(own) || own.documentId === null) return [];
+    const others = entries
+      .filter((e) => moved(e) && e.documentId === own.documentId && e.id !== own.id)
+      .sort((a, b) => (earlier(a, b) ? 1 : -1));
+    const same = others.filter((e) => e.amount === own.amount);
+    if (same.length > 0) return same.map((e) => e.id);
+    return (documentMoney(own.documentId)?.balance ?? 0) > 0 ? others.map((e) => e.id) : [];
+  };
+
   /** Payments out of a deposit, by entry id: whose deposit paid. */
   const spentFrom = new Map<string, string>();
   /** What these customer records hold together, by themselves. */
@@ -1362,7 +1376,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'paidTwice':
           return page(
             (input['entryIds'] as readonly string[]).flatMap((entryId) => {
-              const others = otherPayments(entryId);
+              const others = [...otherPayments(entryId), ...otherRefunds(entryId)];
               return others.length === 0 ? [] : [{ entryId, others }];
             }),
           );

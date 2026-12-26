@@ -118,22 +118,23 @@ export async function readCountChanges(
   });
 }
 
-/** A payment another device had also recorded: both, to look at together. */
+/** A payment or refund another device had also recorded: both, to look at together. */
 export interface PaidTwiceChange {
   readonly change: CountChange;
-  /** The other payments it may repeat, latest first; never empty. */
+  /** The other records it may repeat, latest first; never empty. */
   readonly others: readonly MoneyEntryRow[];
 }
 
 /**
- * The payments that may be recorded twice still to be checked, as `readCountChanges` reads them.
- * One whose double was cancelled leaves by itself: there is nothing left to look at.
+ * The payments, or the refunds, that may be recorded twice still to be checked, as
+ * `readCountChanges` reads them. One whose double was cancelled leaves by itself: there is nothing left to look at.
  */
 export async function readPaidTwice(
   money: ModulePort<MoneyModule>,
   conflicts: ConflictsPort | undefined,
+  key: 'paidTwice' | 'refundedTwice' = 'paidTwice',
 ): Promise<readonly PaidTwiceChange[] | null> {
-  const changes = await readCountChanges(money, conflicts, MONEY_CONFLICT_KEY.paidTwice);
+  const changes = await readCountChanges(money, conflicts, MONEY_CONFLICT_KEY[key]);
   if (changes === null || changes.length === 0) return changes === null ? null : [];
   const twice = (await money.query('paidTwice', { entryIds: changes.map(({ entry }) => entry.id) }))
     .rows;

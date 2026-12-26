@@ -192,6 +192,12 @@ export const MONEY_CONFLICT_KEY = {
    */
   paidTwice: 'money.paid_twice',
   /**
+   * Money given back on a document another device had also given back on, which this one had not
+   * heard of. Both stand, since the cash left both times (Joseph 2026-12-26); an owner checks whether
+   * the customer got it twice (rules.ts `otherRefundsOf`).
+   */
+  refundedTwice: 'money.refunded_twice',
+  /**
    * A count that shows less of a difference than the count before it, which was off and unsettled:
    * a blind check counted again to the figure it showed, or a shortfall counted away later. An
    * owner checks the drawer.

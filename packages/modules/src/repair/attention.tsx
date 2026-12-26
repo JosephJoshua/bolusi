@@ -429,6 +429,7 @@ export interface Attention {
 export const FLAGGED_KINDS = [
   'paidAfterCancel',
   'paidTwice',
+  'refundedTwice',
   'cash',
   'countRedone',
   'cardAfterMatch',
@@ -705,17 +706,35 @@ function paidAfterCancelRow(change: CountChange, readAt: number): FlaggedRow {
  * A payment another device also recorded: the payment, then whose the other is, how much and when,
  * and the way to Kas to cancel one if the customer paid once.
  */
-function paidTwiceRow({ change, others }: PaidTwiceChange, readAt: number): FlaggedRow {
+function paidTwiceRow(twice: PaidTwiceChange, readAt: number): FlaggedRow {
+  return {
+    ...twiceRow(twice, readAt, 'paidTwice'),
+    kasEntry: twice.change.cancellable ? twice.change.entry : undefined,
+    kasFor: 'cancel',
+  };
+}
+
+/**
+ * Money another device also gave back on the same document: the refund, then whose the other is. The
+ * cash left both times, so there is nothing to cancel: the document shows what the customer now owes.
+ */
+const refundedTwiceRow = (twice: PaidTwiceChange, readAt: number): FlaggedRow =>
+  twiceRow(twice, readAt, 'refundedTwice');
+
+/** A record and the latest of those it may repeat, named in its note; any more are listed. */
+function twiceRow(
+  { change, others }: PaidTwiceChange,
+  readAt: number,
+  kind: 'paidTwice' | 'refundedTwice',
+): FlaggedRow {
   const row = cashRow(change, readAt);
   const someone = tn('repair.attention.paidTwice.someone');
   const other = others[0]!;
   return {
     ...row,
-    kasEntry: change.cancellable ? change.entry : undefined,
-    kasFor: 'cancel',
     line: {
       ...row.line,
-      note: tn('repair.attention.paidTwice.note', {
+      note: tn(`repair.attention.${kind}.note`, {
         name: other.createdByName ?? someone,
         amount: formatMoney(other.amount),
         time: factDateTime(other.createdAt),
@@ -724,9 +743,8 @@ function paidTwiceRow({ change, others }: PaidTwiceChange, readAt: number): Flag
     },
     facts: [
       ...row.facts,
-      // The note names the latest; any more are listed.
       ...others.slice(1).map((entry) => ({
-        label: tn('repair.attention.paidTwice.other'),
+        label: tn(`repair.attention.${kind}.other`),
         value: [
           formatMoney(entry.amount),
           entry.createdByName ?? someone,
@@ -2053,6 +2071,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
   const [
     paidAfterCancel,
     paidTwice,
+    refundedTwice,
     cash,
     countRedone,
     cardAfterMatch,
@@ -2090,6 +2109,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
   ] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.paidAfterCancel),
     readPaidTwice(rt.money, rt.conflicts),
+    readPaidTwice(rt.money, rt.conflicts, 'refundedTwice'),
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
@@ -2149,6 +2169,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'paidTwice',
       rows: byTime((paidTwice ?? []).map((twice) => paidTwiceRow(twice, now))),
+    },
+    {
+      kind: 'refundedTwice',
+      rows: byTime((refundedTwice ?? []).map((twice) => refundedTwiceRow(twice, now))),
     },
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     {
@@ -2915,6 +2939,7 @@ export const ATTENTION_SECTIONS = [
   'unanswered',
   'paidAfterCancel',
   'paidTwice',
+  'refundedTwice',
   'cash',
   'countRedone',
   'cardAfterMatch',
@@ -2969,6 +2994,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   unanswered: { title: 'repair.attention.unanswered.title', id: 'unanswered' },
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
   paidTwice: { title: 'repair.attention.paidTwice.title', id: 'paidTwice' },
+  refundedTwice: { title: 'repair.attention.refundedTwice.title', id: 'refundedTwice' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
   cardAfterMatch: { title: 'repair.attention.cardAfterMatch.title', id: 'cardAfterMatch' },
