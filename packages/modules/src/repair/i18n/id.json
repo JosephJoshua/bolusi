@@ -484,7 +484,8 @@
   "leaver": {
     "before": "Sebelumnya {name}",
     "servisan": "{count} servisannya masuk ke “Belum ada teknisi”.",
-    "kasbon": "Kasbon {amount} belum lunas."
+    "kasbon": "Kasbon {amount} belum lunas.",
+    "handedCash": "Uang {amount} yang disetor ke pemilik belum dikonfirmasi."
   },
   "ticket": {
     "history": "Riwayat",

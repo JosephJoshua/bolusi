@@ -1059,7 +1059,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       require(PAY_PERMISSION.advances);
       // Its money is an owner's to settle, as checking the statement is.
       require(MONEY_PERMISSION.checkPayments);
-      requireStaff(userId(input));
+      // Whoever took it owes it, also once gone: the money's own record below checks it is theirs.
+      requireOther(userId(input));
       requireNotOwner(userId(input));
       const id = newId('kb');
       const amount = Number(input['amount']);

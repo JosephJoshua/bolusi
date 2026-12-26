@@ -631,8 +631,10 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
 
 test.each(Object.entries(STEPS))('%s', async (name, step) => {
   const { store } = await realStore(Object.keys(STEPS).indexOf(name) + 1);
+  // One time of day for both: before 04.00 a clock in continues the made-up store's last evening.
+  const now = store.now();
   const real = await ending(await staffed(store), step, read);
-  expect(await ending(await staffed(await madeUpStore(true)), step, read)).toBe(real);
+  expect(await ending(await staffed(await madeUpStore(true, now)), step, read)).toBe(real);
 });
 
 test('back after midnight, once home the evening before, is that same day in both stores', async () => {

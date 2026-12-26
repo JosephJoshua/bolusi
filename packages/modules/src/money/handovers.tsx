@@ -13,13 +13,16 @@ import type { MoneyPort } from './runtime.js';
 
 /**
  * The handovers this owner is asked about; null for whoever is no owner. One an owner recorded is
- * not asked: the cash was theirs to take.
+ * not asked: the cash was theirs to take. With `createdBy`, only what that person handed over.
  */
-export async function readHandovers(money: MoneyPort): Promise<readonly MoneyEntryRow[] | null> {
+export async function readHandovers(
+  money: MoneyPort,
+  createdBy?: string,
+): Promise<readonly MoneyEntryRow[] | null> {
   const owner = (userId: string): boolean =>
     OWNER_POWER_PERMISSIONS.some((permission) => money.colleagueHasPermission(userId, permission));
   if (!money.hasPermission(MONEY_PERMISSION.checkPayments) || !owner(money.userId)) return null;
-  const { rows } = await money.query('cashHandovers', {});
+  const { rows } = await money.query('cashHandovers', createdBy === undefined ? {} : { createdBy });
   return rows.filter((row) => !owner(row.createdBy));
 }
 
