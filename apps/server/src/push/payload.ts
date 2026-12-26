@@ -655,7 +655,7 @@ export function composeMessageLimit(
  */
 export function composeChat(
   conversationId: string,
-  about: 'announcement' | 'named' | 'message' | 'task',
+  about: 'announcement' | 'named' | 'message' | 'task' | 'added',
   locale: Locale,
 ): ComposedPush {
   const words = {
@@ -663,6 +663,7 @@ export function composeChat(
     named: ['push.chat.namedTitle', 'push.chat.namedBody'],
     message: ['push.chat.title', 'push.chat.body'],
     task: ['push.chat.taskTitle', 'push.chat.taskBody'],
+    added: ['push.chat.addedTitle', 'push.chat.addedBody'],
   } as const;
   return {
     data: { category: 'chat', route: 'chat', params: { conversationId } },

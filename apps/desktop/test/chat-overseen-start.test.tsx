@@ -27,6 +27,7 @@ const message = (seq: number): ChatOverseenMessage => ({
   reactions: [],
   mentions: [],
   announcement: false,
+  forwarded: false,
   acks: [],
   task: null,
   replyTo: null,

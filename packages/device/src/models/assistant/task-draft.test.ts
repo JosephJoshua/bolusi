@@ -30,6 +30,7 @@ const sent = (messageId: string, body = draft.text): ChatState =>
       replyTo: null,
       mentions: [],
       announcement: false,
+      forwardOf: null,
       sentAt: NOW,
     }),
     { type: 'task.set', changeId: id(22), messageId, assigneeId: ANI, dueDay: '2026-12-02' },
@@ -104,7 +105,7 @@ test('a correction takes the place of the open tasks sent before it, and of no o
 test('nothing is sent to someone who no longer works here', () => {
   const state: ChatState = {
     ...emptyChatState(ME),
-    people: new Map([[ANI, { userId: ANI, name: 'Ani', storeIds: [], active: false }]]),
+    people: new Map([[ANI, { userId: ANI, name: 'Ani', storeIds: [], active: false, roles: [] }]]),
   };
   expect(taskCard(draft, at, state, NOW).gone).toBe(true);
 });

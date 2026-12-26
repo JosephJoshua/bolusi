@@ -40,11 +40,11 @@ import {
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
-import type { PhotoCapture } from '@bolusi/modules/screen-kit';
+import type { CapturedMedia } from '@bolusi/modules/screen-kit';
 import { sql, type Kysely } from 'kysely';
 
 import type { MediaClient } from '../media/client.js';
-import type { GalleryPort } from '../media/import.js';
+import type { GalleryPort, PickedImage } from '../media/import.js';
 import { createPhotoSharer, type SharePlatform } from '../media/share.js';
 import { createInventoryRuntime } from '../models/inventory/runtime-adapter.js';
 import type { InventoryRuntime } from '@bolusi/modules/inventory/screens';
@@ -74,7 +74,7 @@ export function repairMediaSeamsFor(
     'capturePhoto' | 'captureSignature' | 'loadModelPhoto' | 'recordVideo' | 'playVideo'
   >,
   share?: SharePlatform,
-  pickPhoto?: PhotoCapture,
+  pick?: Pick<RepairMediaSeams, 'pickPhoto' | 'pickPhotos'>,
   /** "Unduh Excel": a file to the share sheet; absent ⇒ no list offers a download. */
   saveFile?: RepairMediaSeams['saveFile'],
 ): RepairMediaSeams {
@@ -83,7 +83,7 @@ export function repairMediaSeamsFor(
     ...capture,
     loadThumbnail,
     videoKept: (ref) => (media === null ? Promise.resolve(false) : media.hasLocal(ref.mediaId)),
-    ...(pickPhoto === undefined ? {} : { pickPhoto }),
+    ...pick,
     ...(saveFile === undefined ? {} : { saveFile }),
     ...(media === null || share === undefined
       ? {}
@@ -92,21 +92,27 @@ export function repairMediaSeamsFor(
 }
 
 /**
- * Pick a picture from the gallery (a photo, the store logo) into the media pipeline, signed by the session
+ * Pick a picture from the gallery (a photo, the store logo), or several photos at once, into the media pipeline, signed by the session
  * user. Absent without a media client or a gallery, and the settings screen offers no picker.
  */
 export function galleryPickerFor(
   media: MediaClient | null,
   identity: CommandIdentity,
   gallery: GalleryPort | undefined,
-): PhotoCapture | undefined {
-  if (media === null || gallery === undefined) return undefined;
-  return async (request) => {
-    const picked = await gallery.pick(request?.logo === true ? 'logo' : 'photo');
-    if (picked === null) return null;
+): Pick<RepairMediaSeams, 'pickPhoto' | 'pickPhotos'> {
+  if (media === null || gallery === undefined) return {};
+  const keep = async (picked: PickedImage): Promise<CapturedMedia> => {
     const outcome = await media.importImage(identity, picked);
     if (outcome.kind === 'refused_low_storage') throw new Error('storage is nearly full');
     return { mediaRef: outcome.ref };
+  };
+  return {
+    pickPhoto: async (request) => {
+      const picked = await gallery.pick(request?.logo === true ? 'logo' : 'photo');
+      return picked === null ? null : keep(picked);
+    },
+    pickPhotos: async (most) =>
+      (await gallery.pickSeveral(most)).map((ready) => async () => keep(await ready())),
   };
 }
 

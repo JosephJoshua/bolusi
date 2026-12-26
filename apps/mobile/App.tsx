@@ -1462,6 +1462,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
   // Photos in chat ride the same camera, gallery and checked download as every other photo.
   const chatPhotoSource = props.repair ?? props.notes;
   const chatPick = props.repair?.pickPhoto;
+  const chatPickMany = props.repair?.pickPhotos;
   const chatShare = props.repair?.sharePhoto;
   const chatPhotos = useMemo<StaffChatPhotos | undefined>(
     () =>
@@ -1470,10 +1471,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
         : {
             capture: chatPhotoSource.capturePhoto,
             pick: chatPick,
+            pickMany: chatPickMany,
             load: chatPhotoSource.loadThumbnail,
             share: chatShare,
           },
-    [chatPhotoSource, chatPick, chatShare],
+    [chatPhotoSource, chatPick, chatPickMany, chatShare],
   );
   // And in a question to Tanya AI, sent as a small copy; the file stays on this phone.
   const base64Of = props.fileBase64;

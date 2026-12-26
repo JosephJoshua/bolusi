@@ -278,6 +278,9 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly videoKept?: ((ref: VideoMediaRef) => Promise<boolean>) | undefined;
   /** Pick a picture from the device's gallery (a photo, the store logo). Absent ⇒ this build cannot. */
   readonly pickPhoto?: PhotoCapture | undefined;
+  /** Pick several at once, at most so many, each kept when asked. Absent ⇒ one at a time. */
+  readonly pickPhotos?:
+    ((most: number) => Promise<readonly (() => Promise<CapturedMedia>)[]>) | undefined;
   /** Keeps a picture pasted into the page as one picked from the files is. Absent ⇒ none is. */
   readonly keepPhoto?: ((picture: Blob) => Promise<CapturedMedia>) | undefined;
   /** Reads the NIK and name off a KTP just photographed. Absent ⇒ both are typed. */

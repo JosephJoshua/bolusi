@@ -6,7 +6,7 @@ import { t } from '@bolusi/i18n';
 import type { ChatChange, ChatRefusal } from '@bolusi/schemas';
 
 import type { ChatState } from './state.js';
-import { conversationsOf } from './view.js';
+import { conversationsOf, heldMessage } from './view.js';
 import { conversationTitle, refusalText, saidOf, type ChatNames } from './words.js';
 
 export interface ChatRefusedNotice {
@@ -48,11 +48,16 @@ function noticeOf(
       ? (title ?? '…')
       : conversationTitle(conversation, state.userId, names);
   };
-  const reason = refusalText(refused);
-  const about = (conversationId: string, what: string) => ({
+  const about = (
+    conversationId: string | null,
+    what: string,
+    reason: string = refusalText(refused),
+  ) => ({
     conversationId,
     text: `${what} ${reason}`,
   });
+  // Of a message named by the change, not of one that was answered.
+  const goneText = refusalText(refused === 'notFound' ? 'deleted' : refused);
   switch (change.type) {
     case 'message.edit':
     case 'message.delete': {
@@ -81,7 +86,7 @@ function noticeOf(
             : t('auth.chat.notDone.delete', { text: quoted(said) });
       return {
         conversationId: message?.conversationId ?? null,
-        text: `${what} ${refused === 'notFound' ? t('auth.chat.refused.deleted') : reason}`,
+        text: `${what} ${goneText}`,
       };
     }
     case 'group.create':
@@ -109,7 +114,7 @@ function noticeOf(
     case 'direct.open':
       return {
         conversationId: null,
-        text: `${t('auth.chat.notDone.open', { name: person(change.peerId) })} ${reason}`,
+        text: `${t('auth.chat.notDone.open', { name: person(change.peerId) })} ${refusalText(refused)}`,
       };
     case 'message.send': {
       if (conversations.has(change.conversationId)) return null;
@@ -130,10 +135,23 @@ function noticeOf(
             : t('auth.chat.notDone.send', { text: quoted(said), title }),
       };
     }
+    case 'task.set': {
+      const message = heldMessage(state, change.messageId);
+      const task = message?.task ?? null;
+      return about(
+        message?.conversationId ?? null,
+        t('auth.chat.notDone.task', { name: person(change.assigneeId) }),
+        // Someone else was first: one message is one task, theirs to change.
+        refused === 'notAllowed' && task !== null && task.createdBy !== state.userId
+          ? t('auth.chat.notDone.taskTaken', { name: person(task.createdBy) })
+          : goneText,
+      );
+    }
     // Nobody needs to know these were refused: they leave the outbox by themselves (state.ts).
     case 'message.ack':
     case 'message.react':
-    case 'task.set':
+    case 'message.pin':
+    case 'unread':
     case 'task.done':
     case 'task.remove':
     case 'mute':
@@ -142,19 +160,47 @@ function noticeOf(
   }
 }
 
-/** The refused changes to tell the person of, oldest first; of one chat only when it is given. */
+/** A sentence that ends in quoted words with a stop of their own takes no second one. */
+const oneStop = (text: string): string => text.replace(/([.!?…]”)\./g, '$1');
+
+/**
+ * The refused changes to tell the person of, oldest first, then the chats that closed for them; of
+ * one chat only when it is given.
+ */
 export function refusedNotices(
   state: ChatState,
   names: ChatNames,
   conversationId?: string,
 ): readonly ChatRefusedNotice[] {
-  return state.outbox.flatMap(({ change, refused, title }) => {
+  const refusals = state.outbox.flatMap(({ change, refused, title }) => {
     if (refused === null) return [];
     const notice = noticeOf(state, names, change, refused, title);
     if (notice === null) return [];
     if (conversationId !== undefined && notice.conversationId !== conversationId) return [];
     const wrote = change.type === 'message.send' || change.type === 'message.edit';
     const copy = wrote && change.body.trim() !== '' ? change.body : null;
-    return [{ changeId: change.changeId, copy, ...notice }];
+    return [{ changeId: change.changeId, copy, ...notice, text: oneStop(notice.text) }];
   });
+  const closed = state.closed.flatMap(({ conversationId: id, title, draft }) =>
+    conversationId !== undefined && id !== conversationId
+      ? []
+      : [
+          {
+            changeId: id,
+            conversationId: id,
+            copy: draft,
+            text: [
+              title === null
+                ? t('auth.chat.notDone.closedPlain')
+                : t('auth.chat.notDone.closed', { title }),
+              draft === null
+                ? null
+                : oneStop(t('auth.chat.notDone.closedDraft', { text: quoted(draft) })),
+            ]
+              .filter((part) => part !== null)
+              .join(' '),
+          },
+        ],
+  );
+  return [...refusals, ...closed];
 }

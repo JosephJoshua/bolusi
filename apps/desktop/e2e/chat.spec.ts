@@ -77,7 +77,7 @@ for (const [width, height] of [
     await page.getByTestId('nav.attention').waitFor();
 
     // The sidebar counts what is unread before Chat is opened.
-    await expect(page.getByTestId('nav.chat.count')).toHaveText('3');
+    await expect(page.getByTestId('nav.chat.count')).toHaveText('4');
     await page.getByTestId('nav.chat').click();
     await expect(page.getByTestId('desktop.chat.none')).toBeVisible();
     // A change the server turned down is said until the person has read it.
@@ -91,7 +91,7 @@ for (const [width, height] of [
     const list = page.getByTestId('desktop.chat.list');
     await list.getByText('Bolusi Sorong').click();
     const room = page.getByTestId('desktop.chat.room');
-    await expect(page.getByTestId('nav.chat.count')).toHaveText('1');
+    await expect(page.getByTestId('nav.chat.count')).toHaveText('2');
     await check(page, `store-${size}`);
 
     // A message is written and shows at once, newest at the bottom.

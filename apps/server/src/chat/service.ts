@@ -27,6 +27,8 @@ import {
   CHAT_GROUP_MEMBERS_MAX,
   CHAT_OPENING_PAGE,
   CHAT_PAGE_MAX,
+  CHAT_PINS_MAX,
+  CHAT_REACTIONS,
   directConversationId,
   storeConversationId,
   zChatAttachment,
@@ -48,6 +50,7 @@ import {
   type ChatKind,
   type ChatMessage,
   type ChatPeopleResponse,
+  type ChatPin,
   type ChatQuote,
   type ChatRefusal,
   type ChatSearchRequest,
@@ -250,7 +253,7 @@ export async function ownConversations(
 }
 
 /** The conversation, when the person may read it now. */
-async function readable(
+export async function readable(
   db: TenantDb,
   actor: ChatActor,
   conversationId: string,
@@ -282,7 +285,7 @@ async function readable(
  * The people who are in the conversation now, or those of `among` who are: only they can be named
  * in it or told of a message in it.
  */
-async function presentIn(
+export async function presentIn(
   db: TenantDb,
   conversation: ConversationRow,
   among?: readonly string[],
@@ -444,6 +447,7 @@ async function addMessage(
     readonly sentAt: number;
     readonly card?: ChatCardRef | null;
     readonly announcement?: boolean;
+    readonly forwarded?: boolean;
   },
 ): Promise<void> {
   const seq = await nextSeq(db, actor.tenantId);
@@ -462,6 +466,7 @@ async function addMessage(
       cardKind: message.card?.kind ?? null,
       cardId: message.card?.id ?? null,
       announcement: message.announcement ?? false,
+      forwarded: message.forwarded ?? false,
       sentAt: String(sentTime(message.sentAt, now)),
       receivedAt: String(now),
       changeSeq: String(seq),
@@ -476,36 +481,49 @@ async function addMessage(
   if (message.event === null) await markRead(db, actor, message.conversationId, seq);
 }
 
-function note(
+/** Adds a line the app writes itself, and returns its id. */
+async function note(
   db: TenantDb,
   actor: ChatActor,
   now: number,
   conversationId: string,
   event: ChatEvent,
-): Promise<void> {
-  return addMessage(db, actor, now, {
-    id: uuidv7(now),
+): Promise<string> {
+  const id = uuidv7(now);
+  await addMessage(db, actor, now, {
+    id,
     conversationId,
     body: '',
     event,
     replyTo: null,
     sentAt: now,
   });
+  return id;
 }
 
+/**
+ * The person has seen the conversation up to `throughSeq`, and it is no longer marked unread.
+ * Returns whether that changed anything.
+ */
 async function markRead(
   db: TenantDb,
   actor: ChatActor,
   conversationId: string,
   throughSeq: number,
 ): Promise<boolean> {
+  const unmarked = await db
+    .deleteFrom('chatUnreadMarks')
+    .where('conversationId', '=', conversationId)
+    .where('userId', '=', actor.userId)
+    .executeTakeFirst();
+  const wasMarked = Number(unmarked.numDeletedRows) > 0;
   const before = await db
     .selectFrom('chatReads')
     .select('readSeq')
     .where('conversationId', '=', conversationId)
     .where('userId', '=', actor.userId)
     .executeTakeFirst();
-  if (before !== undefined && Number(before.readSeq) >= throughSeq) return false;
+  if (before !== undefined && Number(before.readSeq) >= throughSeq) return wasMarked;
   await db
     .insertInto('chatReads')
     .values({
@@ -537,6 +555,22 @@ async function sendAgain(
       .where('id', '=', messageId)
       .execute();
   }
+}
+
+/** Marks the conversation unread for these people, until each of them opens it. */
+async function markUnread(
+  db: TenantDb,
+  tenantId: string,
+  now: number,
+  conversationId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  if (userIds.length === 0) return;
+  await db
+    .insertInto('chatUnreadMarks')
+    .values(userIds.map((userId) => ({ conversationId, userId, tenantId, markedAt: String(now) })))
+    .onConflict((oc) => oc.doNothing())
+    .execute();
 }
 
 async function touch(db: TenantDb, actor: ChatActor, conversationId: string): Promise<void> {
@@ -612,12 +646,14 @@ async function startReading(
         userId,
         tenantId,
         readSeq: conversation.lastSeq,
+        startSeq: conversation.lastSeq,
       })),
     )
     .onConflict((oc) =>
-      oc
-        .columns(['conversationId', 'userId'])
-        .doUpdateSet({ readSeq: sql`greatest(chat_reads.read_seq, excluded.read_seq)` }),
+      oc.columns(['conversationId', 'userId']).doUpdateSet({
+        readSeq: sql`greatest(chat_reads.read_seq, excluded.read_seq)`,
+        startSeq: sql`excluded.start_seq`,
+      }),
     )
     .execute();
 }
@@ -690,12 +726,32 @@ export async function chatStaffChanged(
     .execute();
 }
 
-/** A message a sync call newly added (not one it had already taken), or newly made a task. */
+/**
+ * A message a sync call newly added (not one it had already taken), or newly made a task, or the
+ * line that says who was added to a group.
+ */
 export interface ChatSent {
   readonly messageId: string;
   readonly conversationId: string;
   /** Set when the message was not sent but made a task for this person, who is then told. */
   readonly taskFor?: string | undefined;
+  /** Set for people newly added to a group, who are then told of it. */
+  readonly added?: readonly string[] | undefined;
+}
+
+/** Who a person just added to a group: they see it as unread until they open it, and are told. */
+async function tellAdded(
+  db: TenantDb,
+  actor: ChatActor,
+  now: number,
+  conversationId: string,
+  added: readonly string[],
+  event: ChatEvent,
+  onSent?: (sent: ChatSent) => void,
+): Promise<void> {
+  await markUnread(db, actor.tenantId, now, conversationId, added);
+  const messageId = await note(db, actor, now, conversationId, event);
+  if (added.length > 0) onSent?.({ messageId, conversationId, added });
 }
 
 async function applyChange(
@@ -769,7 +825,15 @@ async function applyChange(
         [actor.userId, ...new Set(others)],
         new Set([actor.userId]),
       );
-      await note(db, actor, now, change.conversationId, { event: 'created' });
+      await tellAdded(
+        db,
+        actor,
+        now,
+        change.conversationId,
+        [...new Set(others)],
+        { event: 'created' },
+        onSent,
+      );
       return;
     }
     case 'group.rename': {
@@ -794,7 +858,15 @@ async function applyChange(
       const active = await activePeople(db, added);
       if (added.some((userId) => !active.has(userId))) throw new Refused('unknownPerson');
       await joinMembers(db, actor, now, conversation.id, added, new Set());
-      await note(db, actor, now, conversation.id, { event: 'added', userIds: added });
+      await tellAdded(
+        db,
+        actor,
+        now,
+        conversation.id,
+        added,
+        { event: 'added', userIds: added },
+        onSent,
+      );
       return;
     }
     case 'members.remove': {
@@ -840,29 +912,41 @@ async function applyChange(
         const present = await presentIn(db, conversation);
         if (!present.some((userId) => userId !== actor.userId)) throw new Refused('unknownPerson');
       }
-      const media = sentWith(actor, change);
-      if (change.card !== null) await mustSendCard(db, actor, change.card);
+      const original =
+        change.forwardOf === null ? null : await mustForward(db, actor, change.forwardOf);
+      const media = original?.media ?? sentWith(actor, change);
+      const body = original?.body ?? change.body;
+      const card = original === null ? change.card : original.card;
+      if (card !== null) await mustSendCard(db, actor, card);
+      // What is sent on is only that: no answer, no names and no confirming comes with it.
+      if (
+        original !== null &&
+        (change.replyTo !== null || change.announcement || change.mentions.length > 0)
+      ) {
+        throw new Refused('notAllowed');
+      }
       if (change.announcement) await mustAnnounce(db, actor, conversation);
       let replyTo: string | null = null;
       if (change.replyTo !== null) {
-        const original = await db
+        const answered = await db
           .selectFrom('chatMessages')
           .select('id')
           .where('id', '=', change.replyTo)
           .where('conversationId', '=', conversation.id)
           .executeTakeFirst();
-        if (original === undefined) throw new Refused('notFound');
-        replyTo = original.id;
+        if (answered === undefined) throw new Refused('notFound');
+        replyTo = answered.id;
       }
       await addMessage(db, actor, now, {
         id: change.messageId,
         conversationId: conversation.id,
-        body: change.body,
+        body,
         event: null,
         replyTo,
         sentAt: change.sentAt,
-        card: change.card,
+        card,
         announcement: change.announcement,
+        forwarded: original !== null,
       });
       if (media.length > 0) {
         await db
@@ -917,6 +1001,7 @@ async function applyChange(
           'receivedAt',
           'editedAt',
           'deletedAt',
+          'forwarded',
         ])
         .where('id', '=', change.messageId)
         .executeTakeFirst();
@@ -947,6 +1032,7 @@ async function applyChange(
           Math.min(now, (change.type === 'message.edit' ? change.writtenAt : undefined) ?? now) -
           Number(message.receivedAt),
         voice: voice !== undefined,
+        forwarded: message.forwarded,
       });
       if (refusal !== null) throw new Refused(refusal === 'impossible' ? 'notAllowed' : refusal);
       await db
@@ -960,6 +1046,9 @@ async function applyChange(
           replacedBy: actor.userId,
         })
         .execute();
+      if (change.type === 'message.delete') {
+        await db.deleteFrom('chatPins').where('messageId', '=', message.id).execute();
+      }
       const seq = await nextSeq(db, actor.tenantId);
       await db
         .updateTable('chatMessages')
@@ -1234,6 +1323,83 @@ async function applyChange(
         .execute();
       return;
     }
+    case 'message.pin': {
+      const message = await db
+        .selectFrom('chatMessages')
+        .select([
+          'id',
+          'conversationId',
+          'authorId',
+          'event',
+          'editedAt',
+          'deletedAt',
+          'receivedAt',
+        ])
+        .where('id', '=', change.messageId)
+        .executeTakeFirst();
+      if (message === undefined) throw new Refused('notFound');
+      const conversation = await mustRead(db, actor, message.conversationId);
+      const pins = await db
+        .selectFrom('chatPins')
+        .select('messageId')
+        .where('conversationId', '=', conversation.id)
+        .orderBy('pinSeq', 'desc')
+        .execute();
+      const pinned = pins.some((pin) => pin.messageId === message.id);
+      const stage = chatMessageStage({
+        note: message.event !== null,
+        deleted: message.deletedAt !== null,
+        taken: true,
+        refused: false,
+      });
+      // Sent twice, or by two people at once, a pin that already stands is not a change.
+      if (stage === 'sent' && pinned === change.pinned) return;
+      const refusal = chatMessageStep(stage, change.pinned ? 'pin' : 'unpin', {
+        mine: message.authorId === actor.userId,
+        edited: message.editedAt !== null,
+        age: now - Number(message.receivedAt),
+        voice: false,
+        pinned,
+      });
+      if (refusal !== null) throw new Refused(refusal === 'impossible' ? 'notAllowed' : refusal);
+      if (!change.pinned) {
+        await db.deleteFrom('chatPins').where('messageId', '=', message.id).execute();
+        await touch(db, actor, conversation.id);
+        return;
+      }
+      const over = pins.slice(CHAT_PINS_MAX - 1).map((pin) => pin.messageId);
+      if (over.length > 0) {
+        await db.deleteFrom('chatPins').where('messageId', 'in', over).execute();
+      }
+      await db
+        .insertInto('chatPins')
+        .values({
+          messageId: message.id,
+          tenantId: actor.tenantId,
+          conversationId: conversation.id,
+          pinnedBy: actor.userId,
+          pinnedAt: String(now),
+          pinSeq: String(await nextSeq(db, actor.tenantId)),
+        })
+        .execute();
+      await note(db, actor, now, conversation.id, { event: 'pinned', messageId: message.id });
+      return;
+    }
+    case 'unread': {
+      const conversation = await mustRead(db, actor, change.conversationId);
+      if (change.marked) {
+        await markUnread(db, actor.tenantId, now, conversation.id, [actor.userId]);
+      } else {
+        await db
+          .deleteFrom('chatUnreadMarks')
+          .where('conversationId', '=', conversation.id)
+          .where('userId', '=', actor.userId)
+          .execute();
+      }
+      // The person's other devices hear of it with the conversation.
+      await touch(db, actor, conversation.id);
+      return;
+    }
     case 'mute': {
       const conversation = await mustRead(db, actor, change.conversationId);
       const was = await db
@@ -1318,6 +1484,68 @@ function sentWith(
     throw new Refused('notAllowed');
   }
   return change.media.map((item) => ({ ...item, deviceId }));
+}
+
+/**
+ * What a message sent on from another conversation carries: the original's own words, files and
+ * card as they are now, read from the server's records and never from the device that asks. Only
+ * someone who may read the original now sends it on, and not once it is deleted. Each file stays
+ * bound to the device that uploaded it, which is what lets its new readers open it.
+ */
+async function mustForward(
+  db: TenantDb,
+  actor: ChatActor,
+  messageId: string,
+): Promise<{
+  readonly body: string;
+  readonly media: (ChatAttachment & { readonly deviceId: string })[];
+  readonly card: ChatCardRef | null;
+}> {
+  const message = await db
+    .selectFrom('chatMessages')
+    .select([
+      'id',
+      'conversationId',
+      'authorId',
+      'body',
+      'event',
+      'deletedAt',
+      'cardKind',
+      'cardId',
+    ])
+    .where('id', '=', messageId)
+    .executeTakeFirst();
+  // One they may not read is answered as one that is not there.
+  if (message === undefined || (await readable(db, actor, message.conversationId)) === null) {
+    throw new Refused('notFound');
+  }
+  const refusal = chatMessageStep(
+    chatMessageStage({
+      note: message.event !== null,
+      deleted: message.deletedAt !== null,
+      taken: true,
+      refused: false,
+    }),
+    'forward',
+    { mine: message.authorId === actor.userId, edited: false, age: 0, voice: false },
+  );
+  if (refusal !== null) throw new Refused(refusal === 'impossible' ? 'notAllowed' : refusal);
+  const uploaders = await db
+    .selectFrom('chatMessageMedia')
+    .select(['mediaId', 'deviceId'])
+    .where('messageId', '=', message.id)
+    .execute();
+  const deviceOf = new Map(uploaders.map((row) => [row.mediaId, row.deviceId]));
+  const media = ((await mediaOf(db, [message])).get(message.id) ?? []).flatMap((item) => {
+    const deviceId = deviceOf.get(item.mediaId);
+    return deviceId === undefined ? [] : [{ ...item, deviceId }];
+  });
+  const kind = CHAT_CARD_KINDS.find((known) => known === message.cardKind);
+  return {
+    body: message.body,
+    media,
+    card: kind === undefined || message.cardId === null ? null : { kind, id: message.cardId },
+  };
 }
 
 /**
@@ -1480,7 +1708,26 @@ export const MESSAGE_COLUMNS = [
   'cardKind',
   'cardId',
   'announcement',
+  'forwarded',
 ] as const;
+
+/** The messages an app of this level can read (schemas `CHAT_LEVEL`). */
+export function readableAt<M extends Pick<ChatMessage, 'event' | 'reactions'>>(
+  level: number,
+  messages: readonly M[],
+): M[] {
+  if (level >= 1) return [...messages];
+  return messages.flatMap((message) =>
+    message.event?.event === 'pinned'
+      ? []
+      : {
+          ...message,
+          reactions: message.reactions.filter(({ emoji }) =>
+            CHAT_REACTIONS.some((known) => known === emoji),
+          ),
+        },
+  );
+}
 
 /** What each of these messages was sent with, in order. A deleted message's is not read. */
 async function mediaOf(
@@ -1697,29 +1944,73 @@ async function quotesOf(
   const answers = rows.filter((row) => row.deletedAt === null && row.replyTo !== null);
   const found = new Map<string, ChatQuote>();
   if (answers.length === 0) return found;
-  const originals = await db
-    .selectFrom('chatMessages')
-    .select(['id', 'conversationId', 'authorId', 'body', 'deletedAt', 'cardKind', 'cardId'])
-    .where('id', 'in', [...new Set(answers.map((row) => row.replyTo ?? ''))])
-    .execute();
-  const [media, cards] = await Promise.all([mediaOf(db, originals), cardsOf(db, originals)]);
-  const byId = new Map(originals.map((row) => [row.id, row]));
+  const said = await saidIn(
+    db,
+    answers.map((row) => row.replyTo ?? ''),
+  );
   for (const row of answers) {
-    const original = byId.get(row.replyTo ?? '');
-    if (original === undefined || original.conversationId !== row.conversationId) continue;
-    const deleted = original.deletedAt !== null;
-    const carried = media.get(original.id) ?? [];
-    found.set(row.id, {
-      id: original.id,
-      authorId: original.authorId,
-      body: deleted ? '' : [...original.body].slice(0, CHAT_QUOTE_TEXT_MAX).join(''),
-      photos: carried.filter((item) => item.kind === 'image').length,
-      voice: carried.some((item) => item.kind === 'audio'),
-      video: carried.some((item) => item.kind === 'video'),
-      file: carried.find((item) => item.kind === 'file')?.name ?? null,
-      card: cards.get(original.id) ?? null,
-      deleted,
-    });
+    const original = said.get(row.replyTo ?? '');
+    if (original?.conversationId === row.conversationId) found.set(row.id, original.quote);
+  }
+  return found;
+}
+
+/** These messages in short, each with where it was said. */
+async function saidIn(
+  db: TenantDb,
+  messageIds: readonly string[],
+): Promise<
+  Map<string, { readonly conversationId: string; readonly seq: number; readonly quote: ChatQuote }>
+> {
+  if (messageIds.length === 0) return new Map();
+  const rows = await db
+    .selectFrom('chatMessages')
+    .select(['id', 'conversationId', 'seq', 'authorId', 'body', 'deletedAt', 'cardKind', 'cardId'])
+    .where('id', 'in', [...new Set(messageIds)])
+    .execute();
+  const [media, cards] = await Promise.all([mediaOf(db, rows), cardsOf(db, rows)]);
+  return new Map(
+    rows.map((row) => {
+      const deleted = row.deletedAt !== null;
+      const carried = media.get(row.id) ?? [];
+      const quote: ChatQuote = {
+        id: row.id,
+        authorId: row.authorId,
+        body: deleted ? '' : [...row.body].slice(0, CHAT_QUOTE_TEXT_MAX).join(''),
+        photos: carried.filter((item) => item.kind === 'image').length,
+        voice: carried.some((item) => item.kind === 'audio'),
+        video: carried.some((item) => item.kind === 'video'),
+        file: carried.find((item) => item.kind === 'file')?.name ?? null,
+        card: cards.get(row.id) ?? null,
+        deleted,
+      };
+      return [row.id, { conversationId: row.conversationId, seq: Number(row.seq), quote }];
+    }),
+  );
+}
+
+/** The messages each of these conversations keeps at its top, the last pinned first. */
+async function pinsOf(
+  db: TenantDb,
+  conversationIds: readonly string[],
+): Promise<Map<string, ChatPin[]>> {
+  const rows = await db
+    .selectFrom('chatPins')
+    .select(['conversationId', 'messageId'])
+    .where('conversationId', 'in', conversationIds)
+    .orderBy('pinSeq', 'desc')
+    .execute();
+  const said = await saidIn(
+    db,
+    rows.map((row) => row.messageId),
+  );
+  const found = new Map<string, ChatPin[]>();
+  for (const row of rows) {
+    const message = said.get(row.messageId);
+    if (message === undefined) continue;
+    const list = found.get(row.conversationId) ?? [];
+    list.push({ seq: message.seq, message: message.quote });
+    found.set(row.conversationId, list);
   }
   return found;
 }
@@ -1917,6 +2208,7 @@ export function wireMessage(
     editedAt: string | null;
     deletedAt: string | null;
     announcement: boolean;
+    forwarded: boolean;
   },
   { media, arriving, quotes, cards, reactions, mentions, acks, tasks }: MessageParts,
 ): ChatMessage {
@@ -1933,6 +2225,7 @@ export function wireMessage(
     reactions: reactions.get(row.id) ?? [],
     mentions: mentions.get(row.id) ?? [],
     announcement: row.announcement,
+    forwarded: row.forwarded,
     acks: acks.get(row.id) ?? [],
     task: tasks.get(row.id) ?? null,
     replyTo: row.replyTo,
@@ -1953,7 +2246,7 @@ async function wireConversations(
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
   const storeIds = rows.flatMap((row) => (row.storeId === null ? [] : [row.storeId]));
-  const [members, staff, reads, unread, mutes, named] = await Promise.all([
+  const [members, staff, reads, unread, mutes, named, marks, pins] = await Promise.all([
     // A one-to-one chat keeps both its people, who name it; a group lists who can still read it.
     db
       .selectFrom('chatMembers as m')
@@ -1979,7 +2272,7 @@ async function wireConversations(
           .execute(),
     db
       .selectFrom('chatReads')
-      .select(['conversationId', 'userId', 'readSeq'])
+      .select(['conversationId', 'userId', 'readSeq', 'startSeq'])
       .where('conversationId', 'in', ids)
       .execute(),
     db
@@ -2014,11 +2307,22 @@ async function wireConversations(
       .where((eb) => eb('m.seq', '>', eb.fn.coalesce('r.readSeq', sql<string>`0`)))
       .groupBy('m.conversationId')
       .execute(),
+    db
+      .selectFrom('chatUnreadMarks')
+      .select('conversationId')
+      .where('conversationId', 'in', ids)
+      .where('userId', '=', actor.userId)
+      .execute(),
+    pinsOf(db, ids),
   ]);
+  const marked = new Set(marks.map((row) => row.conversationId));
   const namedOf = new Map(named.map((row) => [row.conversationId, Number(row.n)]));
   const muted = new Set(mutes.map((row) => row.conversationId));
   const readOf = new Map(
-    reads.map((row) => [`${row.conversationId}:${row.userId}`, Number(row.readSeq)]),
+    reads.map((row) => [
+      `${row.conversationId}:${row.userId}`,
+      { readSeq: Number(row.readSeq), startSeq: Number(row.startSeq) },
+    ]),
   );
   const unreadOf = new Map(unread.map((row) => [row.conversationId, Number(row.n)]));
   return rows.map((row) => {
@@ -2042,12 +2346,14 @@ async function wireConversations(
       createdAt: row.createdAt,
       members: people.map((person) => ({
         ...person,
-        readSeq: readOf.get(`${row.id}:${person.userId}`) ?? 0,
+        ...(readOf.get(`${row.id}:${person.userId}`) ?? { readSeq: 0, startSeq: 0 }),
       })),
       lastSeq: row.lastSeq,
       unread: unreadOf.get(row.id) ?? 0,
       muted: muted.has(row.id),
       mentioned: namedOf.get(row.id) ?? 0,
+      marked: marked.has(row.id),
+      pins: pins.get(row.id) ?? [],
     };
   });
 }
@@ -2561,9 +2867,22 @@ export async function overseeHistory(
   };
 }
 
+/** The one-to-one conversations of a person, where the other sees whether they are there. */
+export async function directRooms(db: TenantDb, userId: string): Promise<string[]> {
+  const rows = await db
+    .selectFrom('chatMembers as m')
+    .innerJoin('chatConversations as c', 'c.id', 'm.conversationId')
+    .select('c.id')
+    .where('m.userId', '=', userId)
+    .where('m.leftAt', 'is', null)
+    .where('c.kind', '=', 'direct')
+    .execute();
+  return rows.map((row) => row.id);
+}
+
 /** Everyone in the business by name, and its stores: who a chat can reach (routes/chat.ts). */
 export async function chatPeople(db: TenantDb): Promise<ChatPeopleResponse> {
-  const [users, links, stores] = await Promise.all([
+  const [users, links, stores, roles] = await Promise.all([
     db
       .selectFrom('users')
       .select(['id', 'name', 'status'])
@@ -2573,6 +2892,13 @@ export async function chatPeople(db: TenantDb): Promise<ChatPeopleResponse> {
       .execute(),
     db.selectFrom('userStores').select(['userId', 'storeId']).orderBy('storeId').execute(),
     db.selectFrom('stores').select(['id', 'name']).orderBy('name').orderBy('id').execute(),
+    db
+      .selectFrom('userRoles')
+      .innerJoin('roles', 'roles.id', 'userRoles.roleId')
+      .select(['userRoles.userId', 'roles.name'])
+      .distinct()
+      .orderBy('roles.name')
+      .execute(),
   ]);
   const storesBy = new Map<string, string[]>();
   for (const link of links) {
@@ -2584,6 +2910,7 @@ export async function chatPeople(db: TenantDb): Promise<ChatPeopleResponse> {
       name: user.name,
       storeIds: storesBy.get(user.id) ?? [],
       active: user.status === 'active',
+      roles: roles.filter((role) => role.userId === user.id).map((role) => role.name),
     })),
     stores,
   };

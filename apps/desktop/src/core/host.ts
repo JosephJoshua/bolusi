@@ -177,6 +177,7 @@ import {
   type AiFindingVerdict,
   type ChartSpec,
   type ChatSearchAsk,
+  type ChatPresenceRequest,
   type ChatSyncRequest,
   type MonthCloseReq,
   type OverviewPeriod,
@@ -200,6 +201,7 @@ import {
   actingDeviceBlocker,
   actingSession,
   actingStaffAdmin,
+  chatKeeping,
   readForActing,
 } from './acting.js';
 import type {
@@ -550,6 +552,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
 
   let app: Bootstrapped | null = null;
   let chatCaches: ChatCache | null = null;
+  /** Whose chats were last read here. */
+  let chatKeeper: string | null = null;
   let enrollment: AppEnrollment | null = null;
   let session: AppSessionController | null = null;
   let sync: SyncClient | null = null;
@@ -967,8 +971,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
    * Where the person's chats are kept between runs. A shared PC keeps only what waits to be sent;
    * a browser that is one person's own keeps their conversations too, sealed.
    */
-  function chatCacheFor(userId: string): ChatCache {
-    actingSession(session, userId);
+  function chatCache(): ChatCache {
     const booted = app;
     if (booted === null) throw new DomainError('NOT_AUTHENTICATED');
     chatCaches ??= createChatCache(booted.db.db, {
@@ -1789,6 +1792,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       before: number,
       limit: number,
     ) => chatFor(userId).overseeHistory(conversationId, before, limit),
+    'chat.active': (userId: string, active: boolean) => chatFor(userId).active(active),
+    'chat.typing': (userId: string, conversationId: string, typing: boolean) =>
+      chatFor(userId).typing(conversationId, typing),
+    'chat.presence': (userId: string, request: ChatPresenceRequest) =>
+      chatFor(userId).presence(request),
     // A message's photos are uploaded once the message names them, like a change's.
     'chat.holdMedia': async (
       userId: string,
@@ -1810,7 +1818,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       return client.keepDocument(identity, file);
     },
     'chat.load': async (userId: string): Promise<ChatKept> => {
-      const kept = await chatCacheFor(userId).load(userId);
+      actingSession(session, userId);
+      chatKeeper = userId;
+      const kept = await chatCache().load(userId);
       return {
         state: kept === null ? null : packChatState(kept),
         keepsConversations: platform.personal !== null,
@@ -1818,7 +1828,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     },
     'chat.save': async (userId: string, packed: PackedChatState): Promise<void> => {
       if (packed.userId !== userId) throw new DomainError('PERMISSION_DENIED');
-      await chatCacheFor(userId).save(unpackChatState(packed));
+      chatKeeping(session, chatKeeper, userId);
+      await chatCache().save(unpackChatState(packed));
     },
 
     // ── Tanya AI (online only; answered on the server, as the signed-in person) ────────────────

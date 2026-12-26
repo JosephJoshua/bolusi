@@ -107,6 +107,134 @@ describe('what is being written', () => {
   });
 });
 
+describe('nothing being written is dropped unasked', () => {
+  it('a rewrite is there again after another chat was opened', () => {
+    page(controllerOf(), DEMO_CHAT_DIRECT);
+    pickFromMenu('Ubah');
+    const whole = field().value;
+    type(`${whole} Besok`);
+    open(DEMO_CHAT_GROUP);
+    expect(field().value).toBe('');
+    expect(screen.getByTestId(`${T}.row.${DEMO_CHAT_DIRECT}`).textContent).toContain('Besok');
+    open(DEMO_CHAT_DIRECT);
+    expect(field().value).toBe(`${whole} Besok`);
+    expect(screen.getByTestId(`${T}.target`).textContent).toContain('Mengubah pesan');
+  });
+
+  it('a voice note being recorded: leaving its chat asks first', async () => {
+    const recorder = {
+      start: () => Promise.resolve('recording'),
+      stop: () => Promise.resolve(null),
+      cancel: () => undefined,
+      level: () => 0,
+    };
+    const guard = vi.fn();
+    render(
+      <TooltipProvider>
+        <ChatPage
+          controller={controllerOf()}
+          now={() => NOW}
+          offline={false}
+          initialOpen={DEMO_CHAT_GROUP}
+          onRegisterLeaveGuard={guard}
+          voices={
+            {
+              recorder,
+              keep: () => Promise.resolve(null),
+              load: () => Promise.resolve({ kind: 'unavailable' }),
+              usePlayback: () => ({ playing: false, progress: 0 }),
+            } as never
+          }
+        />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Rekam pesan suara' }));
+    await screen.findByText(/Merekam/);
+    const shown = () => screen.getByTestId(`${T}.room`).dataset['conversation'];
+    open(DEMO_CHAT_DIRECT);
+    expect(shown()).toBe(DEMO_CHAT_GROUP);
+    fireEvent.click(screen.getByRole('button', { name: 'Lanjutkan merekam' }));
+    // Another place of the app asks the same.
+    const elsewhere = vi.fn();
+    act(() => (guard.mock.lastCall![0] as (go: () => void) => void)(elsewhere));
+    expect(elsewhere).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus rekaman' }));
+    expect(elsewhere).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('a long paste is cut at what a message holds, the words around it kept, and it is said', () => {
+  page(controllerOf(), DEMO_CHAT_DIRECT);
+  type('Awal akhir');
+  expect(screen.queryByTestId(`${T}.tooLong`)).toBeNull();
+  type(`Awal ${'x'.repeat(5000)}akhir`);
+  expect(field().value).toBe(`Awal ${'x'.repeat(4000 - 10)}akhir`);
+  expect(screen.getByTestId(`${T}.tooLong`).textContent).toContain('4.000');
+  type('Awal akhir');
+  expect(screen.queryByTestId(`${T}.tooLong`)).toBeNull();
+});
+
+it('a message opened again from the list of tasks is brought into view again', async () => {
+  const goTo = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+  page(controllerOf(), DEMO_CHAT_STORE);
+  const openTask = async (): Promise<void> => {
+    fireEvent.click(screen.getByTestId(`${T}.tasksOpen`));
+    fireEvent.click(screen.getAllByTestId(`${T}.task.open`)[0]!);
+    await waitFor(() => expect(goTo).toHaveBeenCalled());
+  };
+  await openTask();
+  // Whatever the first opening still had to do is done.
+  await act(() => new Promise((done) => setTimeout(done, 100)));
+  goTo.mockClear();
+  await openTask();
+  goTo.mockRestore();
+});
+
+it('of two colleagues with one name, the one picked is the one told', () => {
+  const state = demoChatState(NOW);
+  const twin = [...state.people.values()].find((one) => one.name === 'Citra Rumbiak')!;
+  const chat = controllerOf({
+    ...state,
+    people: new Map(state.people).set(twin.userId, { ...twin, name: 'Eko Prasetyo' }),
+  });
+  const send = vi.spyOn(chat, 'send');
+  page(chat, DEMO_CHAT_GROUP);
+  type('@Eko');
+  const offered = screen.getAllByTestId(`${T}.name`);
+  expect(offered).toHaveLength(2);
+  for (const at of [1, 0]) {
+    type('@Eko');
+    const one = screen.getAllByTestId(`${T}.name`)[at]!;
+    expect(one.textContent).toContain('Teknisi');
+    fireEvent.click(one);
+    fireEvent.click(screen.getByTestId(`${T}.composer.send`));
+  }
+  const told = send.mock.calls.map((call) => call[5]?.mentions);
+  expect(told.flat()).toHaveLength(2);
+  expect(told[0]).not.toEqual(told[1]);
+});
+
+it('typing draws no line of the conversation again', () => {
+  const usePlayback = vi.fn(() => ({ playing: false, progress: 0 }));
+  render(
+    <TooltipProvider>
+      <ChatPage
+        controller={controllerOf()}
+        now={() => NOW}
+        offline={false}
+        initialOpen={DEMO_CHAT_GROUP}
+        voices={{ load: () => Promise.resolve({ kind: 'unavailable' }), usePlayback } as never}
+      />
+    </TooltipProvider>,
+  );
+  expect(usePlayback).toHaveBeenCalled();
+  usePlayback.mockClear();
+  type('S');
+  type('Si');
+  expect(field().value).toBe('Si');
+  expect(usePlayback).not.toHaveBeenCalled();
+});
+
 it('a rewrite leaves the message being put together as it was', () => {
   const chat = controllerOf();
   const edit = vi.spyOn(chat, 'edit');
@@ -271,4 +399,55 @@ it('the first press on a voice note plays it once its file is here', async () =>
   );
   act(() => hook.result.current.press());
   await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+});
+
+describe('a group the person was just added to, opened from its notice', () => {
+  /** A device that has not heard of the group, whose fetch ends when the test says. */
+  function without() {
+    const whole = controllerOf();
+    const all = whole.state();
+    const conversations = new Map(all.conversations);
+    conversations.delete(DEMO_CHAT_GROUP);
+    let state: ChatState = { ...all, conversations, cursor: 1 };
+    const listeners = new Set<() => void>();
+    let end: () => void = () => undefined;
+    const controller: ReturnType<typeof controllerOf> = {
+      ...whole,
+      state: () => state,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      sync: () =>
+        new Promise((resolve) => {
+          end = () => resolve('synced');
+        }),
+    };
+    const answer = (found: boolean) =>
+      act(async () => {
+        if (found) {
+          state = all;
+          for (const listener of listeners) listener();
+        }
+        end();
+        await Promise.resolve();
+      });
+    return { controller, answer };
+  }
+
+  it('opens once it is fetched', async () => {
+    const { controller, answer } = without();
+    page(controller, DEMO_CHAT_GROUP);
+    expect(screen.queryByTestId(`${T}.room`)).toBeNull();
+    await answer(true);
+    expect(screen.getByTestId(`${T}.room`).dataset['conversation']).toBe(DEMO_CHAT_GROUP);
+  });
+
+  it('leaves the list on show when it is not there after all', async () => {
+    const { controller, answer } = without();
+    page(controller, DEMO_CHAT_GROUP);
+    await answer(false);
+    expect(screen.queryByTestId(`${T}.room`)).toBeNull();
+    expect(screen.getByTestId(`${T}.list`)).toBeTruthy();
+  });
 });

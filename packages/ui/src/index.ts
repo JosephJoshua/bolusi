@@ -100,7 +100,14 @@ export {
 export type { Bleed } from './layout.js';
 
 // ---- Text that follows a live system font size change -----------------------------------------
-export { FontScaleProvider, Text, ValueText, useFontScale, type TextProps } from './text.js';
+export {
+  SCROLLS_SIDEWAYS,
+  FontScaleProvider,
+  Text,
+  ValueText,
+  useFontScale,
+  type TextProps,
+} from './text.js';
 
 // ---- Component inventory (design-system §3) ----------------------------------------------------
 export * from './components/index.js';

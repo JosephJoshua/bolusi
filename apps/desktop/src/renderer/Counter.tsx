@@ -256,7 +256,7 @@ import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { TaskDraftCard } from './assistant/TaskDraftCard.js';
 import { ChatPage } from './chat/ChatPage.js';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
-import { unreadTotal } from '@bolusi/device/models/chat/view';
+import { newGroups, unreadMessages, unreadTotal } from '@bolusi/device/models/chat/view';
 import { BrowserAlertsOffer } from './browser-push.js';
 import { useWindowAlerts } from './window-alerts.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
@@ -629,6 +629,8 @@ function CounterPages({
     () => ({
       capture: repair.capturePhoto,
       pick: repair.pickPhoto,
+      pickMany: repair.pickPhotos,
+      keep: repair.keepPhoto,
       load: repair.loadThumbnail,
     }),
     [repair],
@@ -679,6 +681,12 @@ function CounterPages({
   );
   const unreadChats = useSyncExternalStore(chat?.subscribe ?? NO_CHAT, () =>
     chat === undefined ? 0 : unreadTotal(chat.state()),
+  );
+  const newMessages = useSyncExternalStore(chat?.subscribe ?? NO_CHAT, () =>
+    chat === undefined ? 0 : unreadMessages(chat.state()),
+  );
+  const groupsAdded = useSyncExternalStore(chat?.subscribe ?? NO_CHAT, () =>
+    chat === undefined ? 0 : newGroups(chat.state()).length,
   );
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own.
   const attentionInBeranda = shows(placesShown, 'beranda', 'attention');
@@ -1416,7 +1424,8 @@ function CounterPages({
       approval: showsAttention ? requestsWaiting : 0,
       order: showsQuotes ? ordersWaiting : 0,
       booking: showsRepair ? bookingsToday.requests : 0,
-      chat: unreadChats,
+      added: groupsAdded,
+      chat: newMessages,
     },
     (kind) => {
       switch (kind) {
@@ -1431,6 +1440,12 @@ function CounterPages({
           return;
         case 'booking':
           go({ kind: 'bookings' });
+          return;
+        case 'added':
+          go({
+            kind: 'chat',
+            conversationId: chat === undefined ? undefined : newGroups(chat.state())[0],
+          });
           return;
         case 'chat':
           go({ kind: 'chat' });
@@ -2059,6 +2074,7 @@ function CounterPages({
       ) : page.kind === 'chat' && chat !== undefined ? (
         <ChatPage
           openNonce={visit}
+          onRegisterLeaveGuard={registerLeaveGuard}
           key={page.messageId ?? 'chat'}
           initialOpen={page.conversationId}
           initialFind={page.messageId}

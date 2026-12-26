@@ -5,11 +5,15 @@
 // what waits and brings back what changed. With no connection the outbox simply waits: `sync` is
 // asked again on the server's poke, when the connection returns, and after every action.
 import {
+  CHAT_ACTIVE_EVERY_MS,
+  CHAT_TYPING_EVERY_MS,
   directConversationId,
   storableText,
   type ChatAttachment,
   type ChatSentCard,
+  type ChatStaged,
   type ChatChange,
+  type ChatPresence,
   type ChatReactionEmoji,
   type ChatSearchAsk,
   type ChatSearchResponse,
@@ -20,6 +24,7 @@ import {
 
 import {
   emptyChatState,
+  forwardsOf,
   missesPeople,
   needsSync,
   olderBefore,
@@ -66,6 +71,12 @@ export type ChatSyncOutcome = 'synced' | ChatFailure;
 /** How many calls one `sync` makes at most before it yields; the next trigger carries on. */
 const SYNC_ROUNDS_MAX = 20;
 const HISTORY_PAGE = 50;
+/** How long the names of people and stores are used before a sync asks for them again. */
+const PEOPLE_KEPT_MS = 15 * 60_000;
+/** How long before who is there is asked again, after each failure in a row. */
+const PRESENCE_RETRY_MS = [5_000, 10_000, 20_000, 30_000] as const;
+/** An answer that brought nothing sooner than this was not held: the next question waits as long. */
+const PRESENCE_REST_MS = 5_000;
 
 /** What a message goes out with beside its words and what it carries. */
 export interface ChatSendMore {
@@ -98,6 +109,13 @@ export interface ChatController {
   addMembers(conversationId: string, userIds: readonly string[]): void;
   /** Take someone out of a group; the person themselves to leave it. */
   removeMember(conversationId: string, userId: string): void;
+  /**
+   * Sends a held message on to other conversations (CHAT_FORWARD_MAX at most) with all it carries.
+   * Returns the new messages' ids, none for a message that cannot be sent on.
+   */
+  forward(messageId: string, conversationIds: readonly string[]): readonly string[];
+  /** Keeps a message at the top of its conversation for everyone in it, or takes it from there. */
+  pin(messageId: string, pinned: boolean): void;
   /** Returns the new message's id. */
   send(
     conversationId: string,
@@ -110,8 +128,11 @@ export interface ChatController {
     more?: ChatSendMore,
   ): string;
   edit(messageId: string, body: string): void;
-  /** The words in the conversation's field, kept for when the person comes back; blank for none. */
-  setDraft(conversationId: string, text: string): void;
+  /**
+   * The conversation's field, kept for when the person comes back: its words, blank for none, and
+   * what is with them, left as it was when not given.
+   */
+  setDraft(conversationId: string, text: string, staged?: ChatStaged): void;
   remove(messageId: string): void;
   /** "Sudah dibaca" on an announcement. */
   ack(messageId: string): void;
@@ -125,7 +146,9 @@ export interface ChatController {
   react(messageId: string, emoji: ChatReactionEmoji | null): void;
   /** No notice of new messages here, and none counted on the chat place; the person's own choice. */
   mute(conversationId: string, muted: boolean): void;
-  /** The person has the conversation open and has seen everything in it. */
+  /** The person marks a conversation unread for themselves, or takes that back. */
+  markUnread(conversationId: string, marked: boolean): void;
+  /** The person has the conversation open and has seen everything in it; its unread mark goes. */
   markRead(conversationId: string): void;
   /** Send a refused message again as it was. */
   retry(changeId: string): void;
@@ -150,7 +173,33 @@ export interface ChatController {
     conversationId: string,
     before: number,
   ): Promise<ChatAnswer<ChatOverseenHistoryResponse>>;
+  /**
+   * The app is in front of the person, unlocked as them, or is not any more. While it is, the
+   * server is told once a minute; whoever set it true sets it false when the person leaves.
+   */
+  setActive(active: boolean): void;
+  /**
+   * The person types in a conversation (called on every letter; the server hears of it now and
+   * then), or stopped. A message sent ends it by itself.
+   */
+  typing(conversationId: string, typing: boolean): void;
+  /**
+   * Tells who is there in an open conversation each time that changes, null while it is not known
+   * (no connection). Returns the stop, to call when the conversation closes.
+   */
+  watchPresence(
+    conversationId: string,
+    listener: (presence: ChatPresence | null) => void,
+  ): () => void;
+  /**
+   * Tells who types in which of the person's conversations each time that changes, for the list of
+   * them: ids by conversation, empty while it is not known. Returns the stop.
+   */
+  watchTyping(listener: (typing: ChatTypingRooms) => void): () => void;
 }
+
+/** Who types in each conversation; one nobody types in is not among them. */
+export type ChatTypingRooms = ReadonlyMap<string, readonly string[]>;
 
 export function createChatController(deps: ChatControllerDeps): ChatController {
   let state = emptyChatState(deps.userId);
@@ -159,7 +208,9 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
   let queued: Promise<ChatSyncOutcome> | null = null;
   let saving: Promise<void> = Promise.resolve();
   let loading: Promise<void> | null = null;
-  let listedPeople = false;
+  let peopleListedAt: number | null = null;
+  let beating: ReturnType<typeof setInterval> | null = null;
+  let typed: { readonly conversationId: string; readonly at: number } | null = null;
 
   /**
    * What was kept is read once, before the first call to the server and before anything is written
@@ -176,6 +227,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
           ...kept,
           outbox: [...kept.outbox, ...state.outbox],
           drafts: new Map([...kept.drafts, ...state.drafts]),
+          staged: new Map([...kept.staged, ...state.staged]),
           searches: state.searches.length > 0 ? state.searches : kept.searches,
         });
       });
@@ -203,11 +255,12 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       if (!needsSync(state, answer.value)) break;
     }
     // Names for whoever the conversations mention; asked once per sync, never in a loop. Kept names
-    // are asked again once per run, so a new colleague can be found and a changed name is read.
-    if (!listedPeople || missesPeople(state)) {
+    // are asked again now and then, so a new colleague can be found and a changed name is read.
+    const old = peopleListedAt === null || deps.now() - peopleListedAt >= PEOPLE_KEPT_MS;
+    if (old || missesPeople(state)) {
       const listed = await deps.transport.people();
       if (listed.ok) {
-        listedPeople = true;
+        peopleListedAt = deps.now();
         set(withPeople(state, listed.value));
       }
     }
@@ -235,6 +288,55 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
   const act = (change: (changeId: string) => ChatChange): void => {
     set(withChange(state, change(deps.newId())));
     void sync();
+  };
+
+  /** Asks who is there again and again until stopped; `conversationId` null asks of them all. */
+  const watchThere = (
+    conversationId: string | null,
+    listener: (presence: ChatPresence | null) => void,
+  ): (() => void) => {
+    const gone = new AbortController();
+    // Read through a call: it turns true while the loop waits.
+    const stopped = (): boolean => gone.signal.aborted;
+    const rest = (ms: number): Promise<void> =>
+      new Promise((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        gone.signal.addEventListener('abort', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    const watch = async (): Promise<void> => {
+      let known: string | null = null;
+      let failures = 0;
+      while (!stopped()) {
+        const asked = deps.now();
+        const answer: ChatAnswer<ChatPresence> = await deps.transport
+          .presence({ conversationId, known }, gone.signal)
+          .catch(() => ({ ok: false, reason: 'offline' }));
+        if (stopped()) return;
+        if (!answer.ok) {
+          // What was true before is not shown as true now.
+          if (known !== null) listener(null);
+          known = null;
+          if (answer.reason === 'refused') return;
+          await rest(PRESENCE_RETRY_MS[Math.min(failures, PRESENCE_RETRY_MS.length - 1)] ?? 0);
+          failures += 1;
+          continue;
+        }
+        failures = 0;
+        if (answer.value.mark !== known) {
+          known = answer.value.mark;
+          listener(answer.value);
+        } else if (deps.now() - asked < PRESENCE_REST_MS) await rest(PRESENCE_REST_MS);
+      }
+    };
+    void watch();
+    return () => gone.abort();
+  };
+
+  const tellActive = (active: boolean): void => {
+    void deps.transport.active(active).catch(() => undefined);
   };
 
   return {
@@ -289,6 +391,8 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
       const messageId = more.messageId ?? deps.newId();
+      // The server ends it with the message.
+      if (typed?.conversationId === conversationId) typed = null;
       if (media.length > 0) deps.holdMedia?.(messageId, media);
       act((changeId) => ({
         changeId,
@@ -303,9 +407,20 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
         replyTo,
         mentions: [...(more.mentions ?? [])],
         announcement: more.announcement ?? false,
+        forwardOf: null,
         sentAt: deps.now(),
       }));
       return messageId;
+    },
+    forward(messageId, conversationIds) {
+      const changes = forwardsOf(state, messageId, conversationIds, deps.newId, deps.now());
+      if (changes.length === 0) return [];
+      set(changes.reduce(withChange, state));
+      void sync();
+      return changes.map((change) => change.messageId);
+    },
+    pin(messageId, pinned) {
+      act((changeId) => ({ changeId, type: 'message.pin', messageId, pinned }));
     },
     edit(messageId, body) {
       act((changeId) => ({
@@ -316,8 +431,8 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
         writtenAt: deps.now(),
       }));
     },
-    setDraft(conversationId, text) {
-      set(withDraft(state, conversationId, storableText(text)));
+    setDraft(conversationId, text, staged) {
+      set(withDraft(state, conversationId, storableText(text), staged, deps.now()));
     },
     remove(messageId) {
       act((changeId) => ({ changeId, type: 'message.delete', messageId }));
@@ -340,11 +455,19 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     react(messageId, emoji) {
       act((changeId) => ({ changeId, type: 'message.react', messageId, emoji }));
     },
+    markUnread(conversationId, marked) {
+      if (!state.conversations.has(conversationId)) return;
+      act((changeId) => ({ changeId, type: 'unread', conversationId, marked }));
+    },
     markRead(conversationId) {
       const conversation = state.conversations.get(conversationId);
-      if (conversation === undefined || conversation.unread === 0) return;
+      if (conversation === undefined) return;
+      // As the person left it here: a mark they just made waits to be sent, and this ends it.
+      const marked = conversationsOf(state).get(conversationId)?.marked === true;
+      if (conversation.unread === 0 && !marked) return;
       const waits = state.outbox.some(
         ({ change, refused }) =>
+          !marked &&
           refused === null &&
           change.type === 'read' &&
           change.conversationId === conversationId &&
@@ -378,6 +501,28 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     oversee: () => deps.transport.oversee(),
     overseeHistory: (conversationId, before) =>
       deps.transport.overseeHistory(conversationId, before, HISTORY_PAGE),
+    setActive(active) {
+      if (active === (beating !== null)) return;
+      if (beating !== null) clearInterval(beating);
+      beating = active ? setInterval(() => tellActive(true), CHAT_ACTIVE_EVERY_MS) : null;
+      tellActive(active);
+    },
+    typing(conversationId, typing) {
+      const now = deps.now();
+      const said = typed?.conversationId === conversationId ? typed : null;
+      if (typing ? said !== null && now - said.at < CHAT_TYPING_EVERY_MS : said === null) return;
+      // A conversation started here that the server has not taken has nobody to see it.
+      if (!state.conversations.has(conversationId)) return;
+      typed = typing ? { conversationId, at: now } : null;
+      void deps.transport.typing(conversationId, typing).catch(() => undefined);
+    },
+    watchPresence: watchThere,
+    watchTyping: (listener) =>
+      watchThere(null, (presence) =>
+        listener(
+          new Map((presence?.rooms ?? []).map((room) => [room.conversationId, room.typing])),
+        ),
+      ),
     rememberSearch(text) {
       set(withSearch(state, text));
     },

@@ -8,18 +8,22 @@
 import {
   CHAT_BODY_MAX,
   CHAT_CHANGES_MAX,
+  CHAT_FORWARD_MAX,
   CHAT_OPENING_PAGE,
   CHAT_RECENT_SEARCHES_MAX,
   CHAT_SEARCH_TEXT_MAX,
+  CHAT_NOTHING_STAGED,
   CHAT_WANT_MAX,
   directConversationId,
   type ChatChange,
+  type ChatClosed,
   type ChatConversation,
   type ChatHistoryResponse,
   type ChatMessage,
   type ChatPeopleResponse,
   type ChatPerson,
   type ChatRefusal,
+  type ChatStaged,
   type ChatSyncRequest,
   type ChatSyncResponse,
   type ChatTaskEntry,
@@ -56,6 +60,10 @@ export interface ChatState {
   readonly outbox: readonly ChatPending[];
   /** Per conversation, the words written there and not sent. */
   readonly drafts: ReadonlyMap<string, string>;
+  /** Per conversation, what is with those words: files, a record, the message answered or rewritten. */
+  readonly staged: ReadonlyMap<string, ChatStaged>;
+  /** Conversations the person is no longer in, until they have read so. */
+  readonly closed: readonly ChatClosed[];
   /** Everyone in the business by id, as the server last listed them; empty until it has. */
   readonly people: ReadonlyMap<string, ChatPerson>;
   /** Each store's name by id. */
@@ -75,6 +83,8 @@ export function emptyChatState(userId: string): ChatState {
     loaded: new Map(),
     outbox: [],
     drafts: new Map(),
+    staged: new Map(),
+    closed: [],
     people: new Map(),
     stores: new Map(),
     searches: [],
@@ -114,23 +124,127 @@ export function withPeople(state: ChatState, listed: ChatPeopleResponse): ChatSt
   };
 }
 
-/** Whether a conversation names someone the device has no name for yet. */
+/** Whether a conversation names someone the device does not know, or knows from before they left. */
 export function missesPeople(state: ChatState): boolean {
   if (state.people.size === 0) return true;
   for (const conversation of state.conversations.values()) {
-    if (conversation.members.some((member) => !state.people.has(member.userId))) return true;
+    for (const { userId, active } of conversation.members) {
+      const person = state.people.get(userId);
+      // A conversation says at once that its other person's account closed.
+      if (person === undefined || (!active && person.active)) return true;
+    }
   }
   return false;
 }
 
-/** The words in a conversation's field as the person left them; blank ones leave no draft. */
-export function withDraft(state: ChatState, conversationId: string, text: string): ChatState {
-  const kept = text.trim() === '' ? undefined : text.slice(0, CHAT_BODY_MAX);
-  if (state.drafts.get(conversationId) === kept) return state;
-  const drafts = new Map(state.drafts);
-  if (kept === undefined) drafts.delete(conversationId);
-  else drafts.set(conversationId, kept);
-  return { ...state, drafts };
+/** A capture nothing was sent with is deleted from the device a day after it was taken. */
+const FILES_KEPT_MS = 24 * 60 * 60 * 1000;
+
+const holdsFiles = (staged: ChatStaged): boolean =>
+  staged.photos.length > 0 || staged.video !== null || staged.file !== null;
+
+const isNothing = (staged: ChatStaged): boolean =>
+  !holdsFiles(staged) &&
+  staged.replying === null &&
+  staged.editing === null &&
+  staged.card === null &&
+  staged.named.length === 0 &&
+  !staged.announces;
+
+/**
+ * A conversation's field as the person left it: its words, and all that is with them (`staged`;
+ * left as it was when not given). Blank words and nothing staged leave no draft.
+ */
+export function withDraft(
+  state: ChatState,
+  conversationId: string,
+  text: string,
+  staged: ChatStaged = state.staged.get(conversationId) ?? CHAT_NOTHING_STAGED,
+  now = 0,
+): ChatState {
+  const words = text.trim() === '' ? undefined : text.slice(0, CHAT_BODY_MAX);
+  // It closed while they were writing: the notice about it keeps the words, for them to copy.
+  if (state.closed.some((one) => one.conversationId === conversationId)) {
+    const draft = unsentWords(words, staged);
+    return draft === null
+      ? state
+      : {
+          ...state,
+          closed: state.closed.map((one) =>
+            one.conversationId === conversationId ? { ...one, draft } : one,
+          ),
+        };
+  }
+  const kept = isNothing(staged)
+    ? undefined
+    : { ...staged, filedAt: holdsFiles(staged) ? (staged.filedAt ?? now) : null };
+  const was = state.staged.get(conversationId);
+  const sameStaged =
+    kept === was || (kept !== undefined && JSON.stringify(kept) === JSON.stringify(was));
+  if (state.drafts.get(conversationId) === words && sameStaged) return state;
+  const put = <T>(map: ReadonlyMap<string, T>, value: T | undefined): ReadonlyMap<string, T> => {
+    const next = new Map(map);
+    if (value === undefined) next.delete(conversationId);
+    else next.set(conversationId, value);
+    return next;
+  };
+  return {
+    ...state,
+    drafts: put(state.drafts, words),
+    staged: sameStaged ? state.staged : put(state.staged, kept),
+  };
+}
+
+/** The words a person has in a conversation's field: a message being rewritten first, when changed. */
+export function unsentWords(
+  words: string | undefined,
+  staged: ChatStaged | undefined,
+): string | null {
+  const editing = staged?.editing ?? null;
+  return editing !== null &&
+    editing.words.trim() !== editing.text.trim() &&
+    editing.words.trim() !== ''
+    ? editing.words
+    : (words ?? null);
+}
+
+/** What waits in a conversation's field beside its words; files the device has deleted are gone. */
+export function stagedIn(
+  state: ChatState,
+  conversationId: string,
+  now: number,
+): { readonly staged: ChatStaged; readonly filesGone: boolean } {
+  const staged = state.staged.get(conversationId) ?? CHAT_NOTHING_STAGED;
+  const filesGone = staged.filedAt !== null && now - staged.filedAt >= FILES_KEPT_MS;
+  return {
+    staged: filesGone ? { ...staged, photos: [], video: null, file: null, filedAt: null } : staged,
+    filesGone,
+  };
+}
+
+/**
+ * Whether two states say the same but for what is being written and searched: what the lines of a
+ * conversation are drawn from has then not changed.
+ */
+export function sameTalk(a: ChatState, b: ChatState): boolean {
+  return (Object.keys(a) as (keyof ChatState)[]).every(
+    (key) =>
+      key === 'drafts' ||
+      key === 'staged' ||
+      key === 'searches' ||
+      key === 'closed' ||
+      a[key] === b[key],
+  );
+}
+
+/** What a conversation is called now, as far as the device knows. */
+function conversationName(state: ChatState, conversation: ChatConversation): string | null {
+  if (conversation.kind === 'group') return conversation.title;
+  if (conversation.kind === 'store') {
+    return conversation.storeId === null ? null : (state.stores.get(conversation.storeId) ?? null);
+  }
+  const peer = conversation.members.find((member) => member.userId !== state.userId);
+  return peer === undefined ? null : (state.people.get(peer.userId)?.name ?? null);
 }
 
 /** What the conversation a change is about is called now, as far as the device knows. */
@@ -148,12 +262,7 @@ function titleOf(state: ChatState, change: ChatChange): string | null {
     }
     return null;
   }
-  if (conversation.kind === 'group') return conversation.title;
-  if (conversation.kind === 'store') {
-    return conversation.storeId === null ? null : (state.stores.get(conversation.storeId) ?? null);
-  }
-  const peer = conversation.members.find((member) => member.userId !== state.userId);
-  return peer === undefined ? null : (state.people.get(peer.userId)?.name ?? null);
+  return conversationName(state, conversation);
 }
 
 /** The person did something: it waits in the outbox until the server answers. */
@@ -168,28 +277,73 @@ export function withChange(state: ChatState, change: ChatChange): ChatState {
     return state;
   }
   // A reaction replaces the person's earlier one to the same message that still waits, and a
-  // choice to mute their earlier one for the same conversation: only the last one counts.
+  // choice to mute or to mark unread their earlier one for the same conversation, and pinning a
+  // message or not their earlier choice for it: only the last one counts.
   const outbox =
     change.type === 'message.react'
       ? state.outbox.filter(
           (item) =>
             item.change.type !== 'message.react' || item.change.messageId !== change.messageId,
         )
-      : change.type === 'mute'
+      : change.type === 'message.pin'
         ? state.outbox.filter(
             (item) =>
-              item.change.type !== 'mute' || item.change.conversationId !== change.conversationId,
+              item.change.type !== 'message.pin' || item.change.messageId !== change.messageId,
           )
-        : state.outbox;
+        : change.type === 'mute' || change.type === 'unread'
+          ? state.outbox.filter(
+              (item) =>
+                item.change.type !== change.type ||
+                item.change.conversationId !== change.conversationId,
+            )
+          : state.outbox;
   return {
     ...state,
     outbox: [...outbox, { change, refused: null, title: titleOf(state, change) }],
   };
 }
 
-/** The person has seen a refused change (or gives up on it): it leaves the outbox. */
+/**
+ * A held message sent on to other conversations, one change each. The server takes what it carries
+ * from the original itself; what is written here is what this device shows until then. Nothing for
+ * a message that is not held, deleted, or a line the app wrote.
+ */
+export function forwardsOf(
+  state: ChatState,
+  messageId: string,
+  conversationIds: readonly string[],
+  newId: () => string,
+  now: number,
+): readonly Extract<ChatChange, { type: 'message.send' }>[] {
+  const original = [...state.messages.values()].flat().find(({ id }) => id === messageId);
+  if (original === undefined || original.deletedAt !== null || original.event !== null) return [];
+  const { card } = original;
+  return [...new Set(conversationIds)].slice(0, CHAT_FORWARD_MAX).map((conversationId) => ({
+    type: 'message.send',
+    changeId: newId(),
+    messageId: newId(),
+    conversationId,
+    body: original.body,
+    media: [...original.media],
+    card: card === null ? null : { kind: card.kind, id: card.id, title: card.title },
+    replyTo: null,
+    mentions: [],
+    announcement: false,
+    forwardOf: messageId,
+    sentAt: now,
+  }));
+}
+
+/**
+ * The person has seen a refused change (or gives up on it): it leaves the outbox. A conversation
+ * that closed is put away by its own id.
+ */
 export function withoutPending(state: ChatState, changeId: string): ChatState {
-  return { ...state, outbox: state.outbox.filter((item) => item.change.changeId !== changeId) };
+  return {
+    ...state,
+    outbox: state.outbox.filter((item) => item.change.changeId !== changeId),
+    closed: state.closed.filter((one) => one.conversationId !== changeId),
+  };
 }
 
 /** A refused message goes back in line as it was, to be sent again. */
@@ -253,8 +407,8 @@ export function withSyncResponse(
   for (const item of state.outbox) {
     const answer = sent.has(item.change.changeId) ? result.get(item.change.changeId) : undefined;
     if (answer === undefined) outbox.push(item);
-    // A refused reaction or step on a task (the message was deleted meanwhile) or mute or read
-    // mark (the person left the conversation) needs nobody's attention: it goes.
+    // A refused reaction, pin or step on a task already made (the message was deleted meanwhile) or mute, read
+    // or unread mark (the person left the conversation) needs nobody's attention: it goes.
     // So does a delete of a message that is gone already.
     else if (
       answer.status === 'refused' &&
@@ -265,9 +419,10 @@ export function withSyncResponse(
       item.change.type !== 'read' &&
       item.change.type !== 'message.react' &&
       item.change.type !== 'message.ack' &&
-      item.change.type !== 'task.set' &&
       item.change.type !== 'task.done' &&
       item.change.type !== 'task.remove' &&
+      item.change.type !== 'message.pin' &&
+      item.change.type !== 'unread' &&
       item.change.type !== 'mute'
     ) {
       outbox.push({ ...item, refused: answer.reason ?? 'notAllowed' });
@@ -283,9 +438,45 @@ export function withSyncResponse(
     if (visible.has(conversation.id)) conversations.set(conversation.id, conversation);
   }
 
-  // A draft for a conversation the person was taken out of has nowhere to go.
+  // A conversation the person is no longer in closes: said to them unless they left it themselves,
+  // with the words they had not sent there. Its draft has nowhere to go.
   const drafts = new Map(state.drafts);
-  for (const id of state.conversations.keys()) if (!visible.has(id)) drafts.delete(id);
+  const staged = new Map(state.staged);
+  const closed = state.closed.filter((one) => !visible.has(one.conversationId));
+  // Back in one before they read that it closed: their words are there again.
+  for (const { conversationId, draft } of state.closed) {
+    if (visible.has(conversationId) && draft !== null) drafts.set(conversationId, draft);
+  }
+  // A shared device forgets its conversations at the end of a run: there a kept draft says the
+  // person was in one. One they started here is not at the server yet.
+  const starting = new Set(
+    outbox.flatMap(({ change }) =>
+      change.type === 'direct.open'
+        ? [directConversationId(state.userId, change.peerId)]
+        : change.type === 'group.create'
+          ? [change.conversationId]
+          : [],
+    ),
+  );
+  for (const id of new Set([...state.conversations.keys(), ...drafts.keys(), ...staged.keys()])) {
+    if (visible.has(id) || starting.has(id)) continue;
+    const conversation = state.conversations.get(id);
+    const left = request.changes.some(
+      (change) =>
+        change.type === 'members.remove' &&
+        change.conversationId === id &&
+        change.userId === state.userId,
+    );
+    if (!left) {
+      closed.push({
+        conversationId: id,
+        title: conversation === undefined ? null : conversationName(state, conversation),
+        draft: unsentWords(drafts.get(id), staged.get(id)),
+      });
+    }
+    drafts.delete(id);
+    staged.delete(id);
+  }
 
   const loaded = new Map<string, ChatLoaded>();
   const messages = new Map<string, readonly ChatMessage[]>();
@@ -322,6 +513,8 @@ export function withSyncResponse(
     loaded,
     outbox,
     drafts,
+    staged,
+    closed,
     tasks: response.tasks,
   };
 }

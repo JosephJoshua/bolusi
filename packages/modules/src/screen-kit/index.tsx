@@ -220,6 +220,8 @@ export {
 } from './held-records.js';
 export {
   useStaffChat,
+  useStaffChatActive,
+  useStaffChatPresence,
   useStaffChatPhoto,
   useStaffChatPhotoStates,
   useStaffChatCard,
@@ -256,10 +258,24 @@ export {
   type StaffChatTaskDueKey,
   type StaffChatTaskForm,
   type StaffChatTaskTarget,
+  type StaffChatActiveActions,
+  type StaffChatPresenceActions,
   type StaffChatRoomActions,
   type StaffChatSource,
   type StaffChatTarget,
 } from './staff-chat.js';
+export {
+  useStaffChatPins,
+  useStaffChatStart,
+  useStaffChatStartOlder,
+  useStaffChatTalk,
+  useStaffChatTyping,
+  type StaffChatPins,
+  type StaffChatStart,
+  type StaffChatTyping,
+  type StaffChatTypingActions,
+} from './staff-chat-marks.js';
+export type { BroughtFile, PhotoKeeper, StaffChatPhotoNote } from './staff-chat-photos.js';
 export {
   CHAT_SEARCH_PAUSE_MS,
   useStaffChatSearch,

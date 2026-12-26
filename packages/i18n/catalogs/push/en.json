@@ -83,7 +83,9 @@
     "announcedTitle": "New announcement in Chat",
     "announcedBody": "There is an announcement for you. Tap to read.",
     "taskTitle": "New task for you",
-    "taskBody": "There is a task for you in Chat. Tap to see it."
+    "taskBody": "There is a task for you in Chat. Tap to see it.",
+    "addedTitle": "You were added to a group",
+    "addedBody": "Open Chat to see the group."
   },
   "reminder": {
     "title": "News from Tanya AI",

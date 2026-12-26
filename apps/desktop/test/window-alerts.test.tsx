@@ -18,7 +18,7 @@ class FakeNotification {
   }
 }
 
-const NOTHING = { answer: 0, approval: 0, order: 0, booking: 0, chat: 0 };
+const NOTHING = { answer: 0, approval: 0, order: 0, booking: 0, added: 0, chat: 0 };
 const bringForward = vi.fn();
 let focused = false;
 
@@ -71,6 +71,14 @@ describe('Windows notifications', () => {
     act(() => FakeNotification.shown[0]!.onclick?.());
     expect(bringForward).toHaveBeenCalledOnce();
     expect(opened).toEqual(['chat']);
+  });
+
+  it('says the person was added to a group, and a click opens it', () => {
+    const { opened, now } = alerts();
+    now({ added: 1 });
+    expect(FakeNotification.shown.map((note) => note.title)).toEqual(['Anda ditambahkan ke grup']);
+    act(() => FakeNotification.shown[0]!.onclick?.());
+    expect(opened).toEqual(['added']);
   });
 
   it('says a request of theirs was answered', () => {

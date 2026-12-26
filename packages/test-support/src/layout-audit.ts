@@ -381,6 +381,8 @@ export function auditLayout(
     if (el.parentElement?.closest('button, [role=button], a[href]') !== null) continue;
     // React Native Web draws a switch smaller than the phone does; its row is the target there.
     if (el.matches('[role=switch]')) continue;
+    // A link among a message's words is as high as its line (WCAG 2.5.8, inline targets).
+    if (el.matches('[data-testid="chat-link"]')) continue;
     const box = el.getBoundingClientRect();
     if (!onTop(el, box)) continue;
     if (box.width < options.minTarget - 0.5 || box.height < options.minTarget - 0.5) {
