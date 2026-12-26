@@ -4,6 +4,8 @@ import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
+import { bankAccountText } from './bank-account.js';
+import { useBankForm, type BankForm } from './bank-account-form.js';
 import type { Fee } from './bank-fees.js';
 import { MONEY_PERMISSION, type PaymentAccountKind } from './constants.js';
 import { feeSummary, useFeeForm, type FeeForm } from './fee-form.js';
@@ -35,12 +37,13 @@ export function methodStores(account: PaymentAccountRow, stores: readonly MoneyS
     : tm('money.methods.storeCount', { count: account.storeIds.length });
 }
 
-/** What the list says a method costs, or that its QR is Xendit's, which reports its own fee. */
+/** The account behind a transfer, what a method costs, or that its QR is Xendit's (its own fee). */
 export function methodFeeText(
   account: PaymentAccountRow,
   fees: ReadonlyMap<string, Fee> | null,
   xendit: ReadonlySet<string>,
 ): string | null {
+  if (account.bank !== undefined) return bankAccountText(account.bank);
   return xendit.has(account.id) ? tm('money.methods.xendit') : feeSummary(account, fees);
 }
 
@@ -116,6 +119,8 @@ export interface PaymentMethodForm {
   /** Why the name cannot be saved, once that shows. */
   readonly nameError: string | undefined;
   readonly noStore: boolean;
+  /** The account a customer transfers to (bank-account.ts). */
+  readonly bank: BankForm;
   /** What the bank keeps of its payments (fee-form.tsx). */
   readonly fee: FeeForm;
   /** Xendit for a saved QRIS method; null where it cannot be connected. */
@@ -149,14 +154,16 @@ export function usePaymentMethodForm(
   const storeIds = everyStore ? [] : [...picked].sort();
 
   const fee = useFeeForm(account?.id, kind, central, tried);
+  const bank = useBankForm(account, kind, tried);
   // Saved already when only its fee failed: a second try sets the fee of that same method.
   const [savedId, setSavedId] = useState<string | undefined>(undefined);
 
   const changed =
     account === undefined
-      ? name.trim() !== ''
+      ? name.trim() !== '' || bank.dirty
       : name.trim() !== account.name ||
         active !== account.active ||
+        bank.dirty ||
         storeIds.join() !== [...account.storeIds].sort().join();
   // Xendit, once the method exists: the server must know it before it can be connected.
   const qris = account?.kind === 'qris' ? runtime.qris : undefined;
@@ -180,7 +187,7 @@ export function usePaymentMethodForm(
 
   const save = (onDone: (notice: string) => void, onUnchanged: () => void): void => {
     setTried(true);
-    if (nameMissing || nameTaken || noStore || !fee.valid) return;
+    if (nameMissing || nameTaken || noStore || !bank.valid || !fee.valid) return;
     if (keyTyped && !xendit.keyTyped) return;
     if (account !== undefined && !dirty) {
       onUnchanged();
@@ -192,6 +199,7 @@ export function usePaymentMethodForm(
       kind,
       name: name.trim(),
       active,
+      ...(bank.shown ? { bank: bank.value } : {}),
     };
     void runner
       .run(async () => {
@@ -251,6 +259,7 @@ export function usePaymentMethodForm(
           ? tm('money.methods.nameTaken')
           : undefined,
     noStore,
+    bank,
     fee,
     xendit: qris === undefined ? null : xendit,
     keyIncomplete: tried && keyTyped && !xendit.keyTyped,

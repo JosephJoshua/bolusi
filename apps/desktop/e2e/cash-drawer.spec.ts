@@ -186,6 +186,7 @@ test('the drawer opens when Titipan is left and given back in cash, not by trans
       .click();
     await page.getByTestId('sales.desk.deposit.pay.line0.amount').fill('200000');
     await page.getByRole('button', { name: 'Simpan titipan Rp 200.000' }).click();
+    await page.getByTestId('sales.desk.proof.done').click();
     await expect(page.getByTestId('sales.desk.deposit')).toHaveCount(0);
     await page.getByTestId('sales.desk.customers.pane.deposit.back').click();
     const refund = page.getByTestId('money.desk.refund');
@@ -195,6 +196,7 @@ test('the drawer opens when Titipan is left and given back in cash, not by trans
     await page.getByTestId('money.desk.refund.submit').click();
     await page.getByTestId('money.desk.refund.confirm.confirm').click();
     await expect(refund).toHaveCount(0);
+    await page.getByTestId('sales.desk.proof.done').click();
   };
 
   await page.keyboard.press('Alt+2');

@@ -195,22 +195,24 @@ export async function outputTestPage(
 
 /**
  * Any other module's page (a stock count sheet) on this device's printer and paper, under the
- * store's header as slips print it. Not logged: the module records its own print.
+ * store's header as slips print it, or as an A4 PDF whatever paper the printer holds. Not logged:
+ * the module records its own print.
  */
 export async function outputDocument(
   runtime: Pick<RepairRuntime, 'query'>,
   printing: RepairPrinting,
   papers: readonly PaperChoice[],
   build: (header: PrintHeader) => PrintDocument,
+  how: 'print' | 'share' = 'print',
 ): Promise<SlipOutcome> {
   const [settings, storeName, sheet] = await Promise.all([
     runtime.query('printSettings', {}),
     printing.storeName(),
-    readDevicePaper(printing, papers),
+    how === 'share' ? paperSettingsFor(null, ['a4']) : readDevicePaper(printing, papers),
   ]);
   const sources = settings.rows[0]!;
   const logo = await loadLogo(printing, sources, sheet);
-  return send(printing, build(storeHeader(sources, storeName, logo)), sheet, 'print');
+  return send(printing, build(storeHeader(sources, storeName, logo)), sheet, how);
 }
 
 // A logo on a receipt: centred, at most half the roll across and half an inch tall.

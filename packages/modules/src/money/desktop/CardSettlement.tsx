@@ -13,15 +13,17 @@ import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
 
 import { useCardSettlement } from '../card-settlement-form.js';
-import type { CardSettlementRow } from '../card-settlements.js';
 import { tm } from '../i18n.js';
 import {
   CHECK_ANSWER_KEY,
   CHECK_ANSWER_SPOKEN_KEY,
-  cardLine,
-  cardPaymentLine,
-  useCardPayments,
+  setLine,
+  setMissing,
+  setPaymentLine,
+  setWords,
+  useSetPayments,
   type CheckAnswers,
+  type CheckSet,
 } from '../payment-checks.js';
 import { useMoneyRuntime } from '../runtime.js';
 
@@ -220,20 +222,29 @@ function SlipPhoto({
   );
 }
 
-/** One settlement's slip beside Bolusi, and its payments, where one is flagged missing. */
-export function CardPaymentsDialog({
-  card,
+/** A settlement's slip beside Bolusi, or a day's own QRIS, and the payments, where one is flagged. */
+export function SetPaymentsDialog({
+  set,
+  today,
   answers,
+  onMatched,
   onClose,
 }: {
-  readonly card: CardSettlementRow;
+  readonly set: CheckSet;
+  /** The day's start. */
+  readonly today: number;
   readonly answers: CheckAnswers;
+  /** "Cocok" for a day's QRIS, once its payments were looked at. */
+  readonly onMatched: (set: CheckSet) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const [nonce, setNonce] = useState(0);
-  const payments = useCardPayments(card, nonce);
-  const line = cardLine(card);
-  const receipt = card.entry?.receipt ?? null;
+  const payments = useSetPayments(set, nonce, today);
+  const line = setLine(set);
+  const words = setWords(set);
+  const { card, day } = set;
+  const receipt = set.entry?.receipt ?? null;
+  const missing = setMissing(set, payments);
   const { answering, answer } = answers;
   const testId = 'money.desk.checks.card';
   return (
@@ -241,8 +252,8 @@ export function CardPaymentsDialog({
       <Dialog
         open
         onRequestClose={onClose}
-        title={card.name}
-        description={line.facts.join(' · ')}
+        title={line.title}
+        description={line.facts[0]}
         closeLabel={t('core.action.close')}
         size="lg"
         banner={
@@ -250,29 +261,64 @@ export function CardPaymentsDialog({
             <ActionError errorCode={answers.errorCode} onDismiss={answers.clearError} />
           )
         }
-        footer={<Button label={t('core.action.close')} onClick={onClose} />}
+        footer={
+          <>
+            <Button label={t('core.action.close')} onClick={onClose} />
+            {day?.outcome === null && day.entryIds.length > 0 ? (
+              <Button
+                label={tm('money.checks.matched')}
+                variant="primary"
+                disabled={answering !== null}
+                onClick={() => onMatched(set)}
+                data-testid={`${testId}.matched`}
+              />
+            ) : null}
+          </>
+        }
         testId={testId}
       >
         <div className="flex flex-col gap-4">
           <div className="flex items-start gap-6">
             {receipt === null ? null : <SlipPhoto receipt={receipt} testId={testId} />}
             <div className="flex min-w-0 flex-1 flex-col gap-2">
-              {card.entry === null ? null : (
+              {set.entry === null ? null : (
                 <AmountLine
                   label={tm('money.card.total')}
-                  value={formatMoney(card.entry.amount)}
+                  value={formatMoney(set.entry.amount)}
                   testId={`${testId}.slipTotal`}
                 />
               )}
               <AmountLine
                 label={tm('money.checks.card.inBolusi')}
-                value={formatMoney(card.totals.expected)}
+                value={formatMoney(day === null ? card.totals.expected : day.total)}
                 testId={`${testId}.bookTotal`}
               />
+              {day === null || day.arrives === null ? null : (
+                <>
+                  <AmountLine
+                    label={tm('money.checks.qris.fee')}
+                    value={formatMoney(day.arrives - day.total)}
+                    testId={`${testId}.fee`}
+                  />
+                  <AmountLine
+                    label={tm('money.checks.qris.net')}
+                    value={formatMoney(day.arrives)}
+                    strong
+                    testId={`${testId}.net`}
+                  />
+                </>
+              )}
+              {missing === null ? null : (
+                <AmountLine
+                  label={tm('money.checks.missingTitle')}
+                  value={formatMoney(missing)}
+                  testId={`${testId}.absent`}
+                />
+              )}
               {line.gap === null ? null : (
                 <AmountLine
                   label={tm('money.count.difference')}
-                  value={formatMoney(card.difference ?? 0)}
+                  value={formatMoney(card?.difference ?? 0)}
                   tone={line.gap.tone}
                   strong
                   testId={`${testId}.gap`}
@@ -286,13 +332,13 @@ export function CardPaymentsDialog({
           <QueryPanel query={payments} onRetry={() => setNonce((n) => n + 1)}>
             {(data) =>
               data.rows.length === 0 ? (
-                <p className="text-body text-text-muted">{tm('money.checks.card.none')}</p>
+                <p className="text-body text-text-muted">{words.none}</p>
               ) : (
                 <section>
-                  <p className="pb-2 text-small text-text-muted">{tm('money.checks.card.ask')}</p>
+                  <p className="pb-2 text-small text-text-muted">{words.ask}</p>
                   <ul className="flex flex-col" data-testid={`${testId}.payments`}>
                     {data.rows.map((entry) => {
-                      const row = cardPaymentLine(entry, data);
+                      const row = setPaymentLine(entry, data);
                       return (
                         <li
                           key={entry.id}
@@ -312,11 +358,7 @@ export function CardPaymentsDialog({
                                 className="mt-1 flex flex-wrap items-center gap-2 text-small text-text-muted"
                                 data-testid={`${testId}.missing.${entry.id}`}
                               >
-                                <Chip
-                                  label={tm('money.checks.card.missing')}
-                                  icon={CircleAlert}
-                                  tone="danger"
-                                />
+                                <Chip label={words.missing} icon={CircleAlert} tone="danger" />
                                 {row.checkedBy}
                               </p>
                             ) : null}
@@ -331,7 +373,7 @@ export function CardPaymentsDialog({
                                 label={tm(CHECK_ANSWER_KEY[outcome])}
                                 aria-label={tm('money.checks.answerLabel', {
                                   answer: tm(CHECK_ANSWER_SPOKEN_KEY[outcome]),
-                                  method: card.name,
+                                  method: line.method,
                                   amount: formatMoney(entry.amount),
                                   time: formatDayTimeInText(entry.createdAt),
                                 })}
@@ -339,7 +381,7 @@ export function CardPaymentsDialog({
                                 className="w-full"
                                 busy={answering === entry.id}
                                 disabled={answering !== null && answering !== entry.id}
-                                onClick={() => answer(entry, outcome, row.title, 'slip')}
+                                onClick={() => answer(entry, outcome, row.title, words.on)}
                                 data-testid={`${testId}.${outcome}.${entry.id}`}
                               />
                             ))}

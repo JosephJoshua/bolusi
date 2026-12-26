@@ -62,11 +62,13 @@ import {
   useDayOfSale,
   useSalesDay,
   type SaleToOpen,
+  useSaleByNumber,
   useSalesSearch,
 } from '../history.js';
 import { tsales } from '../i18n.js';
 import { paketsSaving } from '../paket.js';
 import { paketLabel } from '../paket-copy.js';
+import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
@@ -145,6 +147,8 @@ export function SalesHistorySurface({
   const [text, setText] = useState('');
   const history = useSalesDay(now, day, setDay);
   const search = useSalesSearch(history, text);
+  const openNumber = useSaleByNumber(setOpened);
+  const scan = useInventoryRuntime().scanCode;
   const rows = search.rows;
   const saleRow = (row: DaySaleRow, when: string, rowTestID: string) => (
     <AmountRow
@@ -200,7 +204,26 @@ export function SalesHistorySurface({
           onChangeText={setText}
           placeholder={tsales('sales.history.search')}
           clearLabel={t('core.action.clearSearch')}
-          actions={[]}
+          actions={
+            scan === undefined
+              ? []
+              : [
+                  {
+                    icon: 'scan',
+                    label: tsales('sales.history.scan'),
+                    onPress: () => {
+                      void scan()
+                        .then(async (code) => {
+                          if (code === null || code.trim() === '') return;
+                          if (!(await openNumber(code))) setText(code.trim());
+                        })
+                        // Nothing read: the search stays as it was.
+                        .catch(() => undefined);
+                    },
+                    testID: `${testID}.scan`,
+                  },
+                ]
+          }
           download={history.download(() => rows, search.on)}
           narrowed={text.trim() !== ''}
           testID={testID}
@@ -354,9 +377,10 @@ function SaleDetail({
   // "Terima pembayaran" for what is still owed on its bon, the page's main step while it is.
   const takesBon =
     canTake && receipt.bonLeft > 0 && receipt.customerId !== null && cancel.cancelled === null;
-  if (over === 'pay' && sale !== null && takesBon) {
+  if (over === 'pay' && sale !== null) {
     return (
       <SaleBonPayStep
+        printer={printer}
         chrome={chrome}
         customerId={receipt.customerId!}
         customerName={sale.customerName ?? ''}
@@ -683,7 +707,7 @@ function SaleDetail({
               )}
             </Rows>
           </Section>
-          {cancel.cancelled === null ? <ReceiptActions receipt={receipt} testID={testID} /> : null}
+          <ReceiptActions receipt={receipt} testID={testID} />
           <SaleReturns returns={giveBackGoods.done} onOpenSale={onOpenSale} testID={testID} />
           <SaleClaims claims={claim.done} testID={testID} />
           {/* Apart from the receipt and its money, as a transfer's cancel is. */}
@@ -736,6 +760,7 @@ function SaleBonPayStep({
   customerId,
   customerName,
   saleId,
+  printer,
   onBack,
   testID,
 }: {
@@ -743,6 +768,7 @@ function SaleBonPayStep({
   readonly customerId: string;
   readonly customerName: string;
   readonly saleId: string;
+  readonly printer: ReceiptPrinter | null;
   readonly onBack: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -756,7 +782,8 @@ function SaleBonPayStep({
           : owed
       }
       money={null}
-      doneNote={tsales('sales.bon.oldPaid')}
+      customerId={customerId}
+      printer={printer}
       onDone={onBack}
       testID={testID}
     />

@@ -39,7 +39,7 @@ test('an owner ticks payments off with a statement file', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Pilih file' }).click();
   await expect(page.getByTestId('money.checks.statement.heading')).toHaveText(
-    '2 dari 4 transaksi cocok',
+    '2 dari 7 transaksi cocok',
   );
   // The one flagged missing before is not in the file either; a lone QRIS payment proves nothing.
   await expect(page.getByTestId('money.checks.statement.absent')).toContainText('220.000');

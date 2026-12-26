@@ -37,6 +37,10 @@ async function quoteForAgustina(page: Page): Promise<void> {
     'Penawaran disimpan',
   );
   await page.waitForTimeout(800);
+  // The demo hands the page over as a download, as a phone hands its PDF to the share sheet.
+  const shared = page.waitForEvent('download');
+  await tap(page, 'sales.sell.quoteSaved.pdf');
+  expect((await shared).suggestedFilename()).toMatch(/^Penawaran /);
   await shoot(page, 'saved');
   await tap(page, 'sales.sell.quoteSaved.primary');
 }

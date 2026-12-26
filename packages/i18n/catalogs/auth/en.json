@@ -312,7 +312,7 @@
       "viaPhone": "Store phone",
       "start": "Start",
       "reopen": "Open the setup guide",
-      "printerReminder": "No printer chosen",
+      "printerReminder": "No slip printer chosen",
       "printerGone": "Printer not found",
       "printerReminderHint": "Slips cannot be printed from this computer yet."
     },
@@ -1571,6 +1571,8 @@
       "tax": "Tax"
     },
     "period": {
+      "today": "Today",
+      "yesterday": "Yesterday",
       "thisMonth": "This month",
       "lastMonth": "Last month",
       "last7": "7 days",

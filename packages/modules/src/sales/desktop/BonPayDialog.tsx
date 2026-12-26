@@ -5,21 +5,27 @@ import { useEffect, useState } from 'react';
 
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
 import type { NamedBalance } from '../../money/kas.js';
+import type { MoneyDone } from '../../money/receive-debt.js';
 import { useCustomerBonOwed } from '../customer-owed.js';
+import type { PrinterKind } from '../paper-output.js';
+import { ProofDialog } from './ProofDialog.js';
 
 export function BonPayDialog({
   customerId,
   customerName,
   saleId,
+  onOpenSettings,
   onClose,
 }: {
   readonly customerId: string;
   readonly customerName: string;
   /** Only this sale's bon; null for everything they owe on bon. */
   readonly saleId: string | null;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly onClose: () => void;
 }): React.JSX.Element | null {
   const owed = useCustomerBonOwed(customerId, customerName);
+  const [paid, setPaid] = useState<MoneyDone | null>(null);
   const [taken, setTaken] = useState<readonly NamedBalance[] | null>(null);
   const ready = owed.status === 'ready' ? owed.data : null;
   useEffect(() => {
@@ -27,6 +33,17 @@ export function BonPayDialog({
       setTaken(saleId === null ? ready : ready.filter((row) => row.documentId === saleId));
     }
   }, [taken, ready, saleId]);
+  if (paid !== null) {
+    return (
+      <ProofDialog
+        kind="debtPaid"
+        done={paid}
+        customerId={customerId}
+        onOpenSettings={onOpenSettings}
+        onClose={onClose}
+      />
+    );
+  }
   if (taken === null || taken.length === 0) return null;
-  return <ReceiveDebtDialog balances={taken} onDone={onClose} onClose={onClose} />;
+  return <ReceiveDebtDialog balances={taken} onDone={onClose} onPaid={setPaid} onClose={onClose} />;
 }

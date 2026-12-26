@@ -7,6 +7,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { useChangeCheck } from './change-check.js';
+import type { MoneyDocument } from './documents.js';
 import type { NamedBalance } from './kas.js';
 import { allocatePayments, debtPayment, type DebtPayment } from './kas.js';
 import { tm } from './i18n.js';
@@ -16,6 +17,16 @@ import type { PaymentAccountRow } from './queries.js';
 import { useCashDrawer, useDrawerHere } from './drawers.js';
 import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
 import type { ReceivePaymentsInput } from './commands.js';
+
+/** Money that just went in or out: its records in Kas, for the paper that proves it. */
+export interface MoneyDone {
+  /** What it was for: every debt the payment stood over, also one it did not reach. */
+  readonly documents: readonly MoneyDocument[];
+  readonly entryIds: readonly string[];
+  /** Paid by QR: recorded by the server under these ids, perhaps not synced here yet. */
+  readonly qr: readonly { readonly id: string; readonly amount: number; readonly method: string }[];
+  readonly at: number;
+}
 
 export interface DebtReceipt extends DebtPayment {
   readonly accounts: readonly PaymentAccountRow[];
@@ -149,15 +160,29 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
  * Taking the payment: the lines are recorded, with a large change checked first. Paid by QR with
  * nothing else to record, the step is simply done.
  */
-export function useReceiveDebt(balances: readonly NamedBalance[], onDone: () => void) {
+export function useReceiveDebt(
+  balances: readonly NamedBalance[],
+  onDone: (paid: MoneyDone) => void,
+) {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const receipt = useDebtReceipt(balances);
   const drawer = useDrawerHere();
   const changeCheck = useChangeCheck();
+  const done = (entryIds: readonly string[]): void =>
+    onDone({
+      documents: balances.map((balance) => ({
+        kind: balance.documentKind,
+        id: balance.documentId,
+        label: balance.documentLabel,
+      })),
+      entryIds,
+      qr: receipt.qris.receivedBy.map((charge) => ({ ...charge, method: tm('money.kind.qris') })),
+      at: Date.now(),
+    });
   const submit = (): void => {
     if (receipt.paidByQr) {
-      onDone();
+      done([]);
       return;
     }
     const { inputs } = receipt;
@@ -167,19 +192,21 @@ export function useReceiveDebt(balances: readonly NamedBalance[], onDone: () => 
       void runner
         .run(async () => {
           let opens = false;
+          const entryIds: string[] = [];
           try {
             for (const input of inputs) {
-              await runtime.run('receivePayments', input);
+              const saved = await runtime.run('receivePayments', input);
+              entryIds.push(...saved.entryIds);
               opens ||= input.payments.some((payment) => payment.account === drawer.ref);
             }
           } finally {
             // Also when a later debt's part could not be recorded: this one's cash goes in.
             if (opens) drawer.open();
           }
-          return inputs.length;
+          return entryIds;
         })
         .then((result) => {
-          if (result !== undefined) onDone();
+          if (result !== undefined) done(result);
         });
     });
   };

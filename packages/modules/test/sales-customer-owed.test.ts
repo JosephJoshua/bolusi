@@ -1,3 +1,6 @@
+import { registerMoneyCatalog } from '../src/money/i18n.js';
+import moneyEn from '../src/money/i18n/en.json' with { type: 'json' };
+import moneyId from '../src/money/i18n/id.json' with { type: 'json' };
 import { initI18n, keepCodeWhole } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
@@ -13,6 +16,7 @@ import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
+  registerMoneyCatalog({ id: moneyId, en: moneyEn });
   registerSalesCatalog({ id: idCatalog, en: enCatalog });
 });
 
@@ -120,6 +124,7 @@ describe('a customer debt as their page lists it', () => {
       ],
       terms(14),
       null,
+      [{ bank: 'BCA', number: '1234567890', holder: 'Bolusi Cell' }],
     );
     const lines = bill!.text.split('\n');
     expect(lines[1]).toMatch(/^- Bon J-K7Q-0042: Rp 50\.000, jatuh tempo /);
@@ -127,5 +132,6 @@ describe('a customer debt as their page lists it', () => {
     expect(lines[2]).toMatch(/^- Bon sebelum Bolusi: Rp 50\.000, jatuh tempo 17\/12\/2026$/);
     expect(lines[3]).toBe('- Kekurangan titipan: Rp 50.000');
     expect(lines[4]).toBe('Total: Rp 150.000');
+    expect(lines[5]).toBe('Transfer ke BCA\u00a01234567890 a.n.\u00a0Bolusi Cell');
   });
 });
