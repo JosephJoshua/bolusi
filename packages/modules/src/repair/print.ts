@@ -192,10 +192,15 @@ function totals(
   const paid = net + back;
   // Paid from their deposit, on its own row with what is left of it: the customer checks both.
   const fromDeposit = Math.min(deposit?.paid ?? 0, paid);
+  // They come off the total, so they read as a minus; with nothing worked out below them they stand
+  // as they were.
+  const sign = withBalance ? -1 : 1;
   const paidRows: PrintAmountRow[] = [
-    ...(paid > fromDeposit ? [{ label: paidLabel, amount: formatMoney(fromDeposit - paid) }] : []),
+    ...(paid > fromDeposit
+      ? [{ label: paidLabel, amount: formatMoney(sign * (paid - fromDeposit)) }]
+      : []),
     ...(fromDeposit > 0
-      ? [{ label: tn('repair.slip.fromDeposit'), amount: formatMoney(-fromDeposit) }]
+      ? [{ label: tn('repair.slip.fromDeposit'), amount: formatMoney(sign * fromDeposit) }]
       : []),
   ];
   const leftRows: PrintAmountRow[] =
@@ -216,7 +221,15 @@ function totals(
     },
   ];
   if (!withBalance) {
-    return [...rows, ...paidRows, ...leftRows];
+    return [
+      ...rows,
+      ...paidRows,
+      ...givenBack.map((refund) => ({
+        label: refundLabel(refund, 'slip'),
+        amount: formatMoney(refund.amount),
+      })),
+      ...leftRows,
+    ];
   }
   if (back > 0) {
     if (reduced > 0) {
@@ -350,7 +363,8 @@ export function intakeSlip(ticket: TicketDetailRow, ctx: SlipContext): PrintDocu
         0,
         estimateStands,
         [],
-        [],
+        // What went back came out of what was paid, so a reprint still says what that was.
+        ticket.givenBack,
         ticket.deposit,
       ),
     },

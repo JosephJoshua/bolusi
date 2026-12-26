@@ -92,7 +92,7 @@ describe('intake slip', () => {
     });
     const text = allText(intakeSlip(raised, ctx));
     expect(text).toMatch(/Estimasi total\s+Rp 950\.000/);
-    expect(text).toMatch(/DP\s+-Rp 1\.000\.000/);
+    expect(text).toMatch(/DP\s+Rp 1\.000\.000/);
     expect(text).not.toContain('Dikembalikan');
     expect(text).not.toContain('Sisa bayar');
 
@@ -101,9 +101,12 @@ describe('intake slip', () => {
       cancelFee: 50_000,
       downPayment: 50_000,
       location: 'returned',
+      givenBack: [{ account: 'cash', name: null, amount: 150_000 }],
     });
     const cancelledText = allText(intakeSlip(cancelled, ctx));
-    expect(cancelledText).toMatch(/Sudah dibayar\s+-Rp 50\.000/);
+    // What was paid at intake, not what is left of it after the refund, and never as a minus.
+    expect(cancelledText).toMatch(/Sudah dibayar\s+Rp 200\.000/);
+    expect(cancelledText).toMatch(/Rp 150\.000/);
     expect(cancelledText).not.toContain('Sisa bayar');
   });
 
@@ -114,7 +117,7 @@ describe('intake slip', () => {
       quoteLines: [line({ id: 'l1', kind: 'labour', description: 'Cek dulu', amount: 0 })],
     });
     const text = allText(intakeSlip(open, ctx));
-    expect(text).toMatch(/DP\s+-Rp 500\.000/);
+    expect(text).toMatch(/DP\s+Rp 500\.000/);
     expect(text).not.toContain('Dikembalikan');
     expect(text).not.toContain('Sisa bayar');
     const lost = allText(intakeSlip(sampleTicket({ location: 'lost', downPayment: 50_000 }), ctx));
