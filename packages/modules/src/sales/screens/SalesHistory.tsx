@@ -657,6 +657,14 @@ function SaleDetail({
                   testID={`${testID}.bon`}
                 />
               ) : null}
+              {receipt.reducedAmount > 0 ? (
+                <AmountRow
+                  label={tsales('sales.receipt.reduced')}
+                  value={-receipt.reducedAmount}
+                  signed
+                  testID={`${testID}.reduced`}
+                />
+              ) : null}
               {receipt.bonPaid.map((payment, index) => (
                 <AmountRow
                   key={index}

@@ -382,9 +382,11 @@ export function moneyInHand(
   deposit: PaymentDeposit | null = null,
   due: number = rupiah(line.amount) ?? 0,
 ): number {
-  if (line.amountTyped === true) return rupiah(line.amount) ?? 0;
+  const amount = rupiah(line.amount) ?? 0;
+  // Typed down to nothing, the cash counted out beside it is still in the drawer.
+  if (line.amountTyped === true && (amount > 0 || line.tendered === '')) return amount;
   if (line.tendered !== '') return Math.min(due, rupiah(line.tendered) ?? 0);
-  if (line.reference.trim() !== '') return Math.min(due, rupiah(line.amount) ?? 0);
+  if (line.reference.trim() !== '') return Math.min(due, amount);
   if (line.account === DEPOSIT_METHOD && depositOffered(deposit)) {
     return Math.min(due, deposit.left);
   }

@@ -238,6 +238,7 @@
   "hint": {
     "bonEmpty": "Isi jumlah bon.",
     "depositOver": "Kurangi pemakaian titipan.",
+    "cashBesideBon": "Uang tunai sudah diterima. Kurangi jumlah bon.",
     "overpaid": "Pembayaran melebihi total. Kurangi jumlahnya.",
     "bonTooLarge": "Bon melebihi sisa tagihan.",
     "bonOverRoom": "Bon melebihi sisa batas bon pelanggan.",
@@ -414,7 +415,6 @@
     "total": "Total",
     "change": "Kembalian",
     "depositLeft": "Sisa titipan",
-    "refund": "Dikembalikan",
     "lineDetail": "{qty} x {price}",
     "returnPolicy": "Barang bisa dikembalikan dalam {days} hari dengan struk ini.",
     "thanks": "Terima kasih.",
@@ -469,6 +469,7 @@
     "bonPaid": "Bon dibayar {date} {method}",
     "refunded": "Dikembalikan {date} {method}",
     "leftNow": "Sisa bon",
+    "toGiveBack": "Belum dikembalikan",
     "returnedPieces": "Diretur {count}",
     "cancelled": "Dibatalkan"
   },
@@ -572,6 +573,7 @@
     "refundReason": "Penjualan dibatalkan",
     "badge": "Dibatalkan",
     "reasonHint": "Tulis alasan pembatalan.",
+    "bonGone": "Bon {amount} ikut dihapus.",
     "hintAsk": "Jika disetujui, stok dan uang pelanggan dikembalikan."
   },
   "return": {
@@ -613,7 +615,7 @@
     "confirmTitle": "Retur {count} barang?",
     "confirmNow": "Kembalikan tunai {amount} ke pelanggan.",
     "confirmDeposit": "{amount} kembali ke titipan pelanggan.",
-    "actionGive": "Retur dan kembalikan",
+    "actionGive": "Retur dan kembalikan uang",
     "confirmLater": "{amount} nontunai dikembalikan pemilik dari Kas.",
     "confirmBon": "Bon berkurang {amount}.",
     "confirm": "Retur barang",
@@ -648,9 +650,9 @@
     "titleBoth": "Retur dan tukar barang",
     "fromLabel": "Pengganti barang dari",
     "fromSale": "Pengganti barang dari {number}",
-    "drop": "Batalkan",
+    "drop": "Batalkan tukar",
     "pick": "Pilih barang pengganti",
-    "cheaperWhat": "Lebih murah {amount}. Tambah barang, atau minta pemilik atau Manajer menyimpan.",
+    "cheaperWhat": "Barang baru lebih murah {amount}. Tambah barang, atau minta pemilik atau Manajer menyimpannya.",
     "dueNow": "Dibayar sekarang",
     "lessBy": "Lebih murah {amount}",
     "saved": "Tukar barang disimpan",

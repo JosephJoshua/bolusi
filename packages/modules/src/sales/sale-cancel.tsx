@@ -6,6 +6,7 @@
 import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { answerableAsk, standingAsk } from '../approvals/standing.js';
+import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
@@ -221,7 +222,12 @@ export function useSaleCancel(saleId: string): SaleCancel {
   const back = useMoneyBack(saleId, `cancel:${String(sale?.returns.length ?? 0)}`);
   const withdraw = useWithdrawRequest(money.approvals, SALES_APPROVAL_KIND.cancel);
   return {
-    hint: tsales(status === 'own' ? 'sales.cancel.hint' : 'sales.cancel.hintAsk'),
+    hint: [
+      tsales(status === 'own' ? 'sales.cancel.hint' : 'sales.cancel.hintAsk'),
+      ...(back.owed > 0 && cancelled === null
+        ? [tsales('sales.cancel.bonGone', { amount: formatMoney(back.owed) })]
+        : []),
+    ].join(' '),
     withdraw,
     askWithdraw:
       status !== 'waiting' || request === null || !request.mine || withdraw.runner.busy

@@ -814,6 +814,19 @@ function SalePane({
                   <span className="tabular text-body text-text">{formatMoney(sale.bon)}</span>
                 </li>
               ) : null}
+              {receipt.reducedAmount > 0 ? (
+                <li
+                  className="flex items-baseline justify-between gap-3 py-0.5 pl-3"
+                  data-testid={`${pane}.reduced`}
+                >
+                  <span className="text-small text-text-muted">
+                    {tsales('sales.receipt.reduced')}
+                  </span>
+                  <span className="tabular text-body text-text">
+                    {`−${formatMoney(receipt.reducedAmount)}`}
+                  </span>
+                </li>
+              ) : null}
               {receipt.bonPaid.map((payment, index) => (
                 <li
                   key={index}

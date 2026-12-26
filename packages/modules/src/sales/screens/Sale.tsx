@@ -644,7 +644,7 @@ function CustomerLine({
   const name = sale.customer?.name ?? tsales('sales.sell.anyone');
   return (
     <Pressable
-      onPress={onPick}
+      onPress={() => sale.pickCustomer(onPick)}
       accessibilityRole="button"
       accessibilityLabel={`${tsales('sales.sell.customer')}: ${name}. ${tsales(
         sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer',
@@ -694,15 +694,17 @@ function CartBar({
             ? tsales(exchange === null ? 'sales.sell.cartEmpty' : 'sales.exchange.pick')
             : exchange === null
               ? tsales('sales.sell.cartSummary', { pieces: sale.pieces })
-              : tsales('sales.exchange.dueNow')}
+              : exchange.blocked
+                ? tsales('sales.sell.cartSummary', { pieces: sale.pieces })
+                : tsales(exchange.left > 0 ? 'sales.exchange.doneBack' : 'sales.exchange.dueNow')}
         </Text>
         {empty ? null : (
           <Text style={styles.cartTotal} testID={`${testID}.total`}>
-            {exchange !== null && exchange.left > 0
-              ? tsales('sales.exchange.lessBy', { amount: formatMoney(exchange.left) })
+            {exchange?.blocked === true
+              ? tsales('sales.exchange.lessBy', { amount: formatMoney(exchange.rest) })
               : amount === null
                 ? '…'
-                : formatMoney(amount)}
+                : formatMoney(exchange === null || exchange.left === 0 ? amount : exchange.left)}
           </Text>
         )}
       </View>

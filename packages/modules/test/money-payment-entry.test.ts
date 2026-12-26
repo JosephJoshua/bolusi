@@ -99,6 +99,8 @@ test('cash counted out is all in hand, however little its line stood at', () => 
   const line = { ...newPaymentLine('a', 1, CASH_ACCOUNT), tendered: '120000' };
   expect(moneyInHand(line, null, 150_000)).toBe(120_000);
   expect(moneyInHand(line, null, 100_000)).toBe(100_000);
+  // The bon box took all of it: the line is at 0 and the cash still is not.
+  expect(moneyInHand({ ...line, amount: '0' }, null, 150_000)).toBe(120_000);
   expect(holdsTyped([line])).toBe(true);
   expect(holdsTyped([{ ...line, tendered: '' }])).toBe(false);
 });

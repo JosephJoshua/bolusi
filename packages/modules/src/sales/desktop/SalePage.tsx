@@ -946,7 +946,7 @@ function CartPane({
     <aside className={frame} data-testid={pane}>
       <button
         type="button"
-        onClick={onPickCustomer}
+        onClick={() => sale.pickCustomer(onPickCustomer)}
         className="flex items-center gap-3 border-b border-border px-4 py-3 text-left hover:bg-surface-alt"
         data-testid={`${pane}.customer`}
       >
@@ -1246,7 +1246,10 @@ function CartPane({
         />
         {/* What is paid now (or the change to give), where the button is pressed. */}
         {checkoutLine(sale) === undefined ? null : (
-          <p className="tabular text-title font-semibold text-text" data-testid={`${pane}.due`}>
+          <p
+            className="tabular whitespace-pre-line text-title font-semibold text-text"
+            data-testid={`${pane}.due`}
+          >
             {checkoutLine(sale)}
           </p>
         )}

@@ -162,6 +162,11 @@ export interface CartExchange {
 export interface Sale {
   readonly customer: SaleCustomerRow | null;
   readonly setCustomer: (customer: SaleCustomerRow | null) => void;
+  /**
+   * Opens the customer pick, or says why it stays shut: another customer's prices would change the
+   * total under a QR already shown or paid.
+   */
+  readonly pickCustomer: (open: () => void) => void;
   /** The category the customer buys at, Umum's until the list loads. */
   readonly categoryId: string | null;
   readonly categoryName: string;
@@ -1162,12 +1167,12 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   return {
     customer,
     // Only what the cart keeps: a row from the list carries its category's name besides.
+    pickCustomer: (open) => {
+      if (!heldByQr) open();
+      else toast?.({ message: tsales(lockedKey(true, qris.blocking > 0)), tone: 'neutral' });
+    },
     setCustomer: (picked) => {
-      // Another customer's prices would change the total under a QR already shown or paid.
-      if (heldByQr && picked?.id !== customer?.id) {
-        toast?.({ message: tsales(lockedKey(true, qris.blocking > 0)), tone: 'neutral' });
-        return;
-      }
+      if (heldByQr && picked?.id !== customer?.id) return;
       // Bon is the customer's own: another customer starts without it (as without a quote, which
       // `quoteShown` keeps to its own).
       if (picked?.id !== customer?.id) setBonDraft(NO_BON);
@@ -1339,22 +1344,33 @@ export function paidUpByQr(total: number | null, paidByQr: number, sameCart: boo
 }
 
 /**
- * The line over the save: the change to give, else what the customer pays now, so the amount and (for a QR) the way it is taken are
- * read where the button is pressed, never scrolled away above it.
+ * What stands over the save: what the customer pays now, what stays on bon and the change to give, or
+ * the way a QR is taken, so it is read where the button is pressed, never scrolled away above it. A
+ * line each, so an amount never breaks at a large font.
  */
 export function checkoutLine(sale: Sale): string | undefined {
   const swap = sale.exchange;
+  // What the customer does not hand over now: on bon, paid by QR already, or by goods brought back.
+  const beside = sale.bon.applied + sale.payment.paidByQr + (swap?.pays ?? 0);
+  const bon =
+    sale.bon.applied === 0
+      ? null
+      : tsales('sales.checkout.allBon', { amount: formatMoney(sale.bon.applied) });
+  const lines = (...facts: readonly (string | null)[]): string =>
+    facts.filter((fact) => fact !== null).join('\n');
   // The change to hand back, once it is all paid: said over the save so it is never below the fold.
   // With what it comes to, so the counter checks both as the money is handed back.
   if (sale.ready && sale.payment.entry.change > 0 && sale.total !== null) {
-    return joinFactsWhole([
-      tsales(swap === null ? 'sales.checkout.dueLine' : 'sales.checkout.dueNowLine', {
-        amount: formatMoney(sale.total + sale.rounding - (swap?.pays ?? 0)),
+    return lines(
+      tsales(beside === 0 ? 'sales.checkout.dueLine' : 'sales.checkout.dueNowLine', {
+        amount: formatMoney(sale.total + sale.rounding - beside),
       }),
+      bon,
       tsales('sales.checkout.changeLine', { amount: formatMoney(sale.payment.entry.change) }),
-    ]);
+    );
   }
   if (sale.total === null) return undefined;
+  if (cashBesideBon(sale)) return undefined;
   // Paid in full by QR already: the total stands in the cart and the hint says it is paid.
   if (sale.ready && sale.payment.paidByQr >= sale.total) return undefined;
   // Nothing to say of money until something replaces the goods brought back.
@@ -1382,12 +1398,24 @@ export function checkoutLine(sale: Sale): string | undefined {
       method: joinFactsWhole([method]),
     });
   }
-  if (now === 0 && sale.bon.applied > 0) {
-    return tsales('sales.checkout.allBon', { amount: formatMoney(sale.bon.applied) });
-  }
-  return sale.bon.applied > 0 || paidByQr > 0 || (swap !== null && swap.pays > 0)
-    ? tsales('sales.checkout.dueNowLine', { amount })
+  if (now === 0 && bon !== null) return bon;
+  return beside > 0
+    ? lines(tsales('sales.checkout.dueNowLine', { amount }), bon)
     : tsales('sales.checkout.dueLine', { amount });
+}
+
+/**
+ * Cash is in the box while bon takes all there is to pay: that cash would be recorded nowhere, so
+ * the bon comes down first.
+ */
+function cashBesideBon(sale: Pick<Sale, 'payment' | 'bon' | 'ready'>): boolean {
+  const { lines, entry } = sale.payment;
+  return (
+    !sale.ready &&
+    sale.bon.applied > 0 &&
+    (entry.overpaid > 0 || entry.paid === 0) &&
+    lines.some((line) => (rupiah(line.tendered) ?? 0) > 0)
+  );
 }
 
 /** What saving does, where the cart does not show it: an exchange whose rest goes on bon. */
@@ -1421,6 +1449,10 @@ export function saleHintKey(
     default:
       break;
   }
+  // Neither is put right by the bon: said first.
+  if (sale.exchange?.blocked === true) return 'sales.exchange.cheaper';
+  // A QR the customer can still pay: it is paid, or cancelled, before anything else.
+  if (sale.payment.qris.blocking > 0) return 'sales.hint.qrOpen';
   switch (sale.bon.status) {
     case 'empty':
       return 'sales.hint.bonEmpty';
@@ -1431,7 +1463,6 @@ export function saleHintKey(
     default:
       break;
   }
-  if (sale.exchange?.blocked === true) return 'sales.exchange.cheaper';
   if (sale.ready) {
     if (sale.payment.paidByQr > sale.total) return 'sales.hint.paidTwice';
     // Paid in full by QR already (a cart carried on, or paid here): nothing more is taken.
@@ -1439,13 +1470,12 @@ export function saleHintKey(
       return 'sales.hint.paidByQr';
     return readyHintKey(sale);
   }
-  // A QR the customer can still pay: it is paid, or cancelled, before anything else.
-  if (sale.payment.qris.blocking > 0) return 'sales.hint.qrOpen';
   if (sale.payment.qris.pending > 0) return 'sales.hint.qrComing';
   if (sale.total < sale.payment.paidByQr) return 'sales.hint.belowPaid';
   const problems = Object.values(sale.payment.entry.problems);
   if (problems.includes('pick')) return 'sales.hint.pick';
   if (problems.includes('deposit')) return 'sales.hint.depositOver';
+  if (cashBesideBon(sale)) return 'sales.hint.cashBesideBon';
   // Too much in: taking some off, not filling more in, is what is left to do.
   if (sale.payment.entry.overpaid > 0) return 'sales.hint.overpaid';
   if (problems.includes('qr')) return 'sales.hint.showQr';

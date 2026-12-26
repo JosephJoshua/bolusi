@@ -238,6 +238,7 @@
   "hint": {
     "bonEmpty": "Enter the bon amount.",
     "depositOver": "Lower the amount from the deposit.",
+    "cashBesideBon": "Cash was received. Lower the bon amount.",
     "overpaid": "Payments come to more than the total. Lower an amount.",
     "bonTooLarge": "Bon cannot be more than what is still due.",
     "bonOverRoom": "Bon is above what is left of the customer’s bon limit.",
@@ -414,7 +415,6 @@
     "total": "Total",
     "change": "Change",
     "depositLeft": "Left in the deposit",
-    "refund": "Refunded",
     "lineDetail": "{qty} x {price}",
     "returnPolicy": "Goods may be returned within {days} days with this receipt.",
     "thanks": "Thank you.",
@@ -469,6 +469,7 @@
     "bonPaid": "Credit paid {date} {method}",
     "refunded": "Refunded {date} {method}",
     "leftNow": "Still owed",
+    "toGiveBack": "Not given back yet",
     "returnedPieces": "Returned {count}",
     "cancelled": "Cancelled"
   },
@@ -572,6 +573,7 @@
     "refundReason": "Sale cancelled",
     "badge": "Cancelled",
     "reasonHint": "Write why the sale is cancelled.",
+    "bonGone": "The bon of {amount} is removed too.",
     "hintAsk": "Once approved, the goods go back to stock and the money back to the customer."
   },
   "return": {
@@ -648,7 +650,7 @@
     "titleBoth": "Returns and exchanges",
     "fromLabel": "Replaces goods from",
     "fromSale": "Replaces goods from {number}",
-    "drop": "Cancel",
+    "drop": "Cancel exchange",
     "pick": "Pick replacement goods",
     "cheaperWhat": "The new goods cost {amount} less. Add another item, or ask the owner or a manager to save this exchange.",
     "dueNow": "To pay now",
