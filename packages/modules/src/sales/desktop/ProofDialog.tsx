@@ -10,6 +10,7 @@ import type { MoneyDone } from '../../money/receive-debt.js';
 import { receiptPrinter } from '../receipt-printer.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { useJustOpened } from '../../screen-kit/index.js';
+import type { DownPaymentFor } from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
 import type { PrinterKind } from '../paper-output.js';
 import { useProofPaper } from '../proof-actions.js';
@@ -22,18 +23,21 @@ export function ProofDialog({
   kind,
   done,
   customerId,
+  quote = null,
   onOpenSettings,
   onClose,
 }: {
   readonly kind: ProofKind;
   readonly done: MoneyDone;
   readonly customerId: string;
+  /** The penawaran a DP was left for. */
+  readonly quote?: DownPaymentFor | null | undefined;
   readonly onOpenSettings?: ((printer: PrinterKind) => void) | undefined;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
   const printer = useMemo(() => receiptPrinter(runtime), [runtime]);
-  const paper = useProofPaper(kind, done, customerId, printer);
+  const paper = useProofPaper(kind, done, customerId, printer, quote);
   const { proof } = paper;
   // It stands where the save was: the second press of a double one must not close it.
   const held = useJustOpened();

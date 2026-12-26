@@ -7,6 +7,7 @@ import { DomainError, createUuidV7Generator, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { depositDocument } from '../src/money/constants.js';
 import { DAY_MS } from '../src/sales/constants.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
@@ -141,6 +142,7 @@ function sell(
   options: {
     discount?: { amount: number; reason: string } | null;
     lines?: { itemId: string; qty: number }[];
+    pakets?: { paketId: string; count: number }[];
   } = {},
 ) {
   return h.sales(
@@ -152,6 +154,7 @@ function sell(
         { itemId: s.glass, qty: 10 },
       ],
       discount: options.discount ?? null,
+      pakets: options.pakets ?? [],
       payments: [{ account: 'cash', amount }],
       quoteId,
     },
@@ -583,5 +586,260 @@ describe('Penawaran', () => {
       ],
     });
     expect(sold.total).toBe(440_000);
+  });
+
+  test('buying more than quoted keeps the quoted price for the quoted pieces', async () => {
+    const h = await harness(312);
+    const s = await shop(h);
+    const { quoteId } = (await h.sales(
+      'writeQuote',
+      {
+        quoteId: ids(),
+        customerId: s.customerId,
+        lines: [{ itemId: s.glass, qty: 2 }],
+        validUntil: h.now() + DAY_MS,
+      },
+      h.cashierId,
+    )) as { quoteId: string };
+    const quoted = (await quote(h, quoteId)).lines[0]!.unitPrice;
+    const dearer = quoted + 5_000;
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    await setPrices(h, s.glass, s.reseller, dearer + 10_000, dearer);
+    h.advance(60 * 60 * 1000);
+    const buy = (count: number, amount: number) =>
+      sell(h, s, quoteId, amount, {
+        lines: [{ itemId: s.glass, qty: 5 }],
+        pakets: [{ paketId: s.glass, count }],
+      });
+    // Never for more pieces than were quoted.
+    await expectRefused(buy(3, 5 * dearer - 15_000), 'VALIDATION_FAILED');
+    const sold = await buy(2, 2 * quoted + 3 * dearer);
+    expect(sold.total).toBe(2 * quoted + 3 * dearer);
+    // The dear ones come back first, then the quoted ones.
+    const back = async (qty: number) =>
+      (
+        (await h.sales(
+          'returnSale',
+          {
+            saleId: sold.saleId,
+            reason: 'Kelebihan',
+            lines: [{ itemId: s.glass, qty, damaged: false }],
+          },
+          h.ownerId,
+        )) as { amount: number }
+      ).amount;
+    expect(await back(4)).toBe(3 * dearer + quoted);
+    expect(await back(1)).toBe(quoted);
+  });
+
+  test('a paket is lent only as often as it was quoted', async () => {
+    const h = await harness(311);
+    const s = await shop(h);
+    const items = [
+      { itemId: s.lcd, qty: 1 },
+      { itemId: s.glass, qty: 1 },
+    ];
+    const setPaket = async (paketId: string | null, price: number) =>
+      (
+        (await h.sales(
+          'setPaket',
+          { paketId, name: 'Paket LCD', items, price, archived: false },
+          h.ownerId,
+        )) as { paketId: string }
+      ).paketId;
+    const paketId = await setPaket(null, 355_000);
+    const ask = async () =>
+      (await h.sales(
+        'writeQuote',
+        {
+          quoteId: ids(),
+          customerId: s.customerId,
+          lines: items,
+          pakets: [{ paketId, count: 1 }],
+          validUntil: h.now() + DAY_MS,
+        },
+        h.cashierId,
+      )) as { quoteId: string };
+    const [{ quoteId }, unsold] = [await ask(), await ask()];
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    await setPaket(paketId, 390_000);
+    h.advance(60 * 60 * 1000);
+    const two = (amount: number) =>
+      h.sales(
+        'recordSale',
+        {
+          customerId: s.customerId,
+          lines: items.map((line) => ({ ...line, qty: 2 })),
+          pakets: [{ paketId, count: 2 }],
+          payments: [{ account: 'cash', amount }],
+          quoteId,
+        },
+        h.cashierId,
+      ) as Promise<{ total: number }>;
+    // Two at the quote's Rp 355.000 are refused; at the list they are Rp 390.000 each.
+    await expectRefused(two(710_000), 'VALIDATION_FAILED');
+    expect((await two(780_000)).total).toBe(780_000);
+    // The server refuses the same cart from a phone that would charge the quote's price for both.
+    const sold = (await h.ownOps()).filter((op) => op.type === 'sales.sale_recorded').at(-1)!;
+    const payload = sold.payload as {
+      saleNumber: string;
+      lines: { itemId: string; unitPrice: number }[];
+    };
+    await expectRefused(
+      h.checkRule({
+        ...sold,
+        entityId: ids(),
+        payload: {
+          ...payload,
+          saleNumber: payload.saleNumber.replace(/\d+$/, '9998'),
+          quoteId: unsold.quoteId,
+          lines: payload.lines.map((line) =>
+            line.itemId === s.lcd ? { ...line, unitPrice: 350_000 } : line,
+          ),
+        },
+      } as SignedOperation),
+      'VALIDATION_FAILED',
+      'sales.refusal.wrongPrice',
+    );
+  });
+});
+
+describe('a DP on a quote', () => {
+  const cash = (amount: number) => [{ account: 'cash', amount }];
+  const downPay = (h: RepairHarness, quoteId: string, amount: number) =>
+    h.sales('takeQuoteDownPayment', { quoteId, payments: cash(amount) }, h.cashierId) as Promise<{
+      entryIds: string[];
+    }>;
+  const titipan = async (h: RepairHarness, customerId: string): Promise<number> =>
+    (
+      (await h.moneyQuery('customerDeposit', { customerId }, h.cashierId)).rows[0] as
+        { left: number } | undefined
+    )?.left ?? 0;
+  const fromTitipan = (s: Shop, amount: number) => ({
+    account: 'customer_deposits',
+    amount,
+    depositOf: s.customerId,
+  });
+
+  test('it waits on the quote as Titipan, and the sale made from it is paid from there', async () => {
+    const h = await harness(320);
+    const s = await shop(h);
+    const { quoteId } = await writeQuote(h, s, h.cashierId);
+    expect((await quote(h, quoteId)).downPaid).toBe(0);
+    await downPay(h, quoteId, 200_000);
+    await downPay(h, quoteId, 50_000);
+    expect((await quote(h, quoteId)).downPaid).toBe(250_000);
+    expect(await titipan(h, s.customerId)).toBe(250_000);
+
+    await h.sales(
+      'recordSale',
+      {
+        customerId: s.customerId,
+        lines: [
+          { itemId: s.lcd, qty: 2 },
+          { itemId: s.glass, qty: 10 },
+        ],
+        discount: null,
+        payments: [fromTitipan(s, 250_000), { account: 'cash', amount: 600_000 }],
+        quoteId,
+      },
+      h.cashierId,
+    );
+    const sold = await quote(h, quoteId);
+    expect([sold.status, sold.downPaid]).toEqual(['sold', 0]);
+    expect(await titipan(h, s.customerId)).toBe(0);
+  });
+
+  test('withdrawn, also after its last day, the DP stays the customer’s Titipan', async () => {
+    const h = await harness(321);
+    const s = await shop(h);
+    const { quoteId } = await writeQuote(h, s, h.cashierId, { days: 1 });
+    await downPay(h, quoteId, 200_000);
+    h.advance(3 * DAY_MS);
+    const late = await quote(h, quoteId);
+    expect([late.status, late.downPaid]).toEqual(['expired', 200_000]);
+    await h.sales('cancelQuote', { quoteId, reason: 'Batal beli' }, h.cashierId);
+    const gone = await quote(h, quoteId);
+    expect([gone.status, gone.downPaid]).toEqual(['cancelled', 0]);
+    expect(await titipan(h, s.customerId)).toBe(200_000);
+  });
+
+  test('a payment cancelled in Kas, or Titipan spent elsewhere, is no longer a DP on it', async () => {
+    const h = await harness(322);
+    const s = await shop(h);
+    const { quoteId } = await writeQuote(h, s, h.cashierId);
+    const wrong = await downPay(h, quoteId, 500_000);
+    await downPay(h, quoteId, 100_000);
+    await h.money(
+      'voidPayment',
+      { entryId: wrong.entryIds[0], reason: 'Salah ketik' },
+      h.storeOwnerId,
+    );
+    expect((await quote(h, quoteId)).downPaid).toBe(100_000);
+    // Two glasses at the Reseller price, taken from the same money.
+    await h.sales(
+      'recordSale',
+      {
+        customerId: s.customerId,
+        lines: [{ itemId: s.glass, qty: 2 }],
+        discount: null,
+        payments: [fromTitipan(s, 30_000)],
+        quoteId: null,
+      },
+      h.cashierId,
+    );
+    expect((await quote(h, quoteId)).downPaid).toBe(70_000);
+  });
+
+  test('only payments on the buyer’s own Titipan count, each for one quote', async () => {
+    const h = await harness(323);
+    const s = await shop(h);
+    const { quoteId } = await writeQuote(h, s, h.cashierId);
+    const { entryIds } = await downPay(h, quoteId, 200_000);
+    const linked = (await h.ownOps()).filter((op) => op.type === 'sales.quote_down_paid').at(-1)!;
+    const naming = (ids: readonly string[], entityId = quoteId) =>
+      h.checkRule({
+        ...linked,
+        entityId,
+        payload: { entryIds: ids },
+      } as unknown as SignedOperation);
+    const other = await writeQuote(h, s, h.cashierId);
+    await expectRefused(
+      naming(entryIds, other.quoteId),
+      'VALIDATION_FAILED',
+      'sales.refusal.downPaymentNotTheirs',
+    );
+
+    const { customerId } = (await h.sales(
+      'addSaleCustomer',
+      { name: 'Orang Lain', phone: '081299998888' },
+      h.cashierId,
+    )) as { customerId: string };
+    await h.money(
+      'receivePayments',
+      { document: depositDocument(customerId), payments: cash(90_000) },
+      h.cashierId,
+    );
+    const theirs = (await h.ownOps())
+      .filter((op) => op.type === 'money.payment_received')
+      .at(-1)!.entityId;
+    for (const ids of [[theirs], [theirs, entryIds[0]!]]) {
+      await expectRefused(naming(ids), 'VALIDATION_FAILED', 'sales.refusal.downPaymentNotTheirs');
+    }
+    await h.money(
+      'receivePayments',
+      { document: depositDocument(s.customerId), payments: cash(40_000) },
+      h.cashierId,
+    );
+    const own = (await h.ownOps())
+      .filter((op) => op.type === 'money.payment_received')
+      .at(-1)!.entityId;
+    await expectRefused(
+      naming([own, own]),
+      'VALIDATION_FAILED',
+      'sales.refusal.downPaymentNotTheirs',
+    );
+    await naming([own]);
+    await expectRefused(naming([own], ids()), 'ENTITY_NOT_FOUND', 'sales.refusal.quoteNotFound');
   });
 });

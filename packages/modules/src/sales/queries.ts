@@ -7,6 +7,7 @@
 // - `itemPrices`: each asked-for item's price per category in this store. A store's own price
 //   stands over the business's list; an option of a product falls back to the product's prices; a
 //   category with neither buys at Umum's price.
+import { packOf, type ItemPack } from '../inventory/item-pack.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
@@ -70,7 +71,8 @@ import type { SalesDatabase } from './schema.js';
 import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
 import { plainNumber } from '../shared/record-number.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
-import { returnDaysFrom, stillBilled } from './sale-ledger.js';
+import type { SaleSwaps } from './returns.js';
+import { returnDaysFrom, saleSwaps, stillBilled } from './sale-ledger.js';
 import { openedTerms, termsHeld, type OpenedTerms, type TermsHeld } from './checkout-opened.js';
 import { cashRoundingAt } from './cash-rounding.js';
 import { claimDeadline, returnDeadline } from './arrived-late.js';
@@ -712,6 +714,10 @@ export interface ItemPricesRow {
   readonly prices: readonly CategoryPrice[];
   /** This store's stock of it now; null for Jasa, which keeps none. */
   readonly onHand: number | null;
+  /** How it comes in a box, for a cart counted in boxes; null for none. */
+  readonly pack: ItemPack | null;
+  /** The product it is an option of; null for an item without options. */
+  readonly productId: string | null;
 }
 
 export const itemPricesInput = z.object({ itemIds: z.array(zUuid).max(500) }).strict();
@@ -723,11 +729,18 @@ async function itemPricesHandler(
   if (input.itemIds.length === 0) return { rows: [], nextCursor: null };
   const categories = await listCategories(qctx);
   const key = priceKey;
-  const [prices, stock, services] = await Promise.all([
+  const [prices, stock, services, items] = await Promise.all([
     loadPrices(qctx.db, qctx, input.itemIds),
     stockHere(qctx, input.itemIds),
     serviceItemIds(qctx.db, qctx.tenantId, input.itemIds),
+    qctx.db
+      .selectFrom('inventoryItems')
+      .select(['id', 'packName', 'packSize'])
+      .where('tenantId', '=', qctx.tenantId)
+      .where('id', 'in', input.itemIds)
+      .execute(),
   ]);
+  const packs = new Map(items.map((item) => [item.id, packOf(item)]));
   const { productOf, list, store } = prices;
   const rows = input.itemIds.map((itemId) => {
     const product = productOf.get(itemId);
@@ -746,6 +759,8 @@ async function itemPricesHandler(
     return {
       itemId,
       onHand: services.has(itemId) ? null : (stock.get(itemId) ?? 0),
+      pack: packs.get(itemId) ?? null,
+      productId: product ?? null,
       prices: categories.map((category) => {
         const price = own(category.id);
         const percent = rulePercent(prices, itemId, category.id);
@@ -1353,6 +1368,8 @@ export interface SaleLineRow {
   readonly returned: number;
   /** Its category's warranty in days as it stands now; 0 for none. */
   readonly warrantyDays: number;
+  /** The product it is an option of; null for an item without options. */
+  readonly productId: string | null;
   /** Jasa: no stock left for it, so none comes back and it has no warranty swap. */
   readonly service: boolean;
 }
@@ -1439,6 +1456,8 @@ export interface SaleRow {
   readonly lines: readonly SaleLineRow[];
   /** Its returns, oldest first. */
   readonly returns: readonly SaleReturnRow[];
+  /** What swaps for the same product did to its pakets. */
+  readonly swaps: SaleSwaps;
   /** What the returns took off its total. */
   readonly returnedAmount: number;
   /**
@@ -1570,7 +1589,7 @@ async function saleHandler(
       ? []
       : await qctx.db
           .selectFrom('inventoryItems')
-          .select(['id', 'categoryId'])
+          .select(['id', 'categoryId', 'productId'])
           .where('tenantId', '=', qctx.tenantId)
           .where(
             'id',
@@ -1644,6 +1663,7 @@ async function saleHandler(
           unitPrice: Number(line.unitPrice),
           returned: returnedOf.get(line.itemId) ?? 0,
           warrantyDays: daysOf.get(line.itemId) ?? 0,
+          productId: itemCategories.find((row) => row.id === line.itemId)?.productId ?? null,
           service: services.has(line.itemId),
         })),
         returns: returns.map((one) => ({
@@ -1669,6 +1689,7 @@ async function saleHandler(
               damaged: Number(line.damaged) === 1,
             })),
         })),
+        swaps: await saleSwaps(qctx.db, qctx.tenantId, sale.id),
         returnedAmount: returns.reduce((sum, one) => sum + Number(one.amount), 0),
         depositAfter: await depositAfter(qctx, sale.customerId, sale.settledAt),
         left: await stillBilled(qctx.db, qctx.storeId ?? '', sale.id),

@@ -1207,6 +1207,9 @@ Agreed with Joseph for customers who bring phones often, such as other shops (ko
   at the handover, whatever their limit becomes later. A handover taken back is no debt until the
   phone goes home again, and is then due from that day; what was paid stays on the servisan. Laporan
   and Tanya AI count it the same way; Neraca keeps the ledger's.
+  Part of it paid now (2026-12-26): with Bayar nanti on, "Bayar sebagian sekarang" records what the
+  customer pays at the counter, and only the rest is judged against the bon limit, a manager's own
+  limit or an owner's yes.
 
 ## POS: selling goods (2026-12-01)
 
@@ -1362,8 +1365,18 @@ checked by the server, and the whole sale works offline.
   with its pakets as quoted.
   A penawaran never changes (a new price means withdrawing it and writing another), is sold
   once, and holds no stock. Past its day, withdrawn or already sold, the cart is at the list
-  again. Discounts below the customer's prices follow the discount rules, checked on the
+  again. Of an item the cart has more of than quoted, the quoted pieces keep their price and
+  the rest are at the list. Discounts below the customer's prices follow the discount rules, checked on the
   server.
+- **Selling by the box (Joseph 2026-12-26):** a cart line of an item with a Satuan beli may count
+  in it ("Dus isi 12"), so ten boxes are typed as 10. Only the counting changes: price, stock, sale
+  and struk stay in pieces. A cheaper price by the box is set as a Paket.
+- **DP on a penawaran (Joseph 2026-12-26):** "Terima DP" takes money on a waiting penawaran. It is
+  the customer's Titipan from the start, noted on that penawaran, so the sale made from it starts
+  with the DP paid from Titipan. Withdrawn, the DP simply stays their Titipan: spent on anything
+  later or given back under the refund rules. It is not locked: Titipan spent elsewhere lowers the
+  DP shown. A penawaran past its day that holds a DP stays in Pesanan until sold or withdrawn. The
+  customer's order page does not show the DP.
 - **Link pesanan (Joseph 2026-12-16):** owner or Manajer give a named customer with a phone one
   standing link (`/p/<code>`, from Pelanggan), replaced or turned off there; anyone who sells
   sends it by WhatsApp. The page lists the store's goods at that customer's prices as
@@ -1529,6 +1542,10 @@ Agreed with the owner on 2026-12-09.
 - **Tukar barang** (2026-12-22): in one step the goods brought back pay for the goods taken.
   A Kasir may do it alone within the store's 7 days for returns when the new goods cost the
   same or more; when money goes back it needs the owner or a Manajer.
+  A piece of a Paket swapped for another option of the same product at the same price keeps the
+  Paket's saving, so nothing is to pay (Joseph 2026-12-26), also when all of its pieces are
+  swapped. Any other swap loses it. The new piece
+  then belongs to that Paket: brought back for money later, the saving comes off it.
 - **Gabungkan pelanggan yang sama** (2026-12-22): the owner and a Manajer may join two records of the
   same customer in Pelanggan. Nothing is deleted or rewritten: the other record is read under the
   one kept, its bon, Titipan, servisan and purchases add up there, and its name and number still

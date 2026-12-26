@@ -26,7 +26,7 @@ import { RUSAK_CAUSES, type RusakCause } from '../inventory/constants.js';
 import { ti } from '../inventory/i18n.js';
 import type { SaleReturnRow, SaleRow } from './queries.js';
 import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
-import { tsales } from './i18n.js';
+import { tsales, type SalesKey } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 import {
   cashBackAfter,
@@ -130,6 +130,8 @@ export interface ReturnTotal {
 export interface ReturnTotalNames {
   readonly worth: string;
   readonly left: string;
+  /** Why a paket's saving is lost, where a return's own words do not fit. */
+  readonly broken?: SalesKey;
 }
 
 /** A return's amount as its form shows it: split when part of it only lowers the bon. */
@@ -398,7 +400,7 @@ export function usePiecesBack(saleId: string, now: number, names?: ReturnTotalNa
       paketNote:
         broken.saving === 0
           ? null
-          : tsales('sales.return.paketBroken', {
+          : tsales(names?.broken ?? 'sales.return.paketBroken', {
               name: broken.names.join(', '),
               amount: formatMoney(broken.saving),
             }),

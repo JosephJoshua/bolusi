@@ -99,7 +99,7 @@ for (const [width, height] of [
       .first()
       .click();
     await expect(page.getByTestId('sales.desk.history.sale.return.paketBroken')).toContainText(
-      'Diskon Paket HP baru Rp 10.000 hangus',
+      'Potongan Paket HP baru Rp 10.000 hangus',
     );
     await check(`return-${size}`);
     await page.getByTestId('sales.desk.history.sale.return.close').click();

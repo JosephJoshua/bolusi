@@ -2398,6 +2398,13 @@ export interface SalesPrices {
   tenantId: string;
 }
 
+export interface SalesQuoteDownPayments {
+  entryId: string;
+  quoteId: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesQuoteLines {
   itemId: string;
   name: string;
@@ -2446,11 +2453,13 @@ export interface SalesReturns {
   amount: Int8;
   exchangeSaleId: string | null;
   id: string;
+  kept: string | null;
   reason: string;
   returnedAt: Int8;
   returnedBy: string;
   saleId: string;
   storeId: string;
+  swapSaving: string | null;
   tenantId: string;
 }
 
@@ -2949,6 +2958,7 @@ export interface DB {
   salesPriceHistory: SalesPriceHistory;
   salesPriceRules: SalesPriceRules;
   salesPrices: SalesPrices;
+  salesQuoteDownPayments: SalesQuoteDownPayments;
   salesQuoteLines: SalesQuoteLines;
   salesQuotes: SalesQuotes;
   salesReturnLines: SalesReturnLines;

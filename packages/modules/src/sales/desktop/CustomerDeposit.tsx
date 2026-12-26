@@ -12,15 +12,15 @@ import type { MoneyDone } from '../../money/receive-debt.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { useCustomerMoneyRuntime } from '../customer-owed.js';
-import { useDepositTake } from '../customer-deposit.js';
+import { downPaymentLine, useDepositTake, type DownPaymentFor } from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
 import { KtpDialog, KtpLine } from './CustomerKtp.js';
 import { ProofDialog } from './ProofDialog.js';
 
 interface DepositDialogProps {
   readonly customer: { readonly id: string; readonly name: string };
-  /** What is left of their deposit. */
-  readonly left: number;
+  /** "Terima DP": the penawaran the money is left for. */
+  readonly quote?: DownPaymentFor | undefined;
   readonly onClose: () => void;
 }
 
@@ -46,14 +46,20 @@ export function DepositDialog({
   );
 }
 
-function TakeDialog({ customer, onClose }: DepositDialogProps): React.JSX.Element {
+function TakeDialog({ customer, quote, onClose }: DepositDialogProps): React.JSX.Element {
   const [taken, setTaken] = useState<MoneyDone | null>(null);
-  const form = useDepositTake(customer.id, setTaken);
+  const form = useDepositTake(customer.id, setTaken, quote);
   // In place of the deposit being filled in, which is there again after it.
   const [readingKtp, setReadingKtp] = useState(false);
   if (taken !== null) {
     return (
-      <ProofDialog kind="depositTaken" done={taken} customerId={customer.id} onClose={onClose} />
+      <ProofDialog
+        kind={quote === undefined ? 'depositTaken' : 'downPayment'}
+        quote={quote}
+        done={taken}
+        customerId={customer.id}
+        onClose={onClose}
+      />
     );
   }
   if (readingKtp) {
@@ -67,16 +73,20 @@ function TakeDialog({ customer, onClose }: DepositDialogProps): React.JSX.Elemen
   }
   return (
     <TaskDialog
-      title={tsales('sales.deposit.title')}
-      description={customer.name}
+      title={tsales(quote === undefined ? 'sales.deposit.title' : 'sales.downPayment.take')}
+      description={
+        quote === undefined ? customer.name : `${customer.name} · ${downPaymentLine(quote)}`
+      }
       runner={form.runner}
       dirty={form.dirty}
       discard={discard()}
       onClose={onClose}
       submitLabel={
         form.amount > 0
-          ? tsales('sales.deposit.save', { amount: formatMoney(form.amount) })
-          : tsales('sales.deposit.saveEmpty')
+          ? tsales(quote === undefined ? 'sales.deposit.save' : 'sales.downPayment.save', {
+              amount: formatMoney(form.amount),
+            })
+          : tsales(quote === undefined ? 'sales.deposit.saveEmpty' : 'sales.downPayment.take')
       }
       submitDisabled={form.input === null}
       hint={form.hint}
