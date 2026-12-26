@@ -28,6 +28,8 @@ export interface SaleReceipt extends PaperActions {
   readonly sale: ReceiptSale | null;
   /** What was paid off its bon since, oldest first. */
   readonly bonPaid: SaleSince['bonPaid'];
+  /** What an owner took off its bill since ("Kurangi tagihan"); 0 when nothing. */
+  readonly reducedAmount: number;
   /** Cash or money given back on it since (a return, a cancel), oldest first. */
   readonly refunds: SaleSince['refunds'];
   /**
@@ -155,6 +157,7 @@ export function useSaleReceipt(
           payments,
           depositLeft: fromDeposit ? read.depositAfter : null,
           since,
+          toGiveBack: owing.toGiveBack,
         };
   const invoiceSale: InvoiceSale | null =
     read === null ||
@@ -178,6 +181,7 @@ export function useSaleReceipt(
           returnedAmount: read.returnedAmount,
           reducedAmount,
           owed: owing.left,
+          toGiveBack: owing.toGiveBack,
           dueAt: owing.leftDueAt,
           payTo: payableTo(paid?.accounts ?? []),
         };
@@ -247,6 +251,7 @@ export function useSaleReceipt(
   return {
     sale,
     bonPaid,
+    reducedAmount: since?.reducedAmount ?? 0,
     refunds,
     bonDueAt: owing?.leftDueAt ?? null,
     bonLeft,
