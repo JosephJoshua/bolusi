@@ -1816,7 +1816,7 @@ export interface SalesPrices {
 }
 
 export interface SalesQuoteDownPayments {
-  entryId: string;
+  entryId: string | null;
   quoteId: string;
   storeId: string;
   tenantId: string;
