@@ -1787,7 +1787,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'money_account',
       entityId: id(0x64d),
       storeId: null,
-      payload: { kind: 'transfer', name: 'BRI pusat', active: true, storeIds: [] },
+      payload: {
+        kind: 'transfer',
+        name: 'BRI pusat',
+        active: true,
+        storeIds: [],
+        bank: { bank: 'BRI', number: '003201009876543', holder: 'Bolusi Cell' },
+      },
     },
     ...[
       { move: 0x64e, charge: 0x64f, type: 'money.bank_cash_taken' as const },

@@ -20,7 +20,7 @@ export type { SaleDraftKeeping, SellTo } from '../sale.js';
 export type { ExchangeStart } from '../sale-exchange.js';
 export { SALES_MODULE_ID } from '../constants.js';
 export { CustomersPage, type CustomersPageProps } from './CustomersPage.js';
-export type { PrinterKind } from '../receipt-actions.js';
+export type { PrinterKind } from '../paper-output.js';
 export { ReceiptPrintSettings } from './ReceiptPrintSettings.js';
 export { receiptPrinter } from '../receipt-printer.js';
 export { SalesHistoryPage, type SalesHistoryPageProps } from './SalesHistoryPage.js';

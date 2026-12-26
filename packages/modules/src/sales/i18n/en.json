@@ -282,7 +282,9 @@
     "phoneInvalid": "Check this phone number, for example 0812 3456 7890.",
     "sameNumber": "This number belongs to {name}.",
     "save": "Save and pick",
-    "pickHolder": "Pick {name}"
+    "pickHolder": "Pick {name}",
+    "openHolder": "Open {name}",
+    "added": "Customer added."
   },
   "held": {
     "open": "Held carts",
@@ -431,6 +433,9 @@
     "drawer": "Open the cash drawer on a cash sale",
     "drawerHint": "For a cash drawer connected to this receipt printer.",
     "drawerJob": "Open cash drawer",
+    "warranty": "Warranty until {date}",
+    "alone": "Print the receipt by itself",
+    "aloneHint": "The receipt prints as soon as the sale is saved.",
     "printerHint": "Sale receipts print on this thermal printer.",
     "failed": "The receipt did not print. Try again.",
     "printerGone": "{name} is no longer installed on this computer. Choose another receipt printer.",
@@ -457,7 +462,14 @@
     "bluetoothDialog": "Pick a printer to print a sample.",
     "printerSummary": "Bluetooth printer for sale receipts",
     "sampleSent": "Sample receipt sent to the printer.",
-    "testPrintShort": "Print sample"
+    "testPrintShort": "Print sample",
+    "returned": "Returned",
+    "reduced": "Reduced",
+    "bonPaid": "Credit paid {date} {method}",
+    "refunded": "Refunded {date} {method}",
+    "leftNow": "Still owed",
+    "returnedPieces": "Returned {count}",
+    "cancelled": "Cancelled"
   },
   "bon": {
     "title": "Bon",
@@ -469,8 +481,7 @@
     "raise": "An owner can raise the bon limit on the customer’s page.",
     "overdue": "Bon of {amount} is past due. A new bon can be given once it is paid.",
     "overdueAllowed": "Bon of {amount} is past due. A new bon will wait in To check.",
-    "payOld": "Settle bon",
-    "oldPaid": "Bon payment received."
+    "payOld": "Settle bon"
   },
   "history": {
     "bonOwed": "On bon {amount}",
@@ -479,6 +490,7 @@
     "today": "Today",
     "previousDay": "Previous",
     "nextDay": "Next",
+    "scan": "Scan the receipt barcode",
     "search": "Search item, customer, number",
     "noneToday": "No sales yet today.",
     "noneDay": "No sales on that day.",
@@ -811,6 +823,7 @@
     "line": "{what}: {amount}",
     "dueLine": "{what}: {amount}, due {date}",
     "total": "Total: {amount}",
+    "payTo": "Transfer to {account}",
     "thanks": "Thank you."
   },
   "approval": {
@@ -849,6 +862,17 @@
     "copyStore": "Store copy",
     "copyBuyer": "Buyer copy"
   },
+  "delivery": {
+    "print": "Print delivery note",
+    "printed": "Delivery note printed.",
+    "failed": "The delivery note did not print. Try again.",
+    "jobName": "Delivery note {number}",
+    "title": "DELIVERY NOTE",
+    "address": "Address",
+    "receivedBy": "Received by",
+    "carriedBy": "Carried by",
+    "sentBy": "Sent by"
+  },
   "deposit": {
     "label": "Deposit",
     "none": "None",
@@ -860,9 +884,23 @@
     "title": "Take a deposit",
     "amountHint": "Enter the amount left with the store.",
     "save": "Save deposit {amount}",
-    "saveEmpty": "Save deposit",
-    "taken": "Deposit of {amount} taken.",
-    "givenBack": "{amount} given back to the customer."
+    "saveEmpty": "Save deposit"
+  },
+  "proof": {
+    "title": {
+      "depositTaken": "Deposit received",
+      "depositBack": "Deposit given back",
+      "debtPaid": "Payment received"
+    },
+    "message": {
+      "depositTaken": "We received your deposit at {store}: {amount}",
+      "depositBack": "We gave back your deposit at {store}: {amount}",
+      "debtPaid": "We received your payment at {store}: {amount}"
+    },
+    "owed": "Still owed",
+    "done": "Done",
+    "balance": "Deposit balance",
+    "paidBy": "Paid by {method}"
   },
   "refused": {
     "sale": "Sale {number} · {amount}",
@@ -1061,5 +1099,17 @@
     "discard": "This KTP is not saved yet.",
     "photoUnavailable": "The photo cannot be opened yet",
     "photoMismatch": "The photo does not match its record"
+  },
+  "pdf": {
+    "quote": {
+      "shared": "Send PDF",
+      "saved": "Save PDF"
+    },
+    "invoice": {
+      "shared": "Send invoice PDF",
+      "saved": "Save invoice PDF"
+    },
+    "done": "PDF saved in the Downloads folder. Attach it in WhatsApp.",
+    "failed": "The PDF could not be made. Try again."
   }
 }

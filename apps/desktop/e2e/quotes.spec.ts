@@ -2,7 +2,7 @@
 // it and opens it beside the table, turns it into a sale at the quoted prices, and withdraws
 // another with a reason. Each step is checked against the layout rules at the counter sizes.
 // Screenshots go to e2e/artifacts/quotes/.
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -97,6 +97,26 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.cart.quoteSaved')).toContainText(
       'Penawaran disimpan',
     );
+    // Its PDF lands in Unduhan, to attach in WhatsApp.
+    const downloads = mkdtempSync(path.join(tmpdir(), 'bolusi-downloads-'));
+    await app.evaluate(({ app: electronApp, session }, folder) => {
+      electronApp.setPath('downloads', folder);
+      session.defaultSession.once('will-download', (_event, item) => {
+        item.once('done', () => {
+          (globalThis as { savedPdf?: string }).savedPdf = item.getSavePath();
+        });
+      });
+    }, downloads);
+    await page.getByTestId('sales.desk.sell.cart.pdf').click();
+    await expect(page.getByText('PDF disimpan di folder Unduhan.')).toBeVisible();
+    const saved = (): Promise<string> =>
+      app.evaluate(() => (globalThis as { savedPdf?: string }).savedPdf ?? '');
+    await expect.poll(saved).toMatch(/Penawaran .*\.pdf$/);
+    expect(
+      readFileSync(await saved())
+        .subarray(0, 5)
+        .toString(),
+    ).toBe('%PDF-');
     await check(`saved-${size}`);
     await page.getByTestId('sales.desk.sell.cart.new').click();
 

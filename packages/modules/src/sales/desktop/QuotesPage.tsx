@@ -24,6 +24,7 @@ import {
   Ban,
   Clock,
   Ellipsis,
+  FileDown,
   FileText,
   Link,
   Printer,
@@ -62,7 +63,7 @@ import {
   quoteShortItems,
 } from '../quote-list.js';
 import type { QuoteDetail, QuoteRow } from '../quotes.js';
-import type { PrinterKind } from '../receipt-actions.js';
+import type { PrinterKind } from '../paper-output.js';
 import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
 import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
 import { SALES_DOCUMENT_KIND } from '../constants.js';
@@ -602,6 +603,21 @@ export function QuoteButtons({
           data-testid={`${id}.send`}
         />
       </div>
+      {view.pdf === null ? null : (
+        <div className="flex">
+          <Button
+            edge="start"
+            label={view.pdf.label}
+            icon={FileDown}
+            variant="text"
+            size="sm"
+            onClick={view.pdf.make}
+            busy={view.pdf.busy}
+            disabled={view.quote === null}
+            data-testid={`${id}.pdf`}
+          />
+        </div>
+      )}
       {problem !== null ? (
         <div data-testid={`${id}.problem`}>
           <Banner

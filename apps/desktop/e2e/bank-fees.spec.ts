@@ -101,6 +101,18 @@ for (const [width, height] of [
     await fee.scrollIntoViewIfNeeded();
     await check(`edc-typed-${size}`);
     await page.getByTestId('money.desk.methodForm.submit').click();
+    // A transfer keeps the bank account customers pay into, all three parts or none.
+    await list.getByText('Transfer BRI').click();
+    const bank = 'money.desk.methodForm.bank';
+    await page.getByTestId(`${bank}.holder`).fill('');
+    await page.getByTestId('money.desk.methodForm.submit').click();
+    await expect(page.getByText('Isi nama pemilik rekening.')).toBeVisible();
+    await page.getByTestId(bank).scrollIntoViewIfNeeded();
+    await check(`transfer-bank-${size}`);
+    await page.getByTestId(`${bank}.holder`).fill('Bolusi Cell Sorong');
+    await page.getByTestId('money.desk.methodForm.submit').click();
+    await expect(list).toContainText('a.n. Bolusi Cell Sorong');
+    await check(`transfer-saved-${size}`);
     await expect(list).toContainText('Biaya bank 1,5%');
     await check(`methods-saved-${size}`);
   });

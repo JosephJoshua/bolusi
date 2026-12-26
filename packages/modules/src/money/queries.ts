@@ -70,7 +70,7 @@ import {
   depositHeld,
   depositLeft,
 } from './rules.js';
-import { zAccountRef } from './operations.js';
+import { zAccountRef, type BankAccount } from './operations.js';
 import type { MoneyDatabase } from './schema.js';
 import { aiDraftedIds } from '../shared/ai-drafted.js';
 import { customerRecords, underKept } from '../shared/same-customer.js';
@@ -93,6 +93,8 @@ export interface PaymentAccountRow {
   readonly central: boolean;
   /** Central accounts: the stores that use it, empty for every store. */
   readonly storeIds: readonly string[];
+  /** Transfer methods: the bank account a customer pays into; absent while not filled in. */
+  readonly bank?: BankAccount | undefined;
 }
 
 export const paymentAccountsInput = z
@@ -130,6 +132,7 @@ export async function paymentAccountsHandler(
       active: Number(row.active) === 1,
       central: row.storeId === null,
       storeIds: row.storeId === null ? centralStoreIds(row.storeIdsJson) : [],
+      ...(row.bankJson === null ? {} : { bank: JSON.parse(row.bankJson) as BankAccount }),
     }))
     // Own accounts are this store's by the query; central ones only where they are shared.
     .filter(
@@ -1601,6 +1604,26 @@ async function paymentChecksHandler(
     )
     .orderBy('createdAt', 'asc')
     .orderBy('id', 'asc');
+  // The store's own QRIS is checked a day at a time (`qrisDays`): here only one found missing.
+  if (input.between === undefined && (input.open || input.matchedSince !== undefined)) {
+    query = query.where((eb) =>
+      eb.or([
+        eb('checkedOutcome', '=', 'missing'),
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('moneyAccounts as q')
+              .select('q.id')
+              .whereRef('q.tenantId', '=', 'moneyEntries.tenantId')
+              .where('q.kind', '=', 'qris')
+              .where(
+                sql<boolean>`'account:' || ${sql.ref('q.id')} = ${sql.ref('moneyEntries.account')}`,
+              ),
+          ),
+        ),
+      ]),
+    );
+  }
   if (input.matchedSince !== undefined) {
     query = query
       .where('checkedOutcome', '=', 'matched')

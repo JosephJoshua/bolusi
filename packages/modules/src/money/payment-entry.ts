@@ -101,6 +101,33 @@ const NO_QR_ACCOUNTS: ReadonlySet<string> = new Set();
  */
 export const LARGEST_NOTE = 100_000;
 
+const NOTES = [10_000, 20_000, 50_000, LARGEST_NOTE] as const;
+
+/** What a customer most likely hands over for `amount`, in one press; the exact amount first. */
+export interface CashShortcut {
+  /** The digits it fills in. */
+  readonly tendered: string;
+  readonly label: string;
+}
+
+/**
+ * "Uang pas", then the notes over the amount: the single notes that cover it, or the next whole
+ * 50.000 and 100.000 for a bill above the largest note.
+ */
+export function cashShortcuts(amount: number): readonly CashShortcut[] {
+  if (amount <= 0) return [];
+  const over =
+    amount < LARGEST_NOTE
+      ? NOTES.filter((note) => note > amount).slice(0, 3)
+      : [...new Set([50_000, LARGEST_NOTE].map((note) => Math.ceil(amount / note) * note))].filter(
+          (sum) => sum > amount,
+        );
+  return [
+    { tendered: String(amount), label: tm('money.pay.exact') },
+    ...over.map((sum) => ({ tendered: String(sum), label: formatNumber(sum) })),
+  ];
+}
+
 /** Whether the change on a cash line is big enough that the counter should check what was typed. */
 export function changeLooksWrong(tendered: number, amount: number): boolean {
   return tendered - amount >= LARGEST_NOTE;

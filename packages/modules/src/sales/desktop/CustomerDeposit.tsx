@@ -8,20 +8,20 @@ import { useMemo, useState } from 'react';
 import { depositDocument } from '../../money/constants.js';
 import { RefundDialog } from '../../money/desktop/KasDialogs.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
+import type { MoneyDone } from '../../money/receive-debt.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { useCustomerMoneyRuntime } from '../customer-owed.js';
 import { useDepositTake } from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
 import { KtpDialog, KtpLine } from './CustomerKtp.js';
+import { ProofDialog } from './ProofDialog.js';
 
 interface DepositDialogProps {
   readonly customer: { readonly id: string; readonly name: string };
   /** What is left of their deposit. */
   readonly left: number;
   readonly onClose: () => void;
-  /** With the amount taken or given back, for the done note. */
-  readonly onDone: (amount: number) => void;
 }
 
 const testId = 'sales.desk.deposit';
@@ -46,10 +46,16 @@ export function DepositDialog({
   );
 }
 
-function TakeDialog({ customer, onClose, onDone }: DepositDialogProps): React.JSX.Element {
-  const form = useDepositTake(customer.id, onDone);
+function TakeDialog({ customer, onClose }: DepositDialogProps): React.JSX.Element {
+  const [taken, setTaken] = useState<MoneyDone | null>(null);
+  const form = useDepositTake(customer.id, setTaken);
   // In place of the deposit being filled in, which is there again after it.
   const [readingKtp, setReadingKtp] = useState(false);
+  if (taken !== null) {
+    return (
+      <ProofDialog kind="depositTaken" done={taken} customerId={customer.id} onClose={onClose} />
+    );
+  }
   if (readingKtp) {
     return (
       <KtpDialog
@@ -101,15 +107,23 @@ function TakeDialog({ customer, onClose, onDone }: DepositDialogProps): React.JS
   );
 }
 
-function BackDialog({ customer, onClose, onDone }: DepositDialogProps): React.JSX.Element {
+function BackDialog({ customer, onClose }: DepositDialogProps): React.JSX.Element {
+  const [given, setGiven] = useState<MoneyDone | null>(null);
   const target = useMemo(
     () => ({ document: depositDocument(customer.id), customer: customer.name }),
     [customer.id, customer.name],
   );
+  if (given !== null) {
+    return (
+      <ProofDialog kind="depositBack" done={given} customerId={customer.id} onClose={onClose} />
+    );
+  }
   return (
     <RefundDialog
       target={target}
-      onDone={(amount) => onDone(amount)}
+      onDone={(_amount, entryIds) =>
+        setGiven({ documents: [target.document], entryIds, qr: [], at: Date.now() })
+      }
       onAsked={onClose}
       onClose={onClose}
     />

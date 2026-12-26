@@ -64,6 +64,7 @@ import { useXenditMethods } from '../qris-hooks.js';
 import type { DrawerRow, PaymentAccountRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 
+import { BankSection } from './BankSection.js';
 import { FeeSection } from './FeeSection.js';
 import { QrisConnectSection } from './QrisConnect.js';
 
@@ -436,6 +437,7 @@ export function PaymentMethodForm({
             )}
           </View>
         ) : null}
+        <BankSection form={form.bank} testID={`${testID}.bank`} />
         <FeeSection
           form={form.fee}
           xendit={xendit !== null && xendit.connection !== null}
