@@ -173,9 +173,9 @@ describe('text-mode layout', () => {
   it('never parts the totals across two forms, wherever the page ends', () => {
     const totals = ['Total', 'Sudah dibayar', 'Sisa bayar'];
     let long = 0;
-    for (let items = 10; items < 60; items += 1) {
+    for (let items = 20; items < 60; items += 1) {
       const pages = textRows(
-        PAPER_PRESETS.continuous_half,
+        PAPER_PRESETS.continuous_full,
         sampleDoc({
           blocks: [
             {
@@ -186,6 +186,7 @@ describe('text-mode layout', () => {
               })),
               totals: totals.map((label) => ({ label, amount: 'Rp 950.000' })),
             },
+            ...Array.from({ length: 40 }, () => ({ kind: 'paragraph' as const, text: 'Garansi' })),
           ],
           aside: [],
         }),
@@ -194,6 +195,7 @@ describe('text-mode layout', () => {
       const at = totals.map((label) =>
         pages.findIndex((rows) => rows.some((r) => r.includes(`${label} `))),
       );
+      expect(at, `${items} items`).not.toContain(-1);
       expect(new Set(at).size, `${items} items`).toBe(1);
     }
     expect(long).toBeGreaterThan(20);
