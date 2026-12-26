@@ -320,6 +320,15 @@ export function createAiRouter(deps: ServerDeps) {
 
     // Asked twice at once (two devices, a tap repeated), it is read and paid for once.
     const key = `${tenantId}:${reader.kind}:${mediaId}`;
+    const others = beingRead.get(key);
+    if (others !== undefined) {
+      try {
+        return c.json(reader.res.parse(await others));
+      } catch (error) {
+        // The limit reached was that asker's own, which says nothing about this one's.
+        if (!(error instanceof ApiError && error.code === 'AI_BUDGET_USED')) throw error;
+      }
+    }
     const running = beingRead.get(key) ?? readNow().finally(() => beingRead.delete(key));
     beingRead.set(key, running);
     return c.json(reader.res.parse(await running));

@@ -594,6 +594,7 @@ export function ChatRoom({
               showsVerticalScrollIndicator={false}
               // Where it does not all fit, its end is on show: the field's last line and its button.
               onContentSizeChange={() => writing.current?.scrollToEnd({ animated: false })}
+              onLayout={() => writing.current?.scrollToEnd({ animated: false })}
               testID="chat-writing"
             >
               {room.photos.length === 0 || loadPhoto === undefined ? null : (

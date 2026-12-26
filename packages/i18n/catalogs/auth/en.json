@@ -1262,10 +1262,10 @@
       }
     },
     "newerDraft": "Update the app to open this form.",
-    "dropped": "Not used.",
+    "dropped": "Cancelled.",
     "drop": "Never mind",
-    "dropConfirm": "Not using this after all?",
-    "dropConfirmBody": "After that, it can no longer be used.",
+    "dropConfirm": "Cancel what was prepared?",
+    "dropConfirmBody": "Once cancelled, it can no longer be opened.",
     "dropFailed": {
       "offline": "No internet. This has not been cancelled.",
       "failed": "This has not been cancelled. Try again."

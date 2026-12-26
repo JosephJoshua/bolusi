@@ -922,7 +922,7 @@
     "savedTitle": "Pesanan {number}",
     "noSupplier": "Supplier belum dipilih",
     "line": "{qty} × {name}",
-    "unmatched": "Belum jelas barangnya, tidak ikut dipesan:",
+    "unmatched": "Barang belum jelas, tidak ikut dipesan:",
     "finish": "Tambah di Belanja",
     "placed": "Tercatat",
     "kept": "Disimpan sebagai draf",

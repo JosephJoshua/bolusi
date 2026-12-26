@@ -264,16 +264,21 @@ test('without internet Tanya AI offers no microphone', async ({ page }) => {
   await shoot(page, 'assistant-offline');
 });
 
-test('Tanya AI keeps its send button in sight with a photo waiting and the keyboard up', async ({
+test('Tanya AI keeps its send button in sight with photos waiting and the keyboard up', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 360, height: 360 });
   await page.goto('/?screen=assistant&state=ready');
   // The app has the whole window, as on a phone: the harness's own strip is taken out.
   await page.addStyleTag({ content: '[data-testid="rnw-approx-label"] { display: none }' });
-  await tap(page, 'assistant-composer.attach');
-  await tap(page, 'assistant-photo-source-file');
+  for (const source of ['file', 'document', 'document']) {
+    await tap(page, 'assistant-composer.attach');
+    await tap(page, `assistant-photo-source-${source}`);
+  }
+  await expect(page.getByTestId('assistant-composer.attach')).toHaveCount(0);
   await page.getByTestId('assistant-composer.field').first().fill('Ini nota apa?\nCek harganya');
-  await expect(page.getByTestId('assistant-staged-open-0').first()).toBeAttached();
+  await page.setViewportSize({ width: 360, height: 360 });
+  await expect(page.getByTestId('assistant-composer.send').first()).toBeInViewport({ ratio: 1 });
+  // Staged with the keyboard already up as well.
+  await page.getByTestId('assistant-staged-file-remove-1').click();
   await expect(page.getByTestId('assistant-composer.send').first()).toBeInViewport({ ratio: 1 });
 });

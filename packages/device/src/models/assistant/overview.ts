@@ -95,6 +95,15 @@ function placeOf(card: OverviewCard): CardPlace | null {
   }
 }
 
+/** Names as one says them: "A, B dan C". */
+const spoken = (names: readonly string[]): string =>
+  names.length < 2
+    ? (names[0] ?? '')
+    : t('auth.overview.profit.and', {
+        first: names.slice(0, -1).join(', '),
+        last: names[names.length - 1]!,
+      });
+
 /**
  * The parts with no buy price, most pieces first as the server lists them; a folded row ("Lainnya")
  * counts toward `more` with the ones past the first few.
@@ -114,17 +123,11 @@ function unpricedOf(
     ...parts.map((part) => part.name),
     ...(more > 0 ? [t('auth.overview.profit.more', { count: more })] : []),
   ];
-  const list =
-    names.length < 2
-      ? (names[0] ?? '')
-      : t('auth.overview.profit.and', {
-          first: names.slice(0, -1).join(', '),
-          last: names[names.length - 1]!,
-        });
+  const list = spoken(names);
   const note = opens
     ? null
     : elsewhere.length > 0
-      ? t('auth.overview.profit.at', { stores: elsewhere.join(', '), parts: list })
+      ? t('auth.overview.profit.at', { stores: spoken(elsewhere), parts: list })
       : home === null
         ? t('auth.overview.profit.named', { parts: list })
         : t('auth.overview.profit.pick', { store: home, parts: list });

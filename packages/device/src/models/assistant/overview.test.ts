@@ -287,7 +287,7 @@ test('unpriced parts counted only in another store name that store, not this dev
   expect(
     overviewModel(here, 'month').cards.find((card) => card.id === 'profit')!.unpriced?.note,
   ).toBe(
-    'Harga beli LCD iPhone 11 dan Konektor cas Type-C diisi dari perangkat Toko Abepura, Toko Sorong Kota.',
+    'Harga beli LCD iPhone 11 dan Konektor cas Type-C diisi dari perangkat Toko Abepura dan Toko Sorong Kota.',
   );
   const own = {
     ...res,

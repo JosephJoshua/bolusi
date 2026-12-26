@@ -1262,10 +1262,10 @@
       }
     },
     "newerDraft": "Perbarui aplikasi untuk membuka formulir ini.",
-    "dropped": "Tidak jadi digunakan.",
+    "dropped": "Dibatalkan.",
     "drop": "Tidak jadi",
-    "dropConfirm": "Tidak jadi menggunakan ini?",
-    "dropConfirmBody": "Setelah itu, ini tidak bisa digunakan lagi.",
+    "dropConfirm": "Batalkan yang sudah disiapkan ini?",
+    "dropConfirmBody": "Setelah dibatalkan, ini tidak bisa dibuka lagi.",
     "dropFailed": {
       "offline": "Tidak ada internet. Ini belum dibatalkan.",
       "failed": "Ini belum dibatalkan. Coba lagi."

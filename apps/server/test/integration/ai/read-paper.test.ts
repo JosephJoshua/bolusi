@@ -178,6 +178,36 @@ test('a photo asked about twice at once is read and paid for once', async () => 
   expect(calls.filter((call) => call.feature === 'scan')).toHaveLength(1);
 });
 
+test("one person's used-up limit does not refuse another asking about the same photo", async () => {
+  const { p, storeA, device, manager } = await setup();
+  const other = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'N',
+    storeIds: [storeA],
+    roleKeys: ['manager'],
+  });
+  const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);
+  let refuse = (_error: Error): void => undefined;
+  const started = new Promise<void>((begun) => {
+    answer = () => {
+      answer = () => Promise.resolve(READING);
+      begun();
+      return new Promise((_done, fail) => {
+        refuse = fail;
+      });
+    };
+  });
+  const first = read(device.token, manager, mediaId);
+  await started;
+  const second = read(device.token, other, mediaId);
+  // Long enough for the second to be waiting on the first.
+  await new Promise((later) => setTimeout(later, 300));
+  expect(calls).toHaveLength(1);
+  refuse(new AiBudgetError('user', manager));
+  expect((await first).status).toBe(409);
+  expect((await second).status).toBe(200);
+});
+
 test('a doubtful nota is read once more by the stronger model, and the clearer reading is kept', async () => {
   const { p, storeA, device, manager } = await setup();
   const clear: NotaReading = {

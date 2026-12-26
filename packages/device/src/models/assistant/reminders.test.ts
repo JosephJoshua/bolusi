@@ -138,7 +138,7 @@ describe('the card under an answer', () => {
     expect(reminderCard(draft, on, 'corrected', NOW).outcome?.tone).toBe('success');
     expect(reminderCard(draft, null, 'dropped', NOW)).toMatchObject({
       action: null,
-      outcome: { said: 'Tidak jadi digunakan.' },
+      outcome: { said: 'Dibatalkan.' },
     });
     const past: ReminderDraft = { ...draft, when: { on: 'once', day: '2026-12-21', at: '08:00' } };
     expect(reminderCard(past, null, undefined, NOW)).toMatchObject({
