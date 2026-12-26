@@ -7,7 +7,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
 import { categoryProblem, type CategoryField } from '../src/inventory/categories.js';
-import { itemDetails } from '../src/inventory/queries.js';
+import { movedDetails, losingValues, sameStockedField } from '../src/inventory/item-bulk.js';
+import { itemDetails, type CategoryRow, type ItemDetailRow } from '../src/inventory/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -271,6 +272,94 @@ describe('the category’s stocked field', () => {
       h.ownerId,
     );
     await h.runInventory('editCategory', { ...plain, name: 'Case' }, h.ownerId);
+  });
+});
+
+describe('moving a product to another category', () => {
+  /** The other category has its own field ids: only its label says it is the same field. */
+  const FLIP = {
+    name: 'Flip cover',
+    isPart: false,
+    fields: [
+      { id: 'tipe', label: 'HP', kind: 'phones', options: [] },
+      { id: 'c', label: 'warna', kind: 'one', options: [], stocked: true },
+    ],
+    nameFormat: 'Flip cover {HP} {warna}',
+  };
+  const read = async (h: RepairHarness, itemId: string) =>
+    (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0] as unknown as ItemDetailRow;
+  const move = (h: RepairHarness, items: readonly ItemDetailRow[], target: CategoryRow) =>
+    h.runInventory(
+      'moveOptions',
+      {
+        categoryId: target.id,
+        options: items.map((item) => {
+          const { name, nameAuto, code, barcode, values, tags, fits } = movedDetails(item, target);
+          return {
+            name,
+            nameAuto,
+            code,
+            barcode,
+            values,
+            tags,
+            fits,
+            itemId: item.id,
+            archived: item.archived,
+          };
+        }),
+      },
+      h.ownerId,
+    );
+
+  test('its options go together, each the colour it was, at the product’s price', async () => {
+    const { h, option } = await setup(74);
+    const ids = [await option('Hitam'), await option('Biru')];
+    await h.sales(
+      'setPrices',
+      { itemId: PRODUCT, prices: [{ categoryId: h.tenantId, price: 50_000 }] },
+      h.ownerId,
+    );
+    const { categoryId } = (await h.runInventory('addCategory', FLIP, h.ownerId)) as {
+      categoryId: string;
+    };
+    const target = (await h.queryInventory('listCategories', {}, h.ownerId)).rows.find(
+      (row) => row['id'] === categoryId,
+    ) as unknown as CategoryRow;
+    const before = await Promise.all(ids.map((id) => read(h, id)));
+    expect(before.every((item) => sameStockedField(item, target))).toBe(true);
+    expect(losingValues(before, target)).toBe(0);
+
+    await move(h, before, target);
+    const after = await Promise.all(ids.map((id) => read(h, id)));
+    expect(after.map((item) => [item.name, item.productId, item.categoryId, item.values])).toEqual([
+      ['Flip cover Apple iPhone 13 Hitam', PRODUCT, categoryId, { c: ['Hitam'] }],
+      ['Flip cover Apple iPhone 13 Biru', PRODUCT, categoryId, { c: ['Biru'] }],
+    ]);
+    const prices = (await h.salesQuery('itemPrices', { itemIds: ids }, h.ownerId)).rows as {
+      prices: { price: number }[];
+    }[];
+    expect(prices.map((row) => row.prices[0]!.price)).toEqual([50_000, 50_000]);
+
+    // Batalkan: the same way back.
+    await move(h, after, before[0]!.category!);
+    expect((await Promise.all(ids.map((id) => read(h, id)))).map(itemDetails)).toEqual(
+      before.map(itemDetails),
+    );
+  });
+
+  test('a category without that field cannot keep them apart', async () => {
+    const { h, option } = await setup(75);
+    const item = await read(h, await option('Hitam'));
+    const plain = { ...item.category!, id: 'plain', fields: [] };
+    expect(sameStockedField(item, plain)).toBe(false);
+    expect(sameStockedField(item, null)).toBe(false);
+  });
+
+  test('items of different products are never moved as one', async () => {
+    const { h, option } = await setup(76);
+    const one = await read(h, await option('Hitam'));
+    const other = await read(h, await option('Biru', null));
+    await expect(move(h, [one, other], one.category!)).rejects.toBeInstanceOf(DomainError);
   });
 });
 

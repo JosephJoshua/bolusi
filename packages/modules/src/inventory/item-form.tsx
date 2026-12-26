@@ -120,6 +120,8 @@ export interface ItemForm {
   readonly canAutoName: boolean;
   /** An item of this name is on the list already: its stock would then stand in two places. */
   readonly nameNote: string | null;
+  /** A save waits for a yes to a second item of that name: the next one goes on. */
+  readonly asksName: boolean;
   /**
    * The barcode is already another item's (not an option of the same product): a scan at Jual then
    * lists both instead of adding one. A note, not a refusal: some goods share a factory code.
@@ -315,9 +317,25 @@ export function useItemForm({
     (row) => row.id !== part?.id && row.id !== addedRef.current?.itemId,
   );
 
+  // Asked once for a name: the same one saved again is meant.
+  const nameKeys = newNames.map(valueKey).join('\u0000');
+  const [askedNames, setAskedNames] = useState<string | null>(null);
+  const keepsName = part !== undefined && valueKey(part.name) === valueKey(name);
+  const nameTaken = async (): Promise<boolean> => {
+    const users = await runtime
+      .query('sameItems', { names: newNames, barcodes: [] })
+      .then((page) => page.rows)
+      .catch(() => []);
+    return users.some((row) => row.id !== part?.id && row.id !== addedRef.current?.itemId);
+  };
+
   const save: ItemForm['save'] = async (another) => {
     setTried(true);
     if (nameMissing || optionsMissing) return undefined;
+    if (!keepsName && askedNames !== nameKeys && (await nameTaken())) {
+      setAskedNames(nameKeys);
+      return undefined;
+    }
     const details = {
       name: autoName ? '' : draft.name,
       nameAuto: autoName,
@@ -349,6 +367,7 @@ export function useItemForm({
         setBase(next);
         setOptionStocks({});
         setTried(false);
+        setAskedNames(null);
       }
       return { itemId: added[0]!, name: names };
     }
@@ -385,6 +404,7 @@ export function useItemForm({
       setBase(next);
       setStock(0);
       setTried(false);
+      setAskedNames(null);
     }
     return { itemId: result.itemId, name };
   };
@@ -425,6 +445,7 @@ export function useItemForm({
     canAutoName,
     nameNote:
       sameName === undefined ? null : ti('inventory.form.nameUsed', { name: sameName.name }),
+    asksName: askedNames === nameKeys && sameName !== undefined,
     barcodeNote,
     usedValues: (facet) => facets.filter((row) => row.facet === facet).map((row) => row.value),
     // Values of the old category's fields go; a typed name stays typed, also one typed before any

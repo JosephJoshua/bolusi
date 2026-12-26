@@ -7,7 +7,6 @@ import { amountDigits, formatMoney } from '@bolusi/i18n';
 import {
   Banner,
   ListRow,
-  QuantityStepper,
   Rows,
   SegmentedControl,
   Text,
@@ -20,9 +19,10 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
+import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -219,7 +219,6 @@ export function ReturnForm({
                     max={Math.max(1, returnLineMax(line))}
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
-                    limitLabel={limitText}
                     caption={
                       held === 0
                         ? tp('purchasing.return.form.noneHere')
@@ -568,7 +567,6 @@ export function SettleReturnStep({
                 max={line.open}
                 decreaseLabel={tp('purchasing.form.decrease')}
                 increaseLabel={tp('purchasing.form.increase')}
-                limitLabel={limitText}
                 caption={tp('purchasing.return.settle.open', { count: line.open })}
                 testID={`${testID}.line.${line.itemId}.qty`}
               />

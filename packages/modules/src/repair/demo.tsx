@@ -3767,7 +3767,7 @@ export function demoRepairRuntime(
     capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
     photoUri: placeholderUri,
     takePrices: (prices) => salesDemo?.takePrices(prices),
-    priceSet: (id, categoryId, own) => salesDemo?.priceSet(id, categoryId, own) ?? null,
+    productPrices: (productId, own) => salesDemo?.productPrices(productId, own) ?? [],
     priced: (itemId) => salesDemo?.priced(itemId) ?? true,
     waited: () => ({
       tickets: [...tickets]

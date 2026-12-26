@@ -102,8 +102,9 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'notConsignedHere',
   ] as const,
   // A draft names a part archived since it was written: the order itself stays valid. A supplier's
-  // name is taken: two devices offline may still each add it.
-  ['partArchived', 'supplierNameUsed'] as const,
+  // name is taken: two devices offline may still each add it. A payment's credit was given back: a
+  // refund recorded offline meanwhile leaves the bills owing it again (payments/balances.ts).
+  ['partArchived', 'supplierNameUsed', 'paymentRefunded'] as const,
 );
 const { refuse } = PURCHASING_REFUSALS;
 

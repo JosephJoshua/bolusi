@@ -7,11 +7,11 @@
  * pressing Simpan twice never saves a 0 nobody counted: none is said with "Tidak ada (0)". Blind: it
  * never shows what the store should have.
  */
-import { Chip, QuantityStepper, SwitchRow, Text, TextButton, color, space, type } from '@bolusi/ui';
+import { Chip, SwitchRow, Text, TextButton, color, space, type } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { limitText } from '../../../screen-kit/index.js';
+import { QuantityStepper } from '../../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { MAX_TYPED_COUNT } from '../../constants.js';
 import { ti } from '../../i18n.js';
@@ -136,7 +136,6 @@ export function CountStep({
           max={MAX_TYPED_COUNT}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
-          limitLabel={limitText}
           testID={`${testID}.qty`}
         />
       </View>
@@ -175,7 +174,6 @@ export function CountStep({
             max={MAX_TYPED_COUNT}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
-            limitLabel={limitText}
             caption={ti('inventory.opname.count.rusakHint')}
             testID={`${testID}.rusak`}
           />

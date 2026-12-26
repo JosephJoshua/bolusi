@@ -201,7 +201,7 @@ describe('voiding a delivery', () => {
     ]);
     expect(standingReceipts(both, manager)).toEqual([]);
 
-    // 7 on the shelf counted down to 2: the newest delivery's 3 cannot all leave, the first's 2 can.
+    // 7 on the shelf counted down to 2, after both came in: pieces of either may be the missing ones.
     await h.runInventory(
       'countStock',
       { counts: [{ itemId: lcd, counted: 2 }], note: 'Pecah' },
@@ -210,19 +210,10 @@ describe('voiding a delivery', () => {
     const counted = await order(h, orderId);
     expect(counted.receipts.map((r) => [r.id, r.reversible])).toEqual([
       [receiptId, false],
-      [firstReceipt, true],
+      [firstReceipt, false],
     ]);
+    // Both still stand, and their page says why they cannot be voided.
     expect(standingReceipts(counted, owner).map((r) => r.id)).toEqual([receiptId, firstReceipt]);
-    await h.purchasing(
-      'voidReceipt',
-      { orderId, receiptId: firstReceipt, reason: 'Salah catat' },
-      h.storeOwnerId,
-    );
-    expect(await onHand(h, lcd)).toBe(0);
-    // The other still stands, and its page says why it cannot be voided.
-    expect(standingReceipts(await order(h, orderId), owner)).toMatchObject([
-      { id: receiptId, reversible: false },
-    ]);
   });
 
   test('refused once its parts moved on: reversing would leave stock below zero', async () => {
@@ -244,6 +235,75 @@ describe('voiding a delivery', () => {
       'inventory.refusal.stockMovedOn',
     );
     expect(await onHand(h, lcd)).toBe(1);
+  });
+
+  test('refused once a count found its pieces missing, though as many are in stock', async () => {
+    const h = await harness(7811);
+    const { lcd, orderId, firstReceipt } = await received(h);
+    const voidFirst = () =>
+      h.purchasing(
+        'voidReceipt',
+        { orderId, receiptId: firstReceipt, reason: 'Tidak pernah datang' },
+        h.storeOwnerId,
+      );
+    const reversible = async () =>
+      (await order(h, orderId)).receipts.find((r) => r.id === firstReceipt)!.reversible;
+    const count = (counted: number) =>
+      h.runInventory(
+        'countStock',
+        { counts: [{ itemId: lcd, counted }], note: 'Dihitung' },
+        h.storeOwnerId,
+      );
+    // The app says 4, but the delivery never came: a count finds the 2 there were.
+    await count(2);
+    expect(await reversible()).toBe(false);
+    await expectRefused(voidFirst(), 'VALIDATION_FAILED', 'inventory.refusal.stockMovedOn');
+    expect(await onHand(h, lcd)).toBe(2);
+    // Found again: the count says all 4 are there, so the delivery may be voided.
+    await count(4);
+    expect(await reversible()).toBe(true);
+    await voidFirst();
+    expect(await onHand(h, lcd)).toBe(2);
+  });
+
+  test('an open opname’s count holds a delivery only when made after it, and lower', async () => {
+    const h = await harness(7812);
+    const { lcd, orderId, firstReceipt } = await received(h);
+    const { opnameId } = (await h.runInventory(
+      'startOpname',
+      { categoryIds: null, note: null },
+      h.storeOwnerId,
+    )) as { opnameId: string };
+    const count = (counted: number) =>
+      h.runInventory(
+        'countOpname',
+        { opnameId, sheetId: null, counts: [{ itemId: lcd, counted }] },
+        h.managerId,
+      );
+    const reversible = async (id: string) =>
+      (await order(h, orderId)).receipts.find((r) => r.id === id)!.reversible;
+    // All 4 are there.
+    await count(4);
+    expect(await reversible(firstReceipt)).toBe(true);
+    // Counted at 2: approving would take the other 2 off, so voiding may not as well.
+    await count(2);
+    expect(await reversible(firstReceipt)).toBe(false);
+    await expectRefused(
+      h.purchasing(
+        'voidReceipt',
+        { orderId, receiptId: firstReceipt, reason: 'Salah catat' },
+        h.storeOwnerId,
+      ),
+      'VALIDATION_FAILED',
+      'inventory.refusal.stockMovedOn',
+    );
+    // One that comes in after the count is no part of it.
+    const { receiptId } = (await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 1, unitCost: 100_000 }] },
+      h.storeOwnerId,
+    )) as { receiptId: string };
+    expect(await reversible(receiptId)).toBe(true);
   });
 
   test('only an owner voids, and only once', async () => {

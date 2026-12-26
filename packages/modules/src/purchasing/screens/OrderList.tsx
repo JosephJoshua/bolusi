@@ -747,6 +747,9 @@ function GudangRow({
       details={account.owed > 0 ? null : gudangStandingText(account)}
       meta={wholeParts([
         `${tp('purchasing.gudang.received')} ${formatMoney(account.received)}`,
+        account.returned === 0
+          ? null
+          : `${tp('purchasing.gudang.returned')} ${formatMoney(account.returned)}`,
         `${tp('purchasing.gudang.paid')} ${formatMoney(account.paid)}`,
       ])}
       selected={false}

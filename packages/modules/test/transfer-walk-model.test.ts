@@ -59,8 +59,6 @@ const EXPECTED_REFUSALS = new Set([
   'inventory.stock_received: inventory.refusal.transferMismatch',
   // A report taken back while the owner decided on it, or the other way round: the first stands.
   'inventory.transfer_damage_withdrawn: inventory.refusal.damageDecided',
-  // Reported broken on a Kiriman cancelled meanwhile: the sender has its parts back on the shelf.
-  'inventory.transfer_damage_reported: inventory.refusal.transferCancelled',
   'inventory.stock_sent: inventory.refusal.transferMismatch',
 ]);
 

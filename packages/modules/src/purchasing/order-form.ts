@@ -366,6 +366,12 @@ export function receiveLines<L extends Pick<OrderLineRow, 'itemId' | 'name' | 'q
   };
 }
 
+/** Whether a count brings a part to twice what was ordered or more: more likely a slip than extras. */
+export const farOverOrdered = (
+  line: Pick<OrderLineRow, 'qty' | 'received' | 'returned'>,
+  count: number,
+): boolean => count > 0 && line.received - line.returned + count >= line.qty * 2;
+
 export function receiveHint(
   line: Pick<OrderLineRow, 'qty' | 'received'> & { readonly inPack?: ItemPack | null },
   count: number,

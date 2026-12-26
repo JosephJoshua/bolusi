@@ -113,6 +113,11 @@ export interface InvariantCheck {
    */
   readonly locks?: true;
   /**
+   * One flag waits per record, however many ops of one push trip the check. `fires` sees those of
+   * earlier pushes; the ones found in this push are written only after all its ops are looked at.
+   */
+  readonly onePerRecord?: true;
+  /**
    * The record the flag is about, when that is not the op's own entity (a part taken, flagged on
    * its servisan). Asked only after `fires`. `authors` names who may not mark it checked, when that
    * is not the op's author: the record it is about is someone else's.
@@ -421,6 +426,13 @@ async function collectPairs(
         check.entity === undefined
           ? { entityType: op.entityType, entityId: op.entityId }
           : await check.entity(db, op);
+      const { conflictKey } = check;
+      if (
+        check.onePerRecord === true &&
+        pairs.some((pair) => pair.conflictKey === conflictKey && pair.entityId === about.entityId)
+      ) {
+        continue;
+      }
 
       pairs.push({
         opAId: earlier,

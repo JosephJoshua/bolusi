@@ -23,6 +23,7 @@ import {
   damageByOwner,
   excessLines,
   lineState,
+  reportProgress,
   stillToCome,
   transferActions,
   transferStage,
@@ -287,6 +288,10 @@ export function demoTransfers(options: DemoTransfersOptions) {
   const detail = (t: DemoTransfer): TransferDetailRow => {
     const state = states(t);
     const nameOf = (itemId: string) => nameOn(t, itemId);
+    const progress = reportProgress(
+      t.damages.filter((d) => d.withdrawn === undefined),
+      state.lines,
+    );
     const newest = <T extends { at: number }>(rows: readonly T[]) =>
       [...rows].sort((a, b) => b.at - a.at);
     return {
@@ -329,20 +334,12 @@ export function demoTransfers(options: DemoTransfersOptions) {
         lines: d.lines.map((line) => ({ ...line, name: nameOf(line.itemId) })),
         withdrawnAt: d.withdrawn?.at ?? null,
         withdrawnByName: d.withdrawn?.by.name ?? null,
-        open: d.withdrawn === undefined && stillReported(state.lines, d.lines),
+        open: progress.get(d.id)?.open ?? false,
+        waits: progress.get(d.id)?.waits ?? false,
       })),
       can: transferActions(state),
     };
   };
-
-  /** Whether none of a report's pieces are decided yet. */
-  const stillReported = (
-    lines: readonly { readonly itemId: string; readonly broken: number }[],
-    reported: readonly { readonly itemId: string; readonly qty: number }[],
-  ): boolean =>
-    reported.every(
-      (line) => line.qty <= (lines.find((one) => one.itemId === line.itemId)?.broken ?? 0),
-    );
 
   const find = (transferId: unknown): DemoTransfer => {
     const t = transfers.find((one) => one.id === transferId);
@@ -351,9 +348,9 @@ export function demoTransfers(options: DemoTransfersOptions) {
   };
 
   /** As the rule: each part is on the list. */
-  const requireParts = (lines: readonly { itemId: string }[]): void => {
+  const requireParts = (lines: readonly { itemId: string }[], fromRusak = false): void => {
     for (const { itemId } of lines) {
-      if (item(itemId).archived) throw INVENTORY_REFUSALS.refuse('itemArchived');
+      if (!fromRusak && item(itemId).archived) throw INVENTORY_REFUSALS.refuse('itemArchived');
     }
   };
 
@@ -595,6 +592,12 @@ export function demoTransfers(options: DemoTransfersOptions) {
       },
     },
   ];
+  /** What the Kiriman that answered a request took along of a part; null when none did. */
+  const sentFor = (r: DemoRequest, itemId: string): number | null => {
+    const answer = transfers.find((t) => t.id === r.closed?.transferId);
+    if (answer === undefined) return null;
+    return states(answer).lines.find((line) => line.itemId === itemId)?.sent ?? 0;
+  };
   const requestRow = (r: DemoRequest): StockRequestRow => ({
     id: r.id,
     direction: r.asker === DEMO_STORE_ID ? 'out' : 'in',
@@ -602,6 +605,10 @@ export function demoTransfers(options: DemoTransfersOptions) {
     fromStoreId: r.asked,
     lineCount: r.lines.length,
     qty: r.lines.reduce((sum, line) => sum + line.qty, 0),
+    sentQty: r.lines.reduce<number | null>((sum, line) => {
+      const sent = sentFor(r, line.itemId);
+      return sent === null ? null : (sum ?? 0) + sent;
+    }, null),
     note: r.note,
     createdAt: r.at,
     createdByName: r.by.name,
@@ -617,6 +624,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
       ...line,
       name: item(line.itemId).name,
       onHand: options.onHand(line.itemId),
+      sentQty: sentFor(r, line.itemId),
     })),
   });
   const findRequest = (requestId: unknown, direction: 'in' | 'out'): DemoRequest => {
@@ -748,7 +756,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
         throw invalid('toStoreId', 'unknown');
       const lines = (input['lines'] as { itemId: string; qty: number }[]).filter((l) => l.qty > 0);
       if (lines.length === 0) throw invalid('lines', 'empty');
-      requireParts(lines);
+      requireParts(lines, input['place'] === 'rusak');
       for (const line of lines) options.stocked(line.itemId);
       const note = (input['note'] as string | null | undefined) ?? null;
       const place: StockPlace = input['place'] === 'rusak' ? 'rusak' : 'stock';
@@ -878,7 +886,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
       const t = find(input['transferId']);
       const report = t.damages.find((one) => one.id === input['damageId']);
       if (report === undefined || t.to !== DEMO_STORE_ID) throw invalid('damageId', 'unknown');
-      if (report.withdrawn !== undefined || !stillReported(states(t).lines, report.lines)) {
+      if (detail(t).damages.find((one) => one.id === report.id)?.open !== true) {
         throw INVENTORY_REFUSALS.refuse('damageDecided');
       }
       report.withdrawn = { at: clock(), by: who };

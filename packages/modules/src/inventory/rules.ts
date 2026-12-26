@@ -930,17 +930,97 @@ interface PlacedPieces {
 }
 
 /**
- * A receipt's parts can leave stock again only while they are all still there: the store held at
- * least as many when it was voided, and holds as many now (a take synced since counts too). Once
- * some were taken, counted down or sent on, reversing would leave stock below zero.
+ * How far counts since a record's parts came in lowered their place, net: a part counted down and
+ * found again counts nothing. An open stok opname's count is judged as its approval would apply it.
+ */
+async function countedDownSince(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
+  sourceId: string,
+  itemId: string,
+  place: StockPlace,
+  until: { readonly at: number; readonly id: string },
+): Promise<number> {
+  const storeId = op.storeId ?? '';
+  const rows = await db
+    .selectFrom('inventoryMovements')
+    .select(['id', 'kind', 'qty', 'place', 'fromPlace', 'counted', 'at', 'useId'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeId)
+    .where('itemId', '=', itemId)
+    .execute();
+  const after = (
+    a: { readonly at: number; readonly id: string | null },
+    b: { readonly at: number; readonly id: string | null },
+  ): boolean => a.at > b.at || (a.at === b.at && (a.id ?? '') > (b.id ?? ''));
+  const ordered = rows
+    .map((row) => ({ ...row, at: Number(row.at), qty: Number(row.qty) }))
+    .sort((a, b) => (after(a, b) ? 1 : -1));
+  const came = ordered.find((row) => row.useId === sourceId && row.kind !== 'reversed');
+  if (came === undefined) return 0;
+  const counts = await db
+    .selectFrom('inventoryOpnameCounts as c')
+    .innerJoin('inventoryOpnames as o', 'o.id', 'c.opnameId')
+    .select(['c.id', 'c.counted', 'c.countedAt', 'c.at'])
+    .where('c.tenantId', '=', op.tenantId)
+    .where('c.storeId', '=', storeId)
+    .where('c.itemId', '=', itemId)
+    .where('c.place', '=', place)
+    .where('o.stage', 'in', ['counting', 'submitted'])
+    .execute();
+  // A part counted again in the same opname stands at its latest count.
+  const latest = counts
+    .map((row) => ({ ...row, at: Number(row.at) }))
+    .sort((a, b) => (after(a, b) ? -1 : 1))[0];
+  const waiting =
+    latest === undefined
+      ? null
+      : { at: Number(latest.countedAt), id: latest.id, counted: Number(latest.counted) };
+  let onHand = 0;
+  let net = 0;
+  let heldWhenCounted = 0;
+  for (const row of ordered) {
+    if (row.kind === 'counted') {
+      if (row.place === place) {
+        const now = Number(row.counted ?? onHand + row.qty);
+        if (after(row, came) && !after(row, until)) net += now - onHand;
+        onHand = now;
+      }
+    } else {
+      onHand += placeQty({ qty: row.qty, place: row.place, fromPlace: row.fromPlace }, place);
+    }
+    if (waiting !== null && !after(row, waiting)) heldWhenCounted = onHand;
+  }
+  if (waiting !== null && after(waiting, came)) net += waiting.counted - heldWhenCounted;
+  return Math.max(0, -net);
+}
+
+/**
+ * The parts a record brought in can leave stock again only while they are all still there: the
+ * store held at least as many when it was taken back, and holds as many now (a take synced since
+ * counts too). Once some were taken or sent on, reversing would leave stock below zero; and once a
+ * count since found fewer than the app said, the missing pieces already left with that count, so
+ * reversing would take them off twice.
  */
 export async function requireReversible(
   db: Db,
   op: Pick<SignedOperation, 'tenantId' | 'storeId' | 'timestamp' | 'entityId'>,
+  /** The record that brought them in, which its movements are filed under. */
+  sourceId: string,
   lines: readonly PlacedPieces[],
 ): Promise<void> {
   for (const line of lines) {
     const place = line.place ?? 'stock';
+    const down = await countedDownSince(db, op, sourceId, line.itemId, place, {
+      at: op.timestamp,
+      id: op.entityId,
+    });
+    if (down > 0) {
+      throw refuse('stockMovedOn', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'lines', issue: `${line.itemId}: counted down by ${String(down)}` },
+      });
+    }
     const then = await onHandBefore(db, op, line.itemId, place, {
       at: op.timestamp,
       id: op.entityId,
@@ -964,13 +1044,14 @@ export async function requireReversible(
  */
 export async function isReversible(
   db: Db,
-  scope: { readonly tenantId: string; readonly storeId: string },
+  scope: { readonly tenantId: string; readonly storeId: string; readonly sourceId: string },
   lines: readonly PlacedPieces[],
 ): Promise<boolean> {
   try {
     await requireReversible(
       db,
       { ...scope, timestamp: Number.MAX_SAFE_INTEGER, entityId: '' },
+      scope.sourceId,
       lines,
     );
     return true;
@@ -1059,7 +1140,7 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
       itemId: payload.itemId,
       qty: payload.qty,
     });
-    await requireReversible(ctx.db, op, [payload]);
+    await requireReversible(ctx.db, op, payload.source.id, [payload]);
   };
 }
 
@@ -1223,7 +1304,9 @@ export const stockSentRule: Rule = async (op, ctx) => {
     });
   }
   // What a store sends back broken lowers what it owes the Gudang: never more than its Rusak held.
-  if (payload.place === 'rusak') {
+  // Pieces an owner settles as arrived after all are at the Gudang whatever Rusak holds now: as with
+  // stock, it goes below zero until a count.
+  if (payload.place === 'rusak' && payload.sink.kind === 'transfer') {
     await requireHeld(ctx.db, op, 'rusak', { ...payload, at: op.timestamp, id: op.entityId });
   }
 };

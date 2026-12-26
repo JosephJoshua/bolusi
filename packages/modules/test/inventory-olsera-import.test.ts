@@ -350,6 +350,52 @@ describe('the preview', () => {
   });
 });
 
+describe('an import by a store owner, who keeps only this store’s prices', () => {
+  const abilities: PlanAbilities = { ...ALL, listPrices: false };
+
+  test('new items and options are priced in the store', () => {
+    const p = plan({
+      products: [
+        product('LCD Oppo A5S', [variant({ qty: 3, price: 83000 })]),
+        product('Keypad Oppo A83', [
+          variant({ label: 'Gold', price: 10000 }),
+          variant({ label: 'Red', price: 12000 }),
+        ]),
+      ],
+      abilities,
+    });
+    expect(p.lines[1]!.productPrice).toBeNull();
+    expect(p.lines.flatMap((l) => l.units.map((u) => [u.listPrice, u.storePrice]))).toEqual([
+      [null, 83000],
+      [null, 10000],
+      [null, 12000],
+    ]);
+  });
+
+  test('a match with no price yet gets one here; one that sells at it already does not', () => {
+    const match = (id: string, name: string): ImportMatchItem => ({
+      id,
+      name,
+      barcode: null,
+      productId: null,
+      categoryId: null,
+      optionLabel: null,
+      stockedHere: false,
+      archived: false,
+    });
+    const p = plan({
+      products: [
+        product('LCD A', [variant({ qty: 1, price: 83000 })]),
+        product('LCD B', [variant({ qty: 1, price: 90000 })]),
+      ],
+      items: [match('a', 'LCD A'), match('b', 'LCD B')],
+      prices: new Map([['b', { price: 90000, listed: false }]]),
+      abilities,
+    });
+    expect(p.lines.map((l) => l.units[0]!.storePrice)).toEqual([83000, null]);
+  });
+});
+
 describe('saving the import', () => {
   test('items, options, stock, cost and prices land; running it again adds nothing', async () => {
     const h = await harness(91);

@@ -7,7 +7,6 @@ import {
   color,
   ConfirmSheet,
   ListRow,
-  QuantityStepper,
   Rows,
   SegmentedControl,
   space,
@@ -19,13 +18,9 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import {
-  limitText,
-  useDoneNote,
-  type DiscardGuard,
-  type StepBack,
-} from '../../screen-kit/index.js';
+import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { tm } from '../i18n.js';
@@ -247,7 +242,6 @@ function RecurringForm({
           max={RECURRING_DUE_DAY_MAX}
           decreaseLabel={tm('money.recurring.fewer')}
           increaseLabel={tm('money.recurring.more')}
-          limitLabel={limitText}
           caption={tm('money.recurring.dueDayHint')}
           testID={`${testID}.dueDay`}
         />

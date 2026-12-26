@@ -11,10 +11,12 @@ import { shopBarcode } from './barcode-label.js';
 import { valueKey, type CategoryField, type FieldValues } from './categories.js';
 import {
   INVENTORY_CATEGORY_ENTITY,
+  FAR_TIMES,
   INVENTORY_COST_ENTITY,
   INVENTORY_MOVEMENT_ENTITY,
   INVENTORY_ITEM_ENTITY,
   INVENTORY_MINIMUM_ENTITY,
+  INVENTORY_OP,
   TAG_FACET,
   type MovementKind,
   type RusakCause,
@@ -568,8 +570,18 @@ export const stockCostedApplier: Applier = async (db, op) => {
   // It keeps the price it replaced, and who gave it, so the owner sees a bill's price that replaced
   // one typed at receiving.
   // One statement: an owner's phone folds a year of these after every sign-in.
+  // A Modal awal has no earlier delivery to stand beside, so one far from what it replaced keeps
+  // that older price through the next fixes: a small one does not make a zero too many look right.
+  const now = sql.ref('inventoryCosts.unitCost');
+  const older = sql.ref('inventoryCosts.replacedCost');
+  const far =
+    op.type === INVENTORY_OP.openingCostSet
+      ? sql`${older} > 0 AND (${now} >= ${older} * ${sql.lit(FAR_TIMES)} OR ${now} * ${sql.lit(FAR_TIMES)} <= ${older})`
+      : sql`1 = 0`;
   const kept = (column: 'unitCost' | 'userId') =>
-    sql<never>`CASE WHEN ${sql.ref('inventoryCosts.unitCost')} = ${sql.ref('excluded.unitCost')}
+    sql<never>`CASE WHEN ${far}
+      THEN ${sql.ref(column === 'unitCost' ? 'inventoryCosts.replacedCost' : 'inventoryCosts.replacedBy')}
+      WHEN ${now} = ${sql.ref('excluded.unitCost')}
       THEN NULL ELSE ${sql.ref(`inventoryCosts.${column}`)} END`;
   await db
     .insertInto('inventoryCosts')

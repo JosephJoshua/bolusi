@@ -18,7 +18,11 @@ import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { inventoryModule, serverStockCost } from '../src/index.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementTitle } from '../src/inventory/labels.js';
-import { MOVEMENT_RECORD, movementRecord } from '../src/inventory/constants.js';
+import {
+  INVENTORY_CONFLICT_KEY,
+  MOVEMENT_RECORD,
+  movementRecord,
+} from '../src/inventory/constants.js';
 import {
   lineProgress,
   lineStatus,
@@ -27,7 +31,11 @@ import {
 } from '../src/inventory/transfers/view.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
 import { reorderPlan, transferSupplies } from '../src/inventory/index.js';
-import { settlesLost, type FlaggedTransferRecord } from '../src/inventory/transfers/flags.js';
+import {
+  readFlaggedTransfers,
+  settlesLost,
+  type FlaggedTransferRecord,
+} from '../src/inventory/transfers/flags.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 import { canTrack, transferLate } from '../src/inventory/transfers/tracking-view.js';
 
@@ -805,6 +813,208 @@ describe('cancelling', () => {
     expect(await onHand(a, lcd)).toBe(10);
     expect(await transfer(a, transferId)).toMatchObject({ stage: 'cancelled', missingQty: 0 });
   });
+});
+
+const PHOTO = {
+  mediaId: '01920000-0000-7000-8000-00000000f0f0',
+  sha256: 'a'.repeat(64),
+  mime: 'image/jpeg',
+  type: 'image',
+  sizeBytes: 1_000,
+  capturedAt: 1,
+  location: null,
+  userId: '01920000-0000-7000-8000-00000000f0f1',
+  deviceId: '01920000-0000-7000-8000-00000000f0f2',
+} as const;
+
+describe('pieces reported broken', () => {
+  const report = (h: RepairHarness, transferId: string, itemId: string, broken: number, good = 0) =>
+    h.runInventory(
+      'receiveTransfer',
+      {
+        transferId,
+        lines: [{ itemId, qty: good }],
+        note: null,
+        broken: { lines: [{ itemId, qty: broken }], photo: PHOTO, note: null },
+      },
+      h.storeOwnerId,
+    );
+  const decide = (h: RepairHarness, to: string, transferId: string, itemId: string, qty: number) =>
+    h.runInventory(
+      'decideBroken',
+      { transferId, toStoreId: to, note: null, lines: [{ itemId, qty, payer: 'sender' }] },
+      h.storeOwnerId,
+    );
+  const progress = async (h: RepairHarness, transferId: string) =>
+    [...(await transfer(h, transferId)).damages]
+      .sort((one, other) => one.at - other.at)
+      .map(({ open: whole, waits }) => ({ open: whole, waits }));
+
+  test('a decision answers the oldest report first; only one not answered can be taken back', async () => {
+    const { a, b, sync, lcd, transferId } = await sent(7361);
+    await report(b, transferId, lcd, 1);
+    b.advance(60_000);
+    await report(b, transferId, lcd, 2);
+    await sync(b, a);
+    a.advance(b.now() - a.now() + 60_000);
+    await decide(a, b.storeId, transferId, lcd, 1);
+    await sync(a, b);
+    expect(await progress(b, transferId)).toEqual([
+      { open: false, waits: false },
+      { open: true, waits: true },
+    ]);
+    const reports = [...(await transfer(b, transferId)).damages].sort((x, y) => x.at - y.at);
+    b.advance(a.now() - b.now() + 60_000);
+    const withdraw = (damageId: string) =>
+      b.runInventory(
+        'withdrawTransferDamage',
+        { transferId, fromStoreId: a.storeId, damageId },
+        b.storeOwnerId,
+      );
+    // The one decided reads as waiting on nobody, though two pieces of the part still wait.
+    await expectRefused(
+      withdraw(reports[0]!.id),
+      'INVALID_TRANSITION',
+      'inventory.refusal.damageDecided',
+    );
+    await withdraw(reports[1]!.id);
+    expect((await transfer(b, transferId)).brokenQty).toBe(0);
+  });
+
+  test('a report decided in part waits still, but can no longer be taken back', async () => {
+    const { a, b, sync, lcd, transferId } = await sent(7363);
+    await report(b, transferId, lcd, 3);
+    await sync(b, a);
+    a.advance(b.now() - a.now() + 60_000);
+    await decide(a, b.storeId, transferId, lcd, 1);
+    expect(await progress(a, transferId)).toEqual([{ open: false, waits: true }]);
+  });
+
+  test('a report that crosses a cancel stands, and settles to nothing missing', async () => {
+    const { a, b, sync, lcd, battery, transferId } = await sent(7365);
+    await a.runInventory('cancelTransfer', { transferId, reason: null }, a.storeOwnerId);
+    // B's phone had not heard of the cancel: 3 came good, 2 broken.
+    b.advance(a.now() - b.now() + 10 * 60_000);
+    await report(b, transferId, lcd, 2, 3);
+    await a.checkRule(await lastOp(b, 'inventory.transfer_damage_reported'));
+    await sync(b, a);
+    a.advance(b.now() - a.now() + 60_000);
+    expect(await transfer(a, transferId)).toMatchObject({ stage: 'over', brokenQty: 2 });
+    await decide(a, b.storeId, transferId, lcd, 2);
+    await a.runInventory(
+      'settleTransfer',
+      { transferId, reason: null, lines: [{ itemId: lcd, outcome: 'arrived', qty: 5 }] },
+      a.storeOwnerId,
+    );
+    await sync(a, b);
+    // Ten less the five that left after all; the batteries came back with the cancel.
+    expect([await onHand(a, lcd), await onHand(b, lcd)]).toEqual([5, 3]);
+    expect(await onHand(a, battery)).toBe(4);
+    for (const phone of [a, b]) {
+      expect(await transfer(phone, transferId)).toMatchObject({ brokenQty: 0, missingQty: 0 });
+      expect((await transfer(phone, transferId)).stage).not.toBe('over');
+    }
+  });
+});
+
+describe('broken parts back to a Gudang', () => {
+  const setAside = (h: RepairHarness, itemId: string, qty: number) =>
+    h.runInventory('moveToRusak', { itemId, qty, note: 'Retak', cause: 'store' }, h.storeOwnerId);
+  const back = (h: RepairHarness, to: string, itemId: string, qty: number) =>
+    h.runInventory(
+      'sendTransfer',
+      { toStoreId: to, note: null, place: 'rusak', lines: [{ itemId, qty }] },
+      h.storeOwnerId,
+    ) as Promise<{ transferId: string }>;
+  const inRusak = async (h: RepairHarness, itemId: string) =>
+    (await h.queryInventory('getItem', { itemId }, h.storeOwnerId)).rows[0].rusak as number;
+
+  test('what arrived after a cancel is settled though Rusak no longer holds it', async () => {
+    const { a, b, sync } = await twoStores(7371);
+    const lcd = await addItem(a, 'LCD', 5);
+    await setAside(a, lcd, 2);
+    const { transferId } = await back(a, b.storeId, lcd, 2);
+    await sync(a, b);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, lines: [{ itemId: lcd, qty: 2 }], note: null },
+      b.storeOwnerId,
+    );
+    a.advance(b.now() - a.now() + 60_000);
+    await a.runInventory('cancelTransfer', { transferId, reason: null }, a.storeOwnerId);
+    // Sent once more before the arrival of the first is known here.
+    await back(a, b.storeId, lcd, 2);
+    await sync(b, a);
+    expect((await transfer(a, transferId)).stage).toBe('over');
+    await a.runInventory(
+      'settleTransfer',
+      { transferId, reason: null, lines: [{ itemId: lcd, outcome: 'arrived', qty: 2 }] },
+      a.storeOwnerId,
+    );
+    expect(await inRusak(a, lcd)).toBe(-2);
+    expect((await transfer(a, transferId)).stage).toBe('done');
+    // A new send still never takes more than Rusak holds.
+    await expectRefused(
+      back(a, b.storeId, lcd, 1),
+      'VALIDATION_FAILED',
+      'inventory.refusal.moreThanInRusak',
+    );
+  });
+
+  test('a part taken off the list still goes back from Rusak, never from stock', async () => {
+    const { a, b } = await twoStores(7373);
+    const lcd = await addItem(a, 'LCD', 5);
+    await setAside(a, lcd, 2);
+    a.advance(1_000);
+    await a.runInventory(
+      'editItem',
+      { itemId: lcd, name: 'LCD', code: null, fits: [], archived: true },
+      a.storeOwnerId,
+    );
+    a.advance(1_000);
+    await back(a, b.storeId, lcd, 2);
+    expect(await inRusak(a, lcd)).toBe(0);
+    await expectRefused(
+      a.runInventory(
+        'sendTransfer',
+        { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 1 }] },
+        a.storeOwnerId,
+      ),
+      'INVALID_TRANSITION',
+      'inventory.refusal.itemArchived',
+    );
+  });
+});
+
+test('two flags on one Kiriman record are one row, checked together', async () => {
+  const flag = (id: string, conflictKey: string) => ({
+    id,
+    conflictKey,
+    entityId: 'arrival',
+    authors: [],
+  });
+  const rows: Record<string, readonly unknown[]> = {
+    [INVENTORY_CONFLICT_KEY.rusakSentBack]: [flag('c1', INVENTORY_CONFLICT_KEY.rusakSentBack)],
+    [INVENTORY_CONFLICT_KEY.transferArrivalVoided]: [
+      flag('c2', INVENTORY_CONFLICT_KEY.transferArrivalVoided),
+    ],
+  };
+  const port = {
+    userId: 'u1',
+    hasPermission: () => true,
+    query: (name: string, input: { conflictKey?: string }) =>
+      Promise.resolve({
+        rows:
+          name === 'listConflicts'
+            ? (rows[input.conflictKey ?? ''] ?? [])
+            : [{ id: 'arrival', kind: 'arrivalVoided' }],
+        nextCursor: null,
+      }),
+  };
+  const found = await readFlaggedTransfers(port as never, port as never);
+  const [one, ...more] = found!.arrivalVoided;
+  expect(more).toEqual([]);
+  expect([one!.conflictId, ...one!.otherConflictIds].sort()).toEqual(['c1', 'c2']);
 });
 
 /** Sent from this store to Toko B, from its stock. */

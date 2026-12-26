@@ -5,7 +5,6 @@
  */
 import {
   Button,
-  QuantityStepper,
   SegmentedControl,
   TextButton,
   TextInput,
@@ -20,8 +19,9 @@ import { StyleSheet, View } from 'react-native';
 
 import { SpendWarningNote } from '../../money/screens/SpendWarningNote.js';
 import { draftOrders, useOrderSpendWarning } from '../order-spend.js';
-import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
+import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -249,7 +249,6 @@ export function OrderForm({
                   max={MAX_LINE_QTY}
                   decreaseLabel={tp('purchasing.form.decrease')}
                   increaseLabel={tp('purchasing.form.increase')}
-                  limitLabel={limitText}
                   testID={`${testID}.line.${line.itemId}.qty`}
                 />
                 {linePiecesText(line) === null ? null : (

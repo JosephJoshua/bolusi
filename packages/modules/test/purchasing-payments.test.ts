@@ -1084,6 +1084,33 @@ describe('money a supplier gives back ("Terima uang dari supplier")', () => {
     expect(await bill(h, billId)).toMatchObject({ paid: 250_000, balance: 0 });
   });
 
+  test('a payment whose credit was given back is not cancelled; one that made none still is', async () => {
+    const h = await harness(7456);
+    const { supplierId, record, credit } = await credited(h);
+    const billId = await record(100_000);
+    await pay(h, { supplierId, billId, amount: 100_000, source: 'owner' });
+    await h.purchasing(
+      'receiveSupplierRefund',
+      { supplierId, amount: 250_000, account: 'cash' },
+      h.ownerId,
+    );
+    const payments = await h.db.selectFrom('purchasingPayments').select(['id', 'billId']).execute();
+    const cancel = (paymentId: string | null) =>
+      h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah catat' }, h.ownerId);
+    const ahead = payments.find((row) => row.billId === null)!;
+    await expectRefused(
+      cancel(ahead.id),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.paymentRefunded',
+    );
+    expect(await credit()).toBe(50_000);
+
+    await cancel(payments.find((row) => row.billId === billId)!.id);
+    // The credit still held pays what it can of the bill, which owes the rest again.
+    expect(await bill(h, billId)).toMatchObject({ paid: 50_000, balance: 50_000 });
+    await expectBalancedBooks(h);
+  });
+
   test('only who pays suppliers takes it, and only with its money in Kas', async () => {
     const h = await harness(7453);
     const { supplierId } = await credited(h);

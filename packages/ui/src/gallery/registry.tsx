@@ -685,11 +685,14 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
         <componentInventory.QuantityStepper
           label={l.primaryText}
           value={1}
+          text="1"
           min={1}
-          onChange={noop}
+          max={10}
+          onChangeText={noop}
+          onBlur={noop}
+          onStep={noop}
           decreaseLabel={l.primaryText}
           increaseLabel={l.primaryText}
-          limitLabel={() => l.hint}
           caption={l.hint}
         />
       ),
@@ -700,11 +703,32 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
         <componentInventory.QuantityStepper
           label={l.primaryText}
           value={1240}
+          text="1240"
+          min={0}
           max={1240}
-          onChange={noop}
+          onChangeText={noop}
+          onBlur={noop}
+          onStep={noop}
           decreaseLabel={l.primaryText}
           increaseLabel={l.primaryText}
-          limitLabel={() => l.hint}
+        />
+      ),
+    },
+    {
+      id: 'wrong',
+      render: (l) => (
+        <componentInventory.QuantityStepper
+          label={l.primaryText}
+          value={1}
+          text="89912345"
+          min={1}
+          max={10}
+          onChangeText={noop}
+          onBlur={noop}
+          onStep={noop}
+          decreaseLabel={l.primaryText}
+          increaseLabel={l.primaryText}
+          problem={l.hint}
         />
       ),
     },

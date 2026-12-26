@@ -4,6 +4,7 @@ import { formatDayTime, joinFactsWhole } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
+import { useAskOnce } from '../../screen-kit/ask-once.js';
 import { useActionRunner, type ActionRunner } from '../../screen-kit/index.js';
 
 import { useInventoryRuntime } from '../runtime.js';
@@ -15,6 +16,7 @@ import {
   canDecide,
   countTotal,
   decideInput,
+  overStockLines,
   placeWord,
   receiveInput,
   receiveProblem,
@@ -36,13 +38,36 @@ import type { TransferArrivalRow, TransferDamageRow, TransferDetailRow } from '.
 /** Sends a draft; `onDone` gets the new transfer's id. The draft stays with its screen. */
 export function useSendTransfer(onDone: (transferId: string) => void): {
   readonly runner: ActionRunner;
+  /** What the first press asks about goods beyond the stock here; null before it. */
+  readonly asks: (draft: SendDraft) => string | null;
   readonly send: (draft: SendDraft) => void;
 } {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
+  const once = useAskOnce();
+  const over = (draft: SendDraft): string | null => {
+    const lines = overStockLines(draft);
+    return lines.length === 0
+      ? null
+      : lines.map((line) => `${line.itemId}:${String(line.qty)}`).join(',');
+  };
   return {
     runner,
+    asks: (draft) => {
+      const lines = overStockLines(draft);
+      const [first] = lines;
+      return first === undefined || !once.asked(over(draft))
+        ? null
+        : lines.length === 1
+          ? ti('inventory.transfer.form.overAsk', {
+              name: first.name,
+              onHand: Math.max(0, first.onHand),
+              count: first.qty,
+            })
+          : ti('inventory.transfer.form.overAskMany', { count: lines.length });
+    },
     send: (draft) => {
+      if (!once.passes(over(draft))) return;
       void runner
         .run(
           async () =>

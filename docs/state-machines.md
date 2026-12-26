@@ -254,7 +254,10 @@ step stay with whoever buys.
   unit: the server takes them together or refuses them all. It stays in the history, no longer
   counts toward the order's stage, and its price leaves the average (the fold
   treats it as never priced) and no longer blocks Modal awal. Refused
-  (`stockMovedOn`) while the store holds fewer than it brought, then or now.
+  (`stockMovedOn`) while the store holds fewer than it brought, then or now, and
+  once counts since it came lowered that part there (a stok opname still open
+  counts too): the missing pieces already left with the count. The same check
+  (`requireReversible`) judges an arrival's void and an undone supplier answer.
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.
 - **Supplier payment:** recorded → voided (refused once a later count of its
@@ -303,8 +306,10 @@ its parts leave stock; refused once they moved on, as a delivery's void.
 
 Pieces that came in broken are reported instead (`transfers/damage.ts`): `open` until the store that
 reported them withdraws the report, or the sending owner decides per part with a settlement outcome
-`damaged` (the sender pays) or `charged` (the receiver pays). The Kiriman stays `partial` while any
-is open. The decision moves no stock itself: the server writes it (`brokenPiecesFollowUp`), into the
+`damaged` (the sender pays) or `charged` (the receiver pays). A decision counts pieces, not reports:
+it answers the oldest report first, and one answered even in part can no longer be withdrawn. The
+Kiriman stays `partial` while any is open. A report that crosses a cancel stands, as an arrival does:
+the Kiriman reads `over`, and the owner decides who pays, then settles what came back as arrived. The decision moves no stock itself: the server writes it (`brokenPiecesFollowUp`), into the
 sender's Rusak or as an arrival into the receiver's, which nobody there can void.
 A Kiriman with `place` `rusak` takes broken parts back to a Gudang, from Rusak into Rusak.
 

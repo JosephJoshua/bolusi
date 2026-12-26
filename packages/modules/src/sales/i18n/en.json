@@ -166,6 +166,8 @@
     "discard": "The prices you typed will be lost.",
     "storeNow": "This store has its own price: {amount}. That price does not change.",
     "belowCost": "Below cost ({cost})",
+    "zero": "A price cannot be Rp 0. Leave it empty if there is none yet.",
+    "tooMuch": "At most {max}.",
     "forProduct": "The same for every option.",
     "optionOwn": "This option only",
     "editOption": "Change option’s price",

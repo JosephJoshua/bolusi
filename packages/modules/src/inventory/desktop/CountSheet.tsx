@@ -20,7 +20,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { translateFailure } from '@bolusi/i18n';
 import { MAX_TYPED_COUNT } from '../constants.js';
 import { ti } from '../i18n.js';
-import { isBarcodeText } from '../typed-count.js';
+import { isBarcodeText } from '../../screen-kit/limit-text.js';
 import { countBoxKey, useCountSaver, type CountSaveState } from '../opname/count-saver.js';
 import type { OpnameSheetLine, OpnameSheetPrintRow } from '../opname/queries.js';
 import {

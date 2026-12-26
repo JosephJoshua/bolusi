@@ -166,6 +166,8 @@
     "discard": "Harga yang sudah diketik akan hilang.",
     "storeNow": "Harga sendiri di toko ini {amount}, tidak berubah.",
     "belowCost": "Di bawah modal ({cost})",
+    "zero": "Harga tidak bisa Rp 0. Kosongkan jika belum ada.",
+    "tooMuch": "Maksimal {max}.",
     "forProduct": "Sama untuk semua pilihan.",
     "optionOwn": "Khusus pilihan ini",
     "editOption": "Ubah harga pilihan",

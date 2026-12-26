@@ -267,7 +267,7 @@ export async function getReturnHandler(
                 outcome !== 'credited' &&
                 (await isReversible(
                   qctx.db as unknown as Kysely<InventoryDatabase>,
-                  { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+                  { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '', sourceId: settlement.id },
                   answerStock(outcome, lines, state.lines),
                 )),
             };

@@ -36,7 +36,7 @@ import {
 } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { InventoryDatabase } from '../schema.js';
-import { loadTransferState, stillToCome } from './state.js';
+import { loadTransferState, reportProgress, stillToCome } from './state.js';
 
 type Db = Kysely<InventoryDatabase>;
 
@@ -99,12 +99,8 @@ export const transferDamageReportedRule: OpRule<InventoryDatabase> = async (op, 
       details: { field: 'transferId', issue: 'not a transfer of whole parts from that store' },
     });
   }
-  // The sender has its parts back on the shelf: the two stores settle broken ones between them.
-  if (state.cancelled) {
-    throw refuse('transferCancelled', {
-      details: { entityType: 'inventory_transfer', entityId: state.id },
-    });
-  }
+  // Reported on a phone that had not heard of a cancel, it stands as an arrival does: the pieces are
+  // here, the sending owner says who pays, and settles what the cancel put back as arrived.
   const lines = new Map(state.lines.map((line) => [line.itemId, line]));
   for (const line of payload.lines) {
     const sent = lines.get(line.itemId);
@@ -146,17 +142,21 @@ export const transferDamageWithdrawnRule: OpRule<InventoryDatabase> = async (op,
       details: { entityType: INVENTORY_TRANSFER_DAMAGE_ENTITY, entityId: op.entityId },
     });
   }
-  const lines = await db
-    .selectFrom('inventoryTransferDamageLines')
-    .select(['itemId', 'qty'])
-    .where('tenantId', '=', op.tenantId)
-    .where('damageId', '=', op.entityId)
+  const standing = await db
+    .selectFrom('inventoryTransferDamageLines as l')
+    .innerJoin('inventoryTransferDamages as d', 'd.id', 'l.damageId')
+    .select(['d.id', 'd.at', 'l.itemId', 'l.qty'])
+    .where('l.tenantId', '=', op.tenantId)
+    .where('l.transferId', '=', state.id)
+    .where('d.withdrawnAt', 'is', null)
     .execute();
-  const waiting = new Map(state.lines.map((line) => [line.itemId, line.broken]));
-  if (
-    report.withdrawnAt !== null ||
-    lines.some((line) => Number(line.qty) > (waiting.get(line.itemId) ?? 0))
-  ) {
+  const reports = new Map<string, { id: string; at: number; lines: z.infer<typeof zLine>[] }>();
+  for (const { id, at, itemId, qty } of standing) {
+    const one = reports.get(id) ?? { id, at: Number(at), lines: [] };
+    one.lines.push({ itemId, qty: Number(qty) });
+    reports.set(id, one);
+  }
+  if (reportProgress([...reports.values()], state.lines).get(op.entityId)?.open !== true) {
     throw refuse('damageDecided', {
       details: { entityType: INVENTORY_TRANSFER_DAMAGE_ENTITY, entityId: op.entityId },
     });

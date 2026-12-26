@@ -440,6 +440,16 @@ export interface OpnameReviewLine {
   readonly unitCost: number | null;
 }
 
+/** How many parts "Anggap 0" would write off, their stock and their Rusak pieces apart. */
+export function uncountedParts(
+  lines: readonly Pick<OpnameReviewLine, 'place' | 'counted' | 'expected'>[],
+): Pick<OpnameReview, 'uncountedWithStock' | 'uncountedRusak'> {
+  const at = (place: StockPlace): number =>
+    lines.filter((line) => line.place === place && line.counted === null && line.expected !== 0)
+      .length;
+  return { uncountedWithStock: at('stock'), uncountedRusak: at('rusak') };
+}
+
 /** Whether a line belongs in the review: counted, off from nothing, or sent back. */
 export function reviewed(line: OpnameLine): boolean {
   return line.count !== null || line.expected !== 0 || line.recountPending;
@@ -478,6 +488,8 @@ export interface OpnameReview {
   readonly foundQty: number;
   /** Uncounted parts the store has stock of: what "Anggap 0" would write off. */
   readonly uncountedWithStock: number;
+  /** Parts whose Rusak pieces nobody counted, their stock counted or not: written off with them. */
+  readonly uncountedRusak: number;
   /**
    * What the missing pieces are worth at average cost, with `missingAsZero` as asked; null for a
    * reader who may not see costs. A gain never offsets a loss.
@@ -559,8 +571,7 @@ export async function opnameReviewHandler(
         // What the approval writes: with "Anggap 0", uncounted stock goes missing too.
         missingQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.expected - a.counted), 0),
         foundQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.counted - a.expected), 0),
-        uncountedWithStock: lines.filter((line) => line.count === null && line.expected !== 0)
-          .length,
+        ...uncountedParts(lines.map((line) => ({ ...line, counted: line.count?.counted ?? null }))),
         lossValue: seesCost ? lossValue(adjustments, averages) : null,
         gainValue: seesCost ? gain : null,
         unpricedLoss: seesCost ? unpricedLoss(adjustments, averages) : null,

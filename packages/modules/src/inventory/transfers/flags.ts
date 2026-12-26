@@ -246,6 +246,8 @@ export const flaggedTransferRecordsQuery = {
 
 export interface FlaggedTransfer {
   readonly conflictId: string;
+  /** Other flags on the same record (a broken arrival, then voided), checked with it. */
+  readonly otherConflictIds: readonly string[];
   readonly record: FlaggedTransferRecord;
 }
 
@@ -283,15 +285,18 @@ export async function readFlaggedTransfers(
     ...(await flaggedOf(INVENTORY_CONFLICT_KEY.rusakSentBack)),
   ];
   if (flagged.length === 0) return { lost: [], arrivalVoided: [], rusakBack: [] };
-  const byRecord = new Map(flagged.map((row) => [row.entityId, row.id]));
+  const byRecord = new Map<string, string[]>();
+  for (const row of flagged) {
+    byRecord.set(row.entityId, [...(byRecord.get(row.entityId) ?? []), row.id]);
+  }
   const records = (
     await inventory.query('flaggedTransferRecords', {
       ids: [...byRecord.keys()].slice(0, CONFLICTS_PAGE_MAX),
     })
   ).rows;
   const found = records.flatMap((record) => {
-    const conflictId = byRecord.get(record.id);
-    return conflictId === undefined ? [] : [{ conflictId, record }];
+    const [conflictId, ...otherConflictIds] = byRecord.get(record.id) ?? [];
+    return conflictId === undefined ? [] : [{ conflictId, otherConflictIds, record }];
   });
   return {
     lost: found.filter((one) => one.record.kind === 'lost'),

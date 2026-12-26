@@ -215,8 +215,10 @@ export interface ApproveOutlook {
   readonly review: OpnameReview | null;
   /** Lines whose stock follows what was counted. */
   readonly adjusted: number;
-  /** Lines nobody counted whose stock becomes 0. */
+  /** Parts nobody counted whose stock becomes 0. */
   readonly zeroed: number;
+  /** Parts whose Rusak pieces nobody counted, which become 0 too. */
+  readonly zeroedRusak: number;
 }
 
 export interface ApproveOpnameForm extends NotedAction {
@@ -242,9 +244,16 @@ export function approveText(form: Pick<ApproveOpnameForm, 'outlook' | 'caution' 
   readonly adjust: string | null;
   readonly warning: string | null;
 } {
-  const { adjusted, zeroed } = form.outlook ?? { adjusted: 0, zeroed: 0 };
+  const { adjusted, zeroed, zeroedRusak } = form.outlook ?? {
+    adjusted: 0,
+    zeroed: 0,
+    zeroedRusak: 0,
+  };
   const warnings = [
     ...(zeroed === 0 ? [] : [ti('inventory.opname.approve.zeroed', { count: zeroed })]),
+    ...(zeroedRusak === 0
+      ? []
+      : [ti('inventory.opname.approve.zeroedRusak', { count: zeroedRusak })]),
     ...(form.caution === null
       ? []
       : [
@@ -255,13 +264,29 @@ export function approveText(form: Pick<ApproveOpnameForm, 'outlook' | 'caution' 
   ];
   return {
     adjust:
-      form.outlook === null || (adjusted === 0 && zeroed > 0)
+      form.outlook === null || (adjusted === 0 && zeroed + zeroedRusak > 0)
         ? null
         : adjusted === 0
           ? ti('inventory.opname.approve.adjustNone')
           : ti('inventory.opname.approve.adjust', { count: adjusted }),
     warning: warnings.length === 0 ? null : warnings.join(' '),
   };
+}
+
+/**
+ * Under "Jadikan 0": how many parts it zeroes, their stock and their Rusak pieces told apart; null
+ * when nothing is left uncounted, so the choice is not offered.
+ */
+export function missingAsZeroCaption(
+  review: Pick<OpnameReview, 'uncountedWithStock' | 'uncountedRusak'> | null | undefined,
+): string | null {
+  const { uncountedWithStock: stock = 0, uncountedRusak: rusak = 0 } = review ?? {};
+  if (stock === 0 && rusak === 0) return null;
+  return [
+    ...(stock === 0 ? [] : [ti('inventory.opname.approve.leftStock', { count: stock })]),
+    ...(rusak === 0 ? [] : [ti('inventory.opname.approve.leftRusak', { count: rusak })]),
+    ti('inventory.opname.approve.missingAsZeroCaption'),
+  ].join(' ');
 }
 
 /** Approves the counts, adjusting stock; a Manajer within their limit and never their own count. */
@@ -285,8 +310,14 @@ export function useApproveOpname(
         (found?.lines ?? []).filter((line) => line.counted === null).map(reviewLineKey),
       );
       const adjustments = plan.rows[0]?.adjustments ?? [];
-      const zeroed = adjustments.filter((line) => uncounted.has(reviewLineKey(line))).length;
-      return { review: found, adjusted: adjustments.length - zeroed, zeroed };
+      const zero = adjustments.filter((line) => uncounted.has(reviewLineKey(line)));
+      const zeroed = zero.filter((line) => line.place === 'stock').length;
+      return {
+        review: found,
+        adjusted: adjustments.length - zero.length,
+        zeroed,
+        zeroedRusak: zero.length - zeroed,
+      };
     },
     `opname.approve:${opname.id}:${String(missingAsZero)}`,
   );

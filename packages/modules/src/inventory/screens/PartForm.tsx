@@ -6,12 +6,11 @@
  * Adding asks how many are on the shelf now, so a new item arrives with its stock in one go, and
  * "Tambah lagi" keeps the category, fields and phones for the next item of a run.
  */
-import { limitText, useDoneNote } from '../../screen-kit/index.js';
+import { useDoneNote } from '../../screen-kit/index.js';
 import {
   ChipRow,
   ChoiceChips,
   InlineAction,
-  QuantityStepper,
   TextButton,
   TextInput,
   ToggleChip,
@@ -25,6 +24,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
 import { MAX_COUNTED_QTY, TAG_FACET } from '../constants.js';
@@ -116,7 +116,10 @@ export function PartForm({
       )}
       dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
-      primaryLabel={saveLabel ?? ti('inventory.action.save')}
+      question={form.asksName ? ti('inventory.form.nameAsk') : undefined}
+      primaryLabel={
+        form.asksName ? ti('inventory.form.saveAnyway') : (saveLabel ?? ti('inventory.action.save'))
+      }
       onPrimary={() => save()}
       // Added from an order's search, the one item goes back to the order: no "Tambah lagi".
       secondary={
@@ -233,7 +236,6 @@ export function PartForm({
                   max={MAX_COUNTED_QTY}
                   decreaseLabel={ti('inventory.stepper.decrease')}
                   increaseLabel={ti('inventory.stepper.increase')}
-                  limitLabel={limitText}
                   testID={`${testID}.option.${option.value}`}
                 />
               ))}
@@ -295,6 +297,11 @@ export function PartForm({
             />
           </View>
         )}
+        {form.nameNote === null ? null : (
+          <Text style={styles.warning} testID={`${testID}.nameUsed`}>
+            {form.nameNote}
+          </Text>
+        )}
         {form.options.length === 0 || nameMissing ? null : (
           <View testID={`${testID}.newItems`}>
             <Text style={styles.label}>{ti('inventory.form.optionsNames')}</Text>
@@ -306,11 +313,6 @@ export function PartForm({
               ))}
             </View>
           </View>
-        )}
-        {form.nameNote === null ? null : (
-          <Text style={styles.warning} testID={`${testID}.nameUsed`}>
-            {form.nameNote}
-          </Text>
         )}
         <TextInput
           label={ti('inventory.form.code')}
@@ -367,7 +369,6 @@ export function PartForm({
             max={MAX_COUNTED_QTY}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
-            limitLabel={limitText}
             testID={`${testID}.stock`}
           />
         ) : null}

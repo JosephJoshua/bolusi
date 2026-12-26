@@ -28,7 +28,6 @@ import {
   type ListState,
   numeric,
   OutcomeState,
-  QuantityStepper,
   radius,
   Rows,
   STACK_AMOUNT_SCALE,
@@ -56,7 +55,6 @@ import { stockText } from '../../inventory/labels.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
 import { QrisStep } from '../../money/screens/QrisStep.js';
 import {
-  limitText,
   useJustOpened,
   useSettledValue,
   type DiscardGuard,
@@ -83,13 +81,15 @@ import {
   offersDiscount,
 } from './DiscountSection.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   Section,
   type PlaceHeader,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { MAX_QUOTE_NOTE, MAX_SALE_LINES } from '../constants.js';
+import { useHasUnread } from '../../screen-kit/unread-fields.js';
+import { MAX_QUOTE_NOTE, MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
 import { useOrderFill } from '../order-fill.js';
 import { OrderFillStep } from './OrderFill.js';
 import { overStock, pickStock } from '../pick-stock.js';
@@ -1178,6 +1178,29 @@ function ExchangeBanner({
   );
 }
 
+/** "Simpan penawaran": like paying, it waits for a cart whose fields can all be read. */
+function QuoteButton({
+  disabled,
+  onPress,
+  testID,
+}: {
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const unread = useHasUnread();
+  return (
+    <Button
+      label={tsales('sales.quote.save')}
+      variant="secondary"
+      size="compact"
+      onPress={onPress}
+      disabled={disabled || unread}
+      testID={testID}
+    />
+  );
+}
+
 function CheckoutStep({
   chrome,
   sale,
@@ -1222,14 +1245,7 @@ function CheckoutStep({
     />
   );
   const quoteButton = (
-    <Button
-      label={tsales('sales.quote.save')}
-      variant="secondary"
-      size="compact"
-      onPress={onQuote}
-      disabled={!sale.canQuote}
-      testID={`${testID}.quoteOpen`}
-    />
+    <QuoteButton disabled={!sale.canQuote} onPress={onQuote} testID={`${testID}.quoteOpen`} />
   );
   return (
     <FlowScreen
@@ -1391,9 +1407,9 @@ function CheckoutStep({
                     value={line.qty}
                     onChange={(qty) => sale.setQty(line.itemId, qty)}
                     min={1}
+                    max={MAX_SALE_QTY}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
-                    limitLabel={limitText}
                     testID={`${testID}.line.${line.itemId}.qty`}
                   />
                   <TextButton

@@ -46,7 +46,6 @@ export type {
   VideoMediaRef,
   VideoPlayback,
 } from './media.js';
-export { limitText } from './limit-text.js';
 export { notHere, useLiveQuery, type LiveSource, type QueryState } from './live.js';
 export { FRESH_MS, useKeepFresh, type FrontPort, type PageLive } from './keep-fresh.js';
 // The app provides it around every screen (a read the server refused the PIN for offers it).

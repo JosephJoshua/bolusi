@@ -142,6 +142,8 @@ export interface ReceiptCostRow {
   readonly unitCost: number | null;
   /** What all its pieces cost, when that is not `unitCost` times them (inventory `totalCost`). */
   readonly totalCost: number | null;
+  /** Its price was typed as it was counted in, not set later by a bill (which adds its ongkir). */
+  readonly pricedOnArrival: boolean;
 }
 
 /**
@@ -692,7 +694,7 @@ export async function getOrderHandler(
                 voidCoversReturned(lines, orderLines) &&
                 (await isReversible(
                   qctx.db as unknown as Kysely<InventoryDatabase>,
-                  { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+                  { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '', sourceId: receipt.id },
                   lines,
                 )),
               voidedByName:
@@ -756,6 +758,7 @@ export async function orderCostsHandler(
       'm.qty',
       'c.unitCost',
       'c.totalCost',
+      'c.at as pricedAt',
     ])
     .where('r.tenantId', '=', qctx.tenantId)
     .where('r.storeId', '=', qctx.storeId)
@@ -776,6 +779,8 @@ export async function orderCostsHandler(
       qty: Number(row.qty),
       unitCost: row.unitCost === null ? null : Number(row.unitCost),
       totalCost: row.totalCost === null ? null : Number(row.totalCost),
+      // A command stamps all it records with one time.
+      pricedOnArrival: row.pricedAt !== null && Number(row.pricedAt) === Number(row.at),
     })),
     nextCursor: null,
   };

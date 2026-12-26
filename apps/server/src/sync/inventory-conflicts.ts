@@ -107,6 +107,7 @@ export const INVENTORY_ODD_COST: InvariantCheck = {
   appliesTo: [INVENTORY_OP.stockCosted, INVENTORY_OP.openingCostSet],
   conflictKey: INVENTORY_CONFLICT_KEY.oddCost,
   severity: 'significant',
+  onePerRecord: true,
   async fires(db, op) {
     if (op.storeId === null) return false;
     const [odd] = await oddCostsOf(

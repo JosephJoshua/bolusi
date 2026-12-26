@@ -345,7 +345,9 @@
   },
   "count": {
     "most": "At most {count}.",
-    "least": "At least {count}."
+    "least": "At least {count}.",
+    "barcode": "That is a barcode, not a number. Clear it, then type how many.",
+    "notNumber": "Type digits only, at most {max}."
   },
   "discard": {
     "title": "Discard this?",

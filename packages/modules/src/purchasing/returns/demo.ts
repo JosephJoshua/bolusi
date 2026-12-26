@@ -88,7 +88,14 @@ export interface DemoReturnsOptions {
     lines: readonly StockLine[],
     of: { readonly id: string; readonly label: string },
   ) => void;
-  readonly held: (itemId: string, place: StockPlace) => number;
+  readonly reversible: (
+    sourceId: string,
+    lines: readonly {
+      readonly itemId: string;
+      readonly qty: number;
+      readonly place?: StockPlace | undefined;
+    }[],
+  ) => boolean;
 }
 
 type StockLine = ReturnType<typeof answerStock>[number];
@@ -168,9 +175,7 @@ export function demoReturns(options: DemoReturnsOptions) {
         ...answerOf(ret, s),
         reversible:
           s.outcome !== 'credited' &&
-          answerStock(s.outcome, s.lines, ret.lines).every(
-            (line) => options.held(line.itemId, line.place ?? 'stock') >= line.qty,
-          ),
+          options.reversible(s.id, answerStock(s.outcome, s.lines, ret.lines)),
       })),
     undone: undone
       .filter(({ answer }) => answer.returnId === ret.id)

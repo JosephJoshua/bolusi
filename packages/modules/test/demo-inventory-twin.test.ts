@@ -189,6 +189,10 @@ const editItem = as('editItem', (w) => ({
   categoryId: w.parts,
   archived: false,
 }));
+const moveOptions = as('moveOptions', (w) => ({
+  categoryId: w.parts,
+  options: [{ itemId: w.black, name: 'Uji', values: { w: ['Biru'] }, archived: false }],
+}));
 const addItems = as('addItems', (w) => ({
   items: [
     { name: 'Baru satu', categoryId: w.parts, counted: 3 },
@@ -566,6 +570,31 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       values: { m: ['Robot'], w: ['Putih'] },
     });
   },
+  'a product moved to another category with its options': async (w) => {
+    await addOptions(w);
+    const { categoryId } = await as('addCategory')(w, {
+      name: 'Tali baru',
+      isPart: true,
+      fields: [{ id: 'c', label: 'Warna', kind: 'one', options: [], stocked: true }],
+      nameFormat: 'Tali baru {Warna}',
+    });
+    const { rows } = await w
+      .inventory('owner')
+      .query('productOptions', { productIds: [w.productId] });
+    await moveOptions(w, {
+      categoryId,
+      options: (rows as { id: string; values: { w: string[] } }[]).map((row) => ({
+        itemId: row.id,
+        nameAuto: true,
+        values: { c: row.values.w },
+        archived: false,
+      })),
+    });
+    return options(w);
+  },
+  'items of two products moved as one': over(moveOptions, (w) => ({
+    options: [w.black, w.screen].map((itemId) => ({ itemId, name: 'Uji', archived: false })),
+  })),
   'an option edited stays one': then(
     over(editItem, (w) => ({ itemId: w.black, name: 'Uji', values: { w: ['Biru'] } })),
     options,

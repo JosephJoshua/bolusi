@@ -477,6 +477,37 @@ test('goods: the stock history, a Kiriman, an order, a return and a count', asyn
   ]);
 });
 
+test('a Kiriman with only broken pieces open says so, not that nothing is missing', async () => {
+  const { id: transferId, toStoreId } = await h.idb.db
+    .selectFrom('inventoryTransfers')
+    .select(['id', 'toStoreId'])
+    .executeTakeFirstOrThrow();
+  const { itemId } = await h.idb.db
+    .selectFrom('inventoryTransferLines')
+    .select('itemId')
+    .where('transferId', '=', transferId)
+    .executeTakeFirstOrThrow();
+  const damageId = uuidv7();
+  await h.idb.db
+    .insertInto('inventoryTransferDamages')
+    .values({
+      id: damageId,
+      tenantId: shop.tenantId,
+      storeId: toStoreId,
+      transferId,
+      photo: '{}',
+      at: String(NOV30),
+      userId: shop.owner,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryTransferDamageLines')
+    .values({ damageId, tenantId: shop.tenantId, transferId, itemId, position: 0, qty: 2 })
+    .execute();
+  const [transfer] = (await reads(shop.owner, 'find_transfers', { which: 'open' })).rows;
+  expect(transfer).toMatchObject({ status: 'Ada yang rusak' });
+});
+
 test('a store or a tool outside what they hold is refused, not answered with nothing', async () => {
   const ask = (tool: string, args: object) => reads(shop.manager, tool, args);
   for (const [tool, args] of [

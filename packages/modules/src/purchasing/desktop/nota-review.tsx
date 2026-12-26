@@ -19,6 +19,7 @@ import { CircleCheck, NotebookPen, Sparkles, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
+import { useCountText } from '../../screen-kit/count-text.js';
 import { PageTabs } from '../../screen-kit/desktop/index.js';
 import { matchingOptions } from '../../screen-kit/pick-options.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
@@ -508,6 +509,7 @@ function NotaTableRow({
       ) : (
         <>
           <QtyCell
+            key={partId}
             form={form}
             itemId={partId}
             label={row.text}
@@ -691,14 +693,16 @@ function MissingRow({
  * A number typed in a table cell: a value until the pointer or focus is on it, so a column of them
  * reads as the nota's numbers; `boxed` draws it as a field where the row asks for a look.
  */
-function cellClass(boxed: boolean, warn = false): string {
+function cellClass(boxed: boolean, warn = false, wrong = false): string {
   return clsx(
     'tabular h-8 w-full min-w-0 rounded-sm border px-2 text-right text-body text-text outline-none disabled:cursor-not-allowed disabled:text-text-muted focus:border-primary focus:bg-surface',
-    warn
-      ? 'border-warning bg-surface'
-      : boxed
-        ? 'border-border bg-surface'
-        : 'border-transparent bg-transparent hover:border-border',
+    wrong
+      ? 'border-danger bg-surface focus:border-danger'
+      : warn
+        ? 'border-warning bg-surface'
+        : boxed
+          ? 'border-border bg-surface'
+          : 'border-transparent bg-transparent hover:border-border',
   );
 }
 
@@ -719,18 +723,26 @@ function QtyCell({
   readonly onCount?: () => void;
   readonly testId?: string;
 }): React.JSX.Element {
+  // The cell is too narrow for words: why a text is no count is said beside the save.
+  const count = useCountText({
+    value: form.counts[itemId] ?? 0,
+    onChange: (qty) => {
+      onCount?.();
+      form.setCount(itemId, qty);
+    },
+    min: 0,
+    max: MAX_LINE_QTY,
+  });
   return (
     <input
       aria-label={`${tp('purchasing.receive.arrived')}: ${label}`}
+      aria-invalid={count.problem !== null || undefined}
       inputMode="numeric"
-      value={String(form.counts[itemId] ?? 0)}
-      onChange={(event) => {
-        const digits = event.target.value.replace(/\D/g, '');
-        onCount?.();
-        form.setCount(itemId, Math.min(digits === '' ? 0 : Number(digits), MAX_LINE_QTY));
-      }}
+      value={count.text}
+      onChange={(event) => count.onChangeText(event.target.value)}
+      onBlur={count.onBlur}
       onFocus={(event) => event.currentTarget.select()}
-      className={cellClass(boxed, warn)}
+      className={cellClass(boxed, warn, count.problem !== null)}
       data-testid={testId}
     />
   );

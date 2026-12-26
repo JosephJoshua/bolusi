@@ -24,7 +24,6 @@ import {
   Sheet,
   size,
   space,
-  QuantityStepper,
   Text,
   TextButton,
   TextInput,
@@ -37,7 +36,6 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
-  limitText,
   capturedThumbnailRef,
   useThumbnailState,
   type ActionRunner,
@@ -52,6 +50,7 @@ import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { ListDownloadLink } from '../../screen-kit/screens/list-tools.js';
 import { Shown } from '../../screen-kit/screens/leave-step.js';
 import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   ActionErrorBanner,
   FlowScreen,
@@ -1186,7 +1185,6 @@ function LeaveStep({
           max={LEAVE_MAX_DAYS}
           decreaseLabel={tpay('pay.leave.fewer')}
           increaseLabel={tpay('pay.leave.more')}
-          limitLabel={limitText}
           caption={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
           testID={`${testID}.days`}
         />

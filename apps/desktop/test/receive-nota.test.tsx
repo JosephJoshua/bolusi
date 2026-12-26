@@ -46,6 +46,7 @@ const part = (itemId: string, name: string, qty: number) => ({
   name,
   qty,
   received: 0,
+  returned: 0,
   inPack: null,
   itemPack: null,
 });
@@ -371,10 +372,13 @@ it('a line said to be right stays on its part when a later page is plainly that 
 });
 
 it('a count typed over the nota’s keeps its line in the list to look at', async () => {
-  const save = open([
-    nota(['lcd samsung a14', 1, 200_000]),
-    nota(['lcd a14 samsung', 1, 200_000], ['baterai oppo a5s', 3, 50_000]),
-  ]);
+  const save = open(
+    [
+      nota(['lcd samsung a14', 1, 200_000]),
+      nota(['lcd a14 samsung', 1, 200_000], ['baterai oppo a5s', 3, 50_000]),
+    ],
+    { ...ORDER, lines: [part('lcd', 'LCD Samsung A14', 40), part('bat', 'Baterai Oppo A5s', 3)] },
+  );
   fireEvent.click(byTestId(`${NOTA}.take`));
   await screen.findByTestId(`${NOTA}.row.1.qty`);
   type(`${NOTA}.row.1.qty`, '4');
@@ -385,4 +389,59 @@ it('a count typed over the nota’s keeps its line in the list to look at', asyn
   type(`${NOTA}.row.1.qty`, '1');
   type(`${NOTA}.row.1.qty`, '12');
   expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 12 }, { itemId: 'bat' }] });
+});
+
+const LCD = 'purchasing.desk.receive.line.lcd';
+const saving = () => byTestId('purchasing.desk.receive.submit');
+
+it('a barcode scanned into a count stays there, says so and holds the save back', async () => {
+  const save = open([]);
+  type(LCD, '2');
+  fireEvent.blur(byTestId(LCD));
+  // A scanner types one digit after another: the first of them are a count too.
+  for (const typed of ['8', '89', '899', '8991', '89912', '89912345', '8991234567890']) {
+    type(LCD, typed);
+  }
+  expect(valueOf(LCD)).toBe('8991234567890');
+  expect(byTestId('purchasing.desk.receive').textContent).toContain('Ini barcode, bukan jumlah.');
+  expect(saving()).toHaveProperty('disabled', true);
+  type(LCD, '20000');
+  expect(valueOf(LCD)).toBe('20000');
+  expect(byTestId('purchasing.desk.receive').textContent).toContain('Paling banyak 10.000.');
+  expect(saving()).toHaveProperty('disabled', true);
+  // A step goes on from the count before the scan.
+  fireEvent.click(byTestId(`${LCD}.increase`));
+  expect(valueOf(LCD)).toBe('3');
+  expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 3 }, { itemId: 'bat' }] });
+});
+
+it('a barcode in a count of the nota review holds the save back too', async () => {
+  open([nota(['lcd samsung a14', 4, 200_000], ['baterai oppo a5s', 3, 50_000])]);
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  const cell = `${NOTA}.row.1.qty`;
+  await screen.findByTestId(cell);
+  type(cell, '8991234567890');
+  expect(valueOf(cell)).toBe('8991234567890');
+  expect(byTestId('purchasing.desk.receive.hint').textContent).toContain('Ini barcode');
+  expect(saving()).toHaveProperty('disabled', true);
+});
+
+it('asks once before twice the order or more is received, again after a change', async () => {
+  const few = open([]);
+  type(LCD, '7');
+  expect(await few()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 7 }, { itemId: 'bat' }] });
+  cleanup();
+
+  const save = open([]);
+  const received = () => byTestId('purchasing.desk.receive.hint').textContent;
+  type(LCD, '40');
+  fireEvent.click(saving());
+  expect(received()).toBe(
+    'LCD Samsung A14 dipesan 4, datang 40. Sudah benar? Tekan lagi untuk menyimpan.',
+  );
+  type(LCD, '44');
+  expect(screen.queryByTestId('purchasing.desk.receive.hint')).toBeNull();
+  fireEvent.click(saving());
+  expect(received()).toContain('datang 44');
+  expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 44 }, { itemId: 'bat' }] });
 });

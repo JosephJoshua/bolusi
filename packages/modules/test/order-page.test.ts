@@ -91,6 +91,7 @@ const cost = (id: string, unitCost: number | null): ReceiptCostRow => ({
   qty: 2,
   unitCost,
   totalCost: null,
+  pricedOnArrival: true,
 });
 const bill = (id: string, total: number, itemIds: readonly string[] = []): OrderPageBill => ({
   itemIds,

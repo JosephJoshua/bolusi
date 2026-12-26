@@ -19,7 +19,6 @@ import {
   Columns,
   Icon,
   PhotoViewer,
-  QuantityStepper,
   SegmentedControl,
   Text,
   TextButton,
@@ -49,10 +48,11 @@ import {
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
-import { limitText, useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
+import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { PaperStrip, usePageAspect } from '../../screen-kit/screens/paper-strip.js';
 import { PickStep } from '../../screen-kit/screens/pick.js';
 import { OddCostNote } from '../../inventory/screens/OddCostNote.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
@@ -262,7 +262,6 @@ function OrderedLines({
               max={MAX_LINE_QTY}
               decreaseLabel={tp('purchasing.form.decrease')}
               increaseLabel={tp('purchasing.form.increase')}
-              limitLabel={limitText}
               caption={receiveHint(line, counts[line.itemId] ?? 0)}
               testID={`${testID}.line.${line.itemId}.qty`}
             />
@@ -1153,6 +1152,7 @@ function CountAndPrice({
     <View style={styles.countPrice}>
       <View style={styles.count}>
         <QuantityStepper
+          key={itemId}
           label={tp('purchasing.receive.arrived')}
           value={form.counts[itemId] ?? 0}
           onChange={(qty) => {
@@ -1163,7 +1163,6 @@ function CountAndPrice({
           max={MAX_LINE_QTY}
           decreaseLabel={tp('purchasing.form.decrease')}
           increaseLabel={tp('purchasing.form.increase')}
-          limitLabel={limitText}
           caption={caption}
           testID={`${testID}.qty`}
         />

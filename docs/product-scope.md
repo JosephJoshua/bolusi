@@ -2244,7 +2244,8 @@ The owner chose these six from the audit's list of what was missing.
   a list pasted from Excel lands on the items it names. "Belum ada harga" lists items Umum cannot
   buy, and "Isi harga" fills them in. The business's list is the main owner's; a store owner sets
   the store's own, also for one option alone. Options of one product share a row, except one priced
-  apart. An option added to a product never changes the price of those it has. A price under cost, or
+  apart, on the list or in the store: a store price saved on the sheet for the product keeps that
+  option at what it paid. An option added to a product never changes the price of those it has. A price under cost, or
   far from the one it replaces, is warned about, never refused. A name pasted more than once with
   different prices is left out and said.
 - **A mistyped Modal awal can be corrected** by whoever reads costs, also after later deliveries:
@@ -2270,7 +2271,8 @@ The owner chose these six from the audit's list of what was missing.
   choice, 2026-12-25). The sending store: they come back into its Rusak and the receiving store
   owes nothing for them. The receiving store: they come into its Rusak at harga kirim, and that
   arrival cannot be voided there; its owner sees each one in Perlu dicek ("Rusak dari toko lain").
-  The report can be taken back until then. "Kiriman dengan barang rusak" in Perlu dicek lists what
+  The report can be taken back until then, and one made on a phone that had not heard of a cancel
+  stands, as an arrival does. "Kiriman dengan barang rusak" in Perlu dicek lists what
   waits.
 - **Broken parts go back to a Gudang as Rusak.** "Kirim yang rusak ke Gudang" on an item with Rusak sends them
   by Kiriman, never more than Rusak holds and never to a shop. They come into the Gudang's Rusak,

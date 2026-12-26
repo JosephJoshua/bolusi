@@ -410,7 +410,7 @@ async function kiriman(
     /** What the sender paid a piece; null: it has no cost for it. */
     cost?: number | null;
     markup?: number;
-    before?: (transfer: string) => OpSpec[];
+    before?: (transfer: string, pc: ChainWorld) => OpSpec[];
     /** Of the 4 pieces, how many B reports broken instead of counting them in. */
     broken?: number;
     /** Makes store B a Gudang. */
@@ -517,7 +517,7 @@ async function kiriman(
         sink: { kind: 'transfer', id: transfer, label: transferNumber, toStoreId: storeB },
       },
     },
-    ...before(transfer),
+    ...before(transfer, s.pc),
   ]);
   const arrival = id(0x63);
   const ops = [
@@ -884,6 +884,87 @@ test('a Modal awal corrected far from what it was is flagged, and again after th
   expect(await flagsOf('inventory.odd_cost')).toHaveLength(2);
 });
 
+test('a Modal awal priced twice in one sync waits as one flag', async () => {
+  const s = await store(7540);
+  await s.pushPc([
+    part(SCREEN, 'LCD Samsung A14'),
+    {
+      type: 'inventory.stock_counted',
+      entityType: 'inventory_movement',
+      entityId: id(0x60),
+      timestamp: T0 + 1,
+      payload: { itemId: SCREEN, counted: 10, expected: 0, note: null },
+    },
+    openingCost(500_000, T0 + 2),
+  ]);
+  await s.pushPc([openingCost(5_000_000, T0 + 3), openingCost(5_100_000, T0 + 4)]);
+  expect(await flagsOf('inventory.odd_cost')).toHaveLength(1);
+});
+
+test('broken pieces reported on a Kiriman cancelled meanwhile come into the sender’s Rusak', async () => {
+  const transferNumber = (deviceId: string) => `TR-${formatTicketNumber(deviceId, 1)}`;
+  const { s } = await kiriman(7541, {
+    broken: 1,
+    before: (transfer, pc) => [
+      {
+        type: 'inventory.transfer_cancelled',
+        entityType: 'inventory_transfer',
+        entityId: transfer,
+        timestamp: T0 + 500,
+        payload: { toStoreId: id(0xb0), reason: null },
+      },
+      {
+        type: 'inventory.stock_received',
+        entityType: 'inventory_movement',
+        entityId: id(0x95),
+        timestamp: T0 + 500,
+        payload: {
+          itemId: SCREEN,
+          qty: 4,
+          source: { kind: 'transfer_cancel', id: transfer, label: transferNumber(pc.deviceId) },
+        },
+      },
+    ],
+  });
+  // All four read as back on the sender's shelf, and three as arrived.
+  expect(await held(s.pc.storeId)).toMatchObject({ stock: 10, rusak: 0 });
+  expect(await held(id(0xb0))).toMatchObject({ stock: 3, rusak: 0 });
+  await s.pushPc([decided('damaged', 1)]);
+  const settlement = id(0x96);
+  await s.pushPc([
+    {
+      type: 'inventory.transfer_settled',
+      entityType: 'inventory_transfer_settlement',
+      entityId: settlement,
+      timestamp: T0 + 3_000,
+      payload: {
+        transferId: id(0x61),
+        toStoreId: id(0xb0),
+        reason: null,
+        lines: [{ itemId: SCREEN, outcome: 'arrived', qty: 4 }],
+      },
+    },
+    {
+      type: 'inventory.stock_sent',
+      entityType: 'inventory_movement',
+      entityId: id(0x97),
+      timestamp: T0 + 3_000,
+      payload: {
+        itemId: SCREEN,
+        qty: 4,
+        sink: {
+          kind: 'transfer_settlement',
+          id: settlement,
+          label: transferNumber(s.pc.deviceId),
+        },
+      },
+    },
+  ]);
+  // Ten pieces in all: six and a broken one at the sender, three at B.
+  expect(await held(s.pc.storeId)).toMatchObject({ stock: 6, rusak: 1 });
+  expect(await held(id(0xb0))).toMatchObject({ stock: 3, rusak: 0 });
+});
+
 test('Rusak never comes in as good stock', async () => {
   const { receive } = await rusakBack(7534, true);
   expect((await receive({})).map((r) => r.status)).toEqual(['rejected', 'rejected']);
@@ -1186,6 +1267,56 @@ test('a bill that reaches the server after its delivery prices the delivery', as
       userId: SYSTEM_USER,
     },
   ]);
+});
+
+/** A second bill for the same order (the same prices but twice as dear), or a change of it. */
+function secondBill(bill: OpSpec, at: number, change: object = {}, type = 'bill_recorded'): OpSpec {
+  const { billNumber, ...details } = bill.payload as { billNumber: string };
+  return {
+    ...bill,
+    type: `purchasing.${type}`,
+    entityId: id(0x41),
+    timestamp: at,
+    payload: {
+      ...details,
+      ...(type === 'bill_recorded' ? { billNumber: billNumber.replace('0001', '0002') } : {}),
+      charges: 0,
+      discount: 0,
+      lines: [{ itemId: SCREEN, name: 'Sparepart', qty: 3, unitPrice: 500_000 }],
+      ...change,
+    },
+  };
+}
+
+test.each([
+  {
+    how: 'voided',
+    block: 7571,
+    last: (_bill: OpSpec, at: number): OpSpec => ({
+      type: 'purchasing.bill_voided',
+      entityType: 'purchasing_bill',
+      entityId: id(0x41),
+      timestamp: at,
+      payload: { reason: 'salah nota' },
+    }),
+  },
+  {
+    how: 'moved off the order',
+    block: 7572,
+    last: (bill: OpSpec, at: number): OpSpec =>
+      secondBill(bill, at, { orderId: null }, 'bill_edited'),
+  },
+])('a second bill $how leaves the delivery at the first bill’s price', async ({ last, block }) => {
+  const s = await store(block);
+  const [, , , , , bill] = orderedAndBilled(s.pc.deviceId);
+  await s.pushPc(orderedAndBilled(s.pc.deviceId));
+  await s.pushPhone(receivedOn(s.pc.deviceId, T0 + 1_000));
+  const first = await costs();
+  await s.pushPc([secondBill(bill!, T0 + 2_000)]);
+  expect((await costs())[0]!.unitCost).not.toBe(first[0]!.unitCost);
+
+  await s.pushPc([last(bill!, T0 + 3_000)]);
+  expect((await costs())[0]!.unitCost).toBe(first[0]!.unitCost);
 });
 
 /** The owner's price typed for the delivery on the PC. */

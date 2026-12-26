@@ -237,6 +237,31 @@ describe('parts on the PC', () => {
     ).toBeTruthy();
   });
 
+  it('a name the list already has is said under it, and asked about once', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    const add = async (): Promise<void> => {
+      fireEvent.click(byTestId('inventory.desk.add'));
+      await screen.findByTestId('inventory.desk.form');
+      fireEvent.change(byTestId('inventory.desk.form.name'), { target: { value: 'Obeng uji' } });
+      fireEvent.click(byTestId('inventory.desk.form.submit'));
+    };
+    await add();
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
+    await add();
+    expect((await screen.findByTestId('inventory.desk.form.hint')).textContent).toMatch(
+      /^Nama ini sudah ada di daftar\. Tetap\ssimpan\?$/,
+    );
+    const note = byTestId('inventory.desk.form.nameUsed');
+    const follows = (id: string): number =>
+      byTestId(id).compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(follows('inventory.desk.form.name')).toBeTruthy();
+    expect(follows('inventory.desk.form.code')).toBeFalsy();
+    expect(byTestId('inventory.desk.form.submit').textContent).toMatch(/^Tetap\ssimpan$/);
+    fireEvent.click(byTestId('inventory.desk.form.submit'));
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
+  });
+
   it('notes a barcode another item already has, and keeps saving', async () => {
     await renderApp(OWNER);
     await openParts();

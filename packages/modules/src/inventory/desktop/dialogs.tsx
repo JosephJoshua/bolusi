@@ -108,7 +108,10 @@ export function PartDialog({
       dirty={form.dirty}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={saveLabel ?? ti('inventory.action.save')}
+      hint={form.asksName ? ti('inventory.form.nameAsk') : undefined}
+      submitLabel={
+        form.asksName ? ti('inventory.form.saveAnyway') : (saveLabel ?? ti('inventory.action.save'))
+      }
       onSubmit={() => save(false)}
       // Added from an order's search, the one item goes back to the order: no "Tambah lagi".
       secondary={
@@ -257,6 +260,11 @@ export function PartDialog({
           )}
         </div>
       )}
+      {form.nameNote === null ? null : (
+        <p className="text-small text-warning" role="status" data-testid={`${testId}.nameUsed`}>
+          {form.nameNote}
+        </p>
+      )}
       {form.options.length === 0 || nameMissing ? null : (
         <div data-testid={`${testId}.newItems`}>
           <p className="mb-1 text-small font-semibold text-text">
@@ -270,11 +278,6 @@ export function PartDialog({
             ))}
           </ul>
         </div>
-      )}
-      {form.nameNote === null ? null : (
-        <p className="text-small text-warning" role="status" data-testid={`${testId}.nameUsed`}>
-          {form.nameNote}
-        </p>
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField

@@ -2,7 +2,7 @@
 // receiving what came, pricing a delivered part, saving or voiding a supplier bill, saving a
 // supplier, and sending and settling a return. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
 import { formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { refusedAtField, useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
@@ -463,6 +463,11 @@ export function useSupplierForm(
   const [phone, setPhone] = useState(supplier?.phone ?? '');
   const [note, setNote] = useState(supplier?.note ?? '');
   const details = { name: name.trim(), phone: phone.trim() || null, note: note.trim() || null };
+  /**
+   * The new supplier once added, with the details saved: a try whose days failed after it goes on
+   * with that one.
+   */
+  const added = useRef<{ readonly supplierId: string; readonly details: string } | null>(null);
   const setsWarranty = runtime.hasPermission(PURCHASING_PERMISSION.buy);
   const [warranty, setWarranty] = useState(warrantyText(supplier?.warrantyDays ?? null));
   const days = warrantyDaysOf(warranty);
@@ -500,18 +505,20 @@ export function useSupplierForm(
         .run(async () => {
           // The details are saved only when they or the archive changed: days alone are their own
           // record, which whoever buys may set without editing the supplier.
-          const supplierId =
+          const text = JSON.stringify(details);
+          const saved = supplier?.id ?? added.current?.supplierId;
+          const edited =
             supplier === undefined
+              ? added.current?.details !== text
+              : detailsChanged || archived !== was;
+          const supplierId =
+            saved === undefined
               ? (await runtime.run('addSupplier', details)).supplierId
-              : detailsChanged || archived !== was
-                ? (
-                    await runtime.run('editSupplier', {
-                      supplierId: supplier.id,
-                      archived,
-                      ...details,
-                    })
-                  ).supplierId
-                : supplier.id;
+              : edited
+                ? (await runtime.run('editSupplier', { supplierId: saved, archived, ...details }))
+                    .supplierId
+                : saved;
+          if (supplier === undefined) added.current = { supplierId, details: text };
           if (warrantyChanged) await runtime.run('setSupplierWarranty', { supplierId, days });
           return supplierId;
         })
