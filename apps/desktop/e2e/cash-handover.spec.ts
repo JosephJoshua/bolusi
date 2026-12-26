@@ -73,7 +73,7 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     await page.getByTestId('nav.attention').click();
     await page.getByRole('tab', { name: /Setoran ke pemilik/ }).click();
-    const row = page.getByRole('row').filter({ hasText: '750.000' });
+    const row = page.getByRole('row').filter({ hasText: '320.000' });
     const pane = page.getByTestId('repair.desk.attention.handover.open');
     await row.click();
     await expect(pane).toContainText('Uang ini sudah Anda terima?');
@@ -85,7 +85,7 @@ for (const [width, height] of [
     await page.getByRole('tab', { name: /Setoran ke pemilik/ }).click();
     await row.click();
     await page.getByTestId('repair.desk.attention.handover.open.missing').click();
-    await expect(page.getByText(/750\.000 belum diterima\./)).toBeVisible();
+    await expect(page.getByText(/320\.000 belum diterima\./)).toBeVisible();
     await page.getByRole('tab', { name: /Setoran belum diterima/ }).click();
     await row.click();
     await check(`missing-${size}`);

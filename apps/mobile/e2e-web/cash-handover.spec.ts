@@ -12,7 +12,7 @@ test('an owner answers cash handed to them, and settles what never came', async 
   await readKind(page, 'handover', 'Setoran ke pemilik');
   const waiting = page
     .locator('button[data-testid^="attention.handover."]')
-    .filter({ hasText: '750.000' });
+    .filter({ hasText: '320.000' });
   const missing = page.locator('button[data-testid^="attention.handoverMissing."]');
   await expect(waiting).toContainText('Sudah Anda terima?');
   await shoot('waiting');
@@ -35,7 +35,7 @@ test('an owner answers cash handed to them, and settles what never came', async 
   await expect(missing).toHaveCount(2);
   await shoot('missing');
 
-  await missing.filter({ hasText: '750.000' }).click();
+  await missing.filter({ hasText: '320.000' }).click();
   await sheetUp(page, 'attention.handover.open');
   await shoot('sheet-missing');
   await page.getByTestId('attention.handover.open.settle').click();

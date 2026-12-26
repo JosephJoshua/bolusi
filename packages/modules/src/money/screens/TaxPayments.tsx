@@ -23,7 +23,7 @@ import { StyleSheet, View } from 'react-native';
 import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
 import type { ScreenChrome } from '../../screen-kit/screens/views.js';
 
-import { useBooks } from '../book-forms.js';
+import { useBooks, type Books } from '../book-forms.js';
 import { tm } from '../i18n.js';
 import { useTaxPayments, type TaxPaymentOpen } from '../tax-payments.js';
 
@@ -34,17 +34,32 @@ const TEST_ID = 'money.taxPayments';
 const STACK_SCALE = 1.15;
 const STATE_COLOR = { due: color.textMuted, late: color.danger, paid: color.success } as const;
 
-export function TaxPaymentList({
+interface TaxPaymentListProps {
+  readonly payments: readonly TaxPayment[];
+  readonly now: () => number;
+  /** Absent for someone who only reads them, whose app holds no books. */
+  readonly onOpen: ((open: TaxPaymentOpen) => void) | undefined;
+}
+
+export function TaxPaymentList(props: TaxPaymentListProps): React.JSX.Element | null {
+  return props.onOpen === undefined ? (
+    <PaymentRows {...props} books={null} />
+  ) : (
+    <RecordedPayments {...props} />
+  );
+}
+
+function RecordedPayments(props: TaxPaymentListProps): React.JSX.Element | null {
+  return <PaymentRows {...props} books={useBooks()} />;
+}
+
+function PaymentRows({
   payments,
   now,
   onOpen,
-}: {
-  readonly payments: readonly TaxPayment[];
-  readonly now: () => number;
-  /** Absent for someone who only reads them. */
-  readonly onOpen: ((open: TaxPaymentOpen) => void) | undefined;
-}): React.JSX.Element | null {
-  const { books, rows, more } = useTaxPayments(payments, now());
+  books,
+}: TaxPaymentListProps & { readonly books: Books | null }): React.JSX.Element | null {
+  const { rows, more } = useTaxPayments(payments, now(), books);
   const stacked = useViewport().textScale > STACK_SCALE;
   if (rows.length === 0) return null;
   return (

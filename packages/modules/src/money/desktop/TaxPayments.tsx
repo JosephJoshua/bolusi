@@ -12,6 +12,7 @@ import { t } from '@bolusi/i18n';
 
 import { keepsBooks } from '../kas.js';
 
+import { useBooks } from '../book-forms.js';
 import { tm } from '../i18n.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { useTaxPayments, type TaxPaymentOpen } from '../tax-payments.js';
@@ -30,7 +31,8 @@ export function TaxPaymentList({
 }): React.JSX.Element | null {
   // Whether the person records payments, or only reads them.
   const records = keepsBooks(useMoneyRuntime());
-  const { books, rows, more } = useTaxPayments(payments, now());
+  const books = useBooks();
+  const { rows, more } = useTaxPayments(payments, now(), books);
   const [open, setOpen] = useState<TaxPaymentOpen | null>(null);
   const { note, say } = useDoneNote();
   const show = (next: TaxPaymentOpen): void => {

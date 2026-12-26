@@ -554,7 +554,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     entry({
       kind: 'cash_moved',
       subKind: 'withdrawal',
-      amount: 750_000,
+      amount: 320_000,
       reason: 'Dititip ke pemilik',
       createdBy: 'u-siti',
       createdAt: lastNight - 4 * HOUR,
@@ -562,7 +562,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     entry({
       kind: 'cash_moved',
       subKind: 'withdrawal',
-      amount: 400_000,
+      amount: 150_000,
       reason: 'Diantar ke rumah',
       createdBy: 'u-siti',
       createdAt: lastNight - 52 * HOUR,
