@@ -2000,6 +2000,18 @@ function AppScreens(props: AppProps): React.JSX.Element {
           },
     [props.repair, visiting, homeTabs, selectTab],
   );
+  /** Money owed back, from a customer's page: Kas opens on giving it back, or on its board. */
+  const openKasFor = useMemo(
+    () =>
+      visiting || !homeTabs.includes('kas')
+        ? undefined
+        : (target: KasOpenTarget | null): void => {
+            askNonce.current += 1;
+            if (target !== null) setKasOpen({ nonce: askNonce.current, target });
+            selectTab('kas', 'sell');
+          },
+    [visiting, homeTabs, selectTab],
+  );
   // A Kas record's servisan or sale, opened in its own place; back returns to Kas.
   const [saleOpen, setSaleOpen] = useState<{
     readonly nonce: number;
@@ -4255,6 +4267,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                               repair={props.repair}
                                               onOpenTicket={openTicketFromSell}
                                               onNewServisan={newServisanFor}
+                                              onOpenKas={openKasFor}
                                               openSale={saleOpen}
                                               openCustomer={customerOpen}
                                               onReturn={returnToOpener}

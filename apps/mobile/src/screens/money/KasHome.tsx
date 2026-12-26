@@ -61,7 +61,12 @@ type KasView =
     }
   | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'reduce'; readonly target: MoneyTarget }
-  | { readonly kind: 'refund'; readonly target: MoneyTarget }
+  | {
+      readonly kind: 'refund';
+      readonly target: MoneyTarget;
+      /** As for `count`: back to the customer's page that opened it. */
+      readonly returns?: boolean | undefined;
+    }
   | { readonly kind: 'history' }
   | {
       readonly kind: 'cards';
@@ -151,7 +156,10 @@ export function KasHome({
       return;
     }
     setView({ kind: step.kind === 'void' ? 'history' : 'board' });
-    if ((step.kind === 'count' || step.kind === 'move') && step.returns === true)
+    if (
+      (step.kind === 'count' || step.kind === 'move' || step.kind === 'refund') &&
+      step.returns === true
+    )
       returnRef.current?.();
   }, []);
   const askedFromBoard = (): void => {
@@ -301,9 +309,9 @@ export function KasHome({
             chrome={stepChrome}
             target={view.target}
             onRegisterDiscardGuard={registerGuard}
-            onDone={toBoard}
+            onDone={() => closeStep(view)}
             onAsked={askedFromBoard}
-            onCancel={toBoard}
+            onCancel={() => closeStep(view)}
           />
         );
       case 'history':

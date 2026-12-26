@@ -1555,6 +1555,8 @@ export interface CostPrefill {
 export type KasOpenTarget =
   | { readonly kind: 'count' }
   | { readonly kind: 'move'; readonly prefill: CostPrefill }
+  /** Money owed back to a customer, from their page. */
+  | { readonly kind: 'refund'; readonly target: MoneyTarget }
   | { readonly kind: 'void'; readonly entry: MoneyEntryRow }
   | { readonly kind: 'record'; readonly entry: MoneyEntryRow };
 

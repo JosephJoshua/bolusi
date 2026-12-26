@@ -2190,6 +2190,17 @@ function CounterPages({
             place={{ title: tsales('sales.customerList.title'), trail: sellTrail }}
             openCustomerId={page.customerId}
             openList={page.list}
+            onOpenKas={
+              showsKas && !visiting
+                ? (target) =>
+                    jump(() =>
+                      go({
+                        kind: 'kas',
+                        ...(target === null ? {} : { open: { nonce: Date.now(), target } }),
+                      }),
+                    )
+                : undefined
+            }
             onSell={
               showsSale
                 ? (customer) => go({ kind: 'sell', sellTo: { nonce: Date.now(), customer } })

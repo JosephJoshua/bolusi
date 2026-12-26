@@ -69,6 +69,7 @@ import {
   buyerOf,
   customerSaleLine,
   customerSearch,
+  foundOutside,
   useCustomerQuotes,
   customerSheet,
   customersShown,
@@ -97,9 +98,12 @@ import {
   takesPayments,
   useCustomerMoneyRuntime,
   useCustomerBill,
-  useCustomerOwed,
+  owedBackLine,
+  useCustomerBalances,
   type CustomerDebt,
 } from '../customer-owed.js';
+import { tm } from '../../money/i18n.js';
+import type { KasOpenTarget } from '../../money/kas.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
 import { reachable } from '../../repair/contact.js';
@@ -146,6 +150,8 @@ export interface CustomersPageProps {
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
   /** Takes in a phone of theirs; absent where this person takes none in. */
   readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Opens Kas, on giving back money or on its board; absent where this PC shows no Kas. */
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
 }
 
 function nameOf(categories: readonly PriceCategoryRow[], categoryId: string): string {
@@ -161,6 +167,7 @@ export function CustomersPage({
   openList = 'all',
   onSell,
   onNewServisan,
+  onOpenKas,
 }: CustomersPageProps): React.JSX.Element {
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
@@ -171,6 +178,12 @@ export function CustomersPage({
     tableView<Readonly<Record<string, never>>, CustomerColumn>(NO_FACETS),
   );
   const [selectedId, setSelectedId] = useState<string | null>(openCustomerId ?? null);
+  // Once, as another place opens a customer or a list here: what was searched before is not theirs.
+  useEffect(() => {
+    if ((openCustomerId !== undefined || openList !== 'all') && view.text !== '') {
+      setView(changeView(view, { text: '' }));
+    }
+  }, []);
   const how = useMemo(() => customerSearch(), []);
   const [which, setWhich] = useState<CustomersShown>(openList);
   const everyone = query.status === 'ready' ? query.data : null;
@@ -184,7 +197,10 @@ export function CustomersPage({
   const [followUpView, setFollowUpView] = useTableView('sales.followUps', () =>
     tableView<Readonly<Record<string, never>>, string>(NO_FACETS),
   );
-  const dueShown = useMemo(() => followUpsMatching(dueRows, view.text), [dueRows, view.text]);
+  const dueShown = useMemo(
+    () => followUpsMatching(dueRows, everyone, view.text, synonyms),
+    [dueRows, everyone, view.text, synonyms],
+  );
   const lead =
     choices.length > 1 ? (
       <Segmented
@@ -273,6 +289,27 @@ export function CustomersPage({
     () => (all === null ? { rows: [], total: 0 } : viewRows(all, view, how, synonyms)),
     [all, view, how, synonyms],
   );
+
+  // Searched inside a narrowed list that has no match, while other customers do match.
+  const outside = useMemo(
+    () => foundOutside(everyone, which, view.text, synonyms),
+    [everyone, which, view.text, synonyms],
+  );
+  const searchAll =
+    outside === null ? undefined : (
+      <StatePanel
+        icon={SearchX}
+        title={outside}
+        action={
+          <Button
+            label={tsales('sales.customerList.searchAll')}
+            onClick={() => setWhich('all')}
+            data-testid={`${testId}.searchAll`}
+          />
+        }
+        testId={`${testId}.outside`}
+      />
+    );
 
   const columns = useMemo(
     (): ColumnDef<CustomerListRow, unknown>[] => [
@@ -427,6 +464,8 @@ export function CustomersPage({
                       tone="danger"
                       message={translateErrorCode(followUps.runner.errorCode)}
                     />
+                  ) : dueShown.length === 0 ? (
+                    searchAll
                   ) : undefined
                 }
                 label={tsales('sales.customerList.showFollowUp')}
@@ -481,6 +520,8 @@ export function CustomersPage({
                         />
                       }
                     />
+                  ) : shown.total === 0 ? (
+                    searchAll
                   ) : undefined
                 }
                 label={place.title}
@@ -499,6 +540,7 @@ export function CustomersPage({
                 onOpenSale={onOpenSale}
                 onSell={onSell}
                 onNewServisan={onNewServisan}
+                onOpenKas={onOpenKas}
               />
             </div>
           )}
@@ -516,6 +558,7 @@ function CustomerPane({
   onOpenSale,
   onSell,
   onNewServisan,
+  onOpenKas,
 }: {
   readonly customerId: string;
   readonly categories: readonly PriceCategoryRow[];
@@ -525,6 +568,7 @@ function CustomerPane({
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
   /** Takes in a phone of theirs; absent where this person takes none in. */
   readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
 }): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const query = useCustomer(customerId, retry);
@@ -534,14 +578,16 @@ function CustomerPane({
   const quotes = useCustomerQuotes(query.status === 'ready' ? query.data : null, Date.now);
   const pressRecord = useRecordPress();
   const name = query.status === 'ready' && query.data !== null ? query.data.name : '';
-  const owed = useCustomerOwed(customerId, name);
-  const owedRows = owed.status === 'ready' ? owed.data : NO_DEBTS;
-  const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const balances = useCustomerBalances(customerId, name);
+  const owedRows = balances.status === 'ready' ? balances.data.owed : NO_DEBTS;
+  const owedBack = balances.status === 'ready' ? balances.data.owedBack : NO_DEBTS;
+  const { hasPermission } = useRepairRuntime();
+  const canTake = takesPayments(hasPermission);
   const bill = useCustomerBill(query.status === 'ready' ? query.data : null, owedRows);
   const now = Date.now();
   const owes = canTake && owedRows.length > 0;
   const money = useCustomerMoneyRuntime();
-  // The debts as the payment opened on them: a payment saved drops what it paid off the list.
+  // Which debts the payment opened on; what each still owes stays live in it.
   const [paying, setPaying] = useState<readonly CustomerDebt[] | null>(null);
   const [task, setTask] = useState<
     | 'none'
@@ -554,7 +600,7 @@ function CustomerPane({
     | 'ktp'
     | 'ktpView'
   >('none');
-  const deposits = depositAccess(useRepairRuntime().hasPermission);
+  const deposits = depositAccess(hasPermission);
   const { note, say } = useDoneNote<string>((text) => text);
   const link = useOrderLinkForm(query.status === 'ready' ? query.data : null);
   const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
@@ -599,6 +645,11 @@ function CustomerPane({
                     {row.phone === null ? (
                       <p className="text-body text-text-muted">
                         {tsales('sales.customerList.noPhone')}
+                        {!edit.canEdit && deposits.take ? (
+                          <span className="block text-small" data-testid={`${pane}.noPhoneAsk`}>
+                            {tsales('sales.customerList.noPhoneAsk')}
+                          </span>
+                        ) : null}
                       </p>
                     ) : (
                       <CopyablePhone phone={row.phone} testId={`${pane}.phone`} />
@@ -764,6 +815,47 @@ function CustomerPane({
                                 <div className="flex items-start gap-4 py-2">{body}</div>
                               ) : (
                                 <button type="button" onClick={opens} className={ROW_BUTTON}>
+                                  {body}
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </Section>
+                  )}
+                  {owedBack.length === 0 ? null : (
+                    <Section title={tm('money.kas.owedBack')} testId={`${pane}.owedBack`}>
+                      <ul className="divide-y divide-border">
+                        {owedBack.map((credit) => {
+                          const line = owedBackLine(credit, hasPermission);
+                          const body = (
+                            <>
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="break-words text-body text-text">
+                                  {line.label}
+                                </span>
+                                {line.note === null ? null : (
+                                  <span className="text-small font-semibold text-warning">
+                                    {line.note}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                                {formatMoney(line.amount)}
+                              </span>
+                            </>
+                          );
+                          return (
+                            <li key={line.id} data-testid={`${pane}.owedBack.row.${line.id}`}>
+                              {onOpenKas === undefined ? (
+                                <div className="flex items-start gap-4 py-2">{body}</div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenKas(line.inKas)}
+                                  className={ROW_BUTTON}
+                                >
                                   {body}
                                 </button>
                               )}
@@ -1286,7 +1378,7 @@ function JoinDialog({
 }: {
   readonly row: CustomerRow;
   readonly categories: readonly PriceCategoryRow[];
-  /** The other record's name, when a number typed already found it. */
+  /** What the search opens on: a number typed that another record already has. */
   readonly find: string;
   readonly onClose: () => void;
   readonly onDone: (other: string) => void;
@@ -1381,51 +1473,66 @@ function EditDialog({
 }: {
   readonly row: CustomerRow;
   readonly form: ReturnType<typeof useCustomerEditForm>;
-  /** "Gabungkan" with whoever has the number typed, by their name; absent for who may not join. */
+  /** "Gabungkan" with whoever has the number typed, found by it; absent for who may not join. */
   readonly onJoin: ((find: string) => void) | undefined;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
+  const [joinAsked, setJoinAsked] = useState(false);
   return (
-    <TaskDialog
-      title={tsales('sales.customerList.editTitle')}
-      runner={form.runner}
-      dirty={form.changed}
-      discard={discard()}
-      onClose={onClose}
-      submitLabel={tsales('sales.customerList.save')}
-      onSubmit={() => form.save(row, onDone)}
-      submitDisabled={!form.ready}
-      testId={`${testId}.edit`}
-    >
-      <div className="flex flex-col gap-4">
-        <TextField
-          label={tsales('sales.customers.name')}
-          value={form.name}
-          onChange={(event) => form.setName(event.target.value)}
-          maxLength={200}
-          autoFocus
-          data-testid={`${testId}.edit.name`}
-        />
-        <TextField
-          label={tsales('sales.customers.phone')}
-          error={form.phoneProblem ?? undefined}
-          value={form.phone}
-          onChange={(event) => form.setPhone(event.target.value)}
-          inputMode="tel"
-          maxLength={40}
-          data-testid={`${testId}.edit.phone`}
-        />
-        {form.holder === null ? null : (
-          <SameNumber
-            name={form.holder.name}
-            action={tsales('sales.join.confirm')}
-            onAct={onJoin === undefined ? undefined : () => onJoin(form.holder!.name)}
-            testId={`${testId}.edit.sameNumber`}
+    <>
+      <TaskDialog
+        title={tsales('sales.customerList.editTitle')}
+        runner={form.runner}
+        dirty={form.changed}
+        discard={discard()}
+        onClose={onClose}
+        submitLabel={tsales('sales.customerList.save')}
+        onSubmit={() => form.save(row, onDone)}
+        submitDisabled={!form.ready}
+        testId={`${testId}.edit`}
+      >
+        <div className="flex flex-col gap-4">
+          <TextField
+            label={tsales('sales.customers.name')}
+            value={form.name}
+            onChange={(event) => form.setName(event.target.value)}
+            maxLength={200}
+            autoFocus
+            data-testid={`${testId}.edit.name`}
           />
-        )}
-      </div>
-    </TaskDialog>
+          <TextField
+            label={tsales('sales.customers.phone')}
+            error={form.phoneProblem ?? undefined}
+            value={form.phone}
+            onChange={(event) => form.setPhone(event.target.value)}
+            inputMode="tel"
+            maxLength={40}
+            data-testid={`${testId}.edit.phone`}
+          />
+          {form.holders.length === 0 ? null : (
+            <SameNumber
+              name={form.holders.map((one) => one.name).join(', ')}
+              action={tsales('sales.join.confirm')}
+              onAct={onJoin === undefined ? undefined : () => setJoinAsked(true)}
+              testId={`${testId}.edit.sameNumber`}
+            />
+          )}
+        </div>
+      </TaskDialog>
+      {/* Joining leaves this form, and what was typed with it. */}
+      <ConfirmDialog
+        open={joinAsked}
+        title={tsales('sales.join.leaveTitle')}
+        message={tsales('sales.join.leaveHint')}
+        confirmLabel={tsales('sales.join.confirm')}
+        cancelLabel={tsales('sales.customerList.discard.keep')}
+        closeLabel={t('core.action.close')}
+        onConfirm={() => onJoin?.(form.phone.trim())}
+        onCancel={() => setJoinAsked(false)}
+        testId={`${testId}.edit.join.confirm`}
+      />
+    </>
   );
 }
 

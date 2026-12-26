@@ -6,7 +6,14 @@ import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { useMemo } from 'react';
 
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION } from '../money/constants.js';
-import type { NamedBalance } from '../money/kas.js';
+import {
+  owedBackNote,
+  splitOpenBalances,
+  targetOf,
+  type KasOpenTarget,
+  type NamedBalance,
+  type OpenBalances,
+} from '../money/kas.js';
 import { useMoneyQuery, type MoneyRuntime } from '../money/runtime.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { PAST_REPAIRS_LIMIT } from '../repair/customer-repairs.js';
@@ -78,22 +85,24 @@ export function theirDebts(
     .sort((a, b) => debtSince(a) - debtSince(b));
 }
 
+const NO_BALANCES: OpenBalances<CustomerDebt> = { owed: [], owedBack: [] };
+
 /**
- * Every debt of the customer here, oldest first: servisan taken home unpaid, sales left on bon,
- * bon from before Bolusi and Titipan spent past what was in it. Empty for someone who may not read
- * Kas.
+ * What the customer owes here, oldest first (servisan taken home unpaid, sales left on bon, bon from
+ * before Bolusi and Titipan spent past what was in it), and what the store owes them back ("Lebih
+ * bayar"), as Kas lists both. Empty for someone who may not read Kas.
  */
-export function useCustomerOwed(
+export function useCustomerBalances(
   customerId: string,
   customerName: string,
-): QueryState<readonly CustomerDebt[]> {
+): QueryState<OpenBalances<CustomerDebt>> {
   const repair = useRepairRuntime();
   return useLiveQuery(
     repair,
-    async (rt): Promise<readonly CustomerDebt[]> => {
-      if (!rt.hasPermission(MONEY_PERMISSION.read)) return [];
-      const open = (await rt.money.query('openBalances', {})).rows.filter((row) => row.balance > 0);
-      if (open.length === 0) return [];
+    async (rt): Promise<OpenBalances<CustomerDebt>> => {
+      if (!rt.hasPermission(MONEY_PERMISSION.read)) return NO_BALANCES;
+      const open = (await rt.money.query('openBalances', {})).rows;
+      if (open.length === 0) return NO_BALANCES;
       const tickets = open.some((row) => row.documentKind === REPAIR_DOCUMENT_KIND)
         ? await ticketIdsOf(rt, customerId)
         : new Set<string>();
@@ -101,15 +110,57 @@ export function useCustomerOwed(
         rt.sales !== undefined
           ? (await rt.sales.query('customerBons', { customerId }).catch(() => ({ rows: [] }))).rows
           : [];
-      return theirDebts(
-        open.map((row) => ({ ...row, customer: null })),
-        bons,
-        tickets,
-        customerName,
+      return splitOpenBalances(
+        theirDebts(
+          open.map((row) => ({ ...row, customer: null })),
+          bons,
+          tickets,
+          customerName,
+        ),
       );
     },
     `customerOwed:${customerId}:${customerName}`,
   );
+}
+
+/** Every debt of the customer here (`useCustomerBalances`), for taking their payment. */
+export function useCustomerOwed(
+  customerId: string,
+  customerName: string,
+): QueryState<readonly CustomerDebt[]> {
+  const balances = useCustomerBalances(customerId, customerName);
+  return balances.status === 'ready' ? { status: 'ready', data: balances.data.owed } : balances;
+}
+
+export interface OwedBackLine {
+  readonly id: string;
+  /** "Servisan K7Q-0010" or the sale's number. */
+  readonly label: string;
+  /** Not to be given back yet, and why; null when it may be. */
+  readonly note: string | null;
+  readonly amount: number;
+  /** What Kas opens on: giving it back, or its board for whoever may not do that. */
+  readonly inKas: KasOpenTarget | null;
+}
+
+/** Money the store owes the customer back, as their page lists it under "Lebih bayar". */
+export function owedBackLine(
+  row: CustomerDebt,
+  hasPermission: (id: string) => boolean,
+): OwedBackLine {
+  const gives =
+    hasPermission(MONEY_PERMISSION.receive) &&
+    (row.awaiting === null || hasPermission(MONEY_PERMISSION.refund));
+  return {
+    id: row.documentId,
+    label:
+      row.documentKind === REPAIR_DOCUMENT_KIND
+        ? debtLabel(row, true)
+        : keepCodeWhole(row.documentLabel),
+    note: owedBackNote(row),
+    amount: -row.balance,
+    inKas: gives ? { kind: 'refund', target: targetOf(row) } : null,
+  };
 }
 
 /**

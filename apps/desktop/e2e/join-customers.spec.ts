@@ -125,6 +125,40 @@ for (const [width, height] of [
     await expect(page.getByTestId(`${pane}.sell`)).toBeVisible();
     await check(`pane-owes-${size}`);
     const phone = await page.getByTestId(`${pane}.phone`).innerText();
+
+    // Money the store owes back is on the customer's page too, and opens in Kas.
+    await page.getByTestId('nav.kas').click();
+    await page.getByTestId('money.desk.kas.owed.t-9.receive').click();
+    await page.getByRole('dialog').getByRole('radio', { name: 'Tunai' }).click();
+    await page.getByTestId('money.desk.receive.pay.line0.amount').fill('200000');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Terima Rp/ })
+      .click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByTestId('money.desk.kas.owed.t-9.receive').click();
+    await page.getByTestId('money.desk.receive.reduce').click();
+    await page.getByTestId('money.desk.reduce.amount').fill('300000');
+    await page.getByTestId('money.desk.reduce.reason').fill('Pelanggan lama');
+    await page.getByTestId('money.desk.reduce.submit').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const credit = page.getByTestId('money.desk.kas.owedBack.t-9');
+    const owner = (await credit.innerText()).split('\n')[0]!;
+    await openPlace(page, 'Jual');
+    await page.getByTestId('nav.customers').click();
+    await search.fill(owner);
+    await listed.nth(1).click();
+    const owedBack = page.getByTestId(`${pane}.owedBack`);
+    await expect(owedBack).toContainText('50.000');
+    await owedBack.scrollIntoViewIfNeeded();
+    await check(`owed-back-${size}`);
+    await owedBack.getByRole('button').first().click();
+    await expect(page.getByRole('dialog')).toContainText('50.000');
+    await check(`owed-back-kas-${size}`);
+    await page.keyboard.press('Escape');
+    await openPlace(page, 'Jual');
+    await page.getByTestId('nav.customers').click();
+
     await search.fill('yohanis');
     await listed.nth(1).click();
     await page.getByTestId(`${pane}.edit`).click();
@@ -136,6 +170,16 @@ for (const [width, height] of [
     await check(`edit-same-number-${size}`);
     // The same person after all: the join opens on the one who has the number.
     await page.getByTestId(`sales.desk.customers.edit.sameNumber.act`).click();
+    // Joining leaves the form, so what was typed there is asked about first.
+    await expect(page.getByText('Gabungkan tanpa menyimpan?')).toBeVisible();
+    await check(`edit-join-ask-${size}`);
+    await page.getByRole('button', { name: 'Tetap di sini' }).click();
+    await expect(page.getByTestId(`sales.desk.customers.edit.name`)).toHaveValue('Yulianus Wenda');
+    await page.getByTestId(`sales.desk.customers.edit.sameNumber.act`).click();
+    await page
+      .getByTestId('sales.desk.customers.edit.join.confirm')
+      .getByRole('button', { name: 'Gabungkan', exact: true })
+      .click();
     await expect(page.getByTestId('sales.desk.customers.join')).toContainText('Yulianus Wenda');
     await check(`edit-to-join-${size}`);
     await page.keyboard.press('Escape');
@@ -144,6 +188,18 @@ for (const [width, height] of [
     await page.getByTestId(`sales.desk.customers.edit.phone`).fill(phone);
     await page.getByRole('dialog').getByRole('button', { name: 'Simpan', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // A search with no match in a narrowed list offers the customers outside it.
+    const views = page.getByTestId('sales.desk.customers.shown');
+    await search.fill('');
+    await views.getByText('Belum lunas', { exact: true }).click();
+    await search.fill('petrus yikwa');
+    await expect(page.getByTestId('sales.desk.customers.outside')).toContainText(
+      'Tidak ada yang cocok di Belum lunas.',
+    );
+    await check(`search-outside-${size}`);
+    await page.getByTestId('sales.desk.customers.searchAll').click();
+    await expect(listed.nth(1)).toContainText('Petrus Yikwa');
 
     // At intake the two are told apart by what they owe and when they last came.
     await openPlace(page, 'Servisan');

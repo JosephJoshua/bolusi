@@ -76,6 +76,7 @@ import {
   buyerOf,
   customerSaleLine,
   customerSearch,
+  foundOutside,
   useCustomerQuotes,
   customerSheet,
   customersShown,
@@ -102,9 +103,13 @@ import {
   takesPayments,
   useCustomerBill,
   useCustomerMoneyRuntime,
+  owedBackLine,
+  useCustomerBalances,
   useCustomerOwed,
   type CustomerDebt,
 } from '../customer-owed.js';
+import { tm } from '../../money/i18n.js';
+import type { KasOpenTarget } from '../../money/kas.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
 import { DepositBackStep, DepositTakeStep } from './CustomerDeposit.js';
@@ -158,6 +163,8 @@ export interface CustomersSurfaceProps {
   readonly onOpenQuote?: ((quoteId: string) => void) | undefined;
   /** "Tukar barang" on one of their sales; absent where this device does not sell. */
   readonly onExchange?: ((start: ExchangeStart) => void) | undefined;
+  /** Opens Kas, on giving back money or on its board; absent where this person has no Kas here. */
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -170,7 +177,7 @@ type Shown =
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
-  /** `find`: the other record's name, when a number typed already found it. */
+  /** `find`: what the search opens on, a number typed that another record already has. */
   | { readonly kind: 'join'; readonly id: string; readonly find?: string }
   | { readonly kind: 'ktp'; readonly id: string }
   | { readonly kind: 'ktpView'; readonly id: string }
@@ -199,9 +206,13 @@ export function CustomersSurface({
   onNewServisan,
   onOpenQuote,
   onExchange,
+  onOpenKas,
   testID = 'sales.customers',
 }: CustomersSurfaceProps): React.JSX.Element {
   const [shown, setShown] = useState<Shown>({ kind: 'list' });
+  // How the list was left, still there back from a customer.
+  const [which, setWhich] = useState<CustomersShown>('all');
+  const [text, setText] = useState('');
   // Where back from the customer's page goes when another section opened it.
   const [returnTo, setReturnTo] = useState<(() => void) | null>(null);
   const [openedNonce, setOpenedNonce] = useState<number | null>(null);
@@ -209,10 +220,11 @@ export function CustomersSurface({
     setOpenedNonce(open.nonce);
     setShown({ kind: 'customer', id: open.customerId });
     setReturnTo(() => open.onBack);
+    setText('');
   }
-  const [which, setWhich] = useState<CustomersShown>('all');
   usePlaceOpen(openList, (list) => {
     setWhich(list);
+    setText('');
     setShown({ kind: 'list' });
     setReturnTo(null);
   });
@@ -255,6 +267,8 @@ export function CustomersSurface({
           now={now}
           which={which}
           onWhich={setWhich}
+          text={text}
+          onText={setText}
           onOpen={(id) => setShown({ kind: 'customer', id })}
           testID={testID}
         />
@@ -277,6 +291,7 @@ export function CustomersSurface({
           onSell={onSell}
           onNewServisan={onNewServisan}
           onOpenQuote={onOpenQuote}
+          onOpenKas={onOpenKas}
           onOpenTicket={onOpenTicket}
           onOpenSale={(saleId) => setShown({ kind: 'sale', id: shown.id, saleId, over: null })}
           now={now}
@@ -389,6 +404,8 @@ function CustomerList({
   now,
   which,
   onWhich: setWhich,
+  text,
+  onText: setText,
   onOpen,
   testID,
 }: {
@@ -396,6 +413,8 @@ function CustomerList({
   readonly place: PlaceHeader;
   readonly which: CustomersShown;
   readonly onWhich: (which: CustomersShown) => void;
+  readonly text: string;
+  readonly onText: (text: string) => void;
   readonly categories: readonly PriceCategoryRow[];
   readonly now: () => number;
   readonly onOpen: (customerId: string) => void;
@@ -405,7 +424,6 @@ function CustomerList({
   const dueRows = followUps.query.status === 'ready' ? followUps.query.data : NO_FOLLOW_UPS;
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
-  const [text, setText] = useState('');
   const query = useCustomers(retry);
   const { limit, more } = useRowsShown(text);
   const how = useMemo(() => customerSearch(), []);
@@ -441,6 +459,29 @@ function CustomerList({
           ),
         );
 
+  // Searched inside a narrowed list that has no match, while other customers do match.
+  const outside = useMemo(
+    () => foundOutside(everyone, which, text, synonyms),
+    [everyone, which, text, synonyms],
+  );
+  const searchAll = useMemo(
+    () =>
+      outside === null
+        ? null
+        : {
+            title: outside,
+            createLabel: tsales('sales.customerList.searchAll'),
+            onCreate: () => setWhich('all'),
+            ctaVariant: 'secondary' as const,
+            testID: `${testID}.outside`,
+          },
+    [outside, setWhich, testID],
+  );
+  const due = useMemo(
+    () => followUpsMatching(dueRows, everyone, text, synonyms),
+    [dueRows, everyone, text, synonyms],
+  );
+
   const listState = useMemo((): ListState<CustomerListRow> => {
     switch (query.status) {
       case 'loading':
@@ -469,13 +510,14 @@ function CustomerList({
       case 'ready':
         if (query.data.length === 0)
           return { kind: 'empty', empty: { title: tsales('sales.customerList.empty') } };
+        if (shown?.total === 0 && searchAll !== null) return { kind: 'empty', empty: searchAll };
         if (all !== null && all.length === 0)
           return { kind: 'empty', empty: { title: tsales(CUSTOMERS_SHOWN_NONE[which]) } };
         if (shown !== null && shown.rows.length === 0)
           return { kind: 'empty', empty: { title: t('core.status.noMatches') } };
         return { kind: 'ready', items: shown?.rows ?? [] };
     }
-  }, [query, all, shown, which, place.onOpenSyncStatus]);
+  }, [query, all, shown, which, searchAll, place.onOpenSyncStatus]);
 
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
@@ -525,7 +567,8 @@ function CustomerList({
       {which === 'followUp' ? (
         <FollowUpList
           view={followUps}
-          text={text}
+          matching={due}
+          searchAll={searchAll}
           onOpen={open}
           onOpenSyncStatus={place.onOpenSyncStatus}
           testID={`${testID}.followUps`}
@@ -545,18 +588,21 @@ function CustomerList({
 }
 
 /**
- * The customers due a follow-up today, each with the message a tap away; searched by name or number
- * like the customers. Sending it takes the row off the list.
+ * The customers due a follow-up today, each with the message a tap away; `matching` the search over
+ * the customers. Sending it takes the row off the list.
  */
 function FollowUpList({
   view,
-  text,
+  matching,
+  searchAll,
   onOpen,
   onOpenSyncStatus,
   testID,
 }: {
   readonly view: FollowUpsView;
-  readonly text: string;
+  readonly matching: readonly FollowUpRow[];
+  /** Said when only customers outside this list match; null when none do. */
+  readonly searchAll: Extract<ListState<FollowUpRow>, { kind: 'empty' }>['empty'] | null;
   readonly onOpen: (customerId: string) => void;
   readonly onOpenSyncStatus: () => void;
   readonly testID: string;
@@ -589,15 +635,20 @@ function FollowUpList({
           },
         };
       case 'ready': {
-        if (query.data.length === 0)
-          return { kind: 'empty', empty: { title: tsales('sales.customerList.noneFollowUp') } };
-        const rows = followUpsMatching(query.data, text);
-        return rows.length === 0
-          ? { kind: 'empty', empty: { title: t('core.status.noMatches') } }
-          : { kind: 'ready', items: rows };
+        if (matching.length > 0) return { kind: 'ready', items: matching };
+        if (searchAll !== null) return { kind: 'empty', empty: searchAll };
+        return {
+          kind: 'empty',
+          empty: {
+            title:
+              query.data.length === 0
+                ? tsales('sales.customerList.noneFollowUp')
+                : t('core.status.noMatches'),
+          },
+        };
       }
     }
-  }, [query, text, onOpenSyncStatus, view.retry]);
+  }, [query, matching, searchAll, onOpenSyncStatus, view.retry]);
   const send = (row: FollowUpRow): void => {
     setFailed(false);
     void view
@@ -714,6 +765,7 @@ function CustomerPage({
   onSell,
   onNewServisan,
   onOpenQuote,
+  onOpenKas,
   onOpenTicket,
   onOpenSale,
   now,
@@ -736,6 +788,7 @@ function CustomerPage({
   readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
   /** Opens a quote of theirs in Pesanan; absent where this person sees none. */
   readonly onOpenQuote?: ((quoteId: string) => void) | undefined;
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
   readonly now: () => number;
@@ -748,8 +801,9 @@ function CustomerPage({
   const found = customer.status === 'ready' ? customer.data : null;
   const title = found !== null ? found.name : tsales('sales.customerList.title');
   // What they owe is read once here: the page lists it, and taking the money is its one primary.
-  const owed = useCustomerOwed(customerId, found?.name ?? '');
-  const owedRows = owed.status === 'ready' ? owed.data : NO_OWED;
+  const balances = useCustomerBalances(customerId, found?.name ?? '');
+  const owedRows = balances.status === 'ready' ? balances.data.owed : NO_OWED;
+  const owedBack = balances.status === 'ready' ? balances.data.owedBack : NO_OWED;
   const canTake = takesPayments(useRepairRuntime().hasPermission);
   const owing = canTake && owedRows.length > 0;
   const sell = found === null || onSell === undefined ? undefined : () => onSell(buyerOf(found));
@@ -856,6 +910,8 @@ function CustomerPage({
               onNewServisan={onNewServisan}
               onOpenQuote={onOpenQuote}
               owedRows={owedRows}
+              owedBack={owedBack}
+              onOpenKas={onOpenKas}
               onDepositTake={onDepositTake}
               onDepositBack={onDepositBack}
               onOpenTicket={onOpenTicket}
@@ -886,6 +942,8 @@ function CustomerBody({
   onNewServisan,
   onOpenQuote,
   owedRows,
+  owedBack,
+  onOpenKas,
   onDepositTake,
   onDepositBack,
   onOpenTicket,
@@ -910,6 +968,8 @@ function CustomerBody({
   readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
   readonly onOpenQuote?: ((quoteId: string) => void) | undefined;
   readonly owedRows: readonly CustomerDebt[];
+  readonly owedBack: readonly CustomerDebt[];
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
@@ -921,7 +981,8 @@ function CustomerBody({
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
   const quotes = useCustomerQuotes(row, clock);
-  const deposits = depositAccess(useRepairRuntime().hasPermission);
+  const { hasPermission } = useRepairRuntime();
+  const deposits = depositAccess(hasPermission);
   // Money is left only by someone the store can reach.
   const canReach = reachable([row, ...row.joined]);
   const bill = useCustomerBill(row, owedRows);
@@ -976,6 +1037,11 @@ function CustomerBody({
             <CallPhone phone={row.phone} testID={`${testID}.phone`} />
           )}
         </InlineAction>
+        {row.phone === null && onEdit === undefined && deposits.take ? (
+          <Text style={styles.since} testID={`${testID}.noPhoneAsk`}>
+            {tsales('sales.customerList.noPhoneAsk')}
+          </Text>
+        ) : null}
         <Text style={styles.since}>
           {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
         </Text>
@@ -1048,6 +1114,26 @@ function CustomerBody({
               {tsales('sales.receipt.sendFailed')}
             </Text>
           ) : null}
+        </Section>
+      )}
+      {owedBack.length === 0 ? null : (
+        <Section title={tm('money.kas.owedBack')} testID={`${testID}.owedBack`}>
+          <Rows>
+            {owedBack.map((credit) => {
+              const line = owedBackLine(credit, hasPermission);
+              return (
+                <AmountRow
+                  key={line.id}
+                  label={line.label}
+                  flag={line.note === null ? null : { text: line.note, tone: 'warning' }}
+                  detailWide
+                  value={line.amount}
+                  onPress={onOpenKas === undefined ? undefined : () => onOpenKas(line.inKas)}
+                  testID={`${testID}.owedBack.row.${line.id}`}
+                />
+              );
+            })}
+          </Rows>
         </Section>
       )}
       {quotes.length === 0 || onOpenQuote === undefined ? null : (
@@ -1408,7 +1494,7 @@ function EditStep({
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
-  /** "Gabungkan" with whoever has the number typed, by their name. */
+  /** "Gabungkan" with whoever has the number typed, found by it. */
   readonly onJoin: (find: string) => void;
   readonly onDone: () => void;
   readonly testID: string;
@@ -1418,6 +1504,7 @@ function EditStep({
   const { canJoin } = useJoinCustomers();
   const { say } = useDoneNote();
   const row = customer.status === 'ready' ? customer.data : null;
+  const [joinAsked, setJoinAsked] = useState(false);
   const started = useRef(false);
   useEffect(() => {
     if (row !== null && !started.current) {
@@ -1431,6 +1518,21 @@ function EditStep({
       title={tsales('sales.customerList.editTitle')}
       dirty={form.changed}
       onBack={onDone}
+      overlay={
+        // Joining leaves this form, and what was typed with it.
+        joinAsked ? (
+          <ConfirmSheet
+            title={tsales('sales.join.leaveTitle')}
+            message={tsales('sales.join.leaveHint')}
+            confirmLabel={tsales('sales.join.confirm')}
+            tone="primary"
+            onConfirm={() => onJoin(form.phone.trim())}
+            cancelLabel={tsales('sales.customerList.discard.keep')}
+            onCancel={() => setJoinAsked(false)}
+            testID={`${testID}.join.confirm`}
+          />
+        ) : undefined
+      }
       primaryLabel={tsales('sales.customerList.save')}
       primaryDisabled={!form.ready}
       onPrimary={() => {
@@ -1463,11 +1565,11 @@ function EditStep({
           errorMessage={form.phoneProblem ?? undefined}
           testID={`${testID}.phone`}
         />
-        {form.holder === null ? null : (
+        {form.holders.length === 0 ? null : (
           <SameNumber
-            name={form.holder.name}
+            name={form.holders.map((one) => one.name).join(', ')}
             action={tsales('sales.join.confirm')}
-            onAct={canJoin ? () => onJoin(form.holder!.name) : undefined}
+            onAct={canJoin ? () => setJoinAsked(true) : undefined}
             testID={`${testID}.sameNumber`}
           />
         )}
