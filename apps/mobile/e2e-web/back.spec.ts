@@ -102,10 +102,12 @@ test('the second tap of a double tap on a sheet lands on nothing', async ({ page
   const close = seen(page, 'attention.handoverPhotos.check');
   const box = (await close.boundingBox())!;
   const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  // Watched from before the tap: the guard stands for a moment only, which a busy machine misses.
+  const guard = page.getByTestId('tap-guard').waitFor({ state: 'attached' });
+  await page.mouse.click(...at);
+  await guard;
   await page.mouse.click(...at);
   await expect(page.getByTestId('attention.handoverPhotos.open')).toHaveCount(0);
-  await expect(page.getByTestId('tap-guard')).toHaveCount(1);
-  await page.mouse.click(...at);
   await expect(page.getByTestId('attention')).toBeVisible();
   await expect(page.getByTestId('tap-guard')).toHaveCount(0);
 });
