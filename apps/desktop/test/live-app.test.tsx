@@ -269,6 +269,19 @@ describe('the PC over the offline core', () => {
     expect(screen.queryByTestId('desktop.shell')).toBeNull();
   });
 
+  it('registers again from the lock once nobody is left to sign in, never over an ordinary one', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await screen.findByTestId('desktop.shell');
+    core.session({ active: null, users: [], locked: true, lockReason: 'removed', permissions: [] });
+    fireEvent.click(await screen.findByTestId('switcher.reenrol'));
+    expect(await screen.findByTestId('enrol.credentials')).toBeTruthy();
+    // Someone may sign in here again: the lock is theirs to open.
+    core.session({ users: [OWNER] });
+    await screen.findByTestId('switcher.people');
+    expect(screen.queryByTestId('enrol.credentials')).toBeNull();
+  });
+
   it('says another store needs internet only until the line is back', async () => {
     const sync = (isOffline: boolean): SyncStatusInput => ({
       state: {

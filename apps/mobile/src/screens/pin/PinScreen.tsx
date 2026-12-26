@@ -74,7 +74,6 @@ export interface PinScreenProps {
   readonly syncChip: SyncChipState;
   /** Count of unsent `local` ops — the `pending` chip shows it and its a11y label announces it. */
   readonly pendingCount: number;
-  readonly onOpenSync: () => void;
 }
 
 export function PinScreen({
@@ -90,7 +89,6 @@ export function PinScreen({
   onSwitchUser,
   syncChip,
   pendingCount,
-  onOpenSync,
 }: PinScreenProps): React.JSX.Element {
   const view = pinView(row, now, lastAttempt);
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -112,7 +110,6 @@ export function PinScreen({
           state={syncChip}
           pendingCount={pendingCount}
           accessibilityLabels={syncChipAccessibilityLabels({ pendingCount })}
-          onPress={onOpenSync}
         />
       }
       avatar={<View testID="pin-no-avatar" />}

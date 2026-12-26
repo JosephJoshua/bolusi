@@ -330,6 +330,7 @@ function LiveApp({
     locked: session?.locked ?? false,
     pinFor,
     reenrolling,
+    nobodyLeft: session?.users?.length === 0,
     switching,
     route: 'home',
   });
@@ -469,6 +470,7 @@ function LiveApp({
               noteSignIn(zone.userId);
               setPinFor(null);
               setSwitching(false);
+              setReenrolling(false);
             }}
             onBack={() => setPinFor(null)}
           />

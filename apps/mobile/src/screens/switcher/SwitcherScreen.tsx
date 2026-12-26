@@ -85,7 +85,6 @@ export interface SwitcherScreenProps {
   readonly syncChip: SyncChipState;
   /** Count of unsent `local` ops — the `pending` chip shows it and its a11y label announces it. */
   readonly pendingCount: number;
-  readonly onOpenSync: () => void;
   /** Who is signed in when the switcher was opened from a session; null on the lock or at start. */
   readonly currentUserId?: string | null | undefined;
   /** Users whose PIN is locked after too many wrong tries, so they know before they tap. */
@@ -105,7 +104,6 @@ export function SwitcherScreen({
   onReenroll,
   syncChip,
   pendingCount,
-  onOpenSync,
   currentUserId = null,
   lockedUserIds = NO_IDS,
 }: SwitcherScreenProps): React.JSX.Element {
@@ -183,7 +181,6 @@ export function SwitcherScreen({
           state={syncChip}
           pendingCount={pendingCount}
           accessibilityLabels={syncChipAccessibilityLabels({ pendingCount })}
-          onPress={onOpenSync}
         />
       }
       avatar={<View testID="switcher-no-avatar" />}

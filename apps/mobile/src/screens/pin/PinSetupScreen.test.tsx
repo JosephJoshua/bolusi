@@ -33,7 +33,6 @@ function renderSetup(onSetFirstPin: (userId: string, pin: string) => Promise<voi
       onBack={vi.fn()}
       syncChip="synced"
       pendingCount={0}
-      onOpenSync={vi.fn()}
     />,
   );
   return { screen, onSignIn };
@@ -117,7 +116,6 @@ test('a re-render while the PIN is saving does not save it a second time', async
       onBack={vi.fn()}
       syncChip="synced"
       pendingCount={0}
-      onOpenSync={vi.fn()}
     />
   );
   const screen = render(props(onSetFirstPin, onSignIn));

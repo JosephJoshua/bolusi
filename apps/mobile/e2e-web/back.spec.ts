@@ -228,6 +228,28 @@ test('back answers for the section on screen, not for one hidden behind it', asy
   await expect(seen(page, 'sales.customers.page.primary')).toBeVisible();
 });
 
+test('back on what Cari opened shows the results, then the place under them', async ({ page }) => {
+  await owner(page);
+  await tap(page, 'shell-tabs.kas');
+  for (const [words, found, record] of [
+    ['samsung', 'everywhere', 'repair.ticket'],
+    ['yohanis', 'everywhere.group.repair.customers', 'sales.customers.page'],
+    ['demo-b1', 'everywhere.group.sales.sales', 'sales.history.sale'],
+    ['tempered', 'everywhere', 'inventory.part'],
+    ['cahaya', 'everywhere.group.purchasing.suppliers', 'purchasing.supplierPage'],
+  ] as const) {
+    await tap(page, 'everywhere.open');
+    await seen(page, 'everywhere.field.field').fill(words);
+    await seen(page, found).locator('[data-testid^="everywhere.hit."]').first().click();
+    await expect(seen(page, record)).toBeVisible();
+    await back(page);
+    await expect(seen(page, 'everywhere.field.field')).toHaveValue(words);
+    await expect(seen(page, record)).toHaveCount(0);
+    await back(page);
+    await expect(seen(page, 'money.kas')).toBeVisible();
+  }
+});
+
 test('in a chat back closes the open sheet and stays in the room', async ({ page }) => {
   await owner(page);
   await tap(page, 'shell-tabs.chat');
