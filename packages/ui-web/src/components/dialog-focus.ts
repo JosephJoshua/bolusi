@@ -101,20 +101,18 @@ const DOUBLE_CLICK_MS = 500;
 export function useNoClickThrough(open: boolean): void {
   useEffect(() => {
     if (!open) return;
-    // Held, for the timer may outlive the page that set it.
-    const page = window;
     return () => {
+      const closedAt = Date.now();
       const drop = (event: MouseEvent): void => {
-        // A first click after the close is meant, and so is the one after it.
-        if (event.detail < 2) {
-          page.removeEventListener('click', drop, true);
+        // A first click after the close is meant, and so is the one after it, or a later one.
+        if (event.detail < 2 || Date.now() - closedAt > DOUBLE_CLICK_MS) {
+          window.removeEventListener('click', drop, true);
           return;
         }
         event.preventDefault();
         event.stopPropagation();
       };
-      page.addEventListener('click', drop, true);
-      setTimeout(() => page.removeEventListener('click', drop, true), DOUBLE_CLICK_MS);
+      window.addEventListener('click', drop, true);
     };
   }, [open]);
 }
