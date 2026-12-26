@@ -56,7 +56,11 @@ async function launch(): Promise<Page> {
   });
   await page.setViewportSize({ width: 1024, height: 520 });
   await toBoard(page);
-  // An installed app keeps this PC's settings from one run to the next: each test starts with it off.
+  // An installed app keeps its screens and this PC's settings from one run to the next: each test
+  // starts clean, with this one off.
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await toBoard(page);
   await page.evaluate(() =>
     (
       window as unknown as {

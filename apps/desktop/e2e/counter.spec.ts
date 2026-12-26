@@ -437,6 +437,7 @@ test('the page gets only the narrow print, update, startup, camera, window and c
       'pulseDrawer',
       'setOpensDrawer',
       'setPaper',
+      'setReceiptPrintsAlone',
       'setReceiptWidth',
       'settings',
     ],
