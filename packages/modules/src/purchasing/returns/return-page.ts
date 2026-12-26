@@ -1,7 +1,7 @@
 // One return's page, described once for the phone and the PC (screen-kit/record-page.ts): whose
 // parts went back and why, how they travel, what became of each, every result the supplier gave,
 // and what may be done with it.
-import { formatDayInText, formatDayTime, formatMoney } from '@bolusi/i18n';
+import { formatDayInText, formatDayTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import type {
@@ -65,7 +65,7 @@ export function returnPage(
     facts: [
       {
         id: 'reason',
-        text: tp('purchasing.return.reasonLine', { reason: row.reason }),
+        text: tp('purchasing.return.reasonLine', { reason: keepNumbersWhole(row.reason) }),
         tone: 'text',
       },
     ],

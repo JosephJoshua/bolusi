@@ -167,7 +167,8 @@
     "overReturn": "Send it back to the supplier.",
     "overReturnOrBill": "Send it back to the supplier or add it to a bill.",
     "overBill": "Add it to a bill.",
-    "sentBack": "{qty} sent back to the supplier"
+    "sentBack": "{qty} sent back",
+    "unorderedSentBack": "Not ordered, all sent back"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -614,7 +615,7 @@
       "refusedHint": "The items go back into stock.",
       "refusedRusakHint": "The items go back to Damaged.",
       "refusedBothHint": "The items go back where they came from, Stock or Damaged.",
-      "creditedHint": "The credit pays the supplier’s unpaid bills. What is left is kept for the next one.",
+      "creditedHint": "For items already on a bill. The credit pays the supplier’s unpaid bills. What is left is kept for the next one.",
       "amount": "Credit amount",
       "against": "Credit goes to",
       "held": "Add to supplier credit",
@@ -631,6 +632,7 @@
     "pickPart": "Pick an item",
     "pickOne": "Pick a return to see it.",
     "overReason": "Over order {order}",
+    "unorderedReason": "Not on order {order}",
     "voidCredit": "Void credit",
     "voidCreditTitle": "Void credit",
     "voidCreditHint": "The return result is voided too and the items count as at the supplier again. Record it again with the right credit.",
@@ -645,6 +647,7 @@
     "undoUnbilled": "The return waits for the supplier again."
   },
   "receiptVoid": {
+    "pick": "Pick the delivery to void",
     "choice": "{when} · {count} items",
     "which": "Choose a delivery",
     "blocked": "Some of these items already left, or a count since found fewer, so the delivery cannot be cancelled. For what is still here, return it to the supplier or correct its stock.",

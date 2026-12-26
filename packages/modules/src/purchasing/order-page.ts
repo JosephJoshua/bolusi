@@ -310,8 +310,12 @@ function linesBlock(order: OrderDetailRow): RecordBlock<OrderMove> {
       ...order.unordered.map((line) => ({
         id: `line.${line.itemId}`,
         title: line.name,
-        detail: sentBack(line),
-        warning: tp('purchasing.order.unordered'),
+        // Nothing left to do once all of it went back.
+        detail:
+          line.returned >= line.received
+            ? tp('purchasing.order.unorderedSentBack')
+            : sentBack(line),
+        warning: line.returned >= line.received ? null : tp('purchasing.order.unordered'),
         amount: null,
         count: { text: tp('purchasing.order.qty', { qty: line.received }), over: false },
       })),

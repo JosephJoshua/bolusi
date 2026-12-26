@@ -1,6 +1,6 @@
 // What the bill form holds, on the phone and the PC alike: the same lines and prices, the same
 // payment terms, the same checks before saving and the same input to the commands. Pure.
-import { formatDay, formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
@@ -485,7 +485,7 @@ export function notaText(bill: {
   readonly supplierRef: string | null;
   readonly billedOn: number;
 }): string {
-  const date = formatDay(bill.billedOn);
+  const date = formatDayInText(bill.billedOn);
   return bill.supplierRef === null
     ? tp('purchasing.bill.notaDate', { date })
     : tp('purchasing.bill.nota', { ref: keepCodeWhole(bill.supplierRef), date });

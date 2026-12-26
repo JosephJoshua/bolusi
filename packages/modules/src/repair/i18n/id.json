@@ -1565,6 +1565,7 @@
     "orderOver": {
       "title": "Belanja diterima lebih",
       "value": "Lebih {count}",
+      "unorderedValue": "{count} tidak dipesan",
       "arrived": "Datang {received} dari {ordered}",
       "cancelled": "Pesanan sudah dibatalkan.",
       "open": "Buka belanja",

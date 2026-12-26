@@ -150,7 +150,7 @@
     "items": "{count} barang",
     "costs": "Harga beli",
     "costLine": "{qty} × {price}",
-    "costLineAverage": "{qty} barang, rata-rata {price}",
+    "costLineAverage": "{qty} pcs, rata-rata {price}",
     "costTotal": "Total harga beli yang datang",
     "costBill": "Ubah lewat tagihan {number}",
     "costUnpriced": "{count} barang belum ada harga beli",
@@ -167,7 +167,8 @@
     "overReturn": "Retur ke supplier.",
     "overReturnOrBill": "Retur ke supplier atau catat di tagihan.",
     "overBill": "Catat di tagihan.",
-    "sentBack": "{qty} pcs dikirim balik ke supplier"
+    "sentBack": "{qty} pcs sudah diretur",
+    "unorderedSentBack": "Tidak dipesan, sudah diretur semua"
   },
   "cancel": {
     "title": "Batalkan pesanan ini?",
@@ -614,7 +615,7 @@
       "refusedHint": "Barang kembali ke stok.",
       "refusedRusakHint": "Barang kembali ke Rusak.",
       "refusedBothHint": "Barang kembali ke tempat asalnya, Stok atau Rusak.",
-      "creditedHint": "Kredit membayar tagihan supplier yang belum lunas. Sisanya disimpan untuk tagihan berikutnya.",
+      "creditedHint": "Untuk barang yang sudah ada di tagihan. Kredit membayar tagihan supplier yang belum lunas. Sisanya disimpan untuk tagihan berikutnya.",
       "amount": "Nilai kredit",
       "against": "Kredit untuk",
       "held": "Masuk kredit supplier",
@@ -622,7 +623,7 @@
       "reference": "No. nota kredit",
       "note": "Catatan",
       "save": "Simpan",
-      "pickOutcome": "Pilih hasil retur dulu.",
+      "pickOutcome": "Pilih keputusan supplier dulu.",
       "nothing": "Isi jumlah barang dulu.",
       "tooMany": "Melebihi jumlah yang masih di supplier.",
       "needAmount": "Isi nilai kredit dulu.",
@@ -631,6 +632,7 @@
     "pickPart": "Pilih barang",
     "pickOne": "Pilih retur untuk melihat detailnya.",
     "overReason": "Lebih dari pesanan {order}",
+    "unorderedReason": "Tidak dipesan di {order}",
     "voidCredit": "Batalkan kredit",
     "voidCreditTitle": "Batalkan kredit",
     "voidCreditHint": "Hasil retur ikut batal dan barang kembali tercatat di supplier. Catat ulang kredit yang benar.",
@@ -645,6 +647,7 @@
     "undoUnbilled": "Retur kembali menunggu jawaban supplier."
   },
   "receiptVoid": {
+    "pick": "Pilih penerimaan yang dibatalkan",
     "choice": "{when} · {count} barang",
     "which": "Pilih penerimaan",
     "blocked": "Sebagian barang ini sudah keluar atau kurang saat dihitung, jadi penerimaannya tidak bisa dibatalkan. Untuk barang yang masih ada, buat retur ke supplier atau koreksi stoknya.",

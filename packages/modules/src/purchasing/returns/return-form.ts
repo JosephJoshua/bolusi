@@ -15,7 +15,7 @@ import {
   type ReturnOutcome,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { extraPieces, type OrderLineRow } from '../queries.js';
+import { extraPieces, isUnordered, type OrderLineRow } from '../queries.js';
 import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from './queries.js';
 import { returnStage } from './machine.js';
 import type { ReturnLineState } from './state.js';
@@ -120,7 +120,12 @@ export function overReturnDraft(
   return {
     supplierId: order.supplierId,
     lines,
-    reason: tp('purchasing.return.overReason', { order: order.orderNumber }),
+    reason: tp(
+      lines.length > 0 && order.lines.filter((line) => extraPieces(line) > 0).every(isUnordered)
+        ? 'purchasing.return.unorderedReason'
+        : 'purchasing.return.overReason',
+      { order: order.orderNumber },
+    ),
     orderId: order.id,
   };
 }
@@ -298,9 +303,11 @@ export function returnOutcomes(
   };
   const answered = (line: ReturnLineState): number => line.open + line.unbilled;
   const unbilled = openReturnLines(row).every((line) => answered(line) <= free(line.itemId));
-  return RETURN_OUTCOMES.filter(
+  const offered = RETURN_OUTCOMES.filter(
     (outcome) => bringsStock(outcome) || (canCredit && (outcome === 'credited' || unbilled)),
   );
+  // First when it can be the answer: a credit for goods no bill counts is money never owed.
+  return [...offered].sort((a, b) => Number(b === 'unbilled') - Number(a === 'unbilled'));
 }
 
 export type SettleReturnProblem = 'outcome' | 'nothing' | 'tooMany' | 'amount';

@@ -52,7 +52,7 @@ it('prints the sheet that failed again, and records a new one only after paper c
             ] as unknown as Props['lines']
           }
           categories={[]}
-          printer={{ print }}
+          printer={{ print, pdf: { goes: 'saved', make: print } }}
           onClose={() => undefined}
           onDone={onDone}
         />

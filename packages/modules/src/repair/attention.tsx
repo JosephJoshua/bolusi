@@ -1565,7 +1565,12 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
     stake: null,
     line: {
       what: parts,
-      value: tn('repair.attention.orderOver.value', { count: extra }),
+      value: tn(
+        over.every((line) => line.ordered === 0)
+          ? 'repair.attention.orderOver.unorderedValue'
+          : 'repair.attention.orderOver.value',
+        { count: extra },
+      ),
       on: `${delivery.orderNumber} · ${delivery.supplierName}`,
       note:
         [

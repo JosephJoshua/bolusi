@@ -716,7 +716,7 @@
     "broken": {
       "chip": "Ada yang rusak",
       "add": "Ada yang rusak",
-      "remove": "Hapus catatan rusak",
+      "remove": "Tidak ada yang rusak",
       "qty": "Rusak",
       "rest": "{count} masuk ke stok",
       "all": "Semua rusak, tidak masuk ke stok",
