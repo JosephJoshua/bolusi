@@ -1,38 +1,22 @@
 // CROSS-SIDE channel-id parity (CLAUDE.md §2.8/§2.11; api/04-push §4/§5; task 107).
 //
-// The SERVER composes a push with `channelId = pushChannelId(category)`; the MOBILE app creates its
-// Android channels under those SAME ids. Android routes a delivered notification by EXACT channelId,
+// The SERVER sends a push with `channelId = phoneChannelId(category, tone)`; the MOBILE app creates
+// its Android channels under those SAME ids. Android routes a delivered notification by EXACT channelId,
 // so a channelId the server sends that names NO created channel drops the notification onto a default
 // channel and silently defeats the user's per-category mute — the whole task-107 defect. The two
 // category sets are maintained in different apps (`apps/server` `PUSH_CATEGORIES` vs this app's
 // `MUTABLE_PUSH_CATEGORIES`); NOTHING but this test forces them to agree.
 //
-// The two apps cannot import each other. This test EXECUTES the mobile side for real —
-// `createNotificationChannels` with `expo-notifications` mocked, exactly as the app runs it at boot —
-// and READS the server's real `PUSH_CATEGORIES` from source (never a re-typed copy; the
-// enum-mirror-parity / T-14 discipline), deriving each expected channel id through the ONE shared
-// `pushChannelId` both sides use. The channel-id VALUE for each side is separately pinned to
-// `pushChannelId` by that side's own unit test (server: payload.test.ts; mobile: channels.test.ts);
-// THIS test is the cross-side check that the two category sets — and therefore the channel ids
-// derived from them — cover each other with nothing left over.
-//
-// FALSIFICATION (§2.11): break the mobile channel scheme (e.g. `channelId` → `bolusi.<cat>X`), or add
-// a VISIBLE category to the server's `PUSH_CATEGORIES` with no matching mobile channel → this test
-// goes RED; restore → green.
+// The two apps cannot import each other. This test takes the channels this app makes at boot
+// (`planChannels`) and READS the server's real `PUSH_CATEGORIES` from source, deriving each expected
+// id through the shared `phoneChannelId` the server sends with (server push/fanout.ts).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { pushChannelId } from '@bolusi/schemas';
-import { describe, expect, test, vi } from 'vitest';
+import { phoneChannelId } from '@bolusi/schemas';
+import { describe, expect, test } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ setNotificationChannelAsync: vi.fn() }));
-vi.mock('expo-notifications', () => ({
-  setNotificationChannelAsync: mocks.setNotificationChannelAsync,
-  AndroidImportance: { MIN: 1, DEFAULT: 3 },
-}));
-
-import { createNotificationChannels } from '../bootstrap/notifications.js';
-import { defaultMuteState } from '@bolusi/device/models/settings/model';
+import { planChannels } from './channels.js';
 
 /** api/04-push §3: the sole DATA-ONLY category — a wake with no visible notification, no channel. */
 const DATA_ONLY_CATEGORY = 'sync';
@@ -69,7 +53,7 @@ function extractConstStringArray(source: string, name: string): string[] {
 }
 
 describe('server ↔ mobile push channel-id parity (task 107; §2.8/§2.11)', () => {
-  test('every VISIBLE category the server can send has a matching created channel id on mobile', async () => {
+  test('every VISIBLE category the server can send has a matching created channel id on mobile', () => {
     const serverCategories = extractConstStringArray(
       readFileSync(fileURLToPath(SERVER_PAYLOAD.href), 'utf8'),
       'PUSH_CATEGORIES',
@@ -81,17 +65,16 @@ describe('server ↔ mobile push channel-id parity (task 107; §2.8/§2.11)', ()
     const serverVisible = serverCategories.filter((c) => c !== DATA_ONLY_CATEGORY);
     expect(serverVisible.length).toBeGreaterThan(0);
 
-    // What the SERVER will address (it composes `channelId = pushChannelId(category)`).
-    const serverChannelIds = serverVisible.map((c) => pushChannelId(c)).sort();
-
-    // What the MOBILE app actually creates at boot — executed for real, expo mocked.
-    const mobileChannelIds = [...(await createNotificationChannels(defaultMuteState()))].sort();
+    const serverChannelIds = serverVisible.map((c) => phoneChannelId(c, 'ting')).sort();
+    const mobileChannelIds = planChannels({ existing: [], tone: 'ting', registered: null })
+      .make.map((channel) => channel.id)
+      .sort();
 
     // Byte-for-byte, both directions: no server-sendable category lacks a mobile channel, and mobile
     // creates no channel the server never addresses.
     expect(mobileChannelIds).toEqual(serverChannelIds);
 
     // And the data-only category is never given a channel on either side.
-    expect(mobileChannelIds).not.toContain(pushChannelId(DATA_ONLY_CATEGORY));
+    expect(mobileChannelIds).not.toContain(phoneChannelId(DATA_ONLY_CATEGORY, 'ting'));
   });
 });

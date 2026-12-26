@@ -6,6 +6,7 @@
 import { foldWord, normalizeText, wordSimilarity } from '@bolusi/core';
 import type { ChatCardKind, ChatMessage, ChatSearchAsk, ChatSearchKind } from '@bolusi/schemas';
 
+import { peerAbout, writerName } from './rules.js';
 import type { ChatState } from './state.js';
 import { conversationsOf } from './view.js';
 import {
@@ -165,6 +166,8 @@ export function findsOf(
   typed = '',
 ): readonly ChatFind[] {
   const conversations = conversationsOf(state);
+  const writer = writerName(state);
+  const aboutOf = peerAbout(state);
   return messages.flatMap((message) => {
     const conversation = conversations.get(message.conversationId);
     // A conversation left since the search was asked: nothing of it is shown.
@@ -192,13 +195,15 @@ export function findsOf(
         messageId: message.id,
         conversationId: message.conversationId,
         seq: message.seq,
-        title: conversationTitle(conversation, state.userId, names),
+        title: [conversationTitle(conversation, state.userId, names), aboutOf(conversation)]
+          .filter((part) => part !== null)
+          .join(' · '),
         author:
           message.authorId === state.userId
             ? you
             : conversation.kind === 'direct'
               ? null
-              : (names.person(message.authorId) ?? '…'),
+              : writer(message.authorId),
         said,
         parts: markedParts(said, typed),
         carries: CHAT_SEARCH_FILTERS.find((kind) => carries(message, kind)) ?? null,

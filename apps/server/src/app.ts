@@ -30,6 +30,7 @@ import { createAiRouter } from './routes/ai.js';
 import { createAppUpdatesRouter } from './routes/app-updates.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createCatalogRouter } from './routes/catalog.js';
+import { createTypingBoard } from './chat/presence.js';
 import { createChatRouter } from './routes/chat.js';
 import { createDevicesRouter } from './routes/devices.js';
 import { createHandoffPageRouter, createHandoffRouter } from './routes/handoff.js';
@@ -248,6 +249,8 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
     });
   });
 
+  const typingBoard = createTypingBoard(deps.realtimeScheduler);
+
   // §13 steps 10–11: validators live on the routes (shared 422 hook); handlers open the tenant
   // transaction via the tenant helper (task 16+). Mounted chained under /v1 (§14).
   return (
@@ -263,7 +266,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/role-limits', createRoleLimitsRouter(deps))
       .route('/v1/ai', createAiRouter(deps))
       .route('/v1/roles', createRolesRouter(deps))
-      .route('/v1/sync', createSyncRouter(deps))
+      .route('/v1/sync', createSyncRouter(deps, typingBoard))
       .route('/v1/media', createMediaRouter(deps))
       .route('/v1/push', createPushRouter(deps))
       .route('/v1/realtime', createRealtimeRouter(deps))
@@ -277,7 +280,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/money/qris', createQrisRouter(deps))
       .route('/v1/whatsapp', createWhatsAppRouter(deps))
       .route('/v1/pay', createPayRouter(deps))
-      .route('/v1/chat', createChatRouter(deps))
+      .route('/v1/chat', createChatRouter(deps, typingBoard))
       // The store phone's page: no device token (the pairing key is its credential), so outside /v1.
       .route('/h', createHandoffPageRouter(deps))
       // Phones check for an over-the-air update before they hold a token, so also outside /v1.

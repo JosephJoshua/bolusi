@@ -25,6 +25,7 @@
  */
 
 import {
+  getI18nInstance,
   DEFAULT_LOCALE,
   initI18n,
   isLocale,
@@ -117,4 +118,14 @@ export async function bootstrapI18n(store: LocaleStorePort): Promise<Locale> {
   // ~600 green screen tests could not see, because their harness registered the catalog itself.
   registerModuleCatalogs();
   return locale;
+}
+
+/** Whether the words are loaded: starting them again under an open screen would replace them. */
+export function isI18nReady(): boolean {
+  try {
+    getI18nInstance();
+    return true;
+  } catch {
+    return false;
+  }
 }

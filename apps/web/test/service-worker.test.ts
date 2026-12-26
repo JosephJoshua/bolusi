@@ -23,11 +23,13 @@ function worker(options: {
 }) {
   const listeners = new Map<string, Listener>();
   const shown: string[] = [];
+  const silent: boolean[] = [];
   const self = {
     registration: {
       scope: SCOPE,
-      showNotification: (title: string) => {
+      showNotification: (title: string, options: { readonly silent: boolean }) => {
         shown.push(title);
+        silent.push(options.silent);
         return Promise.resolve();
       },
     },
@@ -80,6 +82,7 @@ function worker(options: {
     );
   return {
     shown,
+    silent,
     install: () => lifecycle('install'),
     activate: () => lifecycle('activate'),
     file: (name: string): Promise<Response> =>
@@ -178,10 +181,27 @@ describe('opening the page', () => {
 });
 
 describe('a chat push', () => {
-  const windowThatSays = (showing: boolean, focused = true) => ({
+  const windowThatSays = (shown: boolean, focused = true, sounds = false) => ({
     focused,
     postMessage: (_message: unknown, [port]: unknown[]) =>
-      (port as MessagePort).postMessage(showing),
+      (port as MessagePort).postMessage({ shown, sounds }),
+  });
+
+  test('is silent only when a page with someone signed in sounds for it itself', async () => {
+    const silentWith = async (windows: Parameters<typeof worker>[0]['windows']) => {
+      const { push, silent } = worker({ windows: windows ?? [] });
+      const done = push(CHAT);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await done;
+      return silent;
+    };
+    expect(await silentWith([])).toEqual([false]);
+    // Open on the sign-in page, or a page that does not answer.
+    expect(await silentWith([windowThatSays(false, false)])).toEqual([false]);
+    expect(await silentWith([{ focused: false, postMessage: () => undefined }])).toEqual([false]);
+    expect(
+      await silentWith([windowThatSays(false, false), windowThatSays(false, false, true)]),
+    ).toEqual([true]);
   });
 
   test('says nothing while its chat is open in front', async () => {

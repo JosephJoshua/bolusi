@@ -19,6 +19,7 @@ import {
   conversationTitle,
   drawnText,
   forwardTargets,
+  type ChatReaders,
   type ChatNames,
 } from '@bolusi/device/models/chat/words';
 import { formatDayTime, t } from '@bolusi/i18n';
@@ -212,8 +213,15 @@ export function ForwardDialog({
                       name={target.title}
                       size={32}
                     />
-                    <span className="min-w-0 flex-1 text-body font-semibold break-words text-text">
-                      {target.title}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-body font-semibold break-words text-text">
+                        {target.title}
+                      </span>
+                      {target.about === null ? null : (
+                        <span className="text-small break-words text-text-muted">
+                          {target.about}
+                        </span>
+                      )}
                     </span>
                     <TickBox checked={checked} />
                   </button>
@@ -663,7 +671,7 @@ function ReaderNames({
   /** Reading and not confirming: marked as the message's own ticks are. */
   readonly seen?: boolean | undefined;
   readonly title: string;
-  readonly names: readonly string[];
+  readonly names: ChatReaders['read'];
   readonly none: string;
   readonly testId: string;
 }): React.JSX.Element {
@@ -683,9 +691,10 @@ function ReaderNames({
         <p className="text-body text-text-muted">{none}</p>
       ) : (
         <ul className="flex flex-col">
-          {names.map((name, at) => (
-            <li key={at} className="py-1 text-body text-text">
-              {name}
+          {names.map(({ name, about }, at) => (
+            <li key={at} className="flex flex-col py-1">
+              <span className="text-body text-text">{name}</span>
+              {about === null ? null : <span className="text-small text-text-muted">{about}</span>}
             </li>
           ))}
         </ul>
@@ -699,7 +708,7 @@ export function ReadersDialog({
   readers,
   onClose,
 }: {
-  readonly readers: { readonly read: readonly string[]; readonly waiting: readonly string[] };
+  readonly readers: ChatReaders;
   readonly onClose: () => void;
 }): React.JSX.Element {
   return (
@@ -740,7 +749,7 @@ export function MessageInfoDialog({
 }: {
   readonly title: string;
   readonly said: string;
-  readonly readers: { readonly read: readonly string[]; readonly waiting: readonly string[] };
+  readonly readers: ChatReaders;
   readonly onClose: () => void;
 }): React.JSX.Element {
   return (

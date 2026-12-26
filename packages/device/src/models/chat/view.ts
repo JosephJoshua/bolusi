@@ -162,11 +162,20 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
       const at = message === null ? undefined : all.get(message.conversationId);
       if (message === null || at === undefined) continue;
       const others = at.pins.filter((pin) => pin.message.id !== message.id);
-      const pins =
-        change.type === 'message.pin' && change.pinned
-          ? [{ seq: message.seq, message: quoteOfMessage(message) }, ...others]
-          : others;
-      all.set(at.id, { ...at, pins: pins.slice(0, CHAT_PINS_MAX) });
+      if (change.type === 'message.pin' && change.pinned) {
+        // Put back while it still stands at the server, it never left its place.
+        if (change.undo === true && others.length < at.pins.length) continue;
+        const pin = { seq: message.seq, message: quoteOfMessage(message) };
+        const older =
+          change.undo === true
+            ? others.findIndex(
+                (one) =>
+                  pinnedAt(state, at.id, one.message.id) < pinnedAt(state, at.id, pin.message.id),
+              )
+            : 0;
+        others.splice(older < 0 ? others.length : older, 0, pin);
+      }
+      all.set(at.id, { ...at, pins: others.slice(0, CHAT_PINS_MAX) });
       continue;
     }
     // Opening the conversation, or writing in it, takes its unread mark away.
@@ -183,6 +192,15 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
     if (conversation !== undefined) all.set(conversation.id, { ...conversation, ...chosen });
   }
   return all;
+}
+
+/** When a message was last pinned: the place of the line that says so, or -1 where it is not held. */
+function pinnedAt(state: ChatState, conversationId: string, messageId: string): number {
+  return (state.messages.get(conversationId) ?? []).reduce(
+    (at, { event, seq }) =>
+      event?.event === 'pinned' && event.messageId === messageId ? Math.max(at, seq) : at,
+    -1,
+  );
 }
 
 /** A message the device holds, or null. */

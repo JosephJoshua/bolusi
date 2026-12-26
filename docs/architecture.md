@@ -478,11 +478,27 @@ person is no longer a main owner is unlinked then, and its stores' messages are 
 
 The server composes every push in `apps/server/src/push/payload.ts` and chooses
 recipients in `fanout.ts`. A payload carries a category and ids (or a store day)
-only, never amounts, names or reasons, since it shows on a lock screen. Each
-visible category has its own Android channel, `bolusi.<category>`, which the phone
-creates at boot and lists in Settings, Notifikasi; muting is the phone's own setting.
+only, never amounts, names or reasons, since it shows on a lock screen. The one
+exception is `chat` on someone's own phone, decided by `wordsPhoneOf` in `fanout.ts`.
+Each visible category has its own Android channel, which the phone creates at boot
+and lists in Settings, Notifikasi; muting is the phone's own setting. Android fixes a
+channel's importance and sound when it is made, so what pops up (`chat`, `approval`,
+`reminder`) and each chat tone has its own id (`phoneChannelId` in `@bolusi/schemas`).
+A phone reports its platform and tone when it registers (`push_tokens`); until it has,
+the server sends to the older `bolusi.<category>`, and only then does the phone drop
+those (`apps/mobile/src/push/channels.ts`), since a push naming a channel the phone
+does not have is not shown.
 
-- `sync`: data-only wake for devices with no live connection, at most one a minute.
+- `sync`: data-only wake for devices with no live connection, at most one a minute. Own
+  Android phones get none: a data-only push starts their app, for `chatWake`.
+- `chat`: `sendChatMessage`; the rules are in product-scope.md, "Internal chat". Android
+  draws a sent notification without buttons, so an own Android phone also gets a
+  data-only `chatWake`, on which the app puts the same notification up again with "Balas"
+  and "Tandai dibaca" (`apps/mobile/src/push/notices.ts`), or takes it away once the chat
+  was read elsewhere up to that message, or the message deleted. `ChatPacer`
+  (`apps/server/src/push/chat-pace.ts`) keeps chats within Google's allowance per phone;
+  it lives in memory, so a restart drops what waited there (the app fetches it anyway). If the system holds that push back, only the
+  buttons are missing.
 - `conflict`: whoever may check the flagged record in Perlu dicek (`mayCheckFlag` in
   repair, and nobody checks their own change but the main owner); a tap opens it there.
   A flag Perlu dicek does not list is told to nobody.

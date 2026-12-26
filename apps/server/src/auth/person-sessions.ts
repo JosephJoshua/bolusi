@@ -115,18 +115,35 @@ export async function personOfSession(
   return (await usableOnDevice(db, params.device, row.userId)) ? row.userId : null;
 }
 
-/** End a session (sign-out, switch, lock). Ending one that is already over changes nothing. */
+/**
+ * End a session (sign-out, switch, lock). Ending one that is already over changes nothing. Answers
+ * whose it was when that person is signed in on the device no longer; null for a decision session,
+ * which signs nobody in.
+ */
 export async function endPersonSession(
   db: TenantDb,
   params: { token: string; deviceId: string; now: number },
-): Promise<void> {
-  await db
+): Promise<string | null> {
+  const ended = await db
     .updateTable('personSessions')
     .set({ revokedAt: BigInt(params.now) })
     .where('tokenHash', '=', sha256Hex(params.token))
     .where('deviceId', '=', params.deviceId)
     .where('revokedAt', 'is', null)
-    .execute();
+    .returning(['userId', 'provesDecisions'])
+    .executeTakeFirst();
+  if (ended === undefined || ended.provesDecisions) return null;
+  const another = await db
+    .selectFrom('personSessions')
+    .select('id')
+    .where('deviceId', '=', params.deviceId)
+    .where('userId', '=', ended.userId)
+    .where('provesDecisions', '=', false)
+    .where('revokedAt', 'is', null)
+    .where('expiresAt', '>', String(params.now))
+    .limit(1)
+    .executeTakeFirst();
+  return another === undefined ? ended.userId : null;
 }
 
 /** End every live session of `userId`: their PIN changed, so whoever opened one with the old PIN is out. */

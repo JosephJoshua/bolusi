@@ -87,6 +87,7 @@ export function ForwardSheet({
               <ListRow
                 key={target.id}
                 primaryText={target.title}
+                secondaryText={target.about ?? undefined}
                 leading={
                   <ChatFaceView
                     face={

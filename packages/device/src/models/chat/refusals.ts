@@ -181,7 +181,7 @@ export function refusedNotices(
     const copy = wrote && change.body.trim() !== '' ? change.body : null;
     return [{ changeId: change.changeId, copy, ...notice, text: oneStop(notice.text) }];
   });
-  const closed = state.closed.flatMap(({ conversationId: id, title, draft }) =>
+  const closed = state.closed.flatMap(({ conversationId: id, title, draft, files }) =>
     conversationId !== undefined && id !== conversationId
       ? []
       : [
@@ -196,6 +196,18 @@ export function refusedNotices(
               draft === null
                 ? null
                 : oneStop(t('auth.chat.notDone.closedDraft', { text: quoted(draft) })),
+              files === null
+                ? null
+                : t('auth.chat.notDone.closedFiles', {
+                    what: saidOf(
+                      '',
+                      files.photos.length,
+                      false,
+                      files.video !== null,
+                      files.file?.name ?? null,
+                      null,
+                    ),
+                  }),
             ]
               .filter((part) => part !== null)
               .join(' '),

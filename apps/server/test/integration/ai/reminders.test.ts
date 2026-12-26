@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { tellDueReminders } from '../../../src/ai/reminder-run.js';
 import { InMemorySyncCoalescer, NO_LIVE_CONNECTIONS } from '../../../src/push/fanout.js';
+import { ChatPacer } from '../../../src/push/chat-pace.js';
 import { FakePushPort } from '../../../src/push/port.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
 import { asPerson, makeIdentityHarness, type IdentityHarness } from '../../helpers/identity-app.js';
@@ -52,6 +53,7 @@ const look = async () => {
       pushPort: port,
       liveConnections: NO_LIVE_CONNECTIONS,
       coalescer: new InMemorySyncCoalescer(),
+      chatPacer: new ChatPacer(),
       receiptScheduler: { schedule: () => undefined },
       now: () => h.clock.now(),
     },

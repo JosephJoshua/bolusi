@@ -2115,7 +2115,7 @@ and one more takes the place of the oldest. The chat says who pinned; a deleted 
 A person can mark a chat unread for themselves. It follows them to every device, counts one on the
 Chat place unless the chat is muted, never takes back a read tick, and goes when they open the
 chat. People added to a group find it marked so, and are notified once ("Anda ditambahkan ke grup",
-no names).
+with its name on their own phone only).
 
 "Info pesan" shows the writer of a message in a group or a store's chat who has read it and who has
 not. Someone who came later is in neither list. For a store's chat that is known from this part on:
@@ -2124,7 +2124,8 @@ who came to the store before it may be listed as having read what was written be
 A chat with unread messages opens at a "Pesan baru" line over the first of them. The line stays
 where it is until the person leaves the chat. The pins stand in a bar under the chat's name, newest
 first: a press goes to the one shown, and the next press to the one before it. Taking one off can be
-undone at once, and pinning a 4th asks first which one goes. A notice about a new group opens that group, fetching it first if the device
+undone at once, which puts it back in its place with no note in the chat (only by the person who took
+it off, within 5 minutes; later it is a new pin), and pinning a 4th asks first which one goes. A notice about a new group opens that group, fetching it first if the device
 does not have it yet.
 
 While someone types, the others who have that chat open see it under its name, and those who look at
@@ -2136,9 +2137,11 @@ keeps one time per person for each device they used in the last day, and they ar
 of them is. With no connection neither is shown.
 
 What is being written stays with its chat on the device, on a shared one too: the words, the message
-answered or rewritten, and the photos or file added, which the device keeps for a day. The list
+answered or rewritten, and the photos or file added, which the device keeps for a day
+from when the first was added. One still being prepared when the chat is left joins them. The list
 marks it "Draf". Only a voice note still being recorded is asked about before its chat is left. A
-person taken out of a chat is told, and can copy what they had not sent there. A task that was not
+person taken out of a chat is told, can copy the words they had not sent there, and is told of
+photos or files deleted with it. A task that was not
 made because someone else had already made the message one is told too.
 
 A reaction is one of 36 emoji (six at hand, the rest behind "+"), one per person per message: another replaces it and
@@ -2154,7 +2157,8 @@ unread count in grey, and is left out of the count on the Chat place.
 A person is named in a group or a store's chat by typing "@" and choosing them from
 the people of that chat; the name is written into the words and marked where the
 message is read. The server keeps only names of people who are in the chat. Where
-two people have one name, every list to choose from shows what they do and their
+two people have one name, the chat list, the chat's header, the name over a message, search results,
+"Info pesan" and every list to choose from show what they do and their
 store beside it, and the one chosen is the one named; a shared name typed by hand
 names them all. An
 unread message that names the reader marks its chat in the list and counts on the
@@ -2163,14 +2167,48 @@ out with.
 
 The counter PC has no server push. While its window is behind another program it raises a
 Windows notification when a chat, a request to decide, an order from a link or a booking
-request comes in, naming no customer or amount; a click opens it.
+request comes in, naming no customer or amount; a click opens it. A new message also has its own
+sound on the PC and in the browser, softer while another place is open in front, none while Chat
+is and none for what waited before the person signed in; Settings, "Komputer ini" turns it off.
 
-A new message sends a notification to the others in its chat, on their own phones,
-browsers and the device they are signed in on. It carries no word of the message,
-its writer or the chat's name, only "Pesan baru di Chat", and opens that chat. A
-person is told once per chat until they open it, always when a message names them,
-and never for a chat they muted unless it names them. Chat notifications have their
-own on/off setting beside the others.
+Notifications of a new message (owner, 2026-12-26: "all the features a mobile chat app should
+have"). They reach the others in the chat on their own phones, browsers and the device they are
+signed in on, and open that chat.
+
+- **On someone's own phone** they show who wrote, the chat's name and the words (cut at 180
+  characters), or "Foto", "Pesan suara", "Video", a file's name, a card's kind and number; a
+  customer's card says only "Pelanggan". Each chat keeps one notification that holds its newest.
+  Many messages at once are combined, because Google passes on only 20 to a phone in a burst and
+  then one every 3 minutes: a chat notifies at once, then at most every 30 seconds with the newest,
+  and a long busy stretch in groups waits longer so that requests to decide, reminders and messages
+  to the person alone still arrive. One that names the person, a task or an announcement does not
+  wait for the 30 seconds. What was read or deleted meanwhile is not told.
+- **Anywhere else** (a store's shared device, any browser, an older app, a phone the server cannot
+  tell is that person's) they say only "Pesan baru di Chat", once per chat until it is opened.
+- The server decides as it sends, from its own records: the phone is that person's own and
+  registered as them, they still work at its store and are in the chat, and the message is not
+  deleted. A send that is late, or has to be repeated, goes without the words. No log holds what a
+  message says.
+- Words already sent wait at Google or Apple for a phone that is off or has no internet, for 4 hours
+  at most, and cannot be taken back from there. So a phone that was blocked, or whose person was
+  removed or left the chat, can still show messages sent in the 4 hours before. After 4 hours the
+  phone is not notified of them; they are in Chat when Bolusi opens.
+- A name in a message always notifies, an announcement too; a muted chat otherwise never does.
+- They pop up with a sound, as a request to decide and a reminder from Tanya AI do. The tone is
+  chosen in Settings, "Nada pesan": four of the app's own, the phone's, or none, which still
+  vibrates on Android. A kind someone had
+  turned off or down in the phone's settings before stays so. In the chat on the screen a message
+  gives only a light tick (Android).
+- The number on the icon is the Chat place's count. Android shows a dot or number of its own from
+  the notifications on the screen.
+- "Balas" and "Tandai dibaca" stand under a message on someone's own phone. With Bolusi unlocked as
+  them a reply is sent like any message. While it is locked the reply is kept in the chat's field
+  and a notification says it is not sent yet: only the PIN shows who is writing. It stays until the
+  reply is sent or removed. Time spent in other apps counts towards the lock.
+- A notification goes once its chat is opened or read elsewhere, its message deleted, or the next
+  person signs in on a shared phone. An iPhone takes away one read elsewhere or deleted when Bolusi
+  is next opened. Nothing new is sent to a blocked phone; what already stood on its screen
+  goes when Bolusi next starts there with a connection.
 
 An announcement is a message sent as one from the adding menu, in a store's chat or
 a group, never one to one. Only a role with "Kirim pengumuman di Chat" may send it

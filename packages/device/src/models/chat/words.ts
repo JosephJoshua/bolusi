@@ -23,8 +23,10 @@ import {
   lineAcks,
   memberRows,
   messageReaders,
+  peerAbout,
   peerGone,
   titleMatches,
+  writerName,
   type ChatLineAction,
 } from './rules.js';
 import { stagedIn, unsentWords, type ChatState } from './state.js';
@@ -223,6 +225,8 @@ export interface ChatInboxEntry {
   readonly id: string;
   readonly kind: ChatConversation['kind'];
   readonly title: string;
+  /** What tells the other person apart from someone else of their name; null when nobody has it. */
+  readonly about: string | null;
   /** The newest line: "Anda: Siap", "Ani: Stok ada" in a group, the bare text one to one. */
   readonly preview: string;
   /** Drawn quieter: a deleted message or a line the app wrote. */
@@ -263,6 +267,7 @@ export function inboxEntries(
   names: ChatNames,
   now: number,
 ): readonly ChatInboxEntry[] {
+  const aboutOf = peerAbout(state);
   return inboxOf(state).map(({ conversation, last, unread, mentioned, marked }) => {
     let preview = '';
     if (last !== null) {
@@ -283,6 +288,7 @@ export function inboxEntries(
       id: conversation.id,
       kind: conversation.kind,
       title: conversationTitle(conversation, state.userId, names),
+      about: aboutOf(conversation),
       preview,
       previewQuiet: last !== null && (last.deleted || last.event !== null),
       draft: draftText(state, conversation.id, now),
@@ -349,35 +355,61 @@ export interface ChatAnnouncement {
   readonly readers: string | null;
 }
 
+/** Someone listed as having read a message or not. */
+export interface ChatReader {
+  readonly name: string;
+  /** What tells them apart from someone else of the same name; null when nobody else has it. */
+  readonly about: string | null;
+}
+export interface ChatReaders {
+  readonly read: readonly ChatReader[];
+  readonly waiting: readonly ChatReader[];
+}
+
+/** These people as rows. */
+function readersNamed(
+  state: ChatState,
+  line: ChatLine,
+  names: ChatNames,
+): (userIds: readonly string[]) => readonly ChatReader[] {
+  const conversation = state.conversations.get(line.conversationId);
+  const about = new Map(
+    (conversation === undefined ? [] : memberRows(state, conversation)).map((row) => [
+      row.userId,
+      row.about,
+    ]),
+  );
+  return (userIds) =>
+    userIds.map((userId) => ({
+      name: nameOf(names, state.userId, userId),
+      about: userId === state.userId ? null : (about.get(userId) ?? null),
+    }));
+}
+
 /** Who has and has not confirmed an announcement, by name, for its writer's list. */
 export function announcementReaders(
   state: ChatState,
   line: ChatLine,
   names: ChatNames,
-): { readonly read: readonly string[]; readonly waiting: readonly string[] } {
+): ChatReaders {
   const members = state.conversations.get(line.conversationId)?.members ?? [];
   const others = members.filter((member) => member.userId !== line.authorId);
-  const nameOfMember = (userId: string): string => nameOf(names, state.userId, userId);
+  const named = readersNamed(state, line, names);
   return {
-    read: line.acks.map(nameOfMember),
-    waiting: others
-      .filter((member) => !line.acks.includes(member.userId))
-      .map((member) => nameOfMember(member.userId)),
+    read: named(line.acks),
+    waiting: named(
+      others.filter(({ userId }) => !line.acks.includes(userId)).map(({ userId }) => userId),
+    ),
   };
 }
 
 /** Who has read one of the person's own messages, by name, for "Info pesan". */
-export function readerNames(
-  state: ChatState,
-  line: ChatLine,
-  names: ChatNames,
-): { readonly read: readonly string[]; readonly waiting: readonly string[] } {
+export function readerNames(state: ChatState, line: ChatLine, names: ChatNames): ChatReaders {
   const { read, waiting } = messageReaders(state, line);
-  const named = (userIds: readonly string[]): readonly string[] =>
-    userIds
-      .map((userId) => nameOf(names, state.userId, userId))
-      .sort((a, b) => a.localeCompare(b, 'id'));
-  return { read: named(read), waiting: named(waiting) };
+  const named = readersNamed(state, line, names);
+  const sorted = (userIds: readonly string[]): readonly ChatReader[] =>
+    [...named(userIds)].sort((a, b) => a.name.localeCompare(b.name, 'id'));
+  return { read: sorted(read), waiting: sorted(waiting) };
 }
 
 /** A quoted message in one line. */
@@ -424,7 +456,9 @@ export function forwardTargets(
     [...state.conversations.values()].filter((one) => peerGone(state, one)).map(({ id }) => id),
   );
   return inboxEntries(state, names, now).filter(
-    (entry) => !closed.has(entry.id) && titleMatches(entry.title, query),
+    (entry) =>
+      !closed.has(entry.id) &&
+      titleMatches(entry.about === null ? entry.title : `${entry.title} ${entry.about}`, query),
   );
 }
 
@@ -492,6 +526,7 @@ export function conversationEntries(
 ): readonly ChatEntry[] {
   const conversation = state.conversations.get(conversationId);
   const named = conversation !== undefined && conversation.kind !== 'direct';
+  const writer = writerName(state);
   const entries: ChatEntry[] = [];
   let day = '';
   let previous: ChatLine | null = null;
@@ -521,9 +556,7 @@ export function conversationEntries(
       key: line.id,
       line,
       author:
-        named && !line.mine && previous?.authorId !== line.authorId
-          ? (names.person(line.authorId) ?? '…')
-          : null,
+        named && !line.mine && previous?.authorId !== line.authorId ? writer(line.authorId) : null,
       text: line.deleted ? t('auth.chat.deleted') : drawnText(line.body),
       task: line.task === null ? null : taskMark(line.task, state.userId, names.person, now),
       announcement:

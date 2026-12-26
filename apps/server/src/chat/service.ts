@@ -158,7 +158,7 @@ export interface ConversationRow {
   readonly changeSeq: number;
 }
 
-const CONVERSATION_COLUMNS = [
+export const CONVERSATION_COLUMNS = [
   'id',
   'kind',
   'storeId',
@@ -168,7 +168,7 @@ const CONVERSATION_COLUMNS = [
   'changeSeq',
 ] as const;
 
-function conversationRow(row: {
+export function conversationRow(row: {
   id: string;
   kind: string;
   storeId: string | null;
@@ -343,15 +343,17 @@ export interface ChatPushTarget {
   readonly userId: string;
   /** What the notification says it is: an announcement, a message naming them, or a new one. */
   readonly about: ChatPushAbout;
+  /** Earlier messages there still wait unread for them. */
+  readonly again: boolean;
 }
 
 export type ChatPushAbout = 'announcement' | 'named' | 'message';
 
 /**
  * Who is told of a message that was just sent: the people in its conversation other than its
- * writer. An announcement tells all of them, and someone a message names is always told. Anyone
- * else is told only of the first message they have not seen there, so a busy chat tells them once
- * until they open it, and not at all where they muted it.
+ * writer. An announcement tells all of them, and someone a message names is always told; anyone else
+ * unless they muted the chat. `again` says that earlier messages there still wait for them, so a
+ * device that shows no words can tell them once until they open it.
  */
 export async function chatPushTargets(db: TenantDb, messageId: string): Promise<ChatPushTarget[]> {
   const message = await db
@@ -370,7 +372,8 @@ export async function chatPushTargets(db: TenantDb, messageId: string): Promise<
     (userId) => userId !== message.authorId,
   );
   if (people.length === 0) return [];
-  if (message.announcement) return people.map((userId) => ({ userId, about: 'announcement' }));
+  if (message.announcement)
+    return people.map((userId) => ({ userId, about: 'announcement', again: false }));
   const [named, mutes, reads] = await Promise.all([
     db
       .selectFrom('chatMessageMentions')
@@ -396,7 +399,7 @@ export async function chatPushTargets(db: TenantDb, messageId: string): Promise<
   const targets: ChatPushTarget[] = [];
   for (const userId of people) {
     if (isNamed.has(userId)) {
-      targets.push({ userId, about: 'named' });
+      targets.push({ userId, about: 'named', again: false });
       continue;
     }
     if (muted.has(userId)) continue;
@@ -411,7 +414,7 @@ export async function chatPushTargets(db: TenantDb, messageId: string): Promise<
       .where('deletedAt', 'is', null)
       .limit(1)
       .executeTakeFirst();
-    if (earlier === undefined) targets.push({ userId, about: 'message' });
+    targets.push({ userId, about: 'message', again: earlier !== undefined });
   }
   return targets;
 }
@@ -530,21 +533,25 @@ async function note(
 }
 
 /**
- * The person has seen the conversation up to `throughSeq`, and it is no longer marked unread.
- * Returns whether that changed anything.
+ * The person has seen the conversation up to `throughSeq`, and the unread mark they saw there goes:
+ * `mark` is when it was made, null for none, absent for any. Returns whether that changed anything.
  */
 async function markRead(
   db: TenantDb,
   actor: ChatActor,
   conversationId: string,
   throughSeq: number,
+  mark?: number | null,
 ): Promise<boolean> {
-  const unmarked = await db
-    .deleteFrom('chatUnreadMarks')
-    .where('conversationId', '=', conversationId)
-    .where('userId', '=', actor.userId)
-    .executeTakeFirst();
-  const wasMarked = Number(unmarked.numDeletedRows) > 0;
+  let wasMarked = false;
+  if (mark !== null) {
+    let unmark = db
+      .deleteFrom('chatUnreadMarks')
+      .where('conversationId', '=', conversationId)
+      .where('userId', '=', actor.userId);
+    if (mark !== undefined) unmark = unmark.where('markedAt', '<=', String(mark));
+    wasMarked = Number((await unmark.executeTakeFirst()).numDeletedRows) > 0;
+  }
   const before = await db
     .selectFrom('chatReads')
     .select('readSeq')
@@ -585,6 +592,67 @@ async function sendAgain(
   }
 }
 
+/** How long after taking a pin off the person may put it back without the chat saying so. */
+const UNPIN_UNDO_MS = 5 * 60_000;
+
+/**
+ * Who took which pin off just now. Kept in memory alone: after a restart an undo is a new pin, with
+ * its line in the chat.
+ */
+const unpinned = {
+  byMessage: new Map<string, { readonly userId: string; readonly at: number }>(),
+  took(messageId: string, userId: string, now: number): void {
+    for (const [id, { at }] of this.byMessage) {
+      if (now - at > UNPIN_UNDO_MS) this.byMessage.delete(id);
+    }
+    this.byMessage.set(messageId, { userId, at: now });
+  },
+  mayPutBack(messageId: string, userId: string, now: number): boolean {
+    const last = this.byMessage.get(messageId);
+    return last?.userId === userId && now - last.at <= UNPIN_UNDO_MS;
+  },
+};
+
+/**
+ * Puts back a pin just taken off: as whoever pinned it did, in the place it had, which the line the
+ * chat wrote about it still says. Nothing where that line is not there, or where the conversation
+ * has the most pins already, all newer.
+ */
+async function pinBack(
+  db: TenantDb,
+  actor: ChatActor,
+  conversationId: string,
+  messageId: string,
+  pins: readonly { readonly messageId: string; readonly pinSeq: string }[],
+): Promise<void> {
+  const said = await db
+    .selectFrom('chatMessages')
+    .select(['authorId', 'receivedAt', 'seq'])
+    .where('conversationId', '=', conversationId)
+    .where(sql<boolean>`event ->> 'event' = 'pinned' AND event ->> 'messageId' = ${messageId}`)
+    .orderBy('seq', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  if (said === undefined) return;
+  const newer = pins.filter((pin) => Number(pin.pinSeq) > Number(said.seq));
+  if (newer.length >= CHAT_PINS_MAX) return;
+  const over = pins.slice(CHAT_PINS_MAX - 1).map((pin) => pin.messageId);
+  if (over.length > 0) await db.deleteFrom('chatPins').where('messageId', 'in', over).execute();
+  await db
+    .insertInto('chatPins')
+    .values({
+      messageId,
+      tenantId: actor.tenantId,
+      conversationId,
+      pinnedBy: said.authorId,
+      pinnedAt: said.receivedAt,
+      // The line was written right after its pin, and before the next one.
+      pinSeq: said.seq,
+    })
+    .execute();
+  await touch(db, actor, conversationId);
+}
+
 /** Marks the conversation unread for these people, until each of them opens it. */
 async function markUnread(
   db: TenantDb,
@@ -597,7 +665,9 @@ async function markUnread(
   await db
     .insertInto('chatUnreadMarks')
     .values(userIds.map((userId) => ({ conversationId, userId, tenantId, markedAt: String(now) })))
-    .onConflict((oc) => oc.doNothing())
+    .onConflict((oc) =>
+      oc.columns(['conversationId', 'userId']).doUpdateSet({ markedAt: String(now) }),
+    )
     .execute();
 }
 
@@ -1369,7 +1439,7 @@ async function applyChange(
       const conversation = await mustRead(db, actor, message.conversationId);
       const pins = await db
         .selectFrom('chatPins')
-        .select('messageId')
+        .select(['messageId', 'pinSeq'])
         .where('conversationId', '=', conversation.id)
         .orderBy('pinSeq', 'desc')
         .execute();
@@ -1392,7 +1462,13 @@ async function applyChange(
       if (refusal !== null) throw new Refused(refusal === 'impossible' ? 'notAllowed' : refusal);
       if (!change.pinned) {
         await db.deleteFrom('chatPins').where('messageId', '=', message.id).execute();
+        unpinned.took(message.id, actor.userId, now);
         await touch(db, actor, conversation.id);
+        return;
+      }
+      // Anything else that calls itself an undo is a new pin, which the chat says.
+      if (change.undo === true && unpinned.mayPutBack(message.id, actor.userId, now)) {
+        await pinBack(db, actor, conversation.id, message.id, pins);
         return;
       }
       const over = pins.slice(CHAT_PINS_MAX - 1).map((pin) => pin.messageId);
@@ -1461,7 +1537,7 @@ async function applyChange(
     case 'read': {
       const conversation = await mustRead(db, actor, change.conversationId);
       const through = Math.min(change.throughSeq, conversation.lastSeq);
-      if (await markRead(db, actor, conversation.id, through)) {
+      if (await markRead(db, actor, conversation.id, through, change.mark)) {
         await touch(db, actor, conversation.id);
       }
       return;
@@ -1739,6 +1815,13 @@ export const MESSAGE_COLUMNS = [
   'forwarded',
 ] as const;
 
+/**
+ * Whether an app of this level can read the line: asked in the query, so a page it reads holds as
+ * many lines as it asked for. `readableAt` then cuts what the lines hold.
+ */
+const lineReadableAt = (level: number) =>
+  level >= 1 ? sql<boolean>`true` : sql<boolean>`event ->> 'event' IS DISTINCT FROM 'pinned'`;
+
 /** The messages an app of this level can read (schemas `CHAT_LEVEL`). */
 export function readableAt<M extends Pick<ChatMessage, 'event' | 'reactions'>>(
   level: number,
@@ -1758,7 +1841,7 @@ export function readableAt<M extends Pick<ChatMessage, 'event' | 'reactions'>>(
 }
 
 /** What each of these messages was sent with, in order. A deleted message's is not read. */
-async function mediaOf(
+export async function mediaOf(
   db: TenantDb,
   rows: readonly { readonly id: string; readonly deletedAt: string | null }[],
 ): Promise<Map<string, ChatAttachment[]>> {
@@ -1794,7 +1877,7 @@ async function mediaOf(
  * The card of each of these messages, as every reader may see it (`CARD_READ`). A deleted
  * message's is not read.
  */
-async function cardsOf(
+export async function cardsOf(
   db: TenantDb,
   rows: readonly {
     readonly id: string;
@@ -2266,7 +2349,7 @@ export function wireMessage(
 }
 
 /** The conversations as the asking person sees them: who is in each, who read how far, what is unread. */
-async function wireConversations(
+export async function wireConversations(
   db: TenantDb,
   actor: ChatActor,
   rows: readonly ConversationRow[],
@@ -2337,13 +2420,13 @@ async function wireConversations(
       .execute(),
     db
       .selectFrom('chatUnreadMarks')
-      .select('conversationId')
+      .select(['conversationId', 'markedAt'])
       .where('conversationId', 'in', ids)
       .where('userId', '=', actor.userId)
       .execute(),
     pinsOf(db, ids),
   ]);
-  const marked = new Set(marks.map((row) => row.conversationId));
+  const marked = new Map(marks.map((row) => [row.conversationId, Number(row.markedAt)]));
   const namedOf = new Map(named.map((row) => [row.conversationId, Number(row.n)]));
   const muted = new Set(mutes.map((row) => row.conversationId));
   const readOf = new Map(
@@ -2381,6 +2464,7 @@ async function wireConversations(
       muted: muted.has(row.id),
       mentioned: namedOf.get(row.id) ?? 0,
       marked: marked.has(row.id),
+      markedAt: marked.get(row.id) ?? null,
       pins: pins.get(row.id) ?? [],
     };
   });
@@ -2395,6 +2479,8 @@ export async function syncChat(
   actor: ChatActor,
   request: ChatSyncRequest,
   now: number,
+  /** What the calling app can read (schemas `CHAT_LEVEL`). */
+  level: number,
   /** Told of each message this call newly added, for what follows the commit. */
   onSent?: (sent: ChatSent) => void,
 ): Promise<ChatSyncResponse> {
@@ -2469,6 +2555,7 @@ export async function syncChat(
       .select(MESSAGE_COLUMNS)
       .where('conversationId', '=', id)
       .where('changeSeq', '<=', String(head))
+      .where(lineReadableAt(level))
       .orderBy('seq', 'desc')
       .limit(CHAT_OPENING_PAGE)
       .execute();
@@ -2665,8 +2752,8 @@ export async function chatHistory(
   db: TenantDb,
   actor: ChatActor,
   conversationId: string,
-  before: number,
-  limit: number,
+  { before, limit }: { readonly before: number; readonly limit: number },
+  level: number,
 ): Promise<ChatHistoryResponse | null> {
   if ((await readable(db, actor, conversationId)) === null) return null;
   const rows = await db
@@ -2674,6 +2761,7 @@ export async function chatHistory(
     .select(MESSAGE_COLUMNS)
     .where('conversationId', '=', conversationId)
     .where('seq', '<', String(before))
+    .where(lineReadableAt(level))
     .orderBy('seq', 'desc')
     .limit(limit + 1)
     .execute();
@@ -2841,8 +2929,8 @@ export async function overseeHistory(
   db: TenantDb,
   actor: ChatActor,
   conversationId: string,
-  before: number,
-  limit: number,
+  { before, limit }: { readonly before: number; readonly limit: number },
+  level: number,
 ): Promise<ChatOverseenHistoryResponse | null> {
   const scope = await overseerScope(db, actor);
   if (scope === null || !(await overseenIds(db, scope, [conversationId])).has(conversationId)) {
@@ -2853,6 +2941,7 @@ export async function overseeHistory(
     .select(MESSAGE_COLUMNS)
     .where('conversationId', '=', conversationId)
     .where('seq', '<', String(before))
+    .where(lineReadableAt(level))
     .orderBy('seq', 'desc')
     .limit(limit + 1)
     .execute();

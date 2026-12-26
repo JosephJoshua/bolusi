@@ -27,6 +27,7 @@ import {
   type ChatVoice,
 } from '@bolusi/schemas';
 
+import { useLive } from './charts.js';
 import type { SearchHit, SearchSource } from './everywhere.js';
 import type { CapturedMedia, CapturedVideo, PhotoCapture } from './media.js';
 import { recordPress, type RecordOpener } from './record-opener.js';
@@ -73,6 +74,10 @@ export interface StaffChatRoomActions {
   edit(messageId: string, body: string): void;
   /** The conversation's field, its words and what is with them, kept for when the person comes back. */
   setDraft(conversationId: string, text: string, staged: ChatStaged): void;
+  /** Adds to what is with those words once the conversation's screen is left. */
+  stage(conversationId: string, change: (was: ChatStaged) => Partial<ChatStaged>): void;
+  /** The device has deleted the files that wait in the conversation's field. */
+  filesGone(conversationId: string): boolean;
   markRead(conversationId: string): void;
   /** The person types here, or stopped; absent where nobody is told. */
   typing?(conversationId: string, typing: boolean): void;
@@ -735,18 +740,20 @@ export function useStaffChatRoom({
   const editing: StaffChatTarget | null = staged.editing;
   // Until the person changes it, what is staged follows what was kept, as the words do.
   const stagedHere = useRef(filesGone);
+  const live = useLive();
   const stage = useCallback(
     (change: Partial<ChatStaged> | ((was: ChatStaged) => Partial<ChatStaged>)) => {
+      const changed = typeof change === 'function' ? change : () => change;
+      // A photo or file that is ready only after the conversation was left waits in its field.
+      if (!live.current) {
+        actions.stage(conversationId, changed);
+        return;
+      }
       stagedHere.current = true;
-      setStaged((was) => ({ ...was, ...(typeof change === 'function' ? change(was) : change) }));
+      setStaged((was) => ({ ...was, ...changed(was) }));
     },
-    [],
+    [actions, conversationId, live],
   );
-  useEffect(() => {
-    if (stagedHere.current) return;
-    setStaged(kept);
-    setRewritten(kept.editing?.words ?? '');
-  }, [kept]);
   const [older, setOlder] = useState<StaffChatOlder>('idle');
   const [fileTrouble, setFileTrouble] = useState<'tooLarge' | 'notKept' | null>(null);
   const [pickingCard, setPickingCard] = useState(false);
@@ -823,10 +830,46 @@ export function useStaffChatRoom({
         ? staged
         : { ...staged, editing: { ...staged.editing, words: rewritten } },
   };
+  // What was with the words when this screen last read or kept them.
+  const agreed = useRef(kept);
   const keepField = useCallback(() => {
     if (!touched.current && !stagedHere.current) return;
+    agreed.current = fieldNow.current.staged;
     actions.setDraft(conversationId, fieldNow.current.written, fieldNow.current.staged);
   }, [actions, conversationId]);
+  useEffect(() => {
+    if (!stagedHere.current) {
+      agreed.current = kept;
+      setStaged(kept);
+      setRewritten(kept.editing?.words ?? '');
+      return;
+    }
+    // Something added since came from outside: it was still being made ready when the conversation
+    // was left, and opened again.
+    const before = agreed.current;
+    const late = kept.photos.filter(
+      (photo) => !before.photos.some(({ mediaId }) => mediaId === photo.mediaId),
+    );
+    const lateVideo = kept.video?.mediaId === before.video?.mediaId ? null : kept.video;
+    const lateFile = kept.file?.mediaId === before.file?.mediaId ? null : kept.file;
+    if (late.length === 0 && lateVideo === null && lateFile === null) return;
+    const now = fieldNow.current.staged;
+    const alone = now.video !== null || now.file !== null || now.card !== null;
+    if (alone || (late.length === 0 && now.photos.length > 0)) {
+      setPhotoNote('blocked');
+      stage({});
+    } else if (late.length > 0) {
+      stage((was) => ({ photos: [...was.photos, ...late].slice(0, CHAT_MEDIA_MAX) }));
+    } else stage({ video: lateVideo, file: lateFile });
+  }, [kept, stage]);
+  const dropFiles = useCallback(() => {
+    stage({ photos: [], video: null, file: null, filedAt: null });
+    setPhotoNote('gone');
+  }, [stage]);
+  // Their day can end while the conversation stays open.
+  useEffect(() => {
+    if (filesGone) dropFiles();
+  }, [filesGone, dropFiles]);
   useEffect(keepField, [keepField, staged]);
   useEffect(() => {
     const timer = setTimeout(keepField, DRAFT_KEEP_MS);
@@ -847,6 +890,10 @@ export function useStaffChatRoom({
     if (editing !== null) {
       actions.edit(editing.messageId, body);
       stage({ editing: null });
+      return;
+    }
+    if (actions.filesGone(conversationId)) {
+      dropFiles();
       return;
     }
     actions.send(
@@ -873,6 +920,7 @@ export function useStaffChatRoom({
     canSend,
     card,
     conversationId,
+    dropFiles,
     editing,
     file,
     naming,

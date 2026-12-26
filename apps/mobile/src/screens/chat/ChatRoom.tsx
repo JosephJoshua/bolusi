@@ -6,11 +6,13 @@
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import {
   faceOf,
+  forwardGone,
   lineActions,
   memberRows,
   lineReacts,
   reactionCounts,
   namesOf,
+  peerAbout,
   peerGone,
   personFace,
   type ChatLineAction,
@@ -31,6 +33,7 @@ import {
   pinEntries,
   presenceText,
   readerNames,
+  type ChatReaders,
   voiceLength,
   type ChatEntry,
 } from '@bolusi/device/models/chat/words';
@@ -346,7 +349,7 @@ export function ChatRoom({
   const unpin = (messageId: string): void => {
     controller.pin(messageId, false);
     say(t('auth.chat.pins.removed'), () => {
-      controller.pin(messageId, true);
+      controller.pin(messageId, true, true);
       return Promise.resolve();
     });
   };
@@ -365,6 +368,10 @@ export function ChatRoom({
         (conversation.kind === 'direct'
           ? undefined
           : t('auth.chat.members', { count: conversation.members.length })));
+  const about = useMemo(
+    () => (conversation === undefined ? null : peerAbout(talk)(conversation)),
+    [conversation, talk],
+  );
   const hasOlder = state.loaded.get(conversationId)?.hasOlder ?? false;
   const waiting = state.outbox.filter(
     ({ change, refused }) =>
@@ -657,6 +664,7 @@ export function ChatRoom({
     <AppShell
       title={title}
       titleVariant="detail"
+      subtitleAbout={about ?? undefined}
       subtitle={there}
       subtitleLive={presence !== null && presence.typing.length > 0}
       onBack={() => leaving.requestLeave(onBack)}
@@ -1421,9 +1429,9 @@ function ReadersList({
   words,
 }: {
   readonly words: 'confirmed' | 'seen';
-  readonly readers: { readonly read: readonly string[]; readonly waiting: readonly string[] };
+  readonly readers: ChatReaders;
 }): React.JSX.Element {
-  const group = (title: string, people: readonly string[], testID: string, read: boolean) => (
+  const group = (title: string, people: ChatReaders['read'], testID: string, read: boolean) => (
     <View style={styles.readersGroup} testID={testID}>
       <View style={styles.readersHead}>
         <Icon
@@ -1436,16 +1444,17 @@ function ReadersList({
         </Text>
       </View>
       {people.length === 0 ? (
-        <Text style={[styles.readersName, styles.readersNone]}>
+        <Text style={[styles.reader, styles.readerName, styles.readersNone]}>
           {words === 'confirmed'
             ? t('auth.chat.announce.nobody')
             : t(read ? 'auth.chat.readers.nobody' : 'auth.chat.readers.everyone')}
         </Text>
       ) : (
-        people.map((name, at) => (
-          <Text key={`${String(at)}:${name}`} style={styles.readersName}>
-            {name}
-          </Text>
+        people.map(({ name, about }, at) => (
+          <View key={`${String(at)}:${name}`} style={styles.reader}>
+            <Text style={styles.readerName}>{name}</Text>
+            {about === null ? null : <Text style={styles.meta}>{about}</Text>}
+          </View>
         ))
       )}
     </View>
@@ -1854,12 +1863,14 @@ export const Entry = memo(function Entry({
             <Text style={styles.refusedTitle}>{t('auth.chat.tick.refused')}</Text>
             {entry.refusal === null ? null : <Text style={styles.refused}>{entry.refusal}</Text>}
             <View style={styles.refusedActions}>
-              <TextButton
-                label={retryLabel(entry.line)}
-                icon="retry"
-                onPress={() => onAct('retry', entry)}
-                testID="chat-refused-retry"
-              />
+              {forwardGone(line) ? null : (
+                <TextButton
+                  label={retryLabel(entry.line)}
+                  icon="retry"
+                  onPress={() => onAct('retry', entry)}
+                  testID="chat-refused-retry"
+                />
+              )}
               <TextButton
                 label={t('auth.chat.discard')}
                 icon="discard"
@@ -2105,7 +2116,8 @@ const styles = StyleSheet.create({
   readersGroup: { gap: space.xs, paddingBottom: space.md },
   readersTitle: { ...type.caption, fontWeight: '600', color: color.textMuted },
   readersNone: { color: color.textMuted },
-  readersName: { ...type.body, color: color.text, paddingVertical: space.xs },
+  reader: { paddingVertical: space.xs },
+  readerName: { ...type.body, color: color.text },
   mentionMe: { backgroundColor: color.infoBg },
   naming: {
     borderWidth: border.hairline,

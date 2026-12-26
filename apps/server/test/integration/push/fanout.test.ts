@@ -21,6 +21,7 @@ import {
   type LiveConnectionRegistry,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
+import { ChatPacer } from '../../../src/push/chat-pace.js';
 import { SERVER_MODULES } from '../../../src/deps.js';
 import { validateComposedPush } from '../../../src/push/payload.js';
 import { FakePushPort } from '../../../src/push/port.js';
@@ -51,6 +52,7 @@ function deps(overrides: Partial<PushDeliveryDeps> = {}): PushDeliveryDeps {
     pushPort: port,
     liveConnections: NO_LIVE_CONNECTIONS,
     coalescer: new InMemorySyncCoalescer(),
+    chatPacer: new ChatPacer(),
     receiptScheduler: scheduler,
     now: () => h.clock.now(),
     ...overrides,

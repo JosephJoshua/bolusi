@@ -80,6 +80,10 @@ export function createPushRouter(deps: ServerDeps) {
               .where('deviceId', '!=', device.deviceId)
               .execute();
 
+            const phone = {
+              platform: body.phone?.platform ?? 'android',
+              chatTone: body.phone?.chatTone ?? null,
+            };
             try {
               await db
                 .insertInto('pushTokens')
@@ -90,12 +94,14 @@ export function createPushRouter(deps: ServerDeps) {
                   userId,
                   expoPushToken: body.expoPushToken,
                   updatedAt: now,
+                  ...phone,
                 })
                 .onConflict((oc) =>
                   oc.column('deviceId').doUpdateSet({
                     expoPushToken: body.expoPushToken,
                     userId,
                     updatedAt: now,
+                    ...phone,
                   }),
                 )
                 .execute();

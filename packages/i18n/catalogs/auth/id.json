@@ -2287,7 +2287,8 @@
       "taskTaken": "Pesan ini sudah dijadikan tugas oleh {name}.",
       "closed": "Anda sudah bukan anggota “{title}”.",
       "closedPlain": "Anda sudah bukan anggota salah satu chat.",
-      "closedDraft": "Belum terkirim: “{text}”."
+      "closedDraft": "Belum terkirim: “{text}”.",
+      "closedFiles": "{what} yang belum terkirim sudah dihapus."
     },
     "waitingNote": "{count} pesan menunggu internet",
     "older": "Lihat pesan sebelumnya",

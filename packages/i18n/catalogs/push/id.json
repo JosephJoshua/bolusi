@@ -85,7 +85,19 @@
     "taskTitle": "Tugas baru untuk Anda",
     "taskBody": "Ada tugas baru untuk Anda di Chat.",
     "addedTitle": "Anda ditambahkan ke grup",
-    "addedBody": "Buka Chat untuk melihat grupnya."
+    "addedBody": "Buka Chat untuk melihat grupnya.",
+    "own": {
+      "title": "{from}, {chat}",
+      "named": "{from} menyebut Anda di {chat}",
+      "announced": "Pengumuman dari {from}, {chat}",
+      "added": "Anda ditambahkan ke grup {chat}"
+    },
+    "reply": "Balas",
+    "replyField": "Tulis balasan",
+    "send": "Kirim",
+    "read": "Tandai dibaca",
+    "keptTitle": "Balasan belum terkirim",
+    "keptBody": "Balasan disimpan di chat ini. Buka Bolusi untuk mengirimnya."
   },
   "reminder": {
     "title": "Kabar dari Tanya AI",

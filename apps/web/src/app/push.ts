@@ -3,11 +3,15 @@
 // key. A notification's click opens the app with `?open=` or, when it is already open, posts to it.
 import type { BrowserPushBridge, BrowserPushPermission } from '@desktop/main/bridge.js';
 import type { WebPushSubscription } from '@desktop/core/api.js';
+import { minesChatSound } from '@desktop/renderer/chat-sound.js';
 
 /** The worker's address beside the app's page, so its scope is the app's own path (/app/). */
 const WORKER = `${import.meta.env.BASE_URL}sw.js`;
 const OPEN_MESSAGE = 'bolusi.push.open';
-/** The worker asks whether the chat a push is about is on screen (ChatPage marks the open one). */
+/**
+ * The worker asks whether the chat a push is about is on screen (ChatPage marks the open one), and
+ * whether this page answers for its sound.
+ */
 const SHOWING_MESSAGE = 'bolusi.push.showing';
 
 function chatShown(data: unknown): boolean {
@@ -77,7 +81,7 @@ export function browserPush(): BrowserPushBridge | undefined {
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
     const message = event.data as { type?: unknown; data?: unknown } | null;
     if (message?.type === SHOWING_MESSAGE) {
-      event.ports[0]?.postMessage(chatShown(message.data));
+      event.ports[0]?.postMessage({ shown: chatShown(message.data), sounds: minesChatSound() });
       return;
     }
     if (message?.type !== OPEN_MESSAGE) return;
