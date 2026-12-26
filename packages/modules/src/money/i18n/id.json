@@ -133,7 +133,11 @@
     "nextSettlementChecked": "Settlement berikutnya sudah ditandai cocok, jadi yang ini tidak bisa dibatalkan.",
     "feeStart": "Pilih tanggal dalam 31 hari terakhir.",
     "onlyByServer": "Hanya sistem yang bisa mencatat ini.",
-    "outsideJobNotFound": "Servis luar yang akan dibayar tidak ditemukan. Buka ulang servisannya."
+    "outsideJobNotFound": "Servis luar yang akan dibayar tidak ditemukan. Buka ulang servisannya.",
+    "lateDay": "Pilih tanggal dalam 3 bulan terakhir.",
+    "lateDrawer": "Uang laci dicatat pada hari uangnya berpindah.",
+    "monthClosed": "Bulan itu sudah ditutup di Laporan, atau belum menggunakan Bolusi. Pilih tanggal lain, atau buka lagi bulannya.",
+    "beforeLoan": "Tanggal bayar tidak boleh sebelum pinjaman diterima."
   },
   "method": {
     "cash": "Tunai",
@@ -370,7 +374,8 @@
     "openDocument": "Buka {label}",
     "bill": "Tagihan",
     "party": "Terkait",
-    "voidCardLabel": "Batalkan settlement {amount} pukul {time}"
+    "voidCardLabel": "Batalkan settlement {amount} pukul {time}",
+    "fromStatement": "Dari file mutasi"
   },
   "void": {
     "title": "Pembatalan pembayaran",
@@ -613,7 +618,9 @@
     "fees": "Iuran & retribusi",
     "scrap": "Jual barang bekas",
     "cashback": "Cashback & bonus",
-    "rent": "Sewa toko"
+    "rent": "Sewa toko",
+    "bank": "Admin bank",
+    "interest": "Bunga bank"
   },
   "categories": {
     "title": "Kategori kas",
@@ -670,7 +677,9 @@
     "depositsHeld": "{count} pelanggan",
     "depositsHint": "Sudah termasuk di saldo laci dan rekening.",
     "depositUses": "Titipan yang digunakan",
-    "openHintBlind": "QRIS, EDC, dan transfer"
+    "openHintBlind": "QRIS, EDC, dan transfer",
+    "banks": "Saldo rekening menurut Bolusi",
+    "banksHint": "Termasuk QRIS yang belum masuk rekening. Cocokkan dengan file mutasi."
   },
   "checks": {
     "title": "Cocokkan mutasi",
@@ -791,7 +800,46 @@
     "leftOut": "{count} pembayaran QRIS belum dicocokkan.",
     "pickQris": "Pilih QRIS",
     "noAccountAsk": "Belum ada rekening bank di toko ini. Minta pemilik menambahkannya di Metode pembayaran.",
-    "addAccount": "Tambah rekening"
+    "addAccount": "Tambah rekening",
+    "balance": {
+      "title": "Saldo rekening",
+      "asOf": "Per {date}",
+      "bank": "Saldo di bank",
+      "bolusi": "Saldo di Bolusi",
+      "waiting": "QRIS belum masuk rekening",
+      "agrees": "Saldo sama dengan bank.",
+      "more": "Uang di bank lebih {amount}.",
+      "less": "Uang di bank kurang {amount}.",
+      "noStart": "Saldo awal rekening ini belum dicatat, jadi belum bisa dibandingkan.",
+      "noFigure": "File ini tidak memuat saldo. Bandingkan dengan aplikasi bank.",
+      "start": "Catat saldo awal {amount}",
+      "startHint": "Dihitung dari file ini.",
+      "started": "Saldo awal {amount} dicatat.",
+      "unexplained": "Semua transaksi di file sudah dicatat. Cek catatan di Kas yang tidak ada di bank.",
+      "expected": "Seharusnya di bank"
+    },
+    "unknown": {
+      "title": "Belum dicatat di Bolusi",
+      "hint": "Catat agar saldo dan laporan benar.",
+      "note": "Catat",
+      "noteLabel": "Catat {text}, {amount}"
+    },
+    "line": {
+      "title": "Catat transaksi bank",
+      "kind": "Untuk apa?",
+      "saved": "{kind} {amount} dicatat.",
+      "noText": "Tanpa keterangan",
+      "out": "Uang keluar",
+      "in": "Uang masuk",
+      "kindFirst": "Pilih untuk apa.",
+      "elsewhere": "Dicatat di tempat lain:",
+      "supplier": "Bayar supplier: Belanja",
+      "pay": "Gaji dan kasbon: Tim",
+      "loan": "Pinjaman dan cicilan: Kas, Peralatan dan pinjaman",
+      "drawer": "Tarik tunai untuk laci: Kas, Pindah dari rekening",
+      "customer": "Pembayaran pelanggan: servisan atau penjualannya",
+      "deposit": "Setoran dari laci: Kas, Setor ke bank"
+    }
   },
   "receiptScan": {
     "reading": "Membaca nota…",
@@ -880,7 +928,7 @@
       "loan": "Jumlah pinjaman",
       "principal": "Pokok",
       "interest": "Bunga",
-      "bank": "Saldo di rekening"
+      "bank": "Saldo sebelum menggunakan Bolusi"
     },
     "name": {
       "equipment": "Nama peralatan",
@@ -1072,5 +1120,9 @@
     "beforeCount": "{count} pembayaran EDC belum settlement.",
     "doneAgrees": "Settlement disimpan dan sesuai dengan Bolusi.",
     "slipOpen": "Buka foto"
+  },
+  "late": {
+    "day": "Tanggal",
+    "recorded": "Dicatat {date}"
   }
 }

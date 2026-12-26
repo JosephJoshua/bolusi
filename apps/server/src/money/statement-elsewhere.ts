@@ -8,6 +8,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { moneyModule } from '@bolusi/modules';
 import {
   MONEY_PERMISSION,
+  bankLedger,
   centralStoreIds,
   claimOf,
   paymentAccountRef,
@@ -153,5 +154,5 @@ export async function statementElsewhere(
       })),
     });
   }
-  return { stores: answer };
+  return { stores: answer, ledger: await bankLedger(db as never, ids, ask) };
 }

@@ -14,7 +14,12 @@ import {
   statementDay,
   type StatementLine,
 } from '../src/money/statement.js';
-import { matchStatement, seriesOf, type Claim } from '../src/money/statement-match.js';
+import {
+  matchStatement,
+  seriesOf,
+  unknownLines,
+  type Claim,
+} from '../src/money/statement-match.js';
 
 const TODAY = Date.UTC(2026, 11, 24) / 86_400_000;
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -690,4 +695,25 @@ test('made-up weeks: every payment found is real, and most real ones are found',
   expect(lies).toBeGreaterThan(100);
   expect(found / real).toBeGreaterThan(0.7);
   expect(bankDayOf(at(D))).toBe(D);
+});
+
+test('lines the books do not know: each record takes one, and a transfer takes its charge along', () => {
+  const lines = [
+    line(0, D, -2_506_500),
+    line(1, D, 65_000),
+    line(2, D, 65_000),
+    line(3, D, -15_000),
+    line(4, D + 1, -300_000),
+  ];
+  const moves = [
+    // Listed by the bank as one line.
+    claim('sent', D, -2_500_000),
+    claim('charge', D, -6_500),
+    claim('one', D, 65_000),
+    // The same amount the other way, and one too far off, are other money.
+    claim('in', D, 15_000),
+    claim('late', D - 20, -300_000),
+  ];
+  expect(unknownLines(lines, moves).map(({ at }) => at)).toEqual([2, 3, 4]);
+  expect(unknownLines(lines, [])).toHaveLength(5);
 });

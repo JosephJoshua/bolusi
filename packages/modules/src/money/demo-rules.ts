@@ -12,6 +12,7 @@ import { FEE_KINDS, feeStartDays } from './bank-fees.js';
 import type { BookEntryRow } from './book-entries.js';
 import { isBankMove } from './bank-moves.js';
 import { bookAccountOf } from './books.js';
+import { isLateDay } from './late.js';
 import { categoryListProblems, type MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
@@ -200,7 +201,9 @@ function moveCash(book: DemoBook, input: Input): void {
   if (goesThroughAccount(kind) && !drawer) {
     if (kindOf(book, from) !== 'transfer') throw refuse('accountNotUsable');
     if (!book.holds(MONEY_PERMISSION.recordAccountMoney)) throw refuse('accountMoneyNotAllowed');
+    requireLateDay(book, input['on']);
   } else {
+    if (input['on'] != null || input['bankLine'] != null) throw refuse('lateDrawer');
     requireDrawer(book, from);
   }
   if (kind === 'income' && !book.holds(MONEY_PERMISSION.recordIncome)) {
@@ -223,14 +226,16 @@ function moveCash(book: DemoBook, input: Input): void {
   }
   if (kind === 'expense') {
     const receipt = (input['receipt'] as MoneyEntryRow['receipt'] | undefined) ?? null;
-    if (receipt === null) throw refuse('receiptRequired');
-    const used = book.entries.some(
-      (e) =>
-        e.subKind === 'expense' &&
-        e.voidedBy === null &&
-        e.receipt !== null &&
-        (e.receipt.mediaId === receipt.mediaId || e.receipt.sha256 === receipt.sha256),
-    );
+    if (receipt === null && input['bankLine'] == null) throw refuse('receiptRequired');
+    const used =
+      receipt !== null &&
+      book.entries.some(
+        (e) =>
+          e.subKind === 'expense' &&
+          e.voidedBy === null &&
+          e.receipt !== null &&
+          (e.receipt.mediaId === receipt.mediaId || e.receipt.sha256 === receipt.sha256),
+      );
     if (used) throw refuse('receiptUsed');
   }
   if (kind === 'deposit') {
@@ -771,10 +776,12 @@ function recordBookEntry(book: DemoBook, input: Input): void {
   if (paymentAccountIdOf(account) !== null && kindOf(book, account) !== 'transfer') {
     throw refuse('accountNotUsable');
   }
+  requireLateDay(book, typed['on']);
   const standing = book.books.filter((row) => row.voidedAt === null);
   if (typed['kind'] === 'loan_paid') {
     const loanId = String(typed['loanId']);
-    requireLoan(book, loanId);
+    const taken = requireLoan(book, loanId);
+    if (typed['on'] != null && String(typed['on']) < taken) throw refuse('beforeLoan');
     if (Number(typed['amount']) > book.owedOn(loanId)) throw refuse('aboveLoan');
   }
   if (
@@ -785,11 +792,16 @@ function recordBookEntry(book: DemoBook, input: Input): void {
   }
 }
 
-function requireLoan(book: DemoBook, loanId: string): void {
+function requireLateDay(book: DemoBook, on: unknown): void {
+  if (on != null && !isLateDay(String(on), storeDayOf(book.now))) throw refuse('lateDay');
+}
+
+function requireLoan(book: DemoBook, loanId: string): string {
   const loan = book.books.find((row) => row.id === loanId);
   if (loan === undefined || loan.kind !== 'loan_received' || loan.voidedAt !== null) {
     throw refuse('loanNotFound');
   }
+  return storeDayOf(loan.createdAt);
 }
 
 function voidBookEntry(book: DemoBook, input: Input): void {
@@ -812,6 +824,7 @@ function moveBankMoney(book: DemoBook, input: Input): void {
   if (book.drawers.some((row) => row.ref === to)) return requireDrawer(book, to);
   if (kindOf(book, to) !== 'transfer') throw refuse('accountNotUsable');
   if (from === to) throw refuse('sameAccount');
+  requireLateDay(book, input['on']);
 }
 
 function voidBankMove(book: DemoBook, input: Input): void {
@@ -914,7 +927,8 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
     case 'recordBookEntry':
       return recordBookEntry(book, input);
     case 'setLoanDue':
-      return requireLoan(book, String(input['loanId']));
+      requireLoan(book, String(input['loanId']));
+      return;
     case 'voidBookEntry':
       return voidBookEntry(book, input);
     case 'saveCategory':

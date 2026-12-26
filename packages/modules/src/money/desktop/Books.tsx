@@ -3,6 +3,7 @@
  * equipment, loans and starting bank balances, as the phone lists them (money/screens/Books), over the same lists and forms
  * (book-forms.tsx). An entry opens in a dialog with its details; it is cancelled, never edited.
  */
+import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { t } from '@bolusi/i18n';
 import { Banner, Button, Fact, FactGrid, Section, Segmented, TextField } from '@bolusi/ui-web';
 import { Plus } from 'lucide-react';
@@ -357,6 +358,17 @@ function BookFormDialog({
             <span className="text-caption text-danger">{form.sourceError}</span>
           )}
         </div>
+      )}
+      {form.day === null ? null : (
+        <DayField
+          label={tm('money.late.day')}
+          value={form.day.value}
+          onChange={form.day.set}
+          now={form.day.now}
+          min={form.day.min}
+          max={form.day.now}
+          testId={`${testId}.day`}
+        />
       )}
       <AmountField
         label={form.amountLabel}

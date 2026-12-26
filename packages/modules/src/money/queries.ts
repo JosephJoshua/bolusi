@@ -18,6 +18,7 @@ import {
   standingSettlements,
   type MatchedAs,
 } from './card-windows.js';
+import { heldIn, startedAccounts } from './bank-ledger.js';
 import { BOOK_KINDS } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import {
@@ -34,6 +35,7 @@ import {
   type EntryKind,
   drawerRef,
   paymentAccountIdOf,
+  paymentAccountRef,
   type PaymentAccountKind,
   type PaymentCheckOutcome,
   type PaymentProvider,
@@ -261,7 +263,10 @@ export interface MoneyEntryRow {
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
+  /** When the money moved: a record entered late stands on the day it names (late.ts). */
   readonly createdAt: number;
+  /** When a record entered late was written down; null for one made as the money moved. */
+  readonly recordedAt: number | null;
   readonly voidedBy: string | null;
   readonly voidedByName: string | null;
   readonly voidedAt: number | null;
@@ -345,6 +350,7 @@ function entryRow(
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,
     createdAt: Number(row['createdAt']),
+    recordedAt: num(row['recordedAt']),
     voidedBy: (row['voidedBy'] as string | null) ?? null,
     voidedByName: names.get((row['voidedBy'] as string | null) ?? '') ?? null,
     voidedAt: num(row['voidedAt']),
@@ -1035,10 +1041,12 @@ export interface MoneyPositionRow {
   readonly name: string | null;
   readonly main: boolean;
   /**
-   * A drawer's cash by its book now. Null for an account: Bolusi never sees a bank's fees or the
-   * owner's own transfers, so a running balance there would look exact and be wrong.
+   * A drawer's cash by its book now, and what a QRIS or bank account holds by both books for whoever
+   * reads the owners'. Null for everyone else, whose books lack what the owners moved.
    */
   readonly balance: number | null;
+  /** Whether a bank account's balance at the start is recorded: without it `balance` is short. */
+  readonly started: boolean;
   /** Money in and out over the period, leaving out records later cancelled. */
   readonly in: number;
   readonly out: number;
@@ -1142,17 +1150,24 @@ async function moneyPositionsHandler(
       name: drawer.name,
       main: drawer.main,
       balance,
+      started: true,
       ...flow(drawer.ref),
     });
   }
+  const kept = keepsAccounts
+    ? accounts.filter(({ kind }) => kind !== 'edc').map(({ id }) => paymentAccountRef(id))
+    : [];
+  const held = await heldIn(qctx.db, [store], kept, input.to);
+  const started = kept.length === 0 ? new Set() : await startedAccounts(qctx.db, [store]);
   for (const account of accounts) {
-    const ref = `account:${account.id}`;
+    const ref = paymentAccountRef(account.id);
     rows.push({
       ref,
       kind: account.kind,
       name: account.name,
       main: false,
-      balance: null,
+      balance: kept.includes(ref) ? (held.get(ref) ?? 0) : null,
+      started: started.has(ref),
       ...flow(ref),
     });
   }

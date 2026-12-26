@@ -30,6 +30,7 @@ import {
   LOAN_DOCUMENT,
   type BookRecorded,
 } from './books.js';
+import { recordTimes } from './late.js';
 import { depositThatPaid } from './deposits.js';
 import { postingsFor, reversalOf, type Posting } from './postings.js';
 import type { PayoutKind } from './payouts.js';
@@ -215,6 +216,10 @@ async function insertLines(
 }
 
 interface EntryPayload {
+  /** The earlier day it moved, when recorded late (late.ts). */
+  readonly on?: string | null;
+  /** The statement line it was recorded from. */
+  readonly bankLine?: string | null;
   readonly document?: MoneyDocument;
   readonly amount: number;
   readonly account?: string | null;
@@ -309,11 +314,11 @@ async function settledCount(db: Db, op: ProjectionOperation, payload: EntryPaylo
 
 /**
  * When a record's lines stand in the book: a cash short or over (v3) on the day of the count it
- * settles, however much later the owner settles it (Joseph 2026-12-10); every other record when
- * it was made.
+ * settles, however much later the owner settles it (Joseph 2026-12-10); a record entered late on
+ * the day it names (late.ts); every other when it was made.
  */
 function linesAt(op: ProjectionOperation, payload: EntryPayload): number {
-  return payload.countedAt ?? op.timestamp;
+  return payload.countedAt ?? recordTimes(op.timestamp, payload.on).createdAt;
 }
 
 // ── appliers ───────────────────────────────────────────────────────────────────────────────────
@@ -350,7 +355,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       account,
       amount,
       subKind,
-      reference: payload.reference ?? null,
+      reference: payload.reference ?? payload.bankLine ?? null,
       reason: payload.reason ?? payload.note ?? null,
       tendered: payload.tendered ?? null,
       // The count an adjustment settles, the payment one replaces, the check a count follows.
@@ -366,7 +371,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
         null,
       drawer,
       createdBy: op.userId,
-      createdAt: op.timestamp,
+      ...recordTimes(op.timestamp, payload.on),
       voidedBy: null,
       voidedAt: null,
       voidReason: null,
@@ -581,6 +586,7 @@ export const bookRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     loanId: payload.loanId ?? null,
   };
   const interest = payload.interest ?? 0;
+  const times = recordTimes(op.timestamp, payload.on);
   await db
     .insertInto('moneyOwnerEntries')
     .values({
@@ -595,7 +601,7 @@ export const bookRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
       interest: payload.interest ?? null,
       loanId: entry.loanId,
       createdBy: op.userId,
-      createdAt: op.timestamp,
+      ...times,
       voidedBy: null,
       voidedAt: null,
       voidReason: null,
@@ -608,7 +614,7 @@ export const bookRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     postings,
     loanDocument(entry),
     op.entityId,
-    op.timestamp,
+    times.createdAt,
     'moneyOwnerLines',
   );
 };

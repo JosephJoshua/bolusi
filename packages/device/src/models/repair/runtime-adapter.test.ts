@@ -34,8 +34,13 @@ test("this store's own records are kept apart from the other stores'", async () 
     qris: [],
   });
   const stores = [store('there', null), store('here', 5)];
-  const read = othersOf(() => Promise.resolve({ kind: 'listed', res: { stores } }), db.db, HERE);
-  expect(await read!(ASK)).toEqual({ kind: 'listed', own: stores[1], others: [stores[0]] });
+  const ledger = { started: false, since: null, balance: 0, bank: [], qris: [] };
+  const read = othersOf(
+    () => Promise.resolve({ kind: 'listed', res: { stores, ledger } }),
+    db.db,
+    HERE,
+  );
+  expect(await read!(ASK)).toEqual({ kind: 'listed', own: stores[1], others: [stores[0]], ledger });
 });
 
 test('offline, it says whether another device of the store is in use', async () => {

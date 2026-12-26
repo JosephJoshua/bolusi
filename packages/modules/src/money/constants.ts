@@ -559,7 +559,12 @@ export const MAX_CATEGORY_NAME = 40;
 
 /** The largest rupiah amount one money record may carry. */
 export const MAX_AMOUNT = 1_000_000_000_000;
+/** The most of a statement line's words that is kept with the record made from it. */
+export const MAX_BANK_LINE = 200;
 export const MAX_REASON = 500;
+
+/** "Lainnya" on the category choices: a record with no category. Never a category's id. */
+export const OTHER_CATEGORY = 'other';
 export const MAX_REFERENCE = 100;
 export const MAX_DOCUMENT_LABEL = 80;
 export const MAX_ACCOUNT_NAME = 60;

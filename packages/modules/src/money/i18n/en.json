@@ -133,7 +133,11 @@
     "nextSettlementChecked": "The settlement after this one is already matched, so this one cannot be cancelled.",
     "feeStart": "Choose a date in the last 31 days.",
     "onlyByServer": "Only the server can record this.",
-    "outsideJobNotFound": "The outside repair being paid was not found. Open the ticket again."
+    "outsideJobNotFound": "The outside repair being paid was not found. Open the ticket again.",
+    "lateDay": "Pick a date in the last 3 months.",
+    "lateDrawer": "Drawer cash is recorded on the day it moves.",
+    "monthClosed": "That month is closed in Reports, or was before Bolusi. Pick another date, or open the month again.",
+    "beforeLoan": "A payment can’t be dated before the loan."
   },
   "method": {
     "cash": "Cash",
@@ -370,7 +374,8 @@
     "openDocument": "Open {label}",
     "bill": "Bill",
     "party": "Linked to",
-    "voidCardLabel": "Cancel the {amount} settlement at {time}"
+    "voidCardLabel": "Cancel the {amount} settlement at {time}",
+    "fromStatement": "From the bank file"
   },
   "void": {
     "title": "Payment cancellation",
@@ -613,7 +618,9 @@
     "fees": "Dues & local fees",
     "scrap": "Scrap sold",
     "cashback": "Cashback & bonuses",
-    "rent": "Store rent"
+    "rent": "Store rent",
+    "bank": "Bank admin fee",
+    "interest": "Bank interest"
   },
   "categories": {
     "title": "Cash categories",
@@ -670,7 +677,9 @@
     "depositsHeld": "{count} customers",
     "depositsHint": "Already inside the money in the drawers and accounts.",
     "depositUses": "Deposits used",
-    "openHintBlind": "QRIS, EDC and transfer"
+    "openHintBlind": "QRIS, EDC and transfer",
+    "banks": "Account balances by Bolusi",
+    "banksHint": "Includes QRIS not paid out yet. Check it with the bank file."
   },
   "checks": {
     "title": "Check statement",
@@ -791,7 +800,46 @@
     "leftOut": "{count} QRIS payments are not matched yet.",
     "pickQris": "Choose QRIS",
     "noAccountAsk": "This store has no bank account yet. Ask the owner to add it in Payment methods.",
-    "addAccount": "Add account"
+    "addAccount": "Add account",
+    "balance": {
+      "title": "Account balance",
+      "asOf": "As of {date}",
+      "bank": "Balance at the bank",
+      "bolusi": "Balance in Bolusi",
+      "waiting": "QRIS not paid out yet",
+      "agrees": "The balance matches the bank.",
+      "more": "The bank has {amount} more.",
+      "less": "The bank has {amount} less.",
+      "noStart": "This account’s starting balance isn’t recorded, so it can’t be compared yet.",
+      "noFigure": "This file has no balance. Compare with your bank app.",
+      "start": "Record starting balance {amount}",
+      "startHint": "Worked out from this file.",
+      "started": "Starting balance {amount} recorded.",
+      "unexplained": "Everything in the file is recorded. Check Cash for records the bank doesn’t have.",
+      "expected": "Should be at the bank"
+    },
+    "unknown": {
+      "title": "Not recorded in Bolusi",
+      "hint": "Record these so the balance and reports are right.",
+      "note": "Record",
+      "noteLabel": "Record {text}, {amount}"
+    },
+    "line": {
+      "title": "Record a bank transaction",
+      "kind": "What was it for?",
+      "saved": "{kind} {amount} recorded.",
+      "noText": "No description",
+      "out": "Money out",
+      "in": "Money in",
+      "kindFirst": "Choose what it was for.",
+      "elsewhere": "Recorded elsewhere:",
+      "supplier": "Supplier payments: Purchasing",
+      "pay": "Pay and advances: Team",
+      "loan": "Loans and loan payments: Cash, Equipment and loans",
+      "drawer": "Cash taken out for a drawer: Cash, Move from account",
+      "customer": "Customer payments: their repair or sale",
+      "deposit": "Cash paid in from a drawer: Cash, Bank deposit"
+    }
   },
   "receiptScan": {
     "reading": "Reading the receipt…",
@@ -880,7 +928,7 @@
       "loan": "Loan amount",
       "principal": "Principal",
       "interest": "Interest",
-      "bank": "Balance in the account"
+      "bank": "Balance before using Bolusi"
     },
     "name": {
       "equipment": "Equipment name",
@@ -1072,5 +1120,9 @@
     "beforeCount": "{count, plural, one {# card payment} other {# card payments}} not settled yet.",
     "doneAgrees": "Settlement saved. It matches Bolusi.",
     "slipOpen": "Open the photo"
+  },
+  "late": {
+    "day": "Date",
+    "recorded": "Recorded {date}"
   }
 }

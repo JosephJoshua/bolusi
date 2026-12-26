@@ -4,12 +4,15 @@ import { formatDay, formatDayInText, formatMoney } from '@bolusi/i18n';
 import { storeDayOf } from '@bolusi/schemas';
 import { useState } from 'react';
 
+import { dayStart } from '../screen-kit/days.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import type { BookEntryRow } from './book-entries.js';
+import { lateNote } from './kas.js';
 import { BOOK_OPENING, BOOK_OWNER, MAX_LIFE_MONTHS, wornDown, type BookKind } from './books.js';
 import { MAX_REASON, paymentAccountIdOf, paymentAccountRef } from './constants.js';
 import { tm, type MoneyKey } from './i18n.js';
+import { useLateDay, type LateDayField } from './late-day.js';
 import { nextInstallment, type Installment, type LoanDue } from './loan-due.js';
 import { rupiah } from './payment-entry.js';
 import type { PaymentAccountRow } from './queries.js';
@@ -193,6 +196,12 @@ export function bookSections(
   }));
 }
 
+/** The day an entry counts from, and when it was written down if that was later. */
+const dated = (entry: BookEntryRow): string =>
+  entry.recordedAt === null
+    ? formatDay(entry.createdAt)
+    : `${formatDay(entry.createdAt)} · ${lateNote(entry.recordedAt)}`;
+
 /** One payment on a loan's detail: when, what it paid in all, and how that splits. */
 export interface LoanPayment {
   readonly entry: BookEntryRow;
@@ -211,7 +220,7 @@ export function loanPayments(
     .filter((entry) => entry.kind === 'loan_paid' && entry.loanId === loanId)
     .map((entry) => ({
       entry,
-      date: formatDay(entry.createdAt),
+      date: dated(entry),
       total: formatMoney(entry.amount + entry.interest),
       split:
         entry.interest === 0
@@ -293,6 +302,8 @@ export interface BookForm {
   readonly setSource: (source: string) => void;
   readonly sourceLabel: string;
   readonly sourceError: string | null;
+  /** The day it happened, which may be an earlier one; null for what was there before Bolusi. */
+  readonly day: LateDayField | null;
   /**
    * Why no starting balance can be recorded: no bank account yet, or each has its own already. Null
    * when one can.
@@ -356,8 +367,10 @@ export function useBookForm(
   );
   const [tried, setTried] = useState(false);
   const due = useLoanDueFields(null, false);
+  const late = useLateDay();
   const named = kind === 'equipment_bought' || kind === 'loan_received';
   const before = source === BOOK_OPENING;
+  const dated = kind !== 'opening_balance' && !before;
   const typedAmount = rupiah(amount) ?? 0;
   const typedInterest = rupiah(interest) ?? 0;
   const typedMonths = rupiah(months) ?? 0;
@@ -428,6 +441,7 @@ export function useBookForm(
       source: source!,
       ...(kind === 'equipment_bought' ? { lifeMonths: typedMonths } : {}),
       ...(kind === 'loan_paid' ? { loanId: loan!.id, interest: typedInterest } : {}),
+      ...(dated ? { on: late.on } : {}),
     };
     void runner
       .run(() =>
@@ -469,6 +483,12 @@ export function useBookForm(
     setSource,
     sourceLabel: tm(kind === 'loan_received' ? 'money.book.source.into' : 'money.book.source.from'),
     sourceError: tried ? sourceProblem : null,
+    // Nothing is paid on a loan before it was taken.
+    day: !dated
+      ? null
+      : loan === undefined
+        ? late.field
+        : { ...late.field, min: Math.max(late.field.min, dayStart(storeDayOf(loan.createdAt))) },
     summary,
     saveLabel: tm(SAVE[kind]),
     dirty:
@@ -477,6 +497,7 @@ export function useBookForm(
       interest !== '' ||
       due.dirty ||
       months !== '' ||
+      (dated && late.on !== null) ||
       (sources.length > 1 && source !== null),
     save,
   };
@@ -634,7 +655,7 @@ export function bookFacts(
     entry.kind === 'loan_received' ? 'money.book.source.into' : 'money.book.source.from',
     sourceLabel(entry.account, banks),
   );
-  const date = fact('money.book.fact.date', formatDay(entry.createdAt));
+  const date = fact('money.book.fact.date', dated(entry));
   switch (entry.kind) {
     case 'equipment_bought': {
       const worn = wornDown(
@@ -670,7 +691,7 @@ export function bookFacts(
             ]),
         fact('money.book.fact.loan', formatMoney(entry.amount)),
         source,
-        fact('money.book.fact.borrowed', formatDay(entry.createdAt)),
+        fact('money.book.fact.borrowed', dated(entry)),
       ];
     }
     default:

@@ -50,6 +50,7 @@ import {
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
 import { drawerLabel, useCashDrawer, useStoreDrawers } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
+import { useLateDay } from './late-day.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow, DrawerRow, PaymentAccountRow } from './queries.js';
 import { receiptEmpty, receiptFill, receiptNote } from './receipt-scan.js';
@@ -321,6 +322,13 @@ export function useCashMove(
   const throughAccounts = goesThroughAccount(kind) ? bankAccounts : [];
   const ownerBanks = bankAccounts.length > 0;
   const via = throughAccounts.some((row) => `account:${row.id}` === through) ? through : null;
+  // Money through a bank account may be recorded late, on the day the bank shows; a drawer's cannot.
+  const late = useLateDay();
+  const mayBeLate =
+    kind === FROM_BANK
+      ? bank.to !== null && !cash.drawers.some((row) => row.ref === bank.to)
+      : via !== null;
+  const on = mayBeLate ? late.on : null;
   const lists = useMoneyCategories();
   // The category picked for each kind: undefined until one is, null for "Lainnya".
   const [picked, setPicked] = useState<Readonly<Partial<Record<CashEntryKind, string | null>>>>(
@@ -445,7 +453,8 @@ export function useCashMove(
     result,
     amount,
     filled !== null && filled === page?.mediaId,
-    Date.now(),
+    // A receipt from the day picked is no surprise.
+    on === null ? Date.now() : late.field.value,
     { money: formatMoney, date: (day) => formatDayInText(Date.parse(`${day}T00:00:00Z`)) },
   );
   const takeReceipt = (): void => {
@@ -514,6 +523,7 @@ export function useCashMove(
             amount,
             fee: rupiah(bank.feeDigits) ?? 0,
             note: reason,
+            on,
           }),
         )
         .then((result) => {
@@ -563,6 +573,7 @@ export function useCashMove(
             recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
             outsideJob: kind === 'expense' ? (prefill?.outsideJob ?? null) : null,
             entryId: prefill?.entryId,
+            on,
           },
           aiFrom,
         ),
@@ -600,6 +611,8 @@ export function useCashMove(
     through: via ?? DRAWER_CHOICE,
     /** Said under the choice once an account is picked: the drawer's cash does not change. */
     throughNote: via === null ? null : tm('money.move.drawerUntouched'),
+    /** The day it moved, where it may be recorded late; null for a drawer's cash. */
+    day: mayBeLate ? late.field : null,
     setThrough: (value: string) => setThrough(value === DRAWER_CHOICE ? null : value),
     /** The kinds by name. Where the owner may also put money in a bank, "Tambah kembalian" says so. */
     kindChoices: kinds.map((value) => ({
@@ -665,7 +678,8 @@ export function useCashMove(
       digits !== opened.digits ||
       reason.trim() !== opened.reason.trim() ||
       receipt?.mediaId !== opened.receipt?.mediaId ||
-      bank.feeDigits !== '',
+      bank.feeDigits !== '' ||
+      on !== null,
     submit,
   };
 }

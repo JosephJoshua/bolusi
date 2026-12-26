@@ -59,6 +59,8 @@ export interface MoneyEntriesTable {
   drawer: string | null;
   createdBy: string;
   createdAt: number;
+  /** When a record entered late was written down (late.ts); null for one made as it happened. */
+  recordedAt: ColumnType<number | null, number | null | undefined, number | null>;
   voidedBy: string | null;
   voidedAt: number | null;
   voidReason: string | null;
@@ -126,6 +128,8 @@ export interface MoneyOwnerEntriesTable {
   moveId: ColumnType<string | null, string | null | undefined, string | null>;
   createdBy: string;
   createdAt: number;
+  /** When a record entered late was written down (late.ts); null for one made as it happened. */
+  recordedAt: ColumnType<number | null, number | null | undefined, number | null>;
   voidedBy: string | null;
   voidedAt: number | null;
   voidReason: string | null;

@@ -111,6 +111,11 @@ export interface OpRuleContext<DB> {
    * by its own device's clock; null when there is none. Absent on a device. See {@link knownFrom}.
    */
   unheardFrom?(types: readonly string[], entityIds: readonly string[]): Promise<number | null>;
+  /**
+   * Whether the business's books still take records in this store month (`2026-11`): not one the
+   * owner closed, nor one before the business began. Absent on a device, which holds no closes.
+   */
+  monthOpen?(month: string): Promise<boolean>;
   /** Told the reason an op stands despite a rule ({@link refuseUnlessUnheard}), for its flag. */
   stands?(refusal: string): void;
   /** Told the reason an op stands without a record it names ({@link refuseUnlessHappened}). */

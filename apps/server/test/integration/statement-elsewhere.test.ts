@@ -144,6 +144,47 @@ test('each store using the account answers with amounts and times, and nothing e
   ]);
 });
 
+test('the account in the books of every store using it: what it holds, and what moved it', async () => {
+  const { p, storeA, storeB, now, account, ask } = await setup();
+  const bank = await account('transfer', [storeA, storeB], null);
+  const other = await account('transfer', [storeA], null);
+  const moved = async (
+    table: 'moneyLines' | 'moneyOwnerLines',
+    storeId: string,
+    accountId: string,
+    amount: number,
+    at: number,
+  ) => {
+    const entryId = uuidv7(now);
+    await h.idb.db
+      .insertInto(table)
+      .values({
+        id: `${entryId}:0`,
+        entryId,
+        tenantId: p.tenantId,
+        storeId,
+        account: `account:${accountId}`,
+        debit: Math.max(amount, 0),
+        credit: Math.max(-amount, 0),
+        at: BigInt(at),
+      })
+      .execute();
+    return entryId;
+  };
+  await moved('moneyLines', storeA, bank, 900_000, now - 60 * DAY);
+  const here = await moved('moneyLines', storeA, bank, 100_000, now - DAY);
+  const owners = await moved('moneyOwnerLines', storeB, bank, -40_000, now - 2 * DAY);
+  await moved('moneyLines', storeA, other, 77_000, now - DAY);
+  await moved('moneyLines', storeA, bank, 5_000, now + DAY);
+
+  const { ledger } = (await ask(p.ownerUserId, { bankId: bank })).body;
+  expect(ledger).toMatchObject({ started: false, balance: 960_000, qris: [] });
+  expect([...ledger.bank].sort((a, b) => a.amount - b.amount)).toEqual([
+    { id: owners, at: now - 2 * DAY, amount: -40_000 },
+    { id: here, at: now - DAY, amount: 100_000 },
+  ]);
+});
+
 test('a store that no longer uses the account still answers for what it took', async () => {
   const { p, storeA, storeC, account, paid, ask } = await setup();
   const bank = await account('transfer', [storeA], null);

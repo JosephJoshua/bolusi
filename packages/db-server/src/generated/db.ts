@@ -995,6 +995,7 @@ export interface MoneyEntries {
   provider: string | null;
   reason: string | null;
   receiptJson: string | null;
+  recordedAt: Int8 | null;
   reference: string | null;
   relatedEntryId: string | null;
   storeId: string;
@@ -1046,6 +1047,7 @@ export interface MoneyOwnerEntries {
   loanId: string | null;
   moveId: string | null;
   name: string | null;
+  recordedAt: Int8 | null;
   storeId: string;
   tenantId: string;
   toAccount: string | null;

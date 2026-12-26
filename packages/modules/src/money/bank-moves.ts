@@ -31,6 +31,7 @@ import {
   MONEY_PERMISSION,
   SYSTEM_ACCOUNT,
 } from './constants.js';
+import { recordTimes, zLateDay } from './late.js';
 import type { MoneyDatabase } from './schema.js';
 
 /** How the two stand in the owners' book (`money_owner_entries.kind`). */
@@ -59,14 +60,22 @@ export const bankCashTakenPayload = z
   })
   .strict();
 
-export const bankMovedPayload = z
-  .object({ account: zAccount, to: zAccount, amount: zPositive, note: zNote, charged: zCharged })
-  .strict();
+const bankMovedFields = {
+  account: zAccount,
+  to: zAccount,
+  amount: zPositive,
+  note: zNote,
+  charged: zCharged,
+};
+export const bankMovedPayloadV1 = z.object(bankMovedFields).strict();
+/** v2: the earlier day the money moved, when recorded late (late.ts). */
+export const bankMovedPayload = z.object({ ...bankMovedFields, on: zLateDay }).strict();
 type BankMoved = z.output<typeof bankMovedPayload>;
 
-export const bankChargedPayload = z
-  .object({ account: zAccount, amount: zPositive, moveId: zUuid })
-  .strict();
+const bankChargedFields = { account: zAccount, amount: zPositive, moveId: zUuid };
+export const bankChargedPayloadV1 = z.object(bankChargedFields).strict();
+/** v2: the day of its move, when that was recorded late. */
+export const bankChargedPayload = z.object({ ...bankChargedFields, on: zLateDay }).strict();
 type BankCharged = z.output<typeof bankChargedPayload>;
 
 /** A charged move's unit with its charge (core op-units.ts); one without a charge stands alone. */
@@ -94,10 +103,12 @@ function ownerApplier(
     readonly name: string | null;
     readonly toAccount: string | null;
     readonly moveId: string | null;
+    readonly on: string | null | undefined;
   },
 ): Applier {
   return async (db, op) => {
-    const { account, amount, debit, name, toAccount, moveId } = read(op.payload);
+    const { account, amount, debit, name, toAccount, moveId, on } = read(op.payload);
+    const times = recordTimes(op.timestamp, on);
     const own = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
     await db
       .insertInto('moneyOwnerEntries')
@@ -114,7 +125,7 @@ function ownerApplier(
         toAccount,
         moveId,
         createdBy: op.userId,
-        createdAt: op.timestamp,
+        ...times,
         voidedBy: null,
         voidedAt: null,
         voidReason: null,
@@ -125,7 +136,7 @@ function ownerApplier(
       entryId: op.entityId,
       documentKind: null,
       documentId: null,
-      at: op.timestamp,
+      at: times.createdAt,
     };
     await db
       .insertInto('moneyOwnerLines')
@@ -138,12 +149,12 @@ function ownerApplier(
 }
 
 export const bankMovedApplier = ownerApplier('bank_moved', (payload) => {
-  const { account, amount, to, note } = payload as BankMoved;
-  return { account, amount, debit: to, name: note, toAccount: to, moveId: null };
+  const { account, amount, to, note, on } = payload as BankMoved;
+  return { account, amount, debit: to, name: note, toAccount: to, moveId: null, on };
 });
 
 export const bankChargedApplier = ownerApplier('bank_charged', (payload) => {
-  const { account, amount, moveId } = payload as BankCharged;
+  const { account, amount, moveId, on } = payload as BankCharged;
   return {
     account,
     amount,
@@ -151,6 +162,7 @@ export const bankChargedApplier = ownerApplier('bank_charged', (payload) => {
     name: null,
     toAccount: null,
     moveId,
+    on,
   };
 });
 
@@ -239,6 +251,8 @@ export const moveBankMoneyInput = z
     amount: zPositive,
     fee: z.number().int().min(0).max(MAX_AMOUNT),
     note: z.string().trim().max(MAX_REASON).default(''),
+    /** The earlier day it moved into another account; into a drawer it is always now. */
+    on: zLateDay.default(null),
   })
   .strict();
 
@@ -253,9 +267,11 @@ export function createMoveBankMoneyHandler({ isDrawer }: MoveTargets) {
     ctx: CommandContext,
   ): Promise<CommandHandlerResult<{ readonly entryId: string }>> => {
     const { from, to, amount, fee } = input;
+    const intoDrawer = await isDrawer(to, ctx);
+    const on = intoDrawer ? null : input.on;
     const note = input.note === '' ? null : input.note;
     const entryId = ctx.newId();
-    const move = (await isDrawer(to, ctx))
+    const move = intoDrawer
       ? ctx.op({
           type: MONEY_OP.bankCashTaken,
           entityType: MONEY_ENTRY_ENTITY,
@@ -266,7 +282,7 @@ export function createMoveBankMoneyHandler({ isDrawer }: MoveTargets) {
           type: MONEY_OP.bankMoved,
           entityType: MONEY_OWNER_ENTRY_ENTITY,
           entityId: entryId,
-          payload: { account: from, to, amount, note, charged: fee > 0 },
+          payload: { account: from, to, amount, note, charged: fee > 0, on },
         });
     const charge =
       fee === 0
@@ -276,7 +292,7 @@ export function createMoveBankMoneyHandler({ isDrawer }: MoveTargets) {
               type: MONEY_OP.bankCharged,
               entityType: MONEY_OWNER_ENTRY_ENTITY,
               entityId: ctx.newId(),
-              payload: { account: from, amount: fee, moveId: entryId },
+              payload: { account: from, amount: fee, moveId: entryId, on },
             }),
           ];
     return { ops: [move, ...charge], result: { entryId } };

@@ -521,6 +521,7 @@ export interface MoneyEntries {
   provider: string | null;
   reason: string | null;
   receiptJson: string | null;
+  recordedAt: number | null;
   reference: string | null;
   relatedEntryId: string | null;
   storeId: string;
@@ -572,6 +573,7 @@ export interface MoneyOwnerEntries {
   loanId: string | null;
   moveId: string | null;
   name: string | null;
+  recordedAt: number | null;
   storeId: string;
   tenantId: string;
   toAccount: string | null;

@@ -2,9 +2,11 @@
 // method, the drawer's moves, a count's difference and what customers still owe.
 import { recordPress, type RecordOpener } from '../screen-kit/record-opener.js';
 import {
+  formatDay,
   formatDayInText,
   formatDayTime,
   formatMoney,
+  formatTime,
   joinFactsWhole,
   keepCodeWhole,
 } from '@bolusi/i18n';
@@ -271,8 +273,10 @@ const BUILT_IN_CATEGORY_LABEL: Readonly<Record<string, MoneyKey>> = {
   supplies: 'money.category.supplies',
   upkeep: 'money.category.upkeep',
   fees: 'money.category.fees',
+  bank: 'money.category.bank',
   scrap: 'money.category.scrap',
   cashback: 'money.category.cashback',
+  interest: 'money.category.interest',
 };
 
 /** A built-in's app name in the reader's language; null for one the owner added. */
@@ -755,6 +759,14 @@ export interface MoneyParty {
   } | null;
 }
 
+/** "Dicatat 26 Des", for a record entered later than the day it stands on. */
+export const lateNote = (recordedAt: number): string =>
+  tm('money.late.recorded', { date: formatDayInText(recordedAt) });
+
+/** The time a record was made, on its day's list; null for one entered late, whose time nobody knows. */
+export const entryTime = (entry: Pick<MoneyEntryRow, 'createdAt' | 'recordedAt'>): string | null =>
+  entry.recordedAt === null ? formatTime(entry.createdAt) : null;
+
 /** One record as the history lists it. */
 export function historyLine(
   entry: MoneyEntryRow,
@@ -846,6 +858,10 @@ export function historyLine(
       // A count that came out exact says so among its facts; one that was off has its own line.
       entry.countDifference === 0 ? differenceText(0) : null,
       entry.createdByName,
+      entry.recordedAt === null ? null : lateNote(entry.recordedAt),
+      entry.kind === 'cash_moved' && entry.reference !== null
+        ? tm('money.history.fromStatement')
+        : null,
       // Saved from a form Tanya AI filled: the person saved it, the AI drafted it.
       entry.aiDrafted ? tm('money.history.fromAi') : null,
     ].filter((part): part is string => part !== null && part !== ''),
@@ -895,7 +911,7 @@ export function recordFacts(
   return factsLine([
     entry.kind === 'payment_received' || line.label === title ? null : tm(line.label),
     ...line.details.filter((fact) => fact !== linked),
-    formatDayTime(entry.createdAt),
+    entry.recordedAt === null ? formatDayTime(entry.createdAt) : formatDay(entry.createdAt),
   ]);
 }
 

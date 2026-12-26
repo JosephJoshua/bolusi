@@ -2313,6 +2313,18 @@ Joseph chose all eleven missing features of the Kas audit.
 - **A loan may have a monthly instalment and a due day** (1 to 28), set with the loan or later. A
   payment answers the due date nearest to it. Unpaid instalments count in Perkiraan uang on their
   day, late ones today, at most two months back; payments on such a loan are then no usual cost.
+- **A record may be entered late, on the day the money moved**, up to 92 days back: money through a
+  bank account, and equipment, loans and loan payments. It counts on that day everywhere and shows
+  "Dicatat {tanggal}" beside it. Never cash from a drawer, whose counts would no longer add up,
+  never a day in a month the owner closed, and never a loan payment before its loan.
+- **A bank file also checks the balance.** "Cocokkan mutasi" shows the bank's balance, Bolusi's, the
+  QRIS the bank still has to pay out, and how far apart they are. Bank lines Bolusi does not know are
+  listed with "Catat", which records one as a store cost, other income or the owner's money on the
+  bank's day, with the bank's words instead of a receipt. A file from before the store used Bolusi
+  asks for nothing: that money is in the starting balance, which the file can fill in. Only for those
+  who keep the owners' book, and only when the server can be asked.
+- **Posisi kas shows owners what each bank account should hold**, with the QRIS paid into it. An
+  account other stores use too, or one without a starting balance, is left out.
 
 ## Open product choices
 
