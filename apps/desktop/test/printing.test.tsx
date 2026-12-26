@@ -1,6 +1,6 @@
 // The counter app with the main process's printing behind it (a fake bridge): the printer picked
 // once in Settings, a test page, and slips that go straight to the printer without asking.
-import { DRAWER_PULSE } from '@bolusi/core';
+import { DRAWER_PULSE, PAPER_PRESETS } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
@@ -15,7 +15,7 @@ import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json';
 import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrintersBridge, PrintResult } from '../src/main/bridge.js';
 import { App } from '../src/renderer/App.js';
@@ -334,6 +334,26 @@ describe('printing on the counter PC', () => {
   });
 });
 
+describe('a page as a PDF', () => {
+  it('is saved under its own name, and needs no printer', async () => {
+    const printers = fakePrinters({ chosen: null });
+    const names: string[] = [];
+    URL.createObjectURL = () => 'blob:pdf';
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    const slip = { html: '<p>faktur</p>', jobName: 'Faktur J/0042', paper: PAPER_PRESETS.a4 };
+    const printing = desktopPrinting({} as unknown as RepairPrinting, 'Toko', printers);
+    expect(await printing.output(slip as never, 'share')).toBe('done');
+    click.mockRestore();
+    expect(printers.pagePdf).toHaveBeenCalledWith('<p>faktur</p>', PAPER_PRESETS.a4);
+    expect(names).toEqual(['Faktur J-0042.pdf']);
+    expect(printers.printPage).not.toHaveBeenCalled();
+  });
+});
+
 describe('barcode labels', () => {
   it('go to the label printer as TSPL, never to the slip printer', async () => {
     const printers = fakePrinters({ chosen: 'EPSON LX-310' });
@@ -414,7 +434,7 @@ describe('the printer reminder', () => {
     setBridge(fakePrinters());
     renderApp();
     const reminder = await screen.findByTestId('desktop.printerReminder');
-    expect(reminder.getAttribute('aria-label')).toBe('Printer belum dipilih');
+    expect(reminder.getAttribute('aria-label')).toBe('Printer nota belum dipilih');
     fireEvent.click(reminder);
     await screen.findByTestId('desktop.settings.computer');
     // Gone as soon as the choice is saved, still in Settings.

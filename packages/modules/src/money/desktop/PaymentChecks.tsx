@@ -2,9 +2,10 @@
  * Cocokkan mutasi on the counter PC: the phone's list (money/screens/PaymentChecks.tsx) as a table
  * an owner works down beside the bank statement, oldest first, answering each payment in its row.
  * Those flagged missing lead; those found today follow the open ones, so a slip can be put right.
- * Card payments are one row a settlement, which opens to its slip and payments.
+ * Card payments are one row a settlement, and the store's own QRIS one row a day; each opens to its
+ * payments.
  */
-import { formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
+import { formatDayInText, formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -24,16 +25,16 @@ import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { tableView, useTableView } from '../../screen-kit/table-view.js';
 
 import { tm } from '../i18n.js';
-import { dayStart } from '../kas.js';
+import { dayStart, entryLink, type DocumentOpener } from '../kas.js';
 import {
   CHECK_ANSWER_KEY,
   CHECK_ANSWER_SPOKEN_KEY,
   CHECK_STATE_KEY,
-  cardKey,
   checkGroups,
   checkLine,
   itemAmount,
   itemLine,
+  liveSet,
   settlesAsDeposit,
   takesFile,
   useCardAnswers,
@@ -41,26 +42,37 @@ import {
   useMaySettleDeposits,
   usePaymentChecks,
   useSettleDeposit,
+  useVoidsMissing,
   type CheckItem,
+  type CheckSet,
   type DepositSettlement,
   type PaymentChecks as PaymentChecksData,
 } from '../payment-checks.js';
-import type { CardSettlementRow } from '../card-settlements.js';
 import { MAX_REASON } from '../constants.js';
 import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { useDoneNote } from '../../screen-kit/index.js';
-import { CardPaymentsDialog, GapText } from './CardSettlement.js';
+import { GapText, SetPaymentsDialog } from './CardSettlement.js';
 import { MoneyDialog } from './parts.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { matchesByFile } from '../statement-check.js';
 import { StatementCheckDialog } from './StatementCheck.js';
 
-export function PaymentChecks({ now }: { readonly now: () => number }): React.JSX.Element {
+export function PaymentChecks({
+  now,
+  openDocument,
+  onVoid,
+}: {
+  readonly now: () => number;
+  /** Opens the servisan or sale a payment was for. */
+  readonly openDocument?: DocumentOpener | undefined;
+  /** Cancels a payment that never came in. */
+  readonly onVoid: (entry: MoneyEntryRow, accounts: readonly PaymentAccountRow[]) => void;
+}): React.JSX.Element {
   const answers = useCheckAnswers();
   const { answering, errorCode, clearError, note, clearNote } = answers;
   const { answer, confirm, confirmed, cancel } = useCardAnswers(answers);
-  // The settlement opened to its payments.
-  const [card, setCard] = useState<CardSettlementRow | null>(null);
+  // The settlement or QRIS day opened to its payments.
+  const [opened, setOpened] = useState<CheckSet | null>(null);
   const [pages, setPages] = useState(1);
   const [nonce, setNonce] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -72,6 +84,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
   const settled = useDoneNote();
   const byFile = matchesByFile(useMoneyRuntime().hasPermission);
   const maySettle = useMaySettleDeposits();
+  const voidsMissing = useVoidsMissing();
   const loaded = checks.status === 'ready' ? checks.data : null;
   const testId = 'money.desk.checks';
   // The whole list on one page, as a worklist: the search box only narrows it.
@@ -99,16 +112,16 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
 
   const columns = useMemo((): ColumnDef<CheckItem, unknown>[] => {
     const lineFor = (item: CheckItem) => itemLine(item, loaded ?? NOTHING_LOADED);
-    const viewButton = (opened: CardSettlementRow) => (
+    const viewButton = (set: CheckSet) => (
       <Button
-        label={tm('money.checks.card.view')}
+        label={tm(set.day === null ? 'money.checks.card.view' : 'money.checks.qris.view')}
         size="sm"
         className="w-full"
         onClick={(event) => {
           event.stopPropagation();
-          setCard(opened);
+          setOpened(set);
         }}
-        data-testid={`${testId}.view.${cardKey(opened)}`}
+        data-testid={`${testId}.view.${set.id}`}
       />
     );
     return [
@@ -118,14 +131,39 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
         meta: { track: 'minmax(280px, 1fr)' },
         cell: ({ row: { original: item } }) => {
           const line = lineFor(item);
+          // Only where something is wrong: an owner looks at what was sold before cancelling.
+          const link =
+            line.state === 'missing' && item.entry !== null
+              ? entryLink(item.entry, undefined, openDocument)
+              : null;
           return (
             <span className="block min-w-0">
-              <OverflowText text={line.title} className="text-body font-semibold text-text" />
+              <span className="flex min-w-0 items-center gap-2">
+                <OverflowText text={line.title} className="text-body font-semibold text-text" />
+                {link === null ? null : (
+                  <Button
+                    label={tm('money.checks.open')}
+                    aria-label={tm('money.history.openDocument', { label: link.label })}
+                    variant="text"
+                    size="sm"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      link.open();
+                    }}
+                    data-testid={`${testId}.document.${item.id}`}
+                  />
+                )}
+              </span>
               {/* What the owner looks for on the statement at full strength; who took it quieter. */}
               <OverflowText
                 text={line.facts.join(' \u00b7 ')}
                 className="tabular text-small text-text"
               />
+              {line.arrives === null ? null : (
+                <span className="tabular block text-small font-semibold text-text">
+                  {line.arrives}
+                </span>
+              )}
               {line.takenBy === null ? null : (
                 <OverflowText text={line.takenBy} className="text-small text-text-muted" />
               )}
@@ -182,9 +220,35 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
           const line = lineFor(item);
           const { entry } = item;
           // Not settled yet: nothing to answer, only its payments to look at.
-          if (entry === null) {
-            return item.card === null ? null : viewButton(item.card);
+          if (item.day !== null) {
+            return (
+              <span className="grid w-full grid-cols-2 gap-2">
+                {line.answers.map((outcome) => (
+                  <Button
+                    key={outcome}
+                    label={tm(CHECK_ANSWER_KEY[outcome])}
+                    aria-label={tm('money.checks.answerLabel', {
+                      answer: tm(CHECK_ANSWER_SPOKEN_KEY[outcome]),
+                      method: line.method,
+                      amount: formatMoney(item.day.total),
+                      time: formatDayInText(item.day.day),
+                    })}
+                    size="sm"
+                    className="w-full"
+                    busy={answering === item.id}
+                    disabled={answering !== null && answering !== item.id}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      answer(item, outcome, line.title);
+                    }}
+                    data-testid={`${testId}.${outcome}.${item.id}`}
+                  />
+                ))}
+                <span className="col-start-2">{viewButton(item)}</span>
+              </span>
+            );
           }
+          if (entry === null) return viewButton(item);
           return (
             <span className="grid w-full grid-cols-2 gap-2">
               {(['matched', 'missing'] as const).map((outcome) =>
@@ -226,15 +290,34 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                   <span key={outcome} />
                 ),
               )}
-              {item.card === null ? null : (
-                <span className="col-span-2">{viewButton(item.card)}</span>
+              {item.card === null ? null : <span className="col-span-2">{viewButton(item)}</span>}
+              {/* It was never paid: cancelled, the bill is owed again. */}
+              {item.card !== null || !voidsMissing(entry) ? null : (
+                <span className="col-span-2">
+                  <Button
+                    label={tm('money.void.save')}
+                    aria-label={tm('money.checks.voidLabel', {
+                      amount: formatMoney(entry.amount),
+                      title: line.title,
+                    })}
+                    variant="dangerText"
+                    size="sm"
+                    edge="start"
+                    disabled={answering !== null}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onVoid(entry, loaded?.accounts ?? []);
+                    }}
+                    data-testid={`${testId}.void.${entry.id}`}
+                  />
+                </span>
               )}
             </span>
           );
         },
       },
     ];
-  }, [loaded, answering, answer, maySettle]);
+  }, [loaded, answering, answer, maySettle, voidsMissing, onVoid, openDocument]);
 
   return (
     // As wide as the Today tab, so a payment and its amount stay close on a wide screen.
@@ -262,12 +345,16 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
           }}
         />
       )}
-      {card === null || loaded === null ? null : (
-        <CardPaymentsDialog
-          // As the list has it now, or as it was opened once it has left the list.
-          card={loaded.cards.find((row) => cardKey(row) === cardKey(card)) ?? card}
+      {opened === null || loaded === null ? null : (
+        <SetPaymentsDialog
+          set={liveSet(loaded, opened)}
+          today={dayStart(now())}
           answers={answers}
-          onClose={() => setCard(null)}
+          onMatched={(set) => {
+            answer(set, 'matched', '');
+            setOpened(null);
+          }}
+          onClose={() => setOpened(null)}
         />
       )}
       <ConfirmDialog
@@ -365,6 +452,7 @@ const NOTHING_LOADED: PaymentChecksData = {
   rows: [],
   matched: [],
   cards: [],
+  days: [],
   more: false,
   customers: new Map(),
   accounts: [],

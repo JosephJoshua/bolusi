@@ -16,6 +16,7 @@ import {
 import {
   type StatementLedger,
   QRIS_TTL_MS,
+  storeDayBounds,
   storeDayOf,
   storeMonth,
   type MediaRef,
@@ -77,6 +78,7 @@ import {
   type PaymentCheckOutcome,
   type PaymentProvider,
 } from './constants.js';
+import type { BankAccount } from './operations.js';
 import { openingOfCounts } from './count-checks.js';
 import {
   asReaderMaySee,
@@ -87,6 +89,7 @@ import {
 } from './kas.js';
 import { drawerOpenTo, MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
+import { qrisDayRows } from './qris-days.js';
 import { QrisError, type QrisPort } from './qris.js';
 import {
   addMonths,
@@ -286,6 +289,13 @@ export interface DemoOpenedDeposit {
   readonly recordedAt: number;
   readonly voidedAt: number | null;
 }
+
+/** Yesterday's QRIS: hours before last night's count, the amount, and what it paid for. */
+const DEMO_QRIS_DAY: readonly (readonly [number, number, string, string])[] = [
+  [7, 45_000, 't-demo-q1', 'K7Q-0088'],
+  [4, 125_000, 't-demo-q2', 'K7Q-0085'],
+  [2, 380_000, 't-demo-q3', 'K7Q-0093'],
+];
 
 /** Yesterday on the card machine: hours before the count, amount, approval code, document. */
 const DEMO_CARD_DAY = [
@@ -489,6 +499,18 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       createdAt: today(2),
       ...document('t-demo-b', 'K7Q-0104'),
     }),
+    // Yesterday's QRIS, for an owner to hold against the bank as one total.
+    ...(qris === undefined
+      ? []
+      : DEMO_QRIS_DAY.map(([hoursBefore, amount, id, label]) =>
+          entry({
+            kind: 'payment_received',
+            account: `account:${qris.id}`,
+            amount,
+            createdAt: lastNight - hoursBefore * HOUR,
+            ...document(id, label),
+          }),
+        )),
     // Taken by hand through the bank: Cocokkan mutasi asks the owner to find them on the statement.
     ...(transfer === undefined
       ? []
@@ -1106,6 +1128,21 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const isCard = (account: string | null): boolean =>
     machines().some((row) => paymentAccountRef(row.id) === account);
 
+  const isQris = (account: string | null): boolean =>
+    accounts.some((row) => row.kind === 'qris' && paymentAccountRef(row.id) === account);
+  /** The payments taken by hand through a QRIS of the store: to check, or found since then. */
+  const ownQris = (matchedSince: unknown): DemoEntry[] =>
+    entries.filter(
+      (e) =>
+        e.kind === 'payment_received' &&
+        e.voidedAt === null &&
+        e.provider === null &&
+        isQris(e.account) &&
+        (typeof matchedSince === 'number'
+          ? e.checkedOutcome === 'matched' && (e.checkedAt ?? 0) >= matchedSince
+          : e.checkedOutcome !== 'matched'),
+    );
+
   /** An entry as the queries read it. */
   const rowOf = ({ relatedEntryId, ownersOnly, ...e }: DemoEntry): MoneyEntryRow => ({
     ...e,
@@ -1674,6 +1711,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                   // A card payment waits on its machine's settlement until answered for alone.
                   (e.checkedOutcome !== null || !isCard(e.account)) &&
                   !depositSettled(e.id) &&
+                  // The store's own QRIS is checked a day at a time, unless found missing.
+                  (e.checkedOutcome === 'missing' ||
+                    between !== undefined ||
+                    (input['open'] === false && input['matchedSince'] === undefined) ||
+                    !isQris(e.account)) &&
                   (typeof input['matchedSince'] === 'number'
                     ? e.checkedOutcome === 'matched' && (e.checkedAt ?? 0) >= input['matchedSince']
                     : between !== undefined
@@ -1705,6 +1747,34 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               (input['settlementId'] as string | null) ?? null,
             ).map(rowOf),
           );
+        case 'qrisDays': {
+          const since = input['matchedSince'] as number | undefined;
+          return page(
+            qrisDayRows(
+              ownQris(since)
+                .filter((e) => e.checkedOutcome !== 'missing')
+                .map((e) => ({ ...e, account: e.account ?? '' })),
+              since === undefined ? null : 'matched',
+              (account) =>
+                accounts.find((row) => paymentAccountRef(row.id) === account)?.name ?? '',
+              (account) =>
+                options.holds(MONEY_PERMISSION.recordAccountMoney)
+                  ? (fees.find((fee) => paymentAccountRef(fee.accountId) === account)?.rates ?? [])
+                  : [],
+            ),
+          );
+        }
+        case 'qrisDayPayments': {
+          const { start, end } = storeDayBounds(Number(input['day']));
+          return page(
+            ownQris(input['matchedSince'])
+              .filter(
+                (e) => e.account === input['account'] && e.createdAt >= start && e.createdAt < end,
+              )
+              .sort((a, b) => a.createdAt - b.createdAt)
+              .map(rowOf),
+          );
+        }
         default:
           return Promise.reject(new Error(`demo money: no query ${name}`));
       }
@@ -1955,14 +2025,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           if (backed > credit) {
             add({ kind: 'charge_reduced', amount: backed - credit, ...fields });
           }
-          add({
+          const entryId = add({
             kind: 'refund_paid',
             account: String(input['account']),
             amount,
             reference: (input['reference'] as string | null) ?? null,
             ...fields,
           });
-          return Promise.resolve(null);
+          return Promise.resolve({ entryIds: [entryId] });
         }
         case 'reduceCharge': {
           const doc = input['document'] as MoneyDocument;
@@ -1979,6 +2049,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'saveAccount':
         case 'saveCentralAccount': {
           const accountId = (input['accountId'] as string | undefined) ?? `a-${String((ids += 1))}`;
+          const at = accounts.findIndex((row) => row.id === accountId);
+          const bank =
+            input['bank'] === undefined
+              ? accounts[at]?.bank
+              : (input['bank'] as BankAccount | null);
           const saved: PaymentAccountRow = {
             id: accountId,
             kind: input['kind'] as PaymentAccountRow['kind'],
@@ -1986,8 +2061,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             active: input['active'] !== false,
             central: name === 'saveCentralAccount',
             storeIds: (input['storeIds'] as string[] | undefined) ?? [],
+            ...(bank === null || bank === undefined ? {} : { bank }),
           };
-          const at = accounts.findIndex((row) => row.id === accountId);
           if (at === -1) accounts.push(saved);
           else accounts[at] = saved;
           accounts.sort((a, b) => a.name.localeCompare(b.name));
@@ -2026,21 +2101,26 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           });
           return Promise.resolve({ entryId });
         }
-        case 'checkPayment': {
-          const at = entries.findIndex((e) => e.id === input['entryId']);
-          if (at !== -1) {
-            const actor = options.actor();
-            const outcome = input['outcome'] as PaymentCheckOutcome | null;
-            entries[at] = {
-              ...entries[at]!,
+        case 'checkPayment':
+        case 'checkPayments': {
+          const answered = new Set(
+            name === 'checkPayment' ? [input['entryId']] : (input['entryIds'] as string[]),
+          );
+          const actor = options.actor();
+          const outcome = input['outcome'] as PaymentCheckOutcome | null;
+          const at = outcome === null ? null : clock.tick();
+          for (const [index, entry] of entries.entries()) {
+            if (!answered.has(entry.id)) continue;
+            entries[index] = {
+              ...entry,
               checkedOutcome: outcome,
               checkedBy: outcome === null ? null : actor,
               checkedByName: outcome === null ? null : (options.nameOf?.(actor) ?? null),
-              checkedAt: outcome === null ? null : clock.tick(),
+              checkedAt: at,
             };
-            ids += 1;
-            notify();
           }
+          ids += 1;
+          notify();
           return Promise.resolve(null);
         }
         case 'saveDrawer': {

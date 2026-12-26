@@ -9,16 +9,18 @@ import { StyleSheet } from 'react-native';
 import type { NamedBalance } from '../../money/kas.js';
 import { MoneyRuntimeProvider, type MoneyRuntime } from '../../money/runtime.js';
 import { ReceiveDebtStep } from '../../money/screens/KasSteps.js';
-import { useDoneNote } from '../../screen-kit/index.js';
-import type { QueryState } from '../../screen-kit/index.js';
+import type { MoneyDone } from '../../money/receive-debt.js';
+import type { QueryState, ReceiptPrinter } from '../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tsales } from '../i18n.js';
+import { ProofStep } from './ProofStep.js';
 
 export function CustomerPayStep({
   chrome,
   owed,
   money,
-  doneNote = tsales('sales.customerList.paid'),
+  customerId,
+  printer,
   onDone,
   testID,
 }: {
@@ -27,12 +29,13 @@ export function CustomerPayStep({
   readonly owed: QueryState<readonly NamedBalance[]>;
   /** The Kas the payment goes through, where it is not the screen's own. */
   readonly money: MoneyRuntime | null;
-  /** The toast once paid. */
-  readonly doneNote?: string | undefined;
+  readonly customerId: string;
+  /** Prints the proof of the payment; null where this device prints none. */
+  readonly printer: ReceiptPrinter | null;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const { say } = useDoneNote();
+  const [paid, setPaid] = useState<MoneyDone | null>(null);
   const debts = owed.status === 'ready' ? owed.data : null;
   // Read once as the step opens: a payment saved here drops what it paid off the list.
   const [taken, setTaken] = useState<typeof debts>(null);
@@ -57,18 +60,27 @@ export function CustomerPayStep({
       </FlowScreen>
     );
   }
-  const step = (
-    <ReceiveDebtStep
-      chrome={chrome}
-      balances={taken}
-      onDone={() => {
-        say(doneNote);
-        onDone();
-      }}
-      onCancel={onDone}
-      testID={testID}
-    />
-  );
+  const step =
+    paid !== null ? (
+      <ProofStep
+        chrome={chrome}
+        kind="debtPaid"
+        done={paid}
+        customerId={customerId}
+        printer={printer}
+        onDone={onDone}
+        testID={`${testID}.proof`}
+      />
+    ) : (
+      <ReceiveDebtStep
+        chrome={chrome}
+        balances={taken}
+        onDone={onDone}
+        onPaid={setPaid}
+        onCancel={onDone}
+        testID={testID}
+      />
+    );
   return money === null ? (
     step
   ) : (

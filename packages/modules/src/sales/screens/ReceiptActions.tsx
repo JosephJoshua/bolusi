@@ -1,5 +1,5 @@
 /**
- * A saved sale's "Cetak struk", "Kirim struk" and, for a named buyer, "Cetak faktur" on the phone,
+ * "Cetak struk", "Kirim struk" and the full pages beside them ("Cetak faktur") on the phone,
  * under the done step and on a sale opened from Riwayat penjualan. WhatsApp opens on the customer's number, or the share sheet
  * without one; a phone opens the app itself, so one without WhatsApp says so instead of landing in
  * a browser (the web preview keeps wa.me).
@@ -11,7 +11,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import { tsales } from '../i18n.js';
-import type { SaleReceipt } from '../receipt-actions.js';
+import type { PaperActions } from '../paper-output.js';
 
 /** Opens WhatsApp on the buyer's number with the text, or the share sheet without a number. */
 export function sendByWhatsApp(message: {
@@ -29,7 +29,7 @@ export function ReceiptActions({
   receipt,
   testID,
 }: {
-  readonly receipt: SaleReceipt;
+  readonly receipt: PaperActions;
   readonly testID: string;
 }): React.JSX.Element {
   const [sendFailed, setSendFailed] = useState(false);
@@ -48,7 +48,7 @@ export function ReceiptActions({
             variant="secondary"
             onPress={receipt.print}
             busy={receipt.printing}
-            disabled={receipt.sale === null}
+            disabled={!receipt.ready}
             size="compact"
             fill
             testID={`${testID}.print`}
@@ -64,16 +64,19 @@ export function ReceiptActions({
           testID={`${testID}.send`}
         />
       </View>
-      {receipt.invoice === null ? null : (
-        <View style={styles.invoice}>
-          <TextButton
-            label={tsales('sales.invoice.print')}
-            icon="print"
-            onPress={receipt.invoice.print}
-            disabled={receipt.invoice.sale === null || receipt.invoice.printing}
-            edge="start"
-            testID={`${testID}.invoice`}
-          />
+      {receipt.pages.length === 0 ? null : (
+        <View style={styles.pages}>
+          {receipt.pages.map((page) => (
+            <TextButton
+              key={page.key}
+              label={page.label}
+              icon={page.kind === 'pdf' ? 'document' : 'print'}
+              onPress={page.print}
+              disabled={!page.ready || page.printing}
+              edge="start"
+              testID={`${testID}.${page.key}`}
+            />
+          ))}
         </View>
       )}
       {receipt.problem !== null || sendFailed ? (
@@ -91,7 +94,7 @@ export function ReceiptActions({
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.lg },
-  invoice: { flexDirection: 'row', marginTop: space.sm },
+  pages: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, marginTop: space.sm },
   problem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
   note: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
 });

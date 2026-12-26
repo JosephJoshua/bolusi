@@ -83,3 +83,29 @@ test('a new QRIS says its fee is not set yet', async ({ page }) => {
   await expect(page.getByTestId('money.methods.methods')).toContainText('belum diatur');
   await shoot(page, 'methods-unset');
 });
+
+test('a transfer keeps the bank account customers pay into', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-payment-methods');
+  const rows = page.getByTestId('money.methods.methods');
+  await expect(rows).toContainText('BRI 003201009876543 a.n. Bolusi Cell');
+  await tap(page, 'money.methods.add');
+  await tap(page, 'money.methodForm.kind.transfer');
+  await page.getByTestId('money.methodForm.name.field').fill('Transfer BCA');
+  const bank = 'money.methodForm.bank';
+  await page.getByTestId(`${bank}.bank.field`).fill('BCA');
+  await page.getByTestId(`${bank}.number.field`).fill('123');
+  await tap(page, 'money.methodForm.primary');
+  await expect(page.getByText('Isi nama pemilik rekening.')).toBeVisible();
+  await page.getByTestId(`${bank}.holder`).first().scrollIntoViewIfNeeded();
+  await shoot(page, 'transfer-incomplete');
+  await page.getByTestId(`${bank}.number.field`).fill('123 456 7890');
+  await page.getByTestId(`${bank}.holder.field`).fill('Bolusi Cell Sorong');
+  await shoot(page, 'transfer');
+  await tap(page, 'money.methodForm.primary');
+  await expect(rows).toContainText('BCA 1234567890 a.n. Bolusi Cell Sorong');
+  await shoot(page, 'transfer-saved');
+});
