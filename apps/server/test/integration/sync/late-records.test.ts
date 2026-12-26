@@ -111,6 +111,7 @@ test('a late record is refused in a closed month and before the business began',
       shippingOfReturn: null,
       outsideJob: null,
       on,
+      bankLine: null,
     });
   const equipment = (on: string) =>
     push('money.book_recorded', 'money_owner_entry', 2, {
