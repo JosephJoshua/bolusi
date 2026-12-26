@@ -2,6 +2,9 @@
 // them, among lines Bolusi knows nothing of, without the one an owner flagged missing.
 import { utf8ToBytes } from '@bolusi/core';
 
+import type { DemoMoneyLedger } from './demo.js';
+import { MATCH_DAYS } from './statement-match.js';
+import { paymentAccountRef } from './constants.js';
 import type { MoneyPort } from './runtime.js';
 import type { StatementElsewhere } from './statement-elsewhere.js';
 import { bankDayOf, bankDayStart } from './statement.js';
@@ -18,6 +21,7 @@ function dateOf(day: number): string {
 
 export async function demoStatement(
   money: Pick<MoneyPort, 'query'>,
+  bankLedger: DemoMoneyLedger['bankLedger'],
   now: number,
 ): Promise<{ readonly name: string; readonly bytes: Uint8Array }> {
   const today = bankDayOf(now);
@@ -27,22 +31,34 @@ export async function demoStatement(
     between: { from: bankDayStart(today - DAYS), before: now },
     limit: 500,
   });
+  const refOf = paymentAccountRef(bank?.id ?? '');
+  const own = rows.filter((row) => row.account === refOf);
+  const missing = new Set(
+    own.filter((row) => row.checkedOutcome === 'missing').map(({ id }) => id),
+  );
+  const deposited = new Set(own.filter((row) => row.kind === 'cash_moved').map(({ id }) => id));
+  const ledger = bankLedger({
+    bankId: bank?.id ?? '',
+    qrisIds: accounts.filter((row) => row.kind === 'qris').map(({ id }) => id),
+    from: bankDayStart(today - DAYS),
+    before: now + 1,
+  });
+  const atBank = ledger.bank.filter(({ id }) => !missing.has(id));
   const lines = [
     { day: today - DAYS, text: 'BIAYA ADM', amount: -15_000 },
     { day: today - 9, text: 'TRSF E-BANKING DB SUMBER JAYA', amount: -875_000 },
     { day: today - 3, text: 'TRSF E-BANKING CR YULIANA R', amount: 65_000 },
     { day: today, text: 'TARIKAN ATM', amount: -300_000 },
-    ...rows
-      .filter(
-        (row) => row.account === `account:${bank?.id ?? ''}` && row.checkedOutcome !== 'missing',
-      )
-      .map((row) => ({
-        day: bankDayOf(row.createdAt),
-        text: row.kind === 'cash_moved' ? 'SETORAN TUNAI' : 'TRSF E-BANKING CR',
-        amount: row.amount,
-      })),
+    ...atBank.map(({ id, at, amount }) => ({
+      day: bankDayOf(at),
+      text: deposited.has(id) ? 'SETORAN TUNAI' : `TRSF E-BANKING ${amount < 0 ? 'DB' : 'CR'}`,
+      amount,
+    })),
   ].sort((a, b) => a.day - b.day);
-  let balance = 4_250_000;
+  // What the books hold, with the QRIS the bank has paid out by now, before these lines.
+  const waiting = ledger.qris.filter(({ at }) => bankDayOf(at) >= today - MATCH_DAYS.after);
+  let balance =
+    ledger.balance - [...waiting, ...ledger.bank].reduce((sum, { amount }) => sum + amount, 0);
   const table = lines.map(({ day, text, amount }) => {
     balance += amount;
     const side = amount < 0 ? 'DB' : 'CR';
@@ -57,8 +73,9 @@ export async function demoStatement(
  * its own, and offline since yesterday.
  */
 export const demoStatementElsewhere =
-  (shared: boolean): StatementElsewhere =>
-  ({ before }) => {
+  (shared: boolean, bankLedger: DemoMoneyLedger['bankLedger']): StatementElsewhere =>
+  (ask) => {
+    const { before } = ask;
     const at = before - 5 * 86_400_000;
     const other = {
       id: 'store-jayapura',
@@ -68,5 +85,12 @@ export const demoStatementElsewhere =
       bank: [{ id: 'elsewhere-1', at, amount: 65_000 }],
       qris: [],
     };
-    return Promise.resolve({ kind: 'listed', own: null, others: shared ? [other] : [] });
+    const own = bankLedger(ask);
+    const theirs = shared ? other.bank : [];
+    const ledger = {
+      ...own,
+      balance: theirs.reduce((sum, { amount }) => sum + amount, own.balance),
+      bank: [...own.bank, ...theirs],
+    };
+    return Promise.resolve({ kind: 'listed', own: null, others: shared ? [other] : [], ledger });
   };

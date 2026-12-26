@@ -199,11 +199,12 @@ export function othersOf(
   return async (ask) => {
     const outcome = await read(ask);
     if (outcome.kind === 'listed') {
-      const { stores } = outcome.res;
+      const { stores, ledger } = outcome.res;
       return {
         kind: 'listed',
         own: stores.find(({ id }) => id === storeId) ?? null,
         others: stores.filter(({ id }) => id !== storeId),
+        ledger,
       };
     }
     const devices = [...(await readDeviceRegistry(db)).values()];

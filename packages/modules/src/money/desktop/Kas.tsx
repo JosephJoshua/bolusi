@@ -97,6 +97,7 @@ import {
   BUILT_IN_CATEGORY_LISTS,
   entryLink,
   owedDetail,
+  entryTime,
   targetOf,
   type DocumentOpener,
   type MoneyTarget,
@@ -624,7 +625,7 @@ function Today({
                   <Line
                     key={entry.id}
                     label={factsLine([tm(label), about])}
-                    detail={factsLine([formatTime(entry.createdAt), entry.reason])}
+                    detail={factsLine([entryTime(entry), entry.reason])}
                     value={delta === null ? '' : formatSignedMoney(delta)}
                     testId={`${testId}.moves.${entry.id}`}
                   />
@@ -938,7 +939,7 @@ function History({
         header: tm('money.history.col.time'),
         meta: { track: '72px' },
         cell: ({ row: { original: entry } }) => (
-          <span className="tabular text-body text-text-muted">{formatTime(entry.createdAt)}</span>
+          <span className="tabular text-body text-text-muted">{entryTime(entry) ?? '–'}</span>
         ),
       },
       {
@@ -1044,7 +1045,7 @@ function History({
                     label={tm('money.history.void')}
                     aria-label={tm(voidKind(entry).label, {
                       amount: formatMoney(entry.amount),
-                      time: formatTime(entry.createdAt),
+                      time: entryTime(entry) ?? formatDay(entry.createdAt),
                     })}
                     variant="dangerText"
                     size="sm"

@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { zUuid } from '@bolusi/schemas';
 
 import { MAX_AMOUNT, MAX_DOCUMENT_LABEL, SYSTEM_ACCOUNT } from './constants.js';
+import { zLateDay } from './late.js';
 import type { Posting } from './postings.js';
 
 export const BOOK_KINDS = [
@@ -58,35 +59,44 @@ const BOOK_SOURCES: Readonly<Record<BookKind, readonly string[]>> = {
  * and months of use; a loan a name (before Bolusi, `amount` is what is still owed); a payment its
  * loan and interest beside the principal (`amount`, which may be 0); a bank's balance only itself.
  */
+const bookFields = {
+  kind: z.enum(BOOK_KINDS),
+  name: zName.optional(),
+  amount: z.number().int().min(0).max(MAX_AMOUNT),
+  source: z.union([zBank, z.literal(BOOK_OWNER), z.literal(BOOK_OPENING)]),
+  lifeMonths: z.number().int().min(1).max(MAX_LIFE_MONTHS).optional(),
+  loanId: zUuid.optional(),
+  interest: z.number().int().min(0).max(MAX_AMOUNT).optional(),
+};
+export const bookRecordedPayloadV1 = z.object(bookFields).strict().superRefine(checkBookEntry);
+/** v2: the earlier day the money moved, when recorded late (late.ts); never what was there before Bolusi. */
 export const bookRecordedPayload = z
-  .object({
-    kind: z.enum(BOOK_KINDS),
-    name: zName.optional(),
-    amount: z.number().int().min(0).max(MAX_AMOUNT),
-    source: z.union([zBank, z.literal(BOOK_OWNER), z.literal(BOOK_OPENING)]),
-    lifeMonths: z.number().int().min(1).max(MAX_LIFE_MONTHS).optional(),
-    loanId: zUuid.optional(),
-    interest: z.number().int().min(0).max(MAX_AMOUNT).optional(),
-  })
+  .object({ ...bookFields, on: zLateDay.optional() })
   .strict()
-  .superRefine((p, ctx) => {
-    const issue = (path: string, message: string) =>
-      ctx.addIssue({ code: 'custom', path: [path], message });
-    const source = zBank.safeParse(p.source).success ? 'bank' : p.source;
-    if (!BOOK_SOURCES[p.kind].includes(source)) issue('source', 'not a source of this entry');
-    const named = p.kind === 'equipment_bought' || p.kind === 'loan_received';
-    if (named !== (p.name !== undefined)) issue('name', named ? 'required' : 'not for this entry');
-    if ((p.kind === 'equipment_bought') !== (p.lifeMonths !== undefined)) {
-      issue('lifeMonths', 'only and always for equipment');
-    }
-    const payment = p.kind === 'loan_paid';
-    if (payment !== (p.loanId !== undefined)) issue('loanId', 'only and always for a payment');
-    if (payment !== (p.interest !== undefined)) issue('interest', 'only and always for a payment');
-    if (payment ? p.amount + (p.interest ?? 0) === 0 : p.amount === 0) {
-      issue('amount', 'some money');
-    }
+  .superRefine(checkBookEntry)
+  .refine((p) => p.on == null || (p.kind !== 'opening_balance' && p.source !== BOOK_OPENING), {
+    path: ['on'],
+    message: 'what was there before Bolusi has no day',
   });
 export type BookRecorded = z.output<typeof bookRecordedPayload>;
+
+function checkBookEntry(p: z.output<z.ZodObject<typeof bookFields>>, ctx: z.RefinementCtx): void {
+  const issue = (path: string, message: string) =>
+    ctx.addIssue({ code: 'custom', path: [path], message });
+  const source = zBank.safeParse(p.source).success ? 'bank' : p.source;
+  if (!BOOK_SOURCES[p.kind].includes(source)) issue('source', 'not a source of this entry');
+  const named = p.kind === 'equipment_bought' || p.kind === 'loan_received';
+  if (named !== (p.name !== undefined)) issue('name', named ? 'required' : 'not for this entry');
+  if ((p.kind === 'equipment_bought') !== (p.lifeMonths !== undefined)) {
+    issue('lifeMonths', 'only and always for equipment');
+  }
+  const payment = p.kind === 'loan_paid';
+  if (payment !== (p.loanId !== undefined)) issue('loanId', 'only and always for a payment');
+  if (payment !== (p.interest !== undefined)) issue('interest', 'only and always for a payment');
+  if (payment ? p.amount + (p.interest ?? 0) === 0 : p.amount === 0) {
+    issue('amount', 'some money');
+  }
+}
 
 /** The ledger account a source names: the owner's own money is their capital. */
 export function bookAccountOf(source: string): string {

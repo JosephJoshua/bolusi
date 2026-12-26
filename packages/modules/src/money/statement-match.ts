@@ -37,6 +37,8 @@ export interface StatementMatch {
   readonly found: ReadonlySet<string>;
   /** Not proved, though the statement covers every day the money could have come in on. */
   readonly absent: ReadonlySet<string>;
+  /** The lines, by place, that pay out QRIS or card payments, or may. */
+  readonly payouts: ReadonlySet<number>;
 }
 
 /** How far from its record a line may be, in days. */
@@ -116,6 +118,49 @@ function matchSingles(claims: readonly Claim[], lines: readonly StatementLine[])
     if (!group.some((id) => alone.has(id))) group.forEach((id) => found.add(id));
   }
   return found;
+}
+
+/**
+ * The lines nothing in the books accounts for: each record of the account takes one line of its
+ * amount near its day, and a transfer listed as one line with its charge takes both records. `moves`
+ * are signed as the lines are.
+ */
+export function unknownLines(
+  lines: readonly StatementLine[],
+  moves: readonly Claim[],
+): readonly StatementLine[] {
+  const holder = new Map<string, StatementLine>();
+  const optionsOf = (line: StatementLine) =>
+    moves.filter((move) => linesFor(move, [line]).length > 0);
+  const place = (line: StatementLine, tried: Set<string>): boolean => {
+    for (const { id } of optionsOf(line)) {
+      if (tried.has(id)) continue;
+      tried.add(id);
+      const held = holder.get(id);
+      if (held === undefined || place(held, tried)) {
+        holder.set(id, line);
+        return true;
+      }
+    }
+    return false;
+  };
+  const left = lines.filter((line) => !place(line, new Set()));
+  const spare = moves.filter(({ id }) => !holder.has(id));
+  return left.filter((line) => {
+    for (const [index, one] of spare.entries()) {
+      const other = spare.findIndex(
+        (move, at) =>
+          at !== index &&
+          move.at === one.at &&
+          linesFor({ ...one, amount: one.amount + move.amount }, [line]).length > 0,
+      );
+      if (other < 0) continue;
+      spare.splice(Math.max(index, other), 1);
+      spare.splice(Math.min(index, other), 1);
+      return false;
+    }
+    return true;
+  });
 }
 
 /** What makes lines one series: their words, without the numbers, dates and codes that change. */
@@ -285,5 +330,9 @@ export function matchStatement(
       )
       .map(({ id }) => id),
   );
-  return { found, absent };
+  const payouts = new Set([
+    ...batches.keys(),
+    ...credits.filter((line) => isSettlement(line.text)).map(({ at }) => at),
+  ]);
+  return { found, absent, payouts };
 }

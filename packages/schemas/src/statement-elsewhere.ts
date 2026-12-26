@@ -51,6 +51,23 @@ export const StatementElsewhereRes = z
         })
         .strict(),
     ),
+    /** The account in the books of every one of those stores together. */
+    ledger: z
+      .object({
+        /** Whether a balance at the start was recorded for it. */
+        started: z.boolean(),
+        /** When the first money record of those stores was made (ms); null before one. */
+        since: z.number().int().nullable(),
+        /** What the account and its QRIS hold by the books at `before`, the start included. */
+        balance: z.number().int(),
+        /** What each record moved in (or out, below zero) of the account from `from` on. */
+        bank: z.array(zMoneyIn),
+        /** The same for the QRIS paid into it, together. */
+        qris: z.array(zMoneyIn),
+      })
+      .strict(),
   })
   .strict();
 export type StatementElsewhereRes = z.infer<typeof StatementElsewhereRes>;
+/** A bank account by the books, to set beside its statement. */
+export type StatementLedger = StatementElsewhereRes['ledger'];

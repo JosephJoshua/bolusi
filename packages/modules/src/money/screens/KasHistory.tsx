@@ -4,7 +4,7 @@
  * with its reason; the books reverse it (money/applier.ts).
  */
 import { useVoidPayment } from '../void-ask.js';
-import { formatDay, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDay, formatMoney, t } from '@bolusi/i18n';
 import {
   Amount,
   AmountRow,
@@ -65,6 +65,7 @@ import {
   voidable,
   type DocumentOpener,
   type HistoryLine,
+  entryTime,
   recordFacts,
 } from '../kas.js';
 import { useMoneyCategories } from '../category-settings.js';
@@ -362,7 +363,7 @@ export function KasHistory({
                       // The facts run the row's width under the label and amount; a count's
                       // difference and the figure first checked each say themselves on a line.
                       detail={factsLine([
-                        formatTime(entry.createdAt),
+                        entryTime(entry),
                         ...line.details.filter((fact) => fact !== paidTo),
                         entry.receipt === null ? null : tm('money.history.hasReceipt'),
                         asked ? tm('money.void.waiting') : null,

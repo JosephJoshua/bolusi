@@ -2,16 +2,21 @@
  * File mutasi on a phone: which account the downloaded statement is of, the file, then how many
  * payments it proves, with those it does not, so one tap ticks the proved ones off.
  */
+import { formatMoney } from '@bolusi/i18n';
 import {
   Amount,
+  AmountRow,
+  Button,
   Icon,
   InlineAction,
   LoadingState,
+  RevealWhen,
   Rows,
   SegmentedControl,
   SwitchRow,
   TextButton,
   color,
+  numeric,
   space,
   type,
   Text,
@@ -23,8 +28,15 @@ import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens
 
 import { tm } from '../i18n.js';
 import { useMethodAccess } from '../methods.js';
-import { useStatementCheck, type StatementRow } from '../statement-check.js';
+import {
+  lineWords,
+  useStatementCheck,
+  type BalanceView,
+  type StatementRow,
+} from '../statement-check.js';
+import type { StatementLine } from '../statement.js';
 
+import { BankLineStep } from './BankLine.js';
 import { PaymentMethodForm } from './PaymentMethods.js';
 
 export function StatementCheckStep({
@@ -45,6 +57,7 @@ export function StatementCheckStep({
   const count = result?.found.length ?? 0;
   const [listed, setListed] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [noting, setNoting] = useState<StatementLine | null>(null);
   const access = useMethodAccess();
   const mayAdd = access.store || access.central;
   const primary = !check.ready
@@ -72,6 +85,22 @@ export function StatementCheckStep({
   if (adding) {
     const back = (): void => setAdding(false);
     return <PaymentMethodForm chrome={chrome} firstKind="transfer" onDone={back} onCancel={back} />;
+  }
+  if (noting !== null && bank !== null) {
+    return (
+      <BankLineStep
+        chrome={chrome}
+        line={noting}
+        account={bank}
+        now={now}
+        onBack={() => setNoting(null)}
+        onDone={(words) => {
+          check.noteLine(noting, words);
+          setNoting(null);
+        }}
+        testID={`${testID}.line`}
+      />
+    );
   }
   return (
     <FlowScreen
@@ -192,6 +221,14 @@ export function StatementCheckStep({
               </View>
             </InlineAction>
           )}
+          {check.balance?.agrees !== false ? null : (
+            <View style={[styles.state, styles.behind]}>
+              <Icon name="warning" size={16} color={color.warning} />
+              <Text style={styles.verdictText} testID={`${testID}.apart`}>
+                {check.balance.words}
+              </Text>
+            </View>
+          )}
           {check.matched === null ? null : (
             <View testID={`${testID}.found`}>
               <InlineAction
@@ -225,9 +262,120 @@ export function StatementCheckStep({
             rows={result.rest}
             testID={`${testID}.rest`}
           />
+          {check.balance === null ? null : (
+            <RevealWhen token={check.recorded}>
+              <Balance check={check} balance={check.balance} testID={`${testID}.balance`} />
+              <UnknownLines
+                lines={check.balance.unknown}
+                busy={runner.busy}
+                onNote={setNoting}
+                testID={`${testID}.unknown`}
+              />
+            </RevealWhen>
+          )}
         </View>
       )}
     </FlowScreen>
+  );
+}
+
+/** The account's balance at the bank beside the books', and what they come to. */
+function Balance({
+  check,
+  balance,
+  testID,
+}: {
+  readonly check: Pick<ReturnType<typeof useStatementCheck>, 'recordStart' | 'runner'>;
+  readonly balance: BalanceView;
+  readonly testID: string;
+}): React.JSX.Element {
+  const { agrees, rows, start } = balance;
+  return (
+    <Section title={tm('money.statement.balance.title')} testID={testID}>
+      <Text style={styles.asOf}>{balance.asOf}</Text>
+      <Rows>
+        {rows.map((row) => (
+          <AmountRow
+            key={row.id}
+            label={row.label}
+            value={row.value}
+            testID={`${testID}.${row.id}`}
+          />
+        ))}
+      </Rows>
+      <View style={[styles.state, styles.verdict]}>
+        <Icon
+          name={agrees === true ? 'success' : 'warning'}
+          size={16}
+          color={agrees === true ? color.success : color.warning}
+        />
+        <Text
+          style={agrees === null ? styles.hint : styles.verdictText}
+          testID={`${testID}.verdict`}
+        >
+          {balance.words}
+        </Text>
+      </View>
+      {balance.unexplained === null ? null : (
+        <Text style={styles.muted}>{balance.unexplained}</Text>
+      )}
+      {start === null ? null : (
+        <View style={styles.start}>
+          <Button
+            label={tm('money.statement.balance.start', { amount: formatMoney(start) })}
+            onPress={check.recordStart}
+            disabled={check.runner.busy}
+            testID={`${testID}.start`}
+          />
+          <Text style={styles.muted}>{tm('money.statement.balance.startHint')}</Text>
+        </View>
+      )}
+    </Section>
+  );
+}
+
+/** The bank's lines the books know nothing of, each with "Catat". */
+function UnknownLines({
+  lines,
+  busy,
+  onNote,
+  testID,
+}: {
+  readonly lines: readonly StatementLine[];
+  readonly busy: boolean;
+  readonly onNote: (line: StatementLine) => void;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (lines.length === 0) return null;
+  return (
+    <Section title={tm('money.statement.unknown.title')} count={lines.length} testID={testID}>
+      <Text style={styles.asOf}>{tm('money.statement.unknown.hint')}</Text>
+      <Rows>
+        {lines.map((line) => {
+          const words = lineWords(line);
+          return (
+            <View key={line.at} style={styles.item} testID={`${testID}.${String(line.at)}`}>
+              <InlineAction
+                action={
+                  <TextButton
+                    label={tm('money.statement.unknown.note')}
+                    accessibilityLabel={tm('money.statement.unknown.noteLabel', words)}
+                    edge="end"
+                    onPress={() => onNote(line)}
+                    disabled={busy}
+                    testID={`${testID}.${String(line.at)}.note`}
+                  />
+                }
+              >
+                <Text style={styles.lineAmount}>{words.amount}</Text>
+                <Text style={styles.fact}>{words.text}</Text>
+                <Text style={styles.detail}>{words.day}</Text>
+              </InlineAction>
+            </View>
+          );
+        })}
+      </Rows>
+    </Section>
   );
 }
 
@@ -299,6 +447,11 @@ const styles = StyleSheet.create({
   matched: { ...type.bodyBold, color: color.success, flexShrink: 1 },
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.xs, flex: 1 },
   item: { paddingVertical: space.md },
+  asOf: { ...type.bodySm, color: color.textMuted },
+  verdict: { marginTop: space.sm },
+  verdictText: { ...type.bodyBold, color: color.text, flex: 1 },
+  start: { marginTop: space.md },
+  lineAmount: { ...type.bodyBold, ...numeric, color: color.text },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   title: { ...type.bodyBold, color: color.text, flex: 1 },
   fact: { ...type.bodySm, color: color.text, marginTop: space.xs },

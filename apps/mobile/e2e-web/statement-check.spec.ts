@@ -63,6 +63,39 @@ test('an owner ticks payments off with a statement file', async ({ page }) => {
   await shoot(page, 'none-left');
 });
 
+test('the balance beside the bank’s, and a line of the bank recorded from it', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await page.getByTestId('shell-tabs.kas').click();
+  await page.getByTestId('money.kas.checks.open').click();
+  await page.getByTestId('money.checks.file').click();
+  await page.getByRole('button', { name: 'Pilih file' }).click();
+  const id = 'money.checks.statement';
+  const verdict = page.getByTestId(`${id}.balance.verdict`);
+  await expect(verdict).toContainText('Uang di bank kurang');
+  await verdict.scrollIntoViewIfNeeded();
+  await shoot(page, 'balance');
+  const unknown = page.getByTestId(`${id}.unknown`);
+  const before = await verdict.innerText();
+  await unknown.scrollIntoViewIfNeeded();
+  await shoot(page, 'unknown');
+
+  await unknown.getByRole('button', { name: /BIAYA ADM/ }).click();
+  await expect(page.getByTestId(`${id}.line.amount`)).toContainText('15.000');
+  await shoot(page, 'line');
+  await page.getByTestId(`${id}.line.kind.expense`).click();
+  await page.getByTestId(`${id}.line.category.bank`).click();
+  await page.getByTestId(`${id}.line.reason.field`).fill('Biaya admin bulanan');
+  await shoot(page, 'line-filled');
+  await page.getByTestId(`${id}.line.primary`).click();
+  await expect(page.getByText(/Biaya toko Rp\s?15\.000 dicatat\./).last()).toBeVisible();
+  // Back at the lines left, not at the top of the result.
+  await expect(verdict).toBeInViewport();
+  await expect(unknown).not.toContainText('BIAYA ADM');
+  await expect(verdict).not.toHaveText(before);
+  await shoot(page, 'line-recorded');
+});
+
 test('a QRIS switched off is said to be left out, and stays off on this device', async ({
   page,
 }) => {

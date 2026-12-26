@@ -3761,7 +3761,8 @@ export function demoRepairRuntime(
     labelPrinter: onSheets ? labelSheets : undefined,
     limitOf: (id) => demoLimitOf(actor, id),
     openingSheet: demoOpeningSheet,
-    statementFile: () => demoStatement(ledger as unknown as Pick<MoneyPort, 'query'>, HARNESS_NOW),
+    statementFile: () =>
+      demoStatement(ledger as unknown as Pick<MoneyPort, 'query'>, ledger.bankLedger, HARNESS_NOW),
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
     photoUri: placeholderUri,
@@ -4465,7 +4466,7 @@ export function demoRepairRuntime(
         return ledger.query(name, input);
       },
       qris,
-      statementElsewhere: demoStatementElsewhere(sharedBank),
+      statementElsewhere: demoStatementElsewhere(sharedBank, ledger.bankLedger),
       statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),

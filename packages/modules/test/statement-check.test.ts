@@ -3,16 +3,20 @@
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
+import { addStoreDays, storeDayOf } from '@bolusi/schemas';
 
 import enMoney from '../src/money/i18n/en.json' with { type: 'json' };
 import idMoney from '../src/money/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
+import { bankLedger } from '../src/money/bank-ledger.js';
 import { MONEY_PERMISSION } from '../src/money/constants.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
 import type { MoneyRuntime } from '../src/money/runtime.js';
 import {
+  balanceView,
   behindWords,
   checkStatement,
+  claimWindow,
   knownOf,
   qrisOf,
   type StatementRow,
@@ -334,5 +338,150 @@ describe('a statement against the book', () => {
     const aside = { account: bri, qris: [], unsaid: [qris], accounts: [bri, qris] };
     const left = await checkStatement(rt, file, aside, { own: null, others: [elsewhere] });
     expect([left.leftOut, left.total]).toEqual([3, 0]);
+  });
+});
+
+describe('the balance beside the bank’s', () => {
+  /** The file read with the books the server would send. */
+  const checked = async (account: PaymentAccountRow, file: Statement, storeIds = [h.storeId]) => {
+    const ask = { bankId: account.id, qrisIds: [], ...claimWindow(file) };
+    const ledger = await bankLedger(h.db, storeIds, ask);
+    const result = await checkStatement(owner(), file, only(account), {
+      own: null,
+      others: [],
+      ledger,
+    });
+    return { result, books: result.books! };
+  };
+  const withBalances = (file: Statement, start: number): Statement => {
+    let balance = start;
+    return {
+      ...file,
+      lines: file.lines.map((line) => ({ ...line, balance: (balance += line.amount) })),
+    };
+  };
+  const start = (account: PaymentAccountRow, amount: number) =>
+    h.money(
+      'recordBookEntry',
+      { entry: { kind: 'opening_balance', amount, source: `account:${account.id}` } },
+      h.ownerId,
+    );
+
+  test('agrees once what only the bank knows is recorded', async () => {
+    h = await openRepairHarness(9741);
+    await float();
+    const bri = await bank('BRI toko');
+    await start(bri, 700_000);
+    // A loan of weeks ago is in the books already: only what the file's days hold is looked up.
+    await h.money(
+      'recordBookEntry',
+      {
+        entry: {
+          kind: 'loan_received',
+          name: 'KUR',
+          amount: 300_000,
+          source: `account:${bri.id}`,
+          on: addStoreDays(storeDayOf(h.now()), -40),
+        },
+      },
+      h.ownerId,
+    );
+    await deposit(bri, 300_000);
+    const file = withBalances(await listing([300_000, -15_000]), 1_000_000);
+    const { result, books } = await checked(bri, file);
+    expect(books).toMatchObject({ bank: 1_285_000, bolusi: 1_300_000, waiting: 0, started: true });
+    expect(books.unknown.map(({ amount }) => amount)).toEqual([-15_000]);
+    const before = balanceView(books, new Set(), null, result.to);
+    expect([before.agrees, before.start, before.unexplained]).toEqual([false, null, null]);
+
+    // "Catat": the charge, on the bank's word instead of a receipt.
+    const [fee] = books.unknown;
+    await h.money(
+      'moveCash',
+      {
+        kind: 'expense',
+        amount: 15_000,
+        reason: 'Biaya admin',
+        drawer: `account:${bri.id}`,
+        category: null,
+        bankLine: fee!.text,
+      },
+      h.ownerId,
+    );
+    expect(balanceView(books, new Set([fee!.at]), null, result.to)).toMatchObject({
+      agrees: true,
+      unknown: [],
+    });
+    // The file read again says the same from the books alone.
+    const again = await checked(bri, file);
+    expect(again.books).toMatchObject({ bolusi: 1_285_000, unknown: [] });
+  });
+
+  test('what the bank lists from before Bolusi belongs to the balance at the start', async () => {
+    h = await openRepairHarness(9745);
+    await float();
+    const bri = await bank('BRI toko');
+    await deposit(bri, 300_000);
+    const today = await listing([300_000]);
+    const lines = [
+      { at: 9, day: today.to - 2, text: 'TARIKAN ATM', amount: -200_000 },
+      ...today.lines,
+    ];
+    const file = withBalances({ ...today, lines }, 900_000);
+    const { result, books } = await checked(bri, file);
+    expect(books.unknown).toEqual([]);
+    expect(balanceView(books, new Set(), null, result.to).start).toBe(700_000);
+  });
+
+  test('a starting balance is worked out from the file, and makes the two agree', async () => {
+    h = await openRepairHarness(9742);
+    await float();
+    const bri = await bank('BRI toko');
+    await deposit(bri, 300_000);
+    const file = withBalances(await listing([300_000, -15_000]), 1_000_000);
+    const { result, books } = await checked(bri, file);
+    const view = balanceView(books, new Set(), null, result.to);
+    expect([view.agrees, view.start]).toEqual([null, 1_000_000]);
+    await start(bri, view.start!);
+    const noted = new Set(books.unknown.map(({ at }) => at));
+    expect(balanceView(books, noted, view.start, result.to).agrees).toBe(true);
+    expect((await checked(bri, file)).books).toMatchObject({ started: true, bolusi: 1_300_000 });
+  });
+
+  test('money recorded after the file ends is left out, and a difference with no unknown line says so', async () => {
+    h = await openRepairHarness(9743);
+    await float();
+    const bri = await bank('BRI toko');
+    await start(bri, 500_000);
+    await deposit(bri, 300_000);
+    // The start counts though it was recorded after that day.
+    const file = withBalances(await listing([300_000]), 500_000);
+    const yesterday = { lines: [], from: file.from, to: file.to - 1 };
+    expect((await checked(bri, yesterday)).books).toMatchObject({ bank: null, bolusi: 500_000 });
+    // The bank holds less than the books though it lists nothing they lack.
+    const short = { ...file, lines: file.lines.map((line) => ({ ...line, balance: 700_000 })) };
+    const { result, books } = await checked(bri, short);
+    const view = balanceView(books, new Set(), null, result.to);
+    expect([view.agrees, view.unexplained === null]).toEqual([false, false]);
+  });
+
+  test('no books, no balance: someone who may not read them, or a device out of reach', async () => {
+    h = await openRepairHarness(9744);
+    await float();
+    const bri = await bank('BRI toko');
+    await deposit(bri, 300_000);
+    const file = await listing([300_000]);
+    expect((await checkStatement(owner(), file, only(bri))).books).toBeNull();
+    const ledger = await bankLedger(h.db, [h.storeId], {
+      bankId: bri.id,
+      qrisIds: [],
+      ...claimWindow(file),
+    });
+    const manager = as(
+      h.ownerId,
+      Object.values(MONEY_PERMISSION).filter((id) => id !== MONEY_PERMISSION.recordAccountMoney),
+    );
+    const told = await checkStatement(manager, file, only(bri), { own: null, others: [], ledger });
+    expect(told.books).toBeNull();
   });
 });

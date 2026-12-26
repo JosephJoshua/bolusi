@@ -95,6 +95,7 @@ export {
 } from './drawer-choice.js';
 export type { DrawerRow } from './queries.js';
 export type { ReceiptReader, ReceiptReadOutcome } from './receipt-scan.js';
+export { bankLedger } from './bank-ledger.js';
 export type { CostPrefill, DocumentOpener, KasOpenTarget } from './kas.js';
 export { registerMoneyCatalog, tm } from './i18n.js';
 export { loanInstallments } from './loan-due.js';

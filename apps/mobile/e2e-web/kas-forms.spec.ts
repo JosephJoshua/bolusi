@@ -55,10 +55,19 @@ test('the owner puts money into the bank account, and takes some out', async ({ 
   await page.getByTestId('money.move').getByText('Transfer BRI').first().click();
   await fill(page, 'money.move.amount', '5000000');
   await fill(page, 'money.move.reason', 'Tambah modal');
+  // Recorded late: on the day the bank lists it.
+  await tap(page, 'money.move.day.field');
+  await shoot(page, 'late-day-pick');
+  await tap(page, 'money.move.day.month.previous');
+  await tap(page, 'money.move.day.month.day.28');
   await shoot(page, 'owner-in-bank');
   await tap(page, 'money.move.primary');
   await expect(page.getByTestId('money.move')).toHaveCount(0);
   await shoot(page, 'owner-in-bank-saved');
+  await tap(page, 'money.kas.positions');
+  await expect(page.getByTestId('money.positions.banks')).toContainText('Transfer BRI');
+  await shoot(page, 'positions-banks');
+  await tap(page, 'money.positions.back');
   await tap(page, 'money.kas.move');
   await page.getByTestId('money.move').getByText('Setor ke pemilik').first().click();
   await shoot(page, 'owner-out');

@@ -91,10 +91,28 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.statement.found.show').click();
     await expect(page.getByTestId('money.desk.statement.found')).toContainText('480.000');
     await check(`result-listed-${size}`);
+    const verdict = page.getByTestId('money.desk.statement.balance.verdict');
+    await expect(verdict).toContainText('Uang di bank kurang');
+    await verdict.scrollIntoViewIfNeeded();
+    await check(`balance-${size}`);
+    const unknown = page.getByTestId('money.desk.statement.unknown');
+    await unknown.getByRole('button', { name: /BIAYA ADM/ }).click();
+    await check(`line-${size}`);
+    await page.getByTestId('money.desk.statement.line.kind.expense').click();
+    await page.getByTestId('money.desk.statement.line.category.bank').click();
+    await check(`line-filled-${size}`);
+    await page.getByTestId('money.desk.statement.line.submit').click();
+    await expect(page.getByText(/Biaya toko Rp\s?15\.000 dicatat\./)).toBeVisible();
+    await expect(unknown).not.toContainText('BIAYA ADM');
+    await unknown.scrollIntoViewIfNeeded();
+    await check(`line-recorded-${size}`);
     await page.getByTestId('money.desk.statement.submit').click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText('2 transaksi ditandai cocok.')).toBeVisible();
     await check(`done-${size}`);
+    await page.getByTestId('money.desk.kas.tabs.positions').click();
+    await expect(page.getByTestId('money.desk.positions.banks')).toContainText('Transfer BRI');
+    await check(`positions-${size}`);
   });
 }
 

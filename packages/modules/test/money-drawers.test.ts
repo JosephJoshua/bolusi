@@ -391,7 +391,7 @@ describe('Posisi kas: where the store’s money sits', () => {
     expect(await listed()).toBeUndefined();
   });
 
-  test('each drawer shows its cash now; each account only its money in and out over the period', async () => {
+  test('each drawer shows its cash now; each account what it holds too, for whoever keeps the books', async () => {
     h = await openRepairHarness(921);
     const accessories = await accessoriesDrawer(h);
     const { accountId } = (await h.money(
@@ -433,9 +433,11 @@ describe('Posisi kas: where the store’s money sits', () => {
     expect(rows.map((row) => [row.ref, row.kind, row.balance, row.in, row.out])).toEqual([
       ['cash', 'drawer', 50_000, 50_000, 0],
       [accessories, 'drawer', 35_000, 40_000, 5_000],
-      // No running balance for an account: Bolusi never sees the bank's own side of it.
-      [qris, 'qris', null, 120_000, 0],
+      [qris, 'qris', 120_000, 120_000, 0],
     ]);
+    // Without the owners' book an account's balance would be wrong, so none is given.
+    const manager = await positions(h, h.managerId);
+    expect(manager.find((row) => row.ref === qris)?.balance).toBeNull();
     await expectBalancedBooks(h);
   });
 

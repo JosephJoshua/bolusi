@@ -176,6 +176,10 @@ for (const [width, height] of [
     await move.getByText('Transfer BRI', { exact: true }).click();
     await page.getByTestId('money.desk.move.amount').fill('5000000');
     await page.getByTestId('money.desk.move.reason').fill('Tambah modal');
+    // Recorded late: on the day the bank lists it.
+    await page.getByTestId('money.desk.move.day').click();
+    await page.getByTestId('money.desk.move.day.month.previous').click();
+    await page.getByTestId('money.desk.move.day.month.day.28').click();
     await check(`owner-in-bank-${size}`);
     await page.getByTestId('money.desk.move.submit').click();
     await expect(move).toHaveCount(0);

@@ -127,10 +127,15 @@ export function useRevealingScroll(): {
   const contentRef = useRef<View | null>(null);
   const viewport = useRef({ height: 0, offset: 0 });
   const last = useRef<Focused | null>(null);
+  // Asked for before the page was laid out (a page opening at one of its parts): shown once it is.
+  const early = useRef<Pick<Focused, 'anchor' | 'mode'> | null>(null);
 
   const reveal = useCallback(({ anchor, mode }: Pick<Focused, 'anchor' | 'mode'>) => {
     const content = contentRef.current;
-    if (content === null || viewport.current.height === 0) return;
+    if (content === null || viewport.current.height === 0) {
+      early.current = { anchor, mode };
+      return;
+    }
     anchor.measureLayout(
       content,
       (_x, y, _width, height) => {
@@ -161,6 +166,9 @@ export function useRevealingScroll(): {
       const height = event.nativeEvent.layout.height;
       if (height === viewport.current.height) return;
       viewport.current.height = height;
+      const asked = early.current;
+      early.current = null;
+      if (asked !== null) reveal(asked);
       // The keyboard opened (or changed) after the focus: bring the field back into sight.
       const focused = last.current;
       if (focused !== null && focused.input.isFocused()) reveal(focused);
