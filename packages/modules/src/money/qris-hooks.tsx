@@ -99,6 +99,20 @@ export function pendingQrPayments(
     .reduce((sum, charge) => sum + charge.amount, 0);
 }
 
+/**
+ * Whether a line's QR still stands for money: the customer may yet pay it, or did and it is not in
+ * the ledger here (`recorded`). One cancelled or expired brings nothing.
+ */
+export function qrStands(
+  documentId: string | undefined,
+  qrId: string,
+  recorded: ReadonlySet<string> | null,
+): boolean {
+  if (recorded?.has(qrId) === true) return false;
+  const status = shownFor(documentId).find((charge) => charge.id === qrId)?.status;
+  return status === undefined || status === 'waiting' || status === 'paid';
+}
+
 /** Re-render when any shown QR changes. */
 function useShownQrs(): void {
   const [, bump] = useState(0);
@@ -601,7 +615,7 @@ export function methodsByHand(
 }
 
 /** The methods connected to Xendit, as the server says; none without a port. */
-function useQrisConnections(port: QrisPort | undefined, nonce = 0): QrisConnectionsState {
+export function useQrisConnections(port: QrisPort | undefined, nonce = 0): QrisConnectionsState {
   const [state, setState] = useState<QrisConnectionsState>(
     port === undefined ? { status: 'ready', connections: [] } : { status: 'loading' },
   );
