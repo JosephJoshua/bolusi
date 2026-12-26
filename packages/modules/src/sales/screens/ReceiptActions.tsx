@@ -70,7 +70,7 @@ export function ReceiptActions({
             <TextButton
               key={page.key}
               label={page.label}
-              icon={page.kind === 'pdf' ? 'send' : 'print'}
+              icon={page.kind === 'pdf' ? 'document' : 'print'}
               onPress={page.print}
               disabled={!page.ready || page.printing}
               edge="start"

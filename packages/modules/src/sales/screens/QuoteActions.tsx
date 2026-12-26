@@ -52,10 +52,9 @@ export function QuoteActions({
         <View style={styles.pdf}>
           <TextButton
             label={view.pdf.label}
-            icon="send"
+            icon="document"
             onPress={view.pdf.make}
             disabled={view.quote === null || view.pdf.busy}
-            edge="start"
             testID={`${testID}.pdf`}
           />
         </View>
@@ -75,7 +74,7 @@ export function QuoteActions({
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.lg },
-  pdf: { flexDirection: 'row', marginTop: space.sm },
+  pdf: { flexDirection: 'row', justifyContent: 'center', marginTop: space.sm },
   problem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
   note: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
 });

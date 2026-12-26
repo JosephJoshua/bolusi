@@ -108,7 +108,7 @@ for (const [width, height] of [
       });
     }, downloads);
     await page.getByTestId('sales.desk.sell.cart.pdf').click();
-    await expect(page.getByText('PDF disimpan di Unduhan.')).toBeVisible();
+    await expect(page.getByText('PDF disimpan di folder Unduhan.')).toBeVisible();
     const saved = (): Promise<string> =>
       app.evaluate(() => (globalThis as { savedPdf?: string }).savedPdf ?? '');
     await expect.poll(saved).toMatch(/Penawaran .*\.pdf$/);

@@ -1108,7 +1108,7 @@
       "shared": "Kirim faktur PDF",
       "saved": "Simpan faktur PDF"
     },
-    "done": "PDF disimpan di Unduhan. Lampirkan di WhatsApp.",
+    "done": "PDF disimpan di folder Unduhan. Lampirkan di WhatsApp.",
     "failed": "PDF gagal dibuat. Coba lagi."
   }
 }

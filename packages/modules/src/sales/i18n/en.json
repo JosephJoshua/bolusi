@@ -1108,7 +1108,7 @@
       "shared": "Send invoice PDF",
       "saved": "Save invoice PDF"
     },
-    "done": "PDF saved in Downloads. Attach it in WhatsApp.",
+    "done": "PDF saved in the Downloads folder. Attach it in WhatsApp.",
     "failed": "The PDF could not be made. Try again."
   }
 }
