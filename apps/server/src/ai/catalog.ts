@@ -1108,7 +1108,7 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     run: entrySum('cash_moved', 'expense'),
   },
   // What the banks took from the accounts: the fee of each day's QRIS, EDC and transfer payments
-  // (Potongan bank) and the charge on money moved (Biaya bank). The owners' book, theirs to read.
+  // and the charge on money moved, both "Biaya bank". The owners' book, theirs to read.
   'money.bankFees': {
     permission: MONEY_PERMISSION.recordAccountMoney,
     breakdowns: BANK_FEE_BREAKDOWNS,

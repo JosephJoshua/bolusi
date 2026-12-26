@@ -1176,7 +1176,7 @@ const source = {
             income: 'Uang masuk lain',
             cash: 'Uang tunai di laci',
             profit: 'Untung rugi',
-            bankFees: 'Potongan dan biaya bank',
+            bankFees: 'Biaya bank',
             owed: 'Belum dibayar pelanggan',
           },
           inventory: {

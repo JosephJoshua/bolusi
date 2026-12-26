@@ -165,7 +165,7 @@
       "method": "This method is no longer available. Pick another.",
       "tendered": "Cash received is less than the amount."
     },
-    "method": "Payment method",
+    "method": "Paid with",
     "currency": "Rp",
     "changeBig": "Large change. Check the cash received.",
     "changeCheck": {
@@ -386,7 +386,8 @@
     "withEarlier": "With earlier reductions on this repair, the total is {amount}.",
     "cardTitle": "Cancel the settlement",
     "cardSave": "Cancel settlement",
-    "cardExplain": "The record stays, marked cancelled. Its payments move to the next settlement."
+    "cardExplain": "The record stays, marked cancelled. Its payments move to the next settlement.",
+    "depositExplain": "The record stays, marked as cancelled. The customer’s deposit goes down by this amount."
   },
   "ask": {
     "needsApproval": "Needs the store owner’s approval.",
@@ -443,8 +444,8 @@
     "explained": "{percent}% of every payment. Example: {fee} is kept of {amount}.",
     "explainedAbove": "No fee up to {free}. Above it {percent}%. Example: {fee} is kept of {amount}.",
     "xendit": "The fee is recorded from what Xendit reports.",
-    "summary": "Fee {percent}%",
-    "summaryNone": "No fee",
+    "summary": "Bank fee {percent}%",
+    "summaryNone": "No bank fee",
     "unset": "Bank fee not set"
   },
   "qris": {
@@ -575,7 +576,7 @@
     "someRoles": "Some roles",
     "roleRequired": "Pick at least one role.",
     "activeCaption": "When switched off, the drawer can’t be picked. Past records stay.",
-    "cashOutLimit": "Limit without approval",
+    "cashOutLimit": "Daily limit without approval",
     "cashOutLimitHint": "Applies to payouts to the owner and store costs.",
     "limitRequired": "Enter the cash-out limit.",
     "nameTaken": "There is already a drawer with this name.",
@@ -875,7 +876,7 @@
     "voided": "Entry cancelled.",
     "pay": "Pay the loan",
     "voidReason": "Reason",
-    "voidExplain": "It disappears from the balance sheet and the reports, and cannot be brought back.",
+    "voidExplain": "It disappears from the reports, and cannot be brought back.",
     "payments": "Payments",
     "noPayments": "No payments yet.",
     "fact": {

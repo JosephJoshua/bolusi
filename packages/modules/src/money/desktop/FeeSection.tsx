@@ -1,5 +1,5 @@
 /**
- * "Potongan bank" on a QRIS or card machine's dialog, the phone's FeeSection over the same `FeeForm`:
+ * "Biaya bank" on a QRIS or card machine's dialog, the phone's FeeSection over the same `FeeForm`:
  * what the bank keeps of each payment, set once, so the server records it every night.
  */
 import { Segmented, TextField } from '@bolusi/ui-web';

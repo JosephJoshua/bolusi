@@ -44,7 +44,7 @@ export function methodFeeText(
   return xendit.has(account.id) ? tm('money.methods.xendit') : feeSummary(account, fees);
 }
 
-/** "QRIS · Sorong, Manokwari · Potongan 0,7%". */
+/** "QRIS · Sorong, Manokwari · Biaya bank 0,7%". */
 export function methodSummary(
   account: PaymentAccountRow,
   stores: readonly MoneyStore[],

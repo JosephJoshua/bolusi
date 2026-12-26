@@ -906,6 +906,10 @@ describe('history', () => {
     expect(voidable(entry({ documentId: 'doc-1' }), zero)).toBe(true);
     expect(voidable(entry({ documentId: null }), zero)).toBe(false);
     expect(voidKind(entry({})).command).toBe('voidPayment');
+    // A Titipan is money the store holds: cancelling it lowers that, it does not raise a bill.
+    expect(voidKind(entry({ documentKind: 'customer_deposit' })).explain).toBe(
+      'money.void.depositExplain',
+    );
   });
 });
 
@@ -946,11 +950,9 @@ describe('payment methods', () => {
     expect(methodSummary(edc, stores, null, new Set())).toBe('EDC');
     const fees = (percent: number) =>
       new Map([[edc.id, { accountId: edc.id, percent, freeUpTo: 0, from: '2026-12-01' }]]);
-    expect(methodSummary(edc, stores, fees(70), new Set())).toBe('EDC · Potongan 0,7%');
-    expect(methodSummary(edc, stores, fees(0), new Set())).toBe('EDC · Tanpa potongan');
-    expect(methodSummary(edc, stores, new Map(), new Set())).toBe(
-      'EDC · Potongan bank belum diatur',
-    );
+    expect(methodSummary(edc, stores, fees(70), new Set())).toBe('EDC · Biaya bank 0,7%');
+    expect(methodSummary(edc, stores, fees(0), new Set())).toBe('EDC · Tanpa biaya bank');
+    expect(methodSummary(edc, stores, new Map(), new Set())).toBe('EDC · Biaya bank belum diatur');
     // Xendit reports its own fee, so no bank fee is asked for.
     const qris = method({ central: false });
     expect(methodSummary(qris, stores, new Map(), new Set([qris.id]))).toBe('QRIS · QR Xendit');

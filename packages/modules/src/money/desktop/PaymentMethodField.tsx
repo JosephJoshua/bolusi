@@ -53,7 +53,11 @@ export function PaymentMethodField({
       data-testid={testId}
     >
       {methods.length === 1 ? null : (
-        <div className={align === 'end' ? 'flex w-full justify-end' : 'contents'}>
+        <div className={`flex flex-col gap-1 ${align === 'end' ? 'w-full items-end' : ''}`}>
+          {/* The control carries the same words as its name. */}
+          <p aria-hidden className="text-small font-semibold text-text">
+            {tm('money.pay.method')}
+          </p>
           <Segmented
             label={tm('money.pay.method')}
             options={methods.map((method) => ({
