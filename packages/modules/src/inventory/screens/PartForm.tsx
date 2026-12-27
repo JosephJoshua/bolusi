@@ -3,7 +3,7 @@
  * category's fields; the name builds itself from them by the category's format, so a long list
  * entered by many people reads one way (owner decision, 2026-10-28). A name can still be typed for
  * an odd item, and an item can go without a category. The code, barcode and tags help find it.
- * Adding asks how many are on the shelf now, so a new item arrives with its stock in one go, and
+ * Adding asks how many are on the shelf now and what it sells for, so a new item arrives whole, and
  * "Tambah lagi" keeps the category, fields and phones for the next item of a run.
  */
 import { useDoneNote } from '../../screen-kit/index.js';
@@ -22,6 +22,9 @@ import {
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
+import { tsales } from '../../sales/i18n.js';
+import { MAX_TYPED_PRICE } from '../../sales/item-prices.js';
+import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
@@ -74,7 +77,14 @@ export function PartForm({
   testID = 'inventory.form',
 }: PartFormProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const form = useItemForm({ part, optionOf, categoryId, name, arriving });
+  const form = useItemForm({
+    part,
+    optionOf,
+    categoryId,
+    name,
+    arriving,
+    pricedNext: saveLabel !== undefined,
+  });
   const { optionField } = form;
   const catalog = useInventoryCatalog();
   const { draft, set, runner, category, categories, fields, autoName, builtName, nameMissing } =
@@ -375,6 +385,22 @@ export function PartForm({
             testID={`${testID}.stock`}
           />
         ) : null}
+        {form.price === null ? null : (
+          <View>
+            <TextInput
+              label={ti('inventory.form.price')}
+              prefix={tsales('sales.amount.currency')}
+              value={groupedRupiah(form.price.digits)}
+              onChangeText={(text) => {
+                if (acceptsRupiahText(text, MAX_TYPED_PRICE)) form.price?.set(text);
+              }}
+              errorMessage={form.price.problem ?? undefined}
+              keyboardType="number-pad"
+              selectTextOnFocus
+              testID={`${testID}.price`}
+            />
+          </View>
+        )}
       </View>
     </FlowScreen>
   );

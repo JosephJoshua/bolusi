@@ -275,19 +275,24 @@ export function countedByText(name: string): string {
   return ti('inventory.opname.sheet.countedBy', { name: joinFactsWhole([name]) });
 }
 
-/** Who may count this line now: a part sent back is counted again by someone else. */
-export function countBlocked(line: OpnameSheetLine, userId: string): boolean {
-  return line.sentBackFrom === userId;
+/**
+ * Whether this person's own count of the line was sent back: someone else should count it again, but
+ * they may when nobody else can.
+ */
+export function ownRecount(
+  line: Pick<OpnameSheetLine, 'recount' | 'recountFrom'>,
+  userId: string,
+): boolean {
+  return line.recount && line.recountFrom === userId;
 }
 
-/** The next part after `itemId` in `lines` this person may count, or null at the end. */
-export function nextCountable(
+/** The part after `itemId` in `lines`, or null at the end. */
+export function nextLine(
   lines: readonly OpnameSheetLine[],
   itemId: string,
-  userId: string,
 ): OpnameSheetLine | null {
   const at = lines.findIndex((line) => line.itemId === itemId);
-  return lines.slice(at + 1).find((line) => !countBlocked(line, userId)) ?? null;
+  return lines[at + 1] ?? null;
 }
 
 // ── review ─────────────────────────────────────────────────────────────────────────────────────
@@ -303,7 +308,9 @@ export function reviewLinesShown(
     return lines.filter((line) => line.difference !== null && line.difference !== 0);
   }
   if (filter === 'changed') {
-    return lines.filter((line) => line.movedWhileCounted !== 0 || line.recountPending);
+    return lines.filter(
+      (line) => line.movedWhileCounted !== 0 || line.recountPending || line.sameCounter,
+    );
   }
   if (filter === 'all') return lines;
   // A part once, as the opname counts it: by its stock, or by its Rusak pieces when it has no stock.

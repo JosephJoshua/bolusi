@@ -87,6 +87,7 @@ const OPENS: Readonly<Record<string, readonly [Keeper, OpenedKind]>> = {
   // What the supplier answered opens the return it answered.
   [MOVEMENT_RECORD.returnReplaced]: ['buys', MOVEMENT_RECORD.supplierReturn],
   [MOVEMENT_RECORD.returnRefused]: ['buys', MOVEMENT_RECORD.supplierReturn],
+  [MOVEMENT_RECORD.returnCancelled]: ['buys', MOVEMENT_RECORD.supplierReturn],
   [BILL_RECORD_KIND]: ['bills', BILL_RECORD_KIND],
   [PERSON_RECORD_KIND]: ['pay', PERSON_RECORD_KIND],
 };
@@ -153,7 +154,8 @@ async function ownerOf(
       return order === undefined ? null : { id: order.orderId, at };
     }
     case MOVEMENT_RECORD.returnReplaced:
-    case MOVEMENT_RECORD.returnRefused: {
+    case MOVEMENT_RECORD.returnRefused:
+    case MOVEMENT_RECORD.returnCancelled: {
       const answered = (await purchasing?.query('answeredReturn', { answerId: id }))?.rows[0];
       return answered === undefined ? null : { id: answered.returnId, at };
     }
@@ -170,6 +172,7 @@ const OWNED: readonly string[] = [
   MOVEMENT_RECORD.receipt,
   MOVEMENT_RECORD.returnReplaced,
   MOVEMENT_RECORD.returnRefused,
+  MOVEMENT_RECORD.returnCancelled,
   MOVEMENT_RECORD.warranty,
 ];
 

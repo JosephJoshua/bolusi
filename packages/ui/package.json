@@ -45,6 +45,10 @@
       "types": "./dist/sign-in-again.d.ts",
       "default": "./dist/sign-in-again.js"
     },
+    "./icon-glyphs": {
+      "types": "./dist/icon-glyphs.d.ts",
+      "default": "./dist/icon-glyphs.js"
+    },
     "./fresh": {
       "types": "./dist/fresh.d.ts",
       "default": "./dist/fresh.js"

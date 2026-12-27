@@ -283,6 +283,8 @@ step stay with whoever buys.
   credited) until nothing is still out. The last two need the bills permission. An
   owner undoes `unbilled` alone, and `replaced` or `refused` (`purchasing.return_answer_voided`), in
   one unit with its pieces leaving stock or Rusak again (`inventory.receipt_reversed`).
+  A return recorded by mistake is `cancelled` whole, in one unit with its parts back at the cost they
+  left at (`return_cancelled`), while nothing of it is answered; final.
   Sending needs "Belanja sparepart" or the returns permission
   (`requireMaySendReturn`); settling stays with returns. Courier, resi and a resi
   photo are noted when sent or later (`purchasing.return_tracked`, latest wins).
@@ -326,7 +328,7 @@ A Kiriman with `place` `rusak` takes broken parts back to a Gudang, from Rusak i
 stateDiagram-v2
   [*] --> counting: started (one open per store)
   counting --> submitted: counting ended (no recount waiting)
-  submitted --> counting: recount asked (by someone else)
+  submitted --> counting: recount asked (anyone may make it; Periksa says when it is who counted first)
   counting --> rejected: Batalkan opname
   submitted --> rejected
   submitted --> approved: approved within stock loss limit, not by a counter (owners excepted)

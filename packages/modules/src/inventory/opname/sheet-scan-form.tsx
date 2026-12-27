@@ -146,10 +146,10 @@ export function useSheetScanForm(
         linesPrinted(lines, sheet.printedAt),
         categories,
         read,
-        runtime.userId,
+        sheet.printedAt,
       ),
     // `read` follows `readKey`: a new reading, not a new array, matches again.
-    [opname, lines, sheet.printedAt, categories, readKey, runtime.userId],
+    [opname, lines, sheet.printedAt, categories, readKey],
   );
   const { counts, saved, differ } = sheetScanCounts(scan, edits);
 

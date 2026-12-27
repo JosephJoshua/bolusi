@@ -81,11 +81,12 @@ import {
   ReturnDetail,
   ReturnForm,
   SettleReturnStep,
-  UndoAnswerStep,
+  UndoReturnStep,
   VoidCreditStep,
 } from './ReturnScreens.js';
 import type { ReturnShippingRow } from '../claims/queries.js';
-import type { ReturnCreditRow, ReturnDetailRow, ReturnSettlementRow } from '../returns/queries.js';
+import type { ReturnUndo } from '../actions.js';
+import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
 import {
   EMPTY_RETURN,
   addReturnLine,
@@ -168,7 +169,7 @@ type View =
   | {
       readonly kind: 'returnUndo';
       readonly row: ReturnDetailRow;
-      readonly answer: ReturnSettlementRow;
+      readonly undo: ReturnUndo;
     }
   | {
       readonly kind: 'returnVoidCredit';
@@ -689,7 +690,7 @@ export function PurchasingSurface({
         onSettle={(row) => setView({ kind: 'returnSettle', row })}
         onShipping={(row, shipping) => setView({ kind: 'returnShipping', row, shipping })}
         onVoidCredit={(row, credit) => setView({ kind: 'returnVoidCredit', row, credit })}
-        onUndoAnswer={(row, answer) => setView({ kind: 'returnUndo', row, answer })}
+        onUndo={(row, undo) => setView({ kind: 'returnUndo', row, undo })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -857,11 +858,18 @@ export function PurchasingSurface({
         );
       case 'returnUndo':
         return (
-          <UndoAnswerStep
+          <UndoReturnStep
             chrome={chrome}
             row={view.row}
-            answer={view.answer}
-            onDone={() => openReturn(view.row.id, 'purchasing.return.done.undone')}
+            undo={view.undo}
+            onDone={() =>
+              openReturn(
+                view.row.id,
+                view.undo.kind === 'cancel'
+                  ? 'purchasing.return.done.cancelled'
+                  : 'purchasing.return.done.undone',
+              )
+            }
             onCancel={() => setView({ kind: 'return', returnId: view.row.id })}
           />
         );

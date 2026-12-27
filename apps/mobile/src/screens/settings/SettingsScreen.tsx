@@ -20,6 +20,8 @@ import {
   Sheet,
   SyncChip,
   TextButton,
+  Banner,
+  SwitchRow,
   color,
   radius,
   size,
@@ -33,6 +35,7 @@ import { CHAT_TONES, type ChatTone } from '@bolusi/schemas';
 import { Fragment, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useBrowserHost, type BrowserHost } from '../../browser/host.js';
 import type { ChatToneChoice } from '../../push/use-notices.js';
 import { syncChipAccessibilityLabels } from '../sync-status/chip-a11y.js';
 import { initialsOf } from '@bolusi/device/models/switcher/model';
@@ -153,6 +156,7 @@ export function SettingsScreen({
         </Section>
       ));
   const role = roleLabel(currentUser.roleKeys);
+  const browser = useBrowserHost();
   const [picksTone, setPicksTone] = useState(false);
   return (
     <AppShell
@@ -300,54 +304,61 @@ export function SettingsScreen({
         </Section>
       )}
 
-      <Part title={t('core.settings.thisDevice')} testID="settings-part-device" />
+      <Part
+        title={t(browser === null ? 'core.settings.thisDevice' : 'auth.web.thisBrowser')}
+        testID="settings-part-device"
+      />
       {moduleSections('device')}
-      <Section
-        title={t('core.settings.notifications')}
-        // Said once, under the title: muting is the phone's own, so this opens the app's
-        // notification settings there; each row opens its own kind's.
-        link={
-          <TextButton
-            label={t('core.settings.notificationsSummary')}
-            onPress={() => onOpenNotificationSettings(null)}
-            edge="start"
-            testID="settings-notifications-open"
-          />
-        }
-        testID="settings-section-notifications"
-      >
-        {(notificationCategories ?? MUTABLE_PUSH_CATEGORIES).map((category) => (
-          // A row that OPENS the OS notification settings, not a mute switch (api/04-push §5; D18 §1):
-          // Android forbids changing a channel's importance after creation and iOS has no channels,
-          // so muting is the user's, in the phone's own settings.
-          <Fragment key={category}>
-            <ListRow
-              leading={<RowIcon name="notifications" />}
-              primaryText={t(NOTIFICATION_KEY[category])}
-              onPress={() => onOpenNotificationSettings(category)}
-              showChevron
-              testID={`settings-notifications-${category}`}
+      {browser !== null ? (
+        <BrowserNotifications browser={browser} />
+      ) : (
+        <Section
+          title={t('core.settings.notifications')}
+          // Said once, under the title: muting is the phone's own, so this opens the app's
+          // notification settings there; each row opens its own kind's.
+          link={
+            <TextButton
+              label={t('core.settings.notificationsSummary')}
+              onPress={() => onOpenNotificationSettings(null)}
+              edge="start"
+              testID="settings-notifications-open"
             />
-            {category !== 'chat' || chatTone === undefined ? null : (
-              // The one choice made here and not in the phone's settings, under what it belongs to.
+          }
+          testID="settings-section-notifications"
+        >
+          {(notificationCategories ?? MUTABLE_PUSH_CATEGORIES).map((category) => (
+            // A row that OPENS the OS notification settings, not a mute switch (api/04-push §5; D18 §1):
+            // Android forbids changing a channel's importance after creation and iOS has no channels,
+            // so muting is the user's, in the phone's own settings.
+            <Fragment key={category}>
               <ListRow
-                leading={<RowIcon name="chat" />}
-                primaryText={t('core.settings.chatTone')}
-                secondaryText={t(TONE_KEY[chatTone.tone])}
-                onPress={() => setPicksTone(true)}
+                leading={<RowIcon name="notifications" />}
+                primaryText={t(NOTIFICATION_KEY[category])}
+                onPress={() => onOpenNotificationSettings(category)}
                 showChevron
-                testID="settings-chat-tone"
+                testID={`settings-notifications-${category}`}
               />
-            )}
-          </Fragment>
-        ))}
-      </Section>
+              {category !== 'chat' || chatTone === undefined ? null : (
+                // The one choice made here and not in the phone's settings, under what it belongs to.
+                <ListRow
+                  leading={<RowIcon name="chat" />}
+                  primaryText={t('core.settings.chatTone')}
+                  secondaryText={t(TONE_KEY[chatTone.tone])}
+                  onPress={() => setPicksTone(true)}
+                  showChevron
+                  testID="settings-chat-tone"
+                />
+              )}
+            </Fragment>
+          ))}
+        </Section>
+      )}
 
       <Section
-        title={t('core.settings.device')}
+        title={t(browser === null ? 'core.settings.device' : 'core.settings.about')}
         rows={false}
         above={
-          onOpenSetup === undefined ? null : (
+          onOpenSetup === undefined || browser !== null ? null : (
             <ListRow
               leading={<RowIcon name="phoneDevice" />}
               primaryText={t('auth.setup.reopen')}
@@ -362,7 +373,7 @@ export function SettingsScreen({
         <View style={styles.facts} testID="settings-device-info">
           <FactGrid>
             <Fact
-              label={t('core.settings.deviceName')}
+              label={t(browser === null ? 'core.settings.deviceName' : 'auth.web.deviceNameField')}
               value={device.deviceName}
               // With the action, the name takes the row, so "Ubah" sits at the end of its label.
               wide={onRenameDevice !== undefined}
@@ -370,7 +381,9 @@ export function SettingsScreen({
                 onRenameDevice === undefined ? undefined : (
                   <TextButton
                     label={t('core.action.edit')}
-                    accessibilityLabel={t('auth.rename.titlePhone')}
+                    accessibilityLabel={t(
+                      browser === null ? 'auth.rename.titlePhone' : 'auth.web.renameTitle',
+                    )}
                     onPress={onRenameDevice}
                     testID="settings-device-rename"
                   />
@@ -408,6 +421,56 @@ export function SettingsScreen({
         </View>
       </Section>
     </AppShell>
+  );
+}
+
+/**
+ * A browser's notifications, all kinds with one switch as its site permission is one, and the sound
+ * of a new chat message while Bolusi is open.
+ */
+function BrowserNotifications({ browser }: { readonly browser: BrowserHost }): React.JSX.Element {
+  const { alerts, chatSound } = browser;
+  return (
+    <Section title={t('core.settings.notifications')} testID="settings-section-notifications">
+      {alerts === undefined ? null : alerts.status === 'on' || alerts.status === 'off' ? (
+        <View style={styles.inset}>
+          <SwitchRow
+            label={t('auth.web.push.title')}
+            caption={t(alerts.status === 'on' ? 'auth.web.push.on' : 'auth.web.push.off')}
+            value={alerts.status === 'on'}
+            onValueChange={(on) => {
+              if (alerts.busy) return;
+              if (on) alerts.turnOn();
+              else alerts.turnOff();
+            }}
+            testID="settings-browser-notifications"
+          />
+          {alerts.problem === null ? null : (
+            <Banner
+              variant="danger"
+              message={t(
+                alerts.problem === 'offline' ? 'auth.web.push.offline' : 'auth.web.push.failed',
+              )}
+              testID="settings-browser-notifications-problem"
+            />
+          )}
+        </View>
+      ) : (
+        <View style={styles.inset}>
+          <Text style={styles.note} testID="settings-browser-notifications-note">
+            {t(alerts.status === 'blocked' ? 'auth.web.push.blocked' : 'auth.web.push.unsupported')}
+          </Text>
+        </View>
+      )}
+      <View style={styles.inset}>
+        <SwitchRow
+          label={t('core.settings.chatSound')}
+          value={chatSound.on}
+          onValueChange={chatSound.set}
+          testID="settings-chat-sound"
+        />
+      </View>
+    </Section>
   );
 }
 
@@ -539,6 +602,9 @@ const styles = StyleSheet.create({
   sectionTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
   link: { alignItems: 'flex-start' },
   rows: { marginHorizontal: -space.lg },
+  // Rows run edge to edge; what is not a ListRow keeps the gutter itself.
+  inset: { paddingHorizontal: space.lg },
+  note: { ...type.bodySm, color: color.textMuted, paddingVertical: space.md },
   plain: { marginTop: space.sm },
   rowIcon: {
     width: size.avatarRow,

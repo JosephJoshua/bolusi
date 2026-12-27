@@ -124,7 +124,7 @@ const claimOfSwap: OperationUnit['key'] = (op) => {
 
 /**
  * The record parts come into stock with, when it stands only with them (a delivery, an arrival, a
- * cancelled Kiriman): their unit closes with it. Parts from any other source stand on their own.
+ * cancelled Kiriman, a return's answer): their unit closes with it. Parts from any other source stand on their own.
  */
 const recordOfReceipt: OperationUnit['key'] = (op) => {
   const kind = (op.payload as { readonly source?: { readonly kind?: unknown } }).source?.kind;

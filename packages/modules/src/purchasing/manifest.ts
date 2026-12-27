@@ -94,6 +94,8 @@ import {
   sendReturnInput,
   settleReturnHandler,
   settleReturnInput,
+  cancelReturnHandler,
+  cancelReturnInput,
   undoReturnAnswerHandler,
   undoReturnAnswerInput,
   voidSupplierCreditHandler,
@@ -307,6 +309,11 @@ export const purchasingModuleManifest = {
       permission: INVENTORY_PERMISSION.read,
       input: noteReturnShippingInput,
       handler: noteReturnShippingHandler,
+    },
+    cancelReturn: {
+      permission: INVENTORY_PERMISSION.returnParts,
+      input: cancelReturnInput,
+      handler: cancelReturnHandler,
     },
     undoReturnAnswer: {
       permission: INVENTORY_PERMISSION.voidReceipt,
