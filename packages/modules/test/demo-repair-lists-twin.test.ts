@@ -191,6 +191,15 @@ const STEPS: Steps<TwinStore> = {
       lineId: s['price proposed'].lineId,
       customerAgreed: true,
     }),
+  'price put right': (w, s) =>
+    run(w, 'owner', 'correctPrice', {
+      ...on(s, 'taken'),
+      lineId: s['price proposed'].lineId,
+      was: 50_000,
+      amount: 40_000,
+      customerAgreed: false,
+      ...REASON,
+    }),
   'another proposed': (w, s) =>
     run(w, 'technician', 'proposeQuoteChange', {
       ...on(s, 'taken'),
@@ -240,7 +249,7 @@ const STEPS: Steps<TwinStore> = {
       ...on(s, 'taken'),
       complaint: 'Layar retak dan bergaris',
     }),
-  'handed over': (w, s) => hands(w, on(s, 'taken'), 650_000),
+  'handed over': (w, s) => hands(w, on(s, 'taken'), 640_000),
 
   'review asked': (w, s) =>
     run(w, 'counter', 'recordReminder', { ...on(s, 'taken'), about: 'review' }),
