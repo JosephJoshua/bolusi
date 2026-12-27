@@ -443,6 +443,16 @@ describe('a phone that is ready', () => {
     expect(whatsapp.sent).toHaveLength(2);
   });
 
+  test('the last reminder day is sent though the phone is flagged as not collected that day', async () => {
+    const s = await shop();
+    await repaired(s);
+    at(14, 7);
+    await remindedByStaff(s);
+    at(30);
+    await s.look();
+    expect(templates()).toEqual(['servisan_belum_diambil']);
+  });
+
   test('is not sent when staff told the customer within the two hours', async () => {
     const s = await shop();
     await repaired(s);

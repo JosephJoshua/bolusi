@@ -130,7 +130,7 @@ export function listFloor(listed: readonly Pick<ListedLine, 'amount'>[]): number
 /**
  * Whether a priced servisan charges less than the list: its parts and labour (signed amounts above
  * zero) come to less than the list's price for its repairs. A price is lowered only by a discount
- * line, which the discount permission and its limits govern; a servisan at Rp 0 waits for its price.
+ * line or a correction, which the discount permission and its limits govern; a servisan at Rp 0 waits for its price.
  */
 export function belowList(amounts: readonly number[], floor: number): boolean {
   const charges = amounts.reduce((sum, amount) => (amount > 0 ? sum + amount : sum), 0);

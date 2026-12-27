@@ -1985,11 +1985,13 @@ export interface RepairQuoteLines {
   description: string;
   id: string;
   kind: string;
+  loweredBy: Int8 | null;
   reason: string | null;
   status: string;
   storeId: string;
   tenantId: string;
   ticketId: string;
+  typedAmount: Int8 | null;
 }
 
 export interface RepairStatusTexts {

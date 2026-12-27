@@ -39,6 +39,8 @@ export interface ApprovalSubject {
   readonly bon?: { readonly limit: number; readonly owed: number } | null;
   /** What the record comes to now (a servisan's price), which the request lowers. */
   readonly total?: number;
+  /** The price line a correction puts right, as the servisan names it. */
+  readonly line?: string;
   /** What a cancel charges, and how much of the down payment goes back; that is absent unread. */
   readonly cancel?: { readonly fee: number; readonly refund?: number };
   /** A down payment to fix: what was paid when it was asked, and the method the fix names. */

@@ -220,6 +220,7 @@ import {
   judgeIntakePrice,
   judgeJoin,
   judgeClaimReason,
+  judgeCorrection,
   judgePrice,
   judgeRename,
   judgeReopen,
@@ -569,6 +570,8 @@ function line(
     decidedAt: null,
     decisionNote: null,
     approved: false,
+    typedAmount: null,
+    loweredBy: 0,
     ...extra,
   };
 }
@@ -1791,6 +1794,7 @@ export function demoRepairRuntime(
     phone: '0821-9876-5432',
     logo: null,
     logoOnDotMatrix: false,
+    uncollectedDays: uncollectedLimit,
     intakeTerms: null,
     handoverTerms: null,
     receiptNote: null,
@@ -2419,7 +2423,7 @@ export function demoRepairRuntime(
       }
       return page([...counts].map(([technicianId, count]) => ({ technicianId, count })));
     },
-    printSettings: () => page([printSettings]),
+    printSettings: () => page([{ ...printSettings, uncollectedDays: uncollectedLimit }]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
     lateDays: () => page([{ days: lateLimit }]),
     storeMessages: () => page([storeMessages]),
@@ -3075,6 +3079,41 @@ export function demoRepairRuntime(
         ? priceLine(input, 'applied', 'repair.quote_changed')
         : priceLine({ ...input, customerAgreed: undefined }, 'proposed', 'repair.quote_changed');
     },
+    correctPrice: (input) => {
+      const t = find(String(input['ticketId']));
+      const [was, amount] = [Number(input['was']), Number(input['amount'])];
+      const line = judgeCorrection(
+        judged(),
+        t,
+        {
+          lineId: String(input['lineId']),
+          was,
+          amount,
+          customerAgreed: input['customerAgreed'] === true,
+        },
+        ledger.documentMoney(t.id),
+      );
+      const corrected = {
+        ...line,
+        amount,
+        typedAmount: line.typedAmount ?? was,
+        loweredBy: line.loweredBy + Math.max(0, was - amount),
+      };
+      update(
+        t.id,
+        REPAIR_OP.quoteCorrected,
+        { quoteLines: t.quoteLines.map((l) => (l.id === line.id ? corrected : l)) },
+        {
+          lineId: line.id,
+          description: line.description,
+          was,
+          amount,
+          reason: String(input['reason']),
+          customerAgreed: input['customerAgreed'] === true,
+        },
+      );
+      return { ticketId: t.id, lineId: line.id };
+    },
     applyProposal: (input) => {
       const t = find(String(input['ticketId']));
       const lineId = String(input['lineId']);
@@ -3259,6 +3298,7 @@ export function demoRepairRuntime(
               ? null
               : { mediaId: logo.mediaId, sha256: logo.sha256, mime: logo.mime },
         logoOnDotMatrix: input['logoOnDotMatrix'] === true,
+        uncollectedDays: uncollectedLimit,
         intakeTerms: (input['intakeTerms'] as string | null | undefined) ?? null,
         handoverTerms: (input['handoverTerms'] as string | null | undefined) ?? null,
         receiptNote: String(input['receiptNote'] ?? '').trim() || null,

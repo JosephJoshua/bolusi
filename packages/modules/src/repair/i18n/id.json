@@ -76,7 +76,8 @@
     "storeJobTaken": "HP dari toko lain diterima",
     "storeJobReturned": "HP dikembalikan ke toko asal",
     "storeJobClosed": "Servis di toko lain ditutup",
-    "storeJobWithdrawn": "HP kembali di toko yang memperbaiki, atau hilang di sana"
+    "storeJobWithdrawn": "HP kembali di toko yang memperbaiki, atau hilang di sana",
+    "quoteCorrected": "Harga diperbaiki"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -116,7 +117,8 @@
     "reopenCancelled": "Buka lagi",
     "markUnrepairable": "Tidak bisa diperbaiki",
     "sendOut": "Servis di luar",
-    "takeBack": "HP sudah kembali"
+    "takeBack": "HP sudah kembali",
+    "customerAgreed": "Pelanggan setuju"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -439,7 +441,7 @@
     "refundVia": "Kembalikan lewat {method}",
     "refundCash": "Kembalikan tunai",
     "refundDeposit": "Kembalikan ke titipan",
-    "newTotal": "Total {from} → {to}",
+    "newTotal": "Total {from} → {to}",
     "reduced": "Tagihan dikurangi",
     "billed": "Tagihan",
     "givenBack": "Sudah dikembalikan",
@@ -465,7 +467,16 @@
     "editLine": "Ubah",
     "chargedBill": "Sudah ditagih {amount}.",
     "belowBill": "Total baru di bawah tagihan. Gunakan Kurangi tagihan.",
-    "belowBillOwner": "Total baru di bawah tagihan. Hanya pemilik yang bisa menggunakan Kurangi tagihan."
+    "belowBillOwner": "Total baru di bawah tagihan. Hanya pemilik yang bisa menggunakan Kurangi tagihan.",
+    "correctTitle": "Perbaiki harga",
+    "correctAmount": "Harga yang benar",
+    "correctedFrom": "Sebelumnya {amount}",
+    "correctWaiting": "Masih menunggu persetujuan.",
+    "correctRaise": "Harga naik. Tanya pelanggan dulu.",
+    "correctLower": "Harga turun, perlu persetujuan pemilik atau Manajer.",
+    "correctReason": "Salah ketik",
+    "correctAsk": "Harga salah ketik?",
+    "correctPick": "Harga mana yang salah?"
   },
   "problem": {
     "complaint": "Keluhan belum diisi.",
@@ -572,7 +583,8 @@
     "notWaiting": "Ditandai pelanggan kembali nanti.",
     "messagesOn": "Pelanggan dikabari otomatis lewat WhatsApp.",
     "messagesOff": "Pelanggan tidak lagi dikabari otomatis.",
-    "unrepairable": "Ditandai tidak bisa diperbaiki. HP siap diambil."
+    "unrepairable": "Ditandai tidak bisa diperbaiki. HP siap diambil.",
+    "priceCorrected": "Harga diperbaiki."
   },
   "passcode": {
     "show": "Tampilkan",
@@ -612,7 +624,8 @@
     "freeAsk": "Servisan gratis. Tulis alasan, lalu minta persetujuan.",
     "freeAskNow": "Servisan gratis. Minta persetujuan pemilik.",
     "freeWaiting": "Menunggu persetujuan pemilik.",
-    "downPaymentWrong": "Pilih pembayaran yang salah."
+    "downPaymentWrong": "Pilih pembayaran yang salah.",
+    "correctAmount": "Isi harga yang benar."
   },
   "discardPhotos": {
     "title": "Keluar tanpa menyimpan?",
@@ -784,8 +797,9 @@
       "customer": "Untuk pelanggan"
     },
     "terms": {
-      "intake": "Tanda terima ini wajib dibawa saat mengambil HP.\nBiaya merupakan estimasi. Penambahan biaya akan dikonfirmasi lebih dulu.\nToko tidak bertanggung jawab atas kehilangan data.\nHP yang tidak diambil dalam 30 hari setelah pemberitahuan bukan tanggung jawab toko.",
-      "handover": "Pelanggan wajib memeriksa HP sebelum meninggalkan toko.\nGaransi hanya berlaku untuk kerusakan dan sparepart yang sama, dengan menunjukkan nota ini.\nGaransi tidak berlaku apabila segel rusak, HP terkena air atau terjatuh, atau dibongkar pihak lain."
+      "intake": "Tanda terima ini wajib dibawa saat mengambil HP.\nBiaya merupakan estimasi. Penambahan biaya akan dikonfirmasi lebih dulu.\nToko tidak bertanggung jawab atas kehilangan data.\n{uncollected}",
+      "handover": "Pelanggan wajib memeriksa HP sebelum meninggalkan toko.\nGaransi hanya berlaku untuk kerusakan dan sparepart yang sama, dengan menunjukkan nota ini.\nGaransi tidak berlaku apabila segel rusak, HP terkena air atau terjatuh, atau dibongkar pihak lain.",
+      "uncollected": "HP yang tidak diambil dalam {days} hari setelah pemberitahuan bukan tanggung jawab toko."
     },
     "refund": "Perlu dikembalikan",
     "refundVia": "Dikembalikan lewat {method}",
@@ -881,7 +895,8 @@
     "receiptNote": "Teks penutup",
     "receiptNoteHint": "Tampil di struk & WhatsApp. Kosongkan agar tertulis “Terima kasih.”",
     "save": "Simpan",
-    "saved": "Tampilan nota dan struk disimpan."
+    "saved": "Tampilan nota dan struk disimpan.",
+    "daysHint": "Angka {days} hari diubah di Pengaturan, {setting}."
   },
   "desk": {
     "checksOk": "Berfungsi normal",
@@ -1053,7 +1068,9 @@
     "discountWaitsCustomer": "Diskon ini sudah disetujui dan menunggu jawaban pelanggan.",
     "downPaymentCharged": "Tagihan sudah tercatat. Ubah DP lewat Kas.",
     "downPaymentMethodUnsaid": "DP dibayar dengan beberapa metode. Pilih pembayaran yang salah.",
-    "downPaymentMethodShort": "Pembayaran ini lebih kecil dari pengurangannya. Ubah satu per satu."
+    "downPaymentMethodShort": "Pembayaran ini lebih kecil dari pengurangannya. Ubah satu per satu.",
+    "priceNotCorrectable": "Harga ini tidak bisa diperbaiki.",
+    "priceCorrectedSince": "Harga ini sudah berubah. Periksa lagi, lalu perbaiki."
   },
   "paper": {
     "title": "Kertas nota",
