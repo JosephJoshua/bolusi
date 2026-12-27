@@ -16,6 +16,7 @@ import {
   ErrorState,
   Fact,
   FactGrid,
+  InlineAction,
   ListRow,
   LoadingState,
   radius,
@@ -282,26 +283,31 @@ function ClockToday({
               <Rows>
                 {forgotten.asks.map((ask) => (
                   <View key={ask.id} style={styles.askRow} testID={`${testID}.ask.${ask.id}`}>
-                    <View style={styles.askText}>
-                      <Text style={styles.rowName}>{ask.title}</Text>
-                      <Text style={styles.muted}>{ask.standing}</Text>
-                    </View>
-                    {ask.waiting ? (
-                      <TextButton
-                        label={ta('approvals.action.withdraw')}
-                        tone="danger"
-                        onPress={() =>
-                          withdraw.ask({
-                            id: ask.id,
-                            status: 'waiting',
-                            amount: 0,
-                            approvalKind: ask.kind,
-                          })
-                        }
-                        edge="end"
-                        testID={`${testID}.ask.${ask.id}.withdraw`}
-                      />
-                    ) : null}
+                    <InlineAction
+                      besideMax={1 / 3}
+                      action={
+                        ask.waiting ? (
+                          <TextButton
+                            label={ta('approvals.action.withdraw')}
+                            tone="danger"
+                            onPress={() =>
+                              withdraw.ask({
+                                id: ask.id,
+                                status: 'waiting',
+                                amount: 0,
+                                approvalKind: ask.kind,
+                              })
+                            }
+                            testID={`${testID}.ask.${ask.id}.withdraw`}
+                          />
+                        ) : null
+                      }
+                    >
+                      <View style={styles.askText}>
+                        <Text style={styles.rowName}>{ask.title}</Text>
+                        <Text style={styles.muted}>{ask.standing}</Text>
+                      </View>
+                    </InlineAction>
                   </View>
                 ))}
               </Rows>
@@ -1513,13 +1519,8 @@ const styles = StyleSheet.create({
   mine: { gap: space.xs },
   unclosed: { marginBottom: space.lg },
   mineTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  askRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    paddingVertical: space.md,
-  },
-  askText: { flex: 1, gap: space.xs },
+  askRow: { paddingVertical: space.md },
+  askText: { gap: space.xs },
   mineName: { ...type.caption, color: color.textMuted, flexShrink: 1 },
   mineStatus: { ...type.title, color: color.text },
   late: { ...type.bodySm, fontWeight: '600', color: color.warning },

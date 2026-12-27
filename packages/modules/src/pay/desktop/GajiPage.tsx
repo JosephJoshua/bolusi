@@ -292,6 +292,7 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
                         label={tpay('pay.thr.setShort')}
                         variant="text"
                         size="sm"
+                        edge="end"
                         onClick={() => setTask({ kind: 'thrTerms', person: unset.first.person })}
                         data-testid={`${testId}.setThr`}
                       />
