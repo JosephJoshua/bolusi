@@ -18,7 +18,7 @@ test('a tap opens what reached the person', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await expect(seen(page, 'shell-tabs.items').first()).toBeVisible();
   await told(page, {
-    category: 'goods',
+    category: 'work',
     route: 'transfers',
     params: { transferId: 'tr-incoming' },
   });
@@ -33,13 +33,13 @@ test('a tap opens what reached the person', async ({ page }) => {
   await shoot(page, 'phones');
 });
 
-test('each kind of news has its own line in Settings', async ({ page }) => {
+test('it has one line in Settings', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await seen(page, 'ui.avatarButton').first().click();
   await seen(page, 'shell-open-settings').first().click();
   await expect(seen(page, 'settings-notifications-work').first()).toContainText(
-    'Servisan untuk Anda',
+    'Pekerjaan untuk Anda',
   );
-  await seen(page, 'settings-notifications-goods').first().scrollIntoViewIfNeeded();
+  await seen(page, 'settings-notifications-work').first().scrollIntoViewIfNeeded();
   await shoot(page, 'settings');
 });

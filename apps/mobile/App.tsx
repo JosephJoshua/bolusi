@@ -2002,10 +2002,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
     askNonce.current += 1;
     setItemsOpen({
       nonce: askNonce.current,
-      target:
-        'orderId' in goodsTap
-          ? { section: 'orders', orders: 'open', orderId: goodsTap.orderId }
-          : { section: 'transfers', ...goodsTap },
+      target: { section: 'transfers', ...goodsTap },
     });
     selectTab('items');
   }, [goodsTap, homeTabs, selectTab]);
@@ -3374,31 +3371,26 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                       : category === 'messages'
                                         ? // Told to whoever sets the store's WhatsApp limit.
                                           repairSettings.messages
-                                        : category === 'goods'
-                                          ? // Told to whoever sends, counts in or orders goods.
-                                            shows(placesShown, 'items')
-                                          : category === 'work'
-                                            ? // Told to whoever takes phones in or repairs them.
-                                              showsRepair
-                                            : category === 'part' || category === 'price'
-                                              ? // Told to whoever works on servisan: a part came in, or a
-                                                // customer answered a price change.
+                                        : category === 'work'
+                                          ? // Told to whoever repairs, takes phones in, or sends or counts in goods.
+                                            showsRepair || shows(placesShown, 'items')
+                                          : category === 'part' || category === 'price'
+                                            ? // Told to whoever works on servisan: a part came in, or a
+                                              // customer answered a price change.
+                                              props.repair !== undefined &&
+                                              repairAbilities(props.repair.hasPermission).work
+                                            : category === 'booking'
+                                              ? // Told to whoever takes phones in, who answers it in Janji servis.
                                                 props.repair !== undefined &&
-                                                repairAbilities(props.repair.hasPermission).work
-                                              : category === 'booking'
-                                                ? // Told to whoever takes phones in, who answers it in Janji servis.
-                                                  props.repair !== undefined &&
-                                                  repairAbilities(props.repair.hasPermission).intake
-                                                : category === 'order'
-                                                  ? // Told to whoever sells, who takes the order up in Pesanan.
-                                                    salesRuntime !== null &&
-                                                    salesRuntime.hasPermission(
-                                                      SALES_PERMISSION.sell,
-                                                    )
-                                                  : category !== 'summary' ||
-                                                    (props.assistant !== undefined &&
-                                                      props.repair !== undefined &&
-                                                      landsOnBeranda(props.repair)),
+                                                repairAbilities(props.repair.hasPermission).intake
+                                              : category === 'order'
+                                                ? // Told to whoever sells, who takes the order up in Pesanan.
+                                                  salesRuntime !== null &&
+                                                  salesRuntime.hasPermission(SALES_PERMISSION.sell)
+                                                : category !== 'summary' ||
+                                                  (props.assistant !== undefined &&
+                                                    props.repair !== undefined &&
+                                                    landsOnBeranda(props.repair)),
                             )}
                             device={props.deviceInfo}
                             currentUser={currentUser}

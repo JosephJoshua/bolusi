@@ -1438,9 +1438,6 @@ function CounterPages({
       case 'stockRequests':
         openReached({ kind: 'goodsAsked', id: place.params.requestId });
         return;
-      case 'supplierOrders':
-        openReached({ kind: 'orderArrived', id: place.params.orderId });
-        return;
       case 'bookings':
         if (showsRepair) {
           go({ kind: 'bookings', bookingId: place.params.bookingId });
@@ -1472,14 +1469,12 @@ function CounterPages({
       case 'assigned':
       case 'finished':
       case 'unrepairable':
-      case 'phoneDone':
         if (showsRepair) openTicket(id);
         return;
       case 'phoneSent':
         if (showsRepair) go({ kind: 'board' });
         return;
       case 'goodsSent':
-      case 'goodsArrived':
         if (transfersFilter === 'requests') setTransfersFilter('all');
         if (showsTransfers) go({ kind: 'transfers', transferId: id });
         return;
@@ -1488,8 +1483,6 @@ function CounterPages({
         setTransfersFilter('requests');
         if (showsTransfers) go({ kind: 'transfers', requestId: id });
         return;
-      case 'orderArrived':
-        if (showsPurchasing) openOrder(id);
     }
   };
   // What came in while Bolusi was behind another program, said by Windows.

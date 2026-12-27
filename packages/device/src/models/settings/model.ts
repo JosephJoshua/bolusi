@@ -45,7 +45,6 @@ export const MUTABLE_PUSH_CATEGORIES = [
   'part',
   'price',
   'work',
-  'goods',
   'order',
   'booking',
   'reorder',
@@ -63,7 +62,6 @@ export type MutablePushCategory = (typeof MUTABLE_PUSH_CATEGORIES)[number];
  */
 export function categoryNameKey(category: MutablePushCategory): string {
   if (category === 'work') return 'core.settings.notifyWork';
-  if (category === 'goods') return 'core.settings.notifyGoods';
   return `push.${category}.title`;
 }
 

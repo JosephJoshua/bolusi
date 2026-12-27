@@ -876,7 +876,7 @@ export async function sendPartArrived(
 }
 
 /**
- * `work` and `goods`: tells whom the changes just taken reach (modules `reached.ts`), as their
+ * `work`: tells whom the changes just taken reach (modules `reached.ts`), as their
  * records stand now, at the store each concerns (`peopleOfStore`). Nobody is told of their own work.
  */
 export async function sendReached(

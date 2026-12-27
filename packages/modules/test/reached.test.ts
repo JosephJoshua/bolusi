@@ -110,7 +110,7 @@ describe('servisan', () => {
 });
 
 describe('goods between stores', () => {
-  test('a Permintaan, its refusal, a Kiriman and its arrival each reach the other side', async () => {
+  test('a Kiriman, a Permintaan and its refusal each reach the other side', async () => {
     const a = await store(9104);
     const b = await store(9105, a);
     const { itemId } = (await a.runInventory(
@@ -133,9 +133,9 @@ describe('goods between stores', () => {
       { transferId, note: null, lines: [{ itemId, qty: 2 }] },
       b.cashierId,
     );
-    expect(await news(b)).toMatchObject([
-      { kind: 'goodsArrived', id: transferId, storeId: a.storeId, userId: a.storeOwnerId },
-    ]);
+    // Counted in, it asks nothing of anyone.
+    expect(await news(b)).toEqual([]);
+    expect(await reachedBy(b.db as never, b.tenantId, await a.ownOps())).toEqual([]);
 
     const { requestId } = (await b.runInventory(
       'requestStock',
@@ -164,31 +164,6 @@ describe('goods between stores', () => {
   });
 });
 
-test('whoever ordered from a supplier is told when a colleague counts it in', async () => {
-  const h = await store(9106);
-  const { supplierId } = (await h.purchasing(
-    'addSupplier',
-    { name: 'S', phone: null, note: null },
-    h.ownerId,
-  )) as { supplierId: string };
-  const { itemId } = (await h.runInventory(
-    'addItem',
-    { name: 'LCD', code: null, fits: [] },
-    h.ownerId,
-  )) as { itemId: string };
-  const lines = [{ itemId, qty: 3 }];
-  const { orderId } = (await h.purchasing(
-    'draftOrder',
-    { supplierId, note: null, lines, place: true },
-    h.ownerId,
-  )) as { orderId: string };
-  expect(await news(h)).toEqual([]);
-  await h.purchasing('receiveOrder', { orderId, lines }, h.cashierId);
-  expect(brief(await news(h))).toEqual([
-    { kind: 'orderArrived', id: orderId, userId: h.ownerId, by: h.cashierId },
-  ]);
-});
-
 test('nobody is told of their own work, or of what they may not do', () => {
   const one: Reached = {
     kind: 'goodsSent',
@@ -206,7 +181,7 @@ test('nobody is told of their own work, or of what they may not do', () => {
   expect(reaches({ ...one, userId: 'budi' }, may)).toBe(false);
 });
 
-test('the PC tells each thing once, the newest first', () => {
+test('the PC tells each thing once, the newest of each kind', () => {
   const at = (id: string, when: number): Reached => ({
     kind: 'assigned',
     id,
@@ -228,8 +203,4 @@ test('the PC tells each thing once, the newest first', () => {
   // One of each kind that came in together.
   const goods: Reached = { ...at('k', 3), kind: 'goodsSent' };
   expect(newlyReached([at('d', 2), goods], seen).map((news) => news.id)).toEqual(['d', 'k']);
-  // A phone given back is told once, however often its bill changes after.
-  const back = (when: number): Reached => ({ ...at('p', when), kind: 'phoneDone' });
-  expect(newlyReached([back(1)], seen)).toHaveLength(1);
-  expect(newlyReached([back(2)], seen)).toEqual([]);
 });

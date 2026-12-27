@@ -52,7 +52,6 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
       'part',
       'price',
       'work',
-      'goods',
       'order',
       'booking',
       'reorder',

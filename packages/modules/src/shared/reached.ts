@@ -11,20 +11,16 @@ export type ReachedKind =
   /** A servisan they took in is repaired, or cannot be. */
   | 'finished'
   | 'unrepairable'
-  /** Another store sent a phone here, or gave back the one they sent. */
+  /** Another store sent a phone here. */
   | 'phoneSent'
-  | 'phoneDone'
-  /** Another store sent goods, counted theirs in, asks for some, or says no. */
+  /** Another store sent goods to count in, asks for some, or says no. */
   | 'goodsSent'
-  | 'goodsArrived'
   | 'goodsAsked'
-  | 'goodsDeclined'
-  /** What they ordered from a supplier was counted in. */
-  | 'orderArrived';
+  | 'goodsDeclined';
 
 export interface Reached {
   readonly kind: ReachedKind;
-  /** The record it opens: a servisan, a phone on its way, a Kiriman, a Permintaan or an order. */
+  /** The record it opens: a servisan, a phone on its way, a Kiriman or a Permintaan. */
   readonly id: string;
   /** The store it concerns, whose people are told. */
   readonly storeId: string;
@@ -45,12 +41,9 @@ export const REACHED_WORDS = {
   finished: { title: 'push.work.finishedTitle', body: 'push.work.finishedBody' },
   unrepairable: { title: 'push.work.unrepairableTitle', body: 'push.work.unrepairableBody' },
   phoneSent: { title: 'push.work.phoneSentTitle', body: 'push.work.phoneSentBody' },
-  phoneDone: { title: 'push.work.phoneDoneTitle', body: 'push.work.phoneDoneBody' },
-  goodsSent: { title: 'push.goods.goodsSentTitle', body: 'push.goods.goodsSentBody' },
-  goodsArrived: { title: 'push.goods.goodsArrivedTitle', body: 'push.goods.goodsArrivedBody' },
-  goodsAsked: { title: 'push.goods.goodsAskedTitle', body: 'push.goods.goodsAskedBody' },
-  goodsDeclined: { title: 'push.goods.goodsDeclinedTitle', body: 'push.goods.goodsDeclinedBody' },
-  orderArrived: { title: 'push.goods.orderArrivedTitle', body: 'push.goods.orderArrivedBody' },
+  goodsSent: { title: 'push.work.goodsSentTitle', body: 'push.work.goodsSentBody' },
+  goodsAsked: { title: 'push.work.goodsAskedTitle', body: 'push.work.goodsAskedBody' },
+  goodsDeclined: { title: 'push.work.goodsDeclinedTitle', body: 'push.work.goodsDeclinedBody' },
 } as const satisfies Record<ReachedKind, { title: TranslationKey; body: TranslationKey }>;
 
 /** Whether `news` is for this person, by what they may do in its store. */

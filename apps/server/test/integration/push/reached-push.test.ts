@@ -212,6 +212,6 @@ test('a Kiriman tells those who count goods in at the store it goes to, never it
     ops: [{ id: transferId, type: 'inventory.transfer_sent', entityId: transferId }],
   });
   expect(port.allSent.map((m) => [m.to, m.push.data])).toEqual([
-    [told, { category: 'goods', route: 'transfers', params: { transferId, storeId: toStoreId } }],
+    [told, { category: 'work', route: 'transfers', params: { transferId, storeId: toStoreId } }],
   ]);
 });

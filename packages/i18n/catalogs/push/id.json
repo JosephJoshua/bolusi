@@ -46,20 +46,12 @@
     "unrepairableBody": "Kabari pelanggan yang HP-nya Anda terima.",
     "phoneSentTitle": "HP dari toko lain",
     "phoneSentBody": "Toko lain mengirim HP untuk diperbaiki di toko Anda.",
-    "phoneDoneTitle": "HP yang Anda kirim segera kembali",
-    "phoneDoneBody": "Toko lain sudah selesai dan menyerahkan HP itu."
-  },
-  "goods": {
     "goodsSentTitle": "Ada Kiriman ke toko Anda",
     "goodsSentBody": "Toko lain mengirim barang ke toko Anda.",
-    "goodsArrivedTitle": "Barang Kiriman Anda sudah diterima",
-    "goodsArrivedBody": "Buka untuk melihat jumlah yang diterima.",
     "goodsAskedTitle": "Toko lain meminta barang",
     "goodsAskedBody": "Permintaan barang menunggu jawaban toko Anda.",
     "goodsDeclinedTitle": "Permintaan barang ditolak",
-    "goodsDeclinedBody": "Toko itu tidak bisa mengirim barang yang Anda minta.",
-    "orderArrivedTitle": "Barang pesanan Anda sudah datang",
-    "orderArrivedBody": "Buka untuk melihat jumlah yang diterima."
+    "goodsDeclinedBody": "Toko itu tidak bisa mengirim barang yang Anda minta."
   },
   "order": {
     "title": "Pesanan baru dari link",

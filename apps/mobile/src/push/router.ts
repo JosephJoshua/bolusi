@@ -64,9 +64,8 @@ export interface PushRouteRequest {
   readonly quoteId?: string;
   /** A customer's ask for a booking, which Janji servis opens (route `home`). */
   readonly bookingId?: string;
-  /** Goods that reached someone, which Barang opens: a Kiriman, a Permintaan or a supplier order. */
-  readonly goods?:
-    { readonly transferId: string } | { readonly requestId: string } | { readonly orderId: string };
+  /** Goods that reached someone, which Barang opens: a Kiriman or a Permintaan. */
+  readonly goods?: { readonly transferId: string } | { readonly requestId: string };
   /** Phones another store sent: Servisan opens on its list (`home`). */
   readonly phones?: true;
   /** Parts of this store will run out before an order arrives: Barang opens Perlu dipesan (`home`). */
@@ -119,8 +118,7 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
     case 'phones':
       return { route: 'home', phones: true, storeId: nav.params.storeId };
     case 'transfers':
-    case 'stockRequests':
-    case 'supplierOrders': {
+    case 'stockRequests': {
       const { storeId, ...goods } = nav.params;
       return { route: 'home', goods, ...(storeId === undefined ? {} : { storeId }) };
     }

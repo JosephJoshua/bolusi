@@ -3,10 +3,7 @@ import type { ReadonlyProjectionDb } from '@bolusi/core';
 
 import { INVENTORY_OP } from './inventory/constants.js';
 import type { InventoryDatabase } from './inventory/schema.js';
-import { requestsReached, transfersArrived, transfersSent } from './inventory/transfers/reached.js';
-import { PURCHASING_OP } from './purchasing/constants.js';
-import { deliveriesReached } from './purchasing/reached.js';
-import type { PurchasingDatabase } from './purchasing/schema.js';
+import { requestsReached, transfersSent } from './inventory/transfers/reached.js';
 import { REPAIR_OP } from './repair/constants.js';
 import { phonesReached, ticketsReached } from './repair/reached.js';
 import type { RepairDatabase } from './repair/schema.js';
@@ -14,7 +11,7 @@ import type { Reached, ReachedKind } from './shared/reached.js';
 
 export { reaches, REACHED_WORDS, type Reached, type ReachedKind } from './shared/reached.js';
 
-type Db = ReadonlyProjectionDb<RepairDatabase & InventoryDatabase & PurchasingDatabase>;
+type Db = ReadonlyProjectionDb<RepairDatabase & InventoryDatabase>;
 
 /** What each change may tell. Read again from its record, which says whether it still holds. */
 const TELLS: Readonly<
@@ -34,12 +31,9 @@ const TELLS: Readonly<
   [REPAIR_OP.markedRepaired]: { kind: 'finished', read: ticketsReached },
   [REPAIR_OP.unrepairableMarked]: { kind: 'unrepairable', read: ticketsReached },
   [REPAIR_OP.storeJobSent]: { kind: 'phoneSent', read: phonesReached },
-  [REPAIR_OP.storeJobReturned]: { kind: 'phoneDone', read: phonesReached },
   [INVENTORY_OP.transferSent]: { kind: 'goodsSent', read: transfersSent },
-  [INVENTORY_OP.transferReceived]: { kind: 'goodsArrived', read: transfersArrived },
   [INVENTORY_OP.stockRequested]: { kind: 'goodsAsked', read: requestsReached },
   [INVENTORY_OP.stockRequestDeclined]: { kind: 'goodsDeclined', read: requestsReached },
-  [PURCHASING_OP.orderReceived]: { kind: 'orderArrived', read: deliveriesReached },
 };
 
 /** Whether any of these changes may tell someone, without reading anything. */

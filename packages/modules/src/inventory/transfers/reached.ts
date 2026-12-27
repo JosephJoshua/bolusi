@@ -1,5 +1,5 @@
-// Goods between stores that reached someone (shared/reached.ts): a Kiriman on its way here, one
-// that came in at the other store, and a Permintaan barang asked of this store or declined.
+// Goods between stores that reached someone (shared/reached.ts): a Kiriman on its way here, and
+// a Permintaan barang asked of this store or declined.
 import type { QueryContext, QueryPage, ReadonlyProjectionDb } from '@bolusi/core';
 import { z } from 'zod';
 
@@ -52,37 +52,6 @@ export async function transfersSent(
       by: state.sentBy,
       at: state.sentAt,
     }));
-}
-
-/** Arrivals the other store counted in, for whoever sent the Kiriman. */
-export async function transfersArrived(
-  db: Db,
-  tenantId: string,
-  pick: ReachedPick,
-): Promise<Reached[]> {
-  if (NAMES_NONE(pick)) return [];
-  const query = db
-    .selectFrom('inventoryTransferArrivals as a')
-    .innerJoin('inventoryTransfers as t', 't.id', 'a.transferId')
-    .select(['t.id', 't.storeId', 't.sentBy', 'a.userId', 'a.at'])
-    .where('a.tenantId', '=', tenantId)
-    .where('a.voidedAt', 'is', null)
-    // Broken pieces an owner's decision charged came in no second time.
-    .where('a.settlementId', 'is', null);
-  const rows = await (
-    'ids' in pick
-      ? query.where('a.id', 'in', pick.ids)
-      : query.where('t.storeId', '=', pick.storeId).where('a.at', '>=', pick.since)
-  ).execute();
-  return rows.map((row) => ({
-    kind: 'goodsArrived',
-    id: row.id,
-    storeId: row.storeId,
-    userId: row.sentBy,
-    permission: INVENTORY_PERMISSION.read,
-    by: row.userId,
-    at: Number(row.at),
-  }));
 }
 
 /** Permintaan barang waiting for this store's answer, and those the store asked declined. */
@@ -158,7 +127,6 @@ export const goodsReachedQuery = {
     const pick = { storeId: qctx.storeId ?? '', since };
     const news = [
       ...(await transfersSent(db, tenantId, pick)),
-      ...(await transfersArrived(db, tenantId, pick)),
       ...(await requestsReached(db, tenantId, pick)),
     ];
     return { rows: news.filter((one) => one.at >= since), nextCursor: null };

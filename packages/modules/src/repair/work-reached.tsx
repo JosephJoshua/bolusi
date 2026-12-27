@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
-import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { useLiveQuery, type LiveSource } from '../screen-kit/index.js';
 import { reaches, type Reached } from '../shared/reached.js';
 import { REPAIR_PERMISSION } from './constants.js';
@@ -12,9 +11,7 @@ import type { RepairRuntime } from './runtime.js';
 /** Older than this it is no news: a PC opened after a holiday does not tell of last week. */
 const NEWS_MS = 3 * 24 * 60 * 60_000;
 
-/** A store that changes its bill after giving a phone back writes the giving back again. */
-const idOf = (news: Reached): string =>
-  news.kind === 'phoneDone' ? `${news.kind}:${news.id}` : `${news.kind}:${news.id}:${news.at}`;
+const idOf = (news: Reached): string => `${news.kind}:${news.id}:${news.at}`;
 
 export interface WorkReached {
   /** How many times something reached them since they signed in: it only grows. */
@@ -50,7 +47,7 @@ export function useWorkReached(
     runtime,
     async () => {
       const since = now() - NEWS_MS;
-      const { inventory, purchasing } = runtime;
+      const { inventory } = runtime;
       const none = { rows: [] as readonly Reached[] };
       const pages = await Promise.all([
         runtime.hasPermission(REPAIR_PERMISSION.read)
@@ -59,12 +56,9 @@ export function useWorkReached(
         inventory?.hasPermission(INVENTORY_PERMISSION.read) === true
           ? inventory.query('goodsReached', { since })
           : none,
-        purchasing?.hasPermission(PURCHASING_PERMISSION.buy) === true
-          ? purchasing.query('deliveriesReached', { since })
-          : none,
       ]);
       const holds = (permission: string): boolean =>
-        [runtime, inventory, purchasing].some((one) => one?.hasPermission(permission) === true);
+        [runtime, inventory].some((one) => one?.hasPermission(permission) === true);
       return pages
         .flatMap((page) => page.rows)
         .filter((news) => reaches(news, { userId, hasPermission: holds }));

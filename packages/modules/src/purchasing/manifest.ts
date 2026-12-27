@@ -153,7 +153,6 @@ import {
 } from './queries.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
-import { deliveriesReachedQuery } from './reached.js';
 
 export const PURCHASING_PERMISSIONS = {
   [PURCHASING_PERMISSION.buy]: {
@@ -324,7 +323,6 @@ export const purchasingModuleManifest = {
   queries: {
     listSuppliers: listSuppliersQuery,
     listOrders: listOrdersQuery,
-    deliveriesReached: deliveriesReachedQuery,
     getOrder: getOrderQuery,
     orderCosts: orderCostsQuery,
     orderItems: orderItemsQuery,

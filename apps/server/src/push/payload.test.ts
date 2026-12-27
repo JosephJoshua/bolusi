@@ -248,7 +248,6 @@ const PLACED: Record<Exclude<(typeof PUSH_CATEGORIES)[number], 'sync'>, Composed
   part: composePart(REQUEST_ID, STORE_ID, 'id'),
   price: composePrice(REQUEST_ID, STORE_ID, 'id'),
   work: composeReached({ kind: 'assigned', id: REQUEST_ID, storeId: STORE_ID }, 'id'),
-  goods: composeReached({ kind: 'goodsSent', id: REQUEST_ID, storeId: STORE_ID }, 'id'),
   order: composeOrder(REQUEST_ID, STORE_ID, 'ordered', 'id'),
   booking: composeBooking(REQUEST_ID, STORE_ID, 'id'),
   reorder: composeReorder(STORE_ID, 'id'),

@@ -2657,18 +2657,20 @@ Settled while rechecking Kas; these keep the count rules above honest when devic
 
 Joseph chose all the missing device and printing features of the audit; this is the first.
 
-- **A phone or browser is notified, and Windows says so on the counter PC, when work reaches
-  someone.** Each kind tells only the one it is for:
+- **A phone or browser is notified, and Windows says so on the counter PC, when someone has
+  something to do.** Each kind tells only the one it is for:
   - a servisan given by a colleague: its technician;
-  - a servisan repaired, or one that cannot be: whoever took the phone in;
-  - a phone another store sent for repair: whoever takes phones in there; given back: its sender;
-  - a Kiriman: whoever counts goods in at that store; once counted in: its sender;
-  - a Permintaan barang: whoever sends goods at the store asked; declined: whoever asked;
-  - a supplier order counted in: whoever ordered it.
+  - a servisan repaired, or one that cannot be: whoever took the phone in, to call the customer;
+  - a phone another store sent for repair: whoever takes phones in there;
+  - a Kiriman: whoever counts goods in at that store;
+  - a Permintaan barang: whoever sends goods at the store asked; declined: whoever asked.
+- **Nothing is sent that asks nothing of the reader** (owner, 2026-12-27, on clutter): no
+  notification for goods another store counted in, a supplier order received or a phone on its way
+  back. Those stay in their lists.
 - Nobody is told of their own work, of what they may not do in that store, or of what no longer
   holds by the time the change syncs. A shared device tells only whoever is signed in on it.
 - The words name no customer, amount or number. A tap opens the record, at its store.
-- "Servisan untuk Anda" and "Kiriman dan barang datang" can be turned off on their own.
+- One line in Pengaturan, "Pekerjaan untuk Anda", turns them all off.
 
 ## Open product choices
 

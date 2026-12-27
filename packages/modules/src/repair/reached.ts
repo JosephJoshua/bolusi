@@ -108,7 +108,7 @@ export async function ticketsReached(
   });
 }
 
-/** Phones another store sent here to repair, and those it gave back to the store that sent them. */
+/** Phones another store sent here to repair, not taken in yet. */
 export async function phonesReached(
   db: Db,
   tenantId: string,
@@ -117,55 +117,32 @@ export async function phonesReached(
   if ('ids' in pick && pick.ids.length === 0) return [];
   let query = db
     .selectFrom('repairStoreJobs')
-    .select([
-      'id',
-      'storeId',
-      'toStoreId',
-      'ticketId',
-      'sentBy',
-      'sentAt',
-      'takenAt',
-      'returnedBy',
-      'returnedAt',
-    ])
+    .select(['id', 'toStoreId', 'sentBy', 'sentAt'])
     .where('tenantId', '=', tenantId)
     .where('sentAt', 'is not', null)
+    .where('takenAt', 'is', null)
+    .where('returnedAt', 'is', null)
     .where('closedAt', 'is', null)
     .where('lostAt', 'is', null);
-  if ('ids' in pick) query = query.where('id', 'in', pick.ids);
-  else {
-    const { storeId } = pick;
-    query = query.where((eb) =>
-      eb.or([eb('storeId', '=', storeId), eb('toStoreId', '=', storeId)]),
-    );
-  }
-  const since = 'ids' in pick ? 0 : pick.since;
-  return (await query.execute()).flatMap((job): Reached[] => {
-    if (job.sentBy === null || job.ticketId === null) return [];
-    const news: Reached[] = [];
-    if (job.returnedAt !== null && job.returnedBy !== null) {
-      news.push({
-        kind: 'phoneDone',
-        id: job.ticketId,
-        storeId: job.storeId,
-        userId: job.sentBy,
-        permission: REPAIR_PERMISSION.read,
-        by: job.returnedBy,
-        at: Number(job.returnedAt),
-      });
-    } else if (job.takenAt === null) {
-      news.push({
-        kind: 'phoneSent',
-        id: job.id,
-        storeId: job.toStoreId,
-        userId: null,
-        permission: REPAIR_PERMISSION.intake,
-        by: job.sentBy,
-        at: Number(job.sentAt),
-      });
-    }
-    return news.filter((one) => one.at >= since && ('ids' in pick || one.storeId === pick.storeId));
-  });
+  query =
+    'ids' in pick
+      ? query.where('id', 'in', pick.ids)
+      : query.where('toStoreId', '=', pick.storeId).where('sentAt', '>=', pick.since);
+  return (await query.execute()).flatMap((job): Reached[] =>
+    job.sentBy === null
+      ? []
+      : [
+          {
+            kind: 'phoneSent',
+            id: job.id,
+            storeId: job.toStoreId,
+            userId: null,
+            permission: REPAIR_PERMISSION.intake,
+            by: job.sentBy,
+            at: Number(job.sentAt),
+          },
+        ],
+  );
 }
 
 export const workReachedInput = z.object({ since: z.number().int() }).strict();

@@ -70,7 +70,6 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     for (const [route, key] of [
       ['transfers', 'transferId'],
       ['stockRequests', 'requestId'],
-      ['supplierOrders', 'orderId'],
     ] as const) {
       expect(opens(route, { [key]: DEVICE_ID })).toMatchObject({
         goods: { [key]: DEVICE_ID },
