@@ -148,6 +148,7 @@ import { paidElsewhereMigration } from './152-paid-elsewhere.js';
 import { payChangesMigration } from './153-pay-changes.js';
 import { repairCustomerNotesMigration } from './154-repair-customer-notes.js';
 import { countShiftMigration } from './155-count-shift.js';
+import { opnameSheetPhotosMigration } from './156-opname-sheet-photos.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -300,6 +301,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   payChangesMigration,
   repairCustomerNotesMigration,
   countShiftMigration,
+  opnameSheetPhotosMigration,
 ];
 
 export interface RunMigrationsOptions {

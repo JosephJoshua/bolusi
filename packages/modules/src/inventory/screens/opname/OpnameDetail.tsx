@@ -23,16 +23,20 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import type { ThumbnailLoader } from '../../../screen-kit/index.js';
 import { ActionErrorBanner, QueryView, Section } from '../../../screen-kit/screens/views.js';
 import type { ScreenChrome } from '../../../screen-kit/screens/views.js';
+import { PaperViewer } from '../../../screen-kit/screens/paper-viewer.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti, type InventoryKey } from '../../i18n.js';
 import { submitQuestion, useApplyOpname, useSubmitOpname } from '../../opname/actions.js';
 import type { OpnameReview, OpnameRow, OpnameSheetLine } from '../../opname/queries.js';
-import { opnameProgressText, opnameScopeText } from '../../opname/view.js';
+import { opnameProgressText, opnameScopeText, sheetPhotoText } from '../../opname/view.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
 import type { OpnameApproval } from '../../opname/approval-state.js';
 import { opnameStageChip, readApprovals, refusedApprovalText } from '../../opname/approval.js';
+
+const NO_PHOTO: ThumbnailLoader = () => Promise.resolve({ kind: 'unavailable' });
 
 export interface OpnameDetailProps {
   readonly opnameId: string;
@@ -117,6 +121,7 @@ export function OpnameDetail({
         : opname.stage === 'submitted' && approves
           ? 'approve'
           : null;
+  const [viewing, setViewing] = useState(false);
   const [applied, setApplied] = useState(false);
   const apply = useApplyOpname(opname, () => setApplied(true));
   const shownNotice: InventoryKey | null = submitted
@@ -192,7 +197,23 @@ export function OpnameDetail({
         )
       }
       overlay={
-        confirmSubmit && opname !== undefined && question !== null ? (
+        viewing && loaded?.review != null ? (
+          <PaperViewer
+            load={runtime.loadPhoto ?? NO_PHOTO}
+            pages={loaded.review.sheetPhotos.map((photo) => ({
+              ...photo,
+              label: sheetPhotoText(photo),
+            }))}
+            index={0}
+            position={(number, pages) => ti('inventory.opname.scan.pageOf', { number, pages })}
+            words={{
+              unavailable: ti('inventory.opname.scan.photoUnavailable'),
+              mismatch: ti('inventory.opname.scan.photoMismatch'),
+            }}
+            onClose={() => setViewing(false)}
+            testID={`${testID}.sheetPhotos.viewer`}
+          />
+        ) : confirmSubmit && opname !== undefined && question !== null ? (
           <ConfirmSheet
             title={ti('inventory.opname.submit.title')}
             message={question.message}
@@ -330,6 +351,16 @@ export function OpnameDetail({
                 testID={`${testID}.review`}
               />
             ) : null}
+            {review === null || review.sheetPhotos.length === 0 ? null : (
+              <ListRow
+                primaryText={ti('inventory.opname.detail.seeSheetPhotos')}
+                secondaryText={ti('inventory.opname.detail.sheetPhotosCount', {
+                  count: review.sheetPhotos.length,
+                })}
+                onPress={() => setViewing(true)}
+                testID={`${testID}.sheetPhotos`}
+              />
+            )}
             {counting && counts && canPrint ? (
               <ListRow
                 primaryText={ti('inventory.opname.paper.print')}

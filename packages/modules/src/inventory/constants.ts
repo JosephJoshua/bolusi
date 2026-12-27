@@ -98,6 +98,7 @@ export const INVENTORY_TABLE = {
   opnameRecounts: 'inventory_opname_recounts',
   opnameSheets: 'inventory_opname_sheets',
   opnameCounts: 'inventory_opname_counts',
+  opnameSheetPhotos: 'inventory_opname_sheet_photos',
   minimums: 'inventory_minimums',
   arrivalDays: 'inventory_arrival_days',
   orderEvery: 'inventory_order_every',
@@ -180,6 +181,8 @@ export const INVENTORY_OP = {
   opnameStarted: 'inventory.opname_started',
   opnameSheetPrinted: 'inventory.opname_sheet_printed',
   opnameCounted: 'inventory.opname_counted',
+  /** The filled paper sheet its counts were read from, kept with the opname. */
+  opnameSheetPhotographed: 'inventory.opname_sheet_photographed',
   opnameSubmitted: 'inventory.opname_submitted',
   opnameRecountAsked: 'inventory.opname_recount_asked',
   opnameApproved: 'inventory.opname_approved',

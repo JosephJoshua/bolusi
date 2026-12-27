@@ -5,7 +5,7 @@
 import { z } from 'zod';
 
 import type { OperationDeclaration } from '@bolusi/core';
-import { zUuidV7 } from '@bolusi/schemas';
+import { zMediaRef, zUuidV7 } from '@bolusi/schemas';
 
 import { zOptionalPayloadText } from '../../shared/optional-text.js';
 import {
@@ -24,6 +24,7 @@ import {
   opnameCountedApplier,
   opnameRecountAskedApplier,
   opnameRejectedApplier,
+  opnameSheetPhotographedApplier,
   opnameSheetPrintedApplier,
   opnameStartedApplier,
   opnameStockAdjustedApplier,
@@ -34,6 +35,7 @@ import {
   opnameCountedRule,
   opnameRecountAskedRule,
   opnameRejectedRule,
+  opnameSheetPhotographedRule,
   opnameSheetPrintedRule,
   opnameStartedRule,
   opnameStockAdjustedRule,
@@ -65,6 +67,10 @@ export const opnameStartedPayload = z
   .strict();
 
 export const opnameSheetPrintedPayload = z.object({ opnameId: zUuidV7 }).strict();
+
+export const opnameSheetPhotographedPayload = z
+  .object({ opnameId: zUuidV7, photo: zMediaRef })
+  .strict();
 
 export const opnameCountedPayload = z
   .object({
@@ -162,6 +168,16 @@ export const OPNAME_OPERATIONS: Readonly<Record<string, OperationDeclaration<Inv
       permission: P.count,
       read: P.read,
       entityType: INVENTORY_OPNAME_COUNT_ENTITY,
+    },
+    [INVENTORY_OP.opnameSheetPhotographed]: {
+      schemaVersion: 1,
+      payload: opnameSheetPhotographedPayload,
+      reversal: 'Not reversible: the photo is evidence of what was counted and is never removed.',
+      apply: opnameSheetPhotographedApplier,
+      rule: opnameSheetPhotographedRule,
+      permission: P.count,
+      read: P.read,
+      entityType: INVENTORY_OPNAME_SHEET_ENTITY,
     },
     [INVENTORY_OP.opnameSubmitted]: {
       schemaVersion: 1,

@@ -302,7 +302,7 @@ export function OrderDialog({
       </TaskDialog>
       {readingNota ? (
         <NotaOrderDialog
-          supplierId={draft.supplierId}
+          order={draft}
           onClose={() => setReadingNota(false)}
           onDone={(read) => {
             setReadingNota(false);

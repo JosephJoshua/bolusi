@@ -1131,6 +1131,12 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: id(0x802),
         payload: { opnameId: first },
       },
+      {
+        type: 'inventory.opname_sheet_photographed',
+        entityType: 'inventory_opname_sheet',
+        entityId: id(0x802),
+        payload: { opnameId: first, photo: photo(31) },
+      },
       counted(1, 4),
       onOpname('inventory.opname_submitted', {}),
       onOpname('inventory.opname_recount_asked', {

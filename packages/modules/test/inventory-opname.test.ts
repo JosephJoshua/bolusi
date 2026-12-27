@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { OPNAME_OPERATIONS } from '../src/inventory/opname/operations.js';
 import type { OpnameReview, OpnameSheet } from '../src/inventory/opname/queries.js';
 import {
   foldOpnameLines,
@@ -315,6 +316,79 @@ describe('stock opname', () => {
       h.checkRule(forged),
       'VALIDATION_FAILED',
       'inventory.refusal.countedAtWrong',
+    );
+  });
+
+  test('the photo of a filled sheet stays with its opname, for whoever checks it', async () => {
+    const h = await harness(8111);
+    const lcd = await addItem(h, 'LCD Oppo A17', 5);
+    const { opnameId } = await start(h);
+    const { sheetId } = (await h.runInventory('printOpnameSheet', { opnameId }, h.managerId)) as {
+      sheetId: string;
+    };
+    const photo = {
+      mediaId: '01920000-0000-7000-8000-00000000f070',
+      sha256: 'a'.repeat(64),
+      mime: 'image/jpeg',
+      type: 'image',
+      sizeBytes: 50_000,
+      capturedAt: 1_726_000_000_000,
+      location: null,
+      userId: h.managerId,
+      deviceId: '01920000-0000-7000-8000-00000000d070',
+    };
+    const counts = [{ itemId: lcd, counted: 5 }];
+    // A photo is of a sheet, and of one printed for this opname.
+    await expectRefused(
+      h.runInventory(
+        'countOpname',
+        { opnameId, sheetId: null, counts, photos: [photo] },
+        h.managerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await h.runInventory(
+      'countOpname',
+      { opnameId, sheetId, counts, photos: [photo] },
+      h.managerId,
+    );
+    // Saved again after a save that stopped halfway, it is kept once.
+    await h.runInventory(
+      'countOpname',
+      { opnameId, sheetId, counts, photos: [photo] },
+      h.managerId,
+    );
+    // Another person, or another picture, never takes its place.
+    for (const [changed, by] of [
+      [{ ...photo, sha256: 'b'.repeat(64) }, h.managerId],
+      [{ ...photo, userId: h.storeOwnerId }, h.storeOwnerId],
+    ] as const) {
+      await expectRefused(
+        h.runInventory('countOpname', { opnameId, sheetId, counts, photos: [changed] }, by),
+        'VALIDATION_FAILED',
+      );
+    }
+    const kept = (await review(h, opnameId)).sheetPhotos;
+    expect(kept).toMatchObject([
+      {
+        mediaId: photo.mediaId,
+        ref: { kind: 'signed', sha256: photo.sha256 },
+        takenAt: photo.capturedAt,
+      },
+    ]);
+    // The person asked to count again reads the sheet blind: nothing there says a photo exists.
+    expect(JSON.stringify(await sheet(h, opnameId))).not.toContain(photo.mediaId);
+    await h.runInventory('rejectOpname', { opnameId, note: null }, h.managerId);
+    const next = await start(h);
+    const op = (await h.ownOps()).find(
+      (one) => one.type === 'inventory.opname_sheet_photographed',
+    )!;
+    const rule = OPNAME_OPERATIONS['inventory.opname_sheet_photographed']!.rule!;
+    await expectRefused(
+      Promise.resolve().then(() =>
+        rule({ ...op, payload: { ...op.payload, opnameId: next.opnameId } }, { db: h.db } as never),
+      ),
+      'ENTITY_NOT_FOUND',
     );
   });
 

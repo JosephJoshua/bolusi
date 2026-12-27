@@ -259,7 +259,7 @@ export function PhotoViewer({
             if (event.key === 'ArrowLeft') go(-1);
             if (event.key === 'ArrowRight') go(1);
           }}
-          className="fixed inset-0 z-50 flex flex-col text-white focus:outline-none data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out"
+          className="fixed inset-0 z-50 flex flex-col bg-neutral-950 text-white focus:outline-none data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out"
           data-testid="photoViewer"
         >
           {photo === undefined || index === null ? null : (
@@ -271,7 +271,9 @@ export function PhotoViewer({
                   </RadixDialog.Title>
                   <p className="text-small text-white/70">
                     {photo.group}
-                    {photos.length === 1 ? '' : ` · ${labels.position(index + 1, photos.length)}`}
+                    {photos.length === 1
+                      ? ''
+                      : `${photo.group === '' ? '' : ' · '}${labels.position(index + 1, photos.length)}`}
                   </p>
                 </div>
                 {notice === null ? null : (

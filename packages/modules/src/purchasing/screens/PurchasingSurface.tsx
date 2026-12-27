@@ -1072,7 +1072,7 @@ export function PurchasingSurface({
         return (
           <NotaOrderStep
             chrome={chrome}
-            supplierId={draft.supplierId}
+            order={draft}
             onDone={(nota) => {
               setDraft((now) => fillOrderFromNota(now, nota));
               setView({ kind: 'form' });

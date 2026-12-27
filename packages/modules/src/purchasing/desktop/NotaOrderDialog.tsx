@@ -2,11 +2,13 @@
 // them, and each line shows the part it was matched to, changed or left out right there. The rules
 // live in `useNotaOrderFill`, the same as the phone's.
 import { t } from '@bolusi/i18n';
+import type { ThumbnailRef } from '@bolusi/schemas';
 import { Button, Dialog, IconButton, SearchField, Spinner } from '@bolusi/ui-web';
 import { Camera, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { useSettledValue } from '../../screen-kit/index.js';
+import { PaperStrip } from '../../screen-kit/desktop/index.js';
+import { useSettledValue, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { tp } from '../i18n.js';
 import {
   notaOrderApplyLabel,
@@ -17,41 +19,48 @@ import {
   notaOrderSkippedNote,
   notaOrderStatus,
   useNotaOrderFill,
+  type NotaOrderDraft,
   type NotaOrderResult,
 } from '../nota-order-fill.js';
 import { useNotaPartSearch } from '../nota-sources.js';
+import { usePurchasingRuntime } from '../runtime.js';
 import type { NotaOrderItem, NotaOrderLine } from '../nota-order.js';
+import { NotaPhotos } from './NotaPhotos.js';
 import { useRemovePage } from './remove-page.js';
 import { RepeatNotice, useRepeatAsk } from './repeat-page.js';
 
+const NO_PHOTO: ThumbnailLoader = () => Promise.resolve({ kind: 'unavailable' });
+
 export function NotaOrderDialog({
-  supplierId,
+  order,
   onClose,
   onDone,
   testId = 'purchasing.desk.notaOrder',
 }: {
-  /** The order's supplier, when it already has one. */
-  readonly supplierId: string | null;
+  /** The order being written, with the pages it has already. */
+  readonly order: NotaOrderDraft;
   readonly onClose: () => void;
   /** The checked lines and the pages, for the order being written. */
   readonly onDone: (nota: NotaOrderResult) => void;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
-  const fill = useNotaOrderFill(supplierId);
+  const fill = useNotaOrderFill(order);
+  const load = usePurchasingRuntime().loadPhoto ?? NO_PHOTO;
+  const [viewing, setViewing] = useState<number | null>(null);
   const [changing, setChanging] = useState<string | null>(null);
   const status = notaOrderStatus(fill);
   const skipped = notaOrderSkippedNote(fill);
   const removal = useRemovePage(fill.remove, testId);
   const filling = useRepeatAsk(fill.repeat, 'order', () => onDone(fill.result()), testId);
   // The dialog is for a photo: the camera opens at once, and the dialog waits behind it.
-  const opened = useRef(false);
+  const opened = useRef((order.notaPhotos?.length ?? 0) > 0);
   const { take } = fill;
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
     take();
   }, [take]);
-  const none = fill.pages.length === 0;
+  const { none } = fill;
   return (
     <Dialog
       open
@@ -59,11 +68,11 @@ export function NotaOrderDialog({
       title={tp('purchasing.notaOrder.title')}
       closeLabel={t('core.action.close')}
       size="lg"
-      unsaved={!none}
+      unsaved={fill.changed}
       note={
         none || skipped === null
           ? null
-          : { text: skipped, tone: 'warning', testId: `${testId}.skipped` }
+          : { text: skipped, tone: fill.byHand ? 'muted' : 'warning', testId: `${testId}.skipped` }
       }
       footer={
         <>
@@ -87,7 +96,7 @@ export function NotaOrderDialog({
             <Button
               label={notaOrderApplyLabel(fill)}
               variant="primary"
-              disabled={fill.ready === 0 || fill.busy}
+              disabled={(fill.ready === 0 && !fill.byHand) || fill.busy}
               onClick={filling.go}
               data-testid={`${testId}.apply`}
             />
@@ -99,6 +108,9 @@ export function NotaOrderDialog({
       <div className="flex flex-col gap-3">
         {removal.dialog}
         {filling.dialog}
+        {viewing === null ? null : (
+          <NotaPhotos pages={fill.pages} start={viewing} onClose={() => setViewing(null)} />
+        )}
         {none ? (
           <p className="text-body text-text-muted" data-testid={`${testId}.start`}>
             {tp('purchasing.notaOrder.start')}
@@ -111,7 +123,7 @@ export function NotaOrderDialog({
                 className="inline-flex items-center gap-1 rounded-sm border border-border py-0.5 pl-3 pr-0.5 text-body text-text"
                 data-testid={`${testId}.page.${String(i + 1)}`}
               >
-                {page.stage === 'reading' ? <Spinner size={14} /> : null}
+                {page.stage === 'reading' && page.unsent !== true ? <Spinner size={14} /> : null}
                 {tp('purchasing.notaOrder.page', { number: i + 1 })}
                 <IconButton
                   icon={X}
@@ -170,6 +182,9 @@ export function NotaOrderDialog({
                 <NotaLine
                   key={line.key}
                   line={line}
+                  page={fill.pages[line.page]?.ref ?? null}
+                  load={load}
+                  onOpenPage={() => setViewing(line.page)}
                   changing={changing === line.key}
                   onChange={() => setChanging(changing === line.key ? null : line.key)}
                   onPicked={(item) => {
@@ -189,12 +204,19 @@ export function NotaOrderDialog({
 
 function NotaLine({
   line,
+  page,
+  load,
+  onOpenPage,
   changing,
   onChange,
   onPicked,
   testId,
 }: {
   readonly line: NotaOrderLine;
+  /** The photo it was read from. */
+  readonly page: ThumbnailRef | null;
+  readonly load: ThumbnailLoader;
+  readonly onOpenPage: () => void;
   readonly changing: boolean;
   readonly onChange: () => void;
   readonly onPicked: (item: NotaOrderItem | null) => void;
@@ -232,6 +254,16 @@ function NotaLine({
           data-testid={`${testId}.change`}
         />
       </div>
+      {(why === null && !changing) || page === null || line.top === null ? null : (
+        <PaperStrip
+          load={load}
+          page={page}
+          top={line.top}
+          label={tp('purchasing.receive.nota.onPage', { number: line.page + 1 })}
+          onOpen={onOpenPage}
+          testId={`${testId}.strip`}
+        />
+      )}
       {changing ? <LinePicker line={line} onPicked={onPicked} testId={`${testId}.pick`} /> : null}
     </li>
   );
@@ -247,6 +279,11 @@ function LinePicker({
   readonly onPicked: (item: NotaOrderItem | null) => void;
   readonly testId: string;
 }): React.JSX.Element {
+  const list = useRef<HTMLDivElement>(null);
+  // The parts to choose from open below the line, past the window's end for one near it.
+  useEffect(() => {
+    list.current?.scrollIntoView?.({ block: 'nearest' });
+  }, []);
   const search = useNotaPartSearch();
   const [text, setText] = useState(line.text);
   const settled = useSettledValue(text.trim());
@@ -266,7 +303,11 @@ function LinePicker({
     };
   }, [search, settled]);
   return (
-    <div className="flex flex-col gap-2 rounded-md bg-surface-alt p-3" data-testid={testId}>
+    <div
+      ref={list}
+      className="flex flex-col gap-2 rounded-md bg-surface-alt p-3"
+      data-testid={testId}
+    >
       <SearchField
         value={text}
         onChange={setText}

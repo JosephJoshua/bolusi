@@ -3,6 +3,8 @@
 import type { NotaLine, ReadNotaRes } from '@bolusi/schemas';
 import { describe, expect, test } from 'vitest';
 
+import { fillOrderFromNota, type NotaOrderResult } from '../src/purchasing/nota-order-fill.js';
+import { EMPTY_ORDER, type OrderDraft } from '../src/purchasing/order-form.js';
 import { notaWord } from '../src/purchasing/nota-match.js';
 import {
   chooseNotaOrderItem,
@@ -209,5 +211,85 @@ describe('the supplier a nota names', () => {
   test('is none when the nota prints no name, or none on the list fits', () => {
     expect(notaSupplier([page([])], suppliers)).toBeNull();
     expect(notaSupplier([page([], 'Toko Abadi')], suppliers)).toBeNull();
+  });
+});
+
+describe('an order filled from its nota again', () => {
+  const drafted = (itemId: string, qty: number) => ({
+    itemId,
+    name: itemId,
+    qty,
+    pack: null,
+    inPacks: false,
+  });
+  /** What the review ends with: each page's parts, and the pages it could read. */
+  const nota = (
+    pages: Readonly<Record<string, readonly (readonly [itemId: string, qty: number])[]>>,
+    read = Object.keys(pages),
+  ): NotaOrderResult => {
+    const said = read.flatMap((id) => pages[id]!.map(([itemId, qty]) => ({ id, itemId, qty })));
+    const items = [...new Set(said.map((one) => one.itemId))].map((itemId) => {
+      const own = said.filter((one) => one.itemId === itemId);
+      return {
+        itemId,
+        qty: own.reduce((sum, one) => sum + one.qty, 0),
+        pages: own.map((one) => one.id),
+      };
+    });
+    return {
+      supplierId: null,
+      lines: items.map((item) => drafted(item.itemId, item.qty)),
+      photos: Object.keys(pages).map((mediaId) => ({ mediaId })),
+      words: [],
+      texts: [],
+      read,
+      fill: { picks: [], items },
+    } as unknown as NotaOrderResult;
+  };
+  const parts = (draft: OrderDraft) => draft.lines.map((one) => [one.itemId, one.qty]);
+  const one = { p1: [['lcd', 2] as const, ['bat', 3] as const] };
+
+  test('what the person took off or changed stays so', () => {
+    const first = fillOrderFromNota(EMPTY_ORDER, nota(one));
+    const edited = { ...first, lines: [drafted('lcd', 5)] };
+    const again = fillOrderFromNota(
+      edited,
+      nota({
+        ...one,
+        p2: [
+          ['lcd', 4],
+          ['cam', 1],
+        ],
+      }),
+    );
+    expect(parts(again)).toEqual([
+      ['lcd', 5],
+      ['cam', 1],
+    ]);
+  });
+
+  test('a part another page names too is counted from both', () => {
+    const first = fillOrderFromNota(EMPTY_ORDER, nota(one));
+    expect(parts(fillOrderFromNota(first, nota({ ...one, p2: [['lcd', 4]] })))).toEqual([
+      ['lcd', 6],
+      ['bat', 3],
+    ]);
+  });
+
+  test('a page taken away takes its parts, never one the person typed or a page not read now', () => {
+    const typed = { ...EMPTY_ORDER, lines: [drafted('bat', 1)] };
+    const first = fillOrderFromNota(typed, nota({ ...one, p2: [['cam', 1]] }));
+    expect(parts(first)).toEqual([
+      ['bat', 1],
+      ['lcd', 2],
+      ['cam', 1],
+    ]);
+    const unread = fillOrderFromNota(first, nota({ ...one, p2: [['cam', 1]] }, []));
+    expect(parts(unread)).toEqual(parts(first));
+    expect(parts(fillOrderFromNota(unread, nota({ p2: [['cam', 1]] })))).toEqual([
+      ['bat', 1],
+      ['cam', 1],
+    ]);
+    expect(parts(fillOrderFromNota(unread, nota({})))).toEqual([['bat', 1]]);
   });
 });

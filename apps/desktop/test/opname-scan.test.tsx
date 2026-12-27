@@ -81,13 +81,15 @@ async function open(result: ReadCountSheetRes, lines: Lines) {
   );
   const { rerender } = render(window(lines));
   await screen.findByTestId(`${ROW}.1`);
+  const saved = async (): Promise<{ readonly counts: unknown; readonly photos: unknown }> => {
+    fireEvent.click(byTestId('inventory.desk.scan.submit'));
+    await waitFor(() => expect(run).toHaveBeenCalledOnce());
+    return run.mock.calls[0]![1] as { counts: unknown; photos: unknown };
+  };
   return {
     change: (now: Lines) => rerender(window(now)),
-    save: async (): Promise<unknown> => {
-      fireEvent.click(byTestId('inventory.desk.scan.submit'));
-      await waitFor(() => expect(run).toHaveBeenCalledOnce());
-      return (run.mock.calls[0]![1] as { counts: unknown }).counts;
-    },
+    saved,
+    save: async (): Promise<unknown> => (await saved()).counts,
   };
 }
 
@@ -149,4 +151,9 @@ it('a settled row stays on its part when the opname gets another one meanwhile',
   fireEvent.click(byTestId(`${ROW}.1.confirm`));
   change([part('ip11', 'LCD iPhone 11'), part('pro', 'LCD iPhone 11 Pro')]);
   expect(await save()).toEqual([{ itemId: 'pro', counted: 2, rusak: false }]);
+});
+
+it('the photo goes with the counts it was read for, as one save', async () => {
+  const { saved } = await open(read(['LCD iPhone 11', 2, true]), [part('ip11', 'LCD iPhone 11')]);
+  expect((await saved()).photos).toMatchObject([{ mediaId: 'm' }]);
 });

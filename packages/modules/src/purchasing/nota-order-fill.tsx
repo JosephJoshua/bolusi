@@ -27,7 +27,7 @@ import {
   type NotaOrderLine,
 } from './nota-order.js';
 import { useNotaSources } from './nota-sources.js';
-import type { DraftLine, OrderDraft } from './order-form.js';
+import type { DraftLine, NotaFill, NotaFilled, NotaPick, OrderDraft } from './order-form.js';
 import type { SupplierRow } from './queries.js';
 import {
   notaEmptyText,
@@ -47,6 +47,11 @@ export interface NotaOrderResult {
   readonly photos: readonly MediaRef[];
   /** The lines the person matched to a part by hand: kept as the supplier's words for it. */
   readonly words: readonly { readonly itemId: string; readonly text: string }[];
+  readonly fill: NotaFill;
+  /** Every line read, by its words. */
+  readonly texts: readonly string[];
+  /** The pages read (media ids): only these say what is on them. */
+  readonly read: readonly string[];
 }
 
 export interface NotaOrderFill {
@@ -72,6 +77,15 @@ export interface NotaOrderFill {
   readonly ready: number;
   /** The nota's lines that stay out: no part found, or left out. */
   readonly skipped: number;
+  /**
+   * Nothing of the pages can go on the order now (no connection, nothing read, every line left out
+   * or every page taken away): the order is typed by hand, with the pages there are kept on it.
+   */
+  readonly byHand: boolean;
+  /** No page is here, and the order had none: taking one is the step. */
+  readonly none: boolean;
+  /** Something changed since the order was last filled from the nota. */
+  readonly changed: boolean;
   readonly result: () => NotaOrderResult;
 }
 
@@ -86,25 +100,32 @@ export function useNotaOrderOffered(): boolean {
   );
 }
 
-/**
- * `supplierId` is the order's supplier when it already has one: the nota's lines are then matched
- * by that supplier's own words first.
- */
-export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
+/** The order being written: its supplier's own words match first, and its pages are here already. */
+export type NotaOrderDraft = Pick<OrderDraft, 'supplierId' | 'notaPhotos' | 'notaFill'>;
+
+export function useNotaOrderFill(order: NotaOrderDraft): NotaOrderFill {
+  const { supplierId } = order;
+  const [kept] = useState(() => order.notaPhotos ?? []);
+  const [keptPicks] = useState(() => order.notaFill?.picks ?? []);
   const runtime = usePurchasingRuntime();
   const sources = useNotaSources();
   const runner = useActionRunner();
   const { capture } = useCapture(runner);
   const { capturePhoto, readNota } = runtime;
   const paper = usePaperPages(readNota, (result) => result.reading.lines.length === 0);
-  const photos = useRef(new Map<string, MediaRef>());
+  const photos = useRef(new Map(kept.map((photo) => [photo.mediaId, photo])));
+  const resumed = useRef(false);
+  const { add } = paper;
+  useEffect(() => {
+    if (resumed.current) return;
+    resumed.current = true;
+    for (const photo of photos.current.values()) add(photo.mediaId, { kind: 'signed', ...photo });
+  }, [add]);
   const [matched, setMatched] = useState<readonly NotaOrderLine[]>([]);
   const [matching, setMatching] = useState(false);
   const [named, setNamed] = useState<Pick<SupplierRow, 'id' | 'name'> | null>(null);
   // The person's own changes, laid again over the match when another page comes in.
-  const [picks, setPicks] = useState<
-    readonly (readonly [key: string, item: NotaOrderItem | null, bothCame: boolean])[]
-  >([]);
+  const [picks, setPicks] = useState<readonly NotaPick[]>(keptPicks);
 
   const read = paper.pages.filter((page) => page.result !== null);
   const readKey = read.map((page) => page.mediaId).join(',');
@@ -162,7 +183,13 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
   const ordered = notaOrderLines(inOrder);
   // As shown: where each line stood when it was matched, so none moves while it is changed.
   const lines = attentionFirst(matched).flatMap((first) =>
-    inOrder.filter((line) => line.key === first.key),
+    inOrder
+      .filter((line) => line.key === first.key)
+      // Matched among the pages read; shown as its place among them all.
+      .map((line) => ({
+        ...line,
+        page: paper.pages.findIndex((page) => page.mediaId === mediaOf(line)),
+      })),
   );
 
   const take = (): void => {
@@ -176,6 +203,13 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
     );
   };
 
+  const { pages } = paper;
+  // Lines never go in while a page is on its way; with none to put in, a page held up is not waited for.
+  const reading = pages.some(
+    (page) => page.stage === 'reading' && (ordered.length > 0 || page.unsent !== true),
+  );
+  const busy = matching || reading;
+  const none = pages.length === 0 && kept.length === 0;
   return {
     runner,
     pages: paper.pages,
@@ -184,12 +218,21 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
     remove: (mediaId) => {
       paper.remove(mediaId);
       photos.current.delete(mediaId);
-      setPicks((now) => now.filter(([key]) => !key.startsWith(`${mediaId}:`)));
+      setPicks((now) =>
+        now.some(([key]) => mediaOf({ key }) === mediaId)
+          ? now.filter(([key]) => mediaOf({ key }) !== mediaId)
+          : now,
+      );
     },
     again: paper.again,
     repeat: notaRepeat(paper.pages),
     lines,
-    busy: matching || paper.pages.some((page) => page.stage === 'reading'),
+    busy,
+    byHand: !busy && ordered.length === 0 && !none,
+    none,
+    changed:
+      picks !== keptPicks ||
+      pages.map((page) => page.mediaId).join() !== kept.map((photo) => photo.mediaId).join(),
     supplier: supplierId === null ? named : null,
     choose: (key, item) => {
       const bothCame = lines.some((line) => line.key === key && line.repeats);
@@ -205,6 +248,16 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
           ? [{ itemId: line.item.id, text: line.text.slice(0, MAX_NOTA_WORD) }]
           : [],
       ),
+      fill: {
+        picks,
+        items: ordered.map(({ itemId, qty }) => ({
+          itemId,
+          qty,
+          pages: [...new Set(inOrder.filter((line) => line.item?.id === itemId).map(mediaOf))],
+        })),
+      },
+      texts: lines.map((line) => line.text.slice(0, MAX_NOTA_WORD)),
+      read: read.map((page) => page.mediaId),
       photos: paper.pages.flatMap((page) => {
         const photo = photos.current.get(page.mediaId);
         return photo === undefined ? [] : [photo];
@@ -225,23 +278,55 @@ export function attentionFirst(lines: readonly NotaOrderLine[]): readonly NotaOr
     .map(({ line }) => line);
 }
 
-/** The nota's lines and pages laid into the order being written; a part already there stays. */
+/** The photo a line was read from. */
+const mediaOf = (line: Pick<NotaOrderLine, 'key'>): string => line.key.split(':')[0]!;
+
+/**
+ * The nota's lines and pages laid into the order being written. The review opened on the pages the
+ * order had, so those it ends with are all of them. A part the person typed, changed or took off
+ * stays as they left it; one still as the nota put it follows the nota, and goes with the last page
+ * that names it.
+ */
 export function fillOrderFromNota(draft: OrderDraft, nota: NotaOrderResult): OrderDraft {
-  const have = new Set(draft.lines.map((line) => line.itemId));
-  const kept = draft.notaPhotos ?? [];
-  const pages = new Set(kept.map((photo) => photo.mediaId));
+  const before = new Map((draft.notaFill?.items ?? []).map((item) => [item.itemId, item]));
+  const now = new Map(nota.lines.map((line) => [line.itemId, line]));
+  const typed = new Set(
+    draft.lines.filter((line) => !before.has(line.itemId)).map((line) => line.itemId),
+  );
+  const here = new Set(nota.photos.map((photo) => photo.mediaId));
+  // A page here that was not read this time still stands behind what it filled.
+  const stands = ({ itemId, pages }: NotaFilled): boolean =>
+    !now.has(itemId) &&
+    (pages.length === 0 || pages.some((page) => here.has(page) && !nota.read.includes(page)));
+  const lines = draft.lines.flatMap((line) => {
+    const was = before.get(line.itemId);
+    if (was === undefined || was.pages.length === 0 || stands(was)) return [line];
+    const said = now.get(line.itemId);
+    if (said === undefined) return [];
+    return !line.inPacks && line.qty === was.qty ? [{ ...line, qty: said.qty }] : [line];
+  });
+  const added = nota.lines.filter((line) => !typed.has(line.itemId) && !before.has(line.itemId));
+  const said = new Set(nota.texts);
   return {
     ...draft,
     supplierId: draft.supplierId ?? nota.supplierId,
-    lines: [...draft.lines, ...nota.lines.filter((line) => !have.has(line.itemId))].slice(
-      0,
-      MAX_ORDER_LINES,
-    ),
-    notaPhotos: [...kept, ...nota.photos.filter((photo) => !pages.has(photo.mediaId))].slice(
-      0,
-      MAX_NOTA_PAGES,
-    ),
-    notaWords: [...(draft.notaWords ?? []), ...nota.words].slice(-MAX_ORDER_LINES),
+    lines: [...lines, ...added].slice(0, MAX_ORDER_LINES),
+    notaPhotos: nota.photos.slice(0, MAX_NOTA_PAGES),
+    notaFill: {
+      picks: nota.fill.picks,
+      items: [
+        ...[...before.values()].filter(stands),
+        ...nota.fill.items.map((item) =>
+          typed.has(item.itemId) || before.get(item.itemId)?.pages.length === 0
+            ? { ...item, pages: [] }
+            : item,
+        ),
+      ],
+    },
+    notaWords: [
+      ...(draft.notaWords ?? []).filter(({ text }) => !said.has(text)),
+      ...nota.words,
+    ].slice(-MAX_ORDER_LINES),
   };
 }
 
@@ -255,6 +340,9 @@ export interface NotaOrderStatus {
 export function notaOrderStatus(fill: Pick<NotaOrderFill, 'pages' | 'again'>): NotaOrderStatus {
   const has = (stage: PaperPage<ReadNotaRes>['stage']) =>
     fill.pages.some((page) => page.stage === stage);
+  if (fill.pages.some((page) => page.stage === 'reading' && page.unsent === true)) {
+    return { text: tp('purchasing.notaOrder.later'), problem: true, again: null };
+  }
   if (has('reading')) {
     return { text: tp('purchasing.receive.nota.reading'), problem: false, again: null };
   }
@@ -310,13 +398,20 @@ export function notaOrderLineWhy(line: NotaOrderLine): string | null {
 }
 
 /** The button that fills the order, with how many parts go in. */
-export function notaOrderApplyLabel(fill: Pick<NotaOrderFill, 'ready'>): string {
+export function notaOrderApplyLabel(fill: Pick<NotaOrderFill, 'ready' | 'byHand'>): string {
+  if (fill.byHand) return tp('purchasing.notaOrder.byHand');
   return fill.ready === 0
     ? tp('purchasing.notaOrder.applyNone')
     : tp('purchasing.notaOrder.apply', { count: fill.ready });
 }
 
-/** Said over the button while nota lines stay out, so none is dropped unseen. */
-export function notaOrderSkippedNote(fill: Pick<NotaOrderFill, 'skipped'>): string | null {
+/**
+ * Said over the button: that the photos are kept when the order is typed by hand, or that nota
+ * lines stay out, so none is dropped unseen.
+ */
+export function notaOrderSkippedNote(
+  fill: Pick<NotaOrderFill, 'skipped' | 'byHand' | 'pages'>,
+): string | null {
+  if (fill.byHand) return fill.pages.length === 0 ? null : tp('purchasing.notaOrder.byHandNote');
   return fill.skipped === 0 ? null : tp('purchasing.notaOrder.skipped', { count: fill.skipped });
 }
