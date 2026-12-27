@@ -435,6 +435,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     restored?.current?.checkout?.id ?? restored?.current?.saleId ?? null,
   );
   const [cartId, setCartId] = useState<string | null>(checkoutId.current);
+  // The refused sale the cart was filled in from: it stays that sale until it is emptied on purpose.
+  const [refusedId, setRefusedId] = useState<string | null>(
+    restored?.current?.refused === true ? restored.current.saleId : null,
+  );
   const mintCartId = (): string => {
     const id = (checkoutId.current ??= runtime.newId());
     setCartId(id);
@@ -860,8 +864,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setLines(null);
     setCheckout(null);
     setShowing(null);
-    checkoutId.current = null;
-    setCartId(null);
+    checkoutId.current = refusedId;
+    setCartId(refusedId);
     setDiscountDraft(discountNow);
     setBonDraft(NO_BON);
     keys.current = 0;
@@ -869,6 +873,9 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   };
   const clear = (): void => {
     startOver(NO_DISCOUNT);
+    setRefusedId(null);
+    checkoutId.current = null;
+    setCartId(null);
     rung.current = null;
     setCustomer(null);
     setCart([]);
@@ -891,6 +898,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             lines: [...cart],
             checkout,
             saleId: cartId,
+            ...(refusedId === null ? {} : { refused: true }),
             discount: discountDraft === NO_DISCOUNT ? null : discountDraft,
             bon: bonDraft.on ? bonDraft : null,
             quoteId,
@@ -908,6 +916,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     cart,
     checkout,
     cartId,
+    refusedId,
     discountDraft,
     bonDraft,
     quoteId,
@@ -923,6 +932,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     lines: [...cart],
     checkout,
     saleId: cartId,
+    ...(refusedId === null ? {} : { refused: true }),
     discount: discountDraft === NO_DISCOUNT ? null : discountDraft,
     bon: bonDraft.on ? bonDraft : null,
     quoteId,
@@ -943,6 +953,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setShowing(null);
     checkoutId.current = entry.checkout?.id ?? entry.saleId;
     setCartId(checkoutId.current);
+    setRefusedId(entry.refused === true ? entry.saleId : null);
     setDiscountDraft(entry.discount ?? NO_DISCOUNT);
     setBonDraft(entry.bon ?? NO_BON);
     setQuoteId(entry.quoteId);
@@ -1015,6 +1026,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     gross !== null &&
     discountReady &&
     checkout === null &&
+    refusedId === null &&
     !heldByQr &&
     done === null;
   const saveQuote = (validUntil: number, note: string): void => {

@@ -266,6 +266,41 @@ describe('§4/§7 — the orphan rule', () => {
     expect((await rowsById()).has('orphan')).toBe(false);
   });
 
+  test('a capture a refused record names stays until its maker has dealt with the refusal', async () => {
+    const fs = fsWith('orphan');
+    await seed({
+      id: 'orphan',
+      uploadStatus: 'pending',
+      attached: false,
+      capturedAt: NOW - DAY - 1,
+    });
+    await db.db
+      .insertInto('operations')
+      .values({
+        id: 'op-1',
+        tenantId: 't',
+        userId: 'user-1',
+        deviceId: 'd',
+        seq: 1,
+        type: 'repair.ticket_opened',
+        entityType: 'ticket',
+        entityId: 'e',
+        schemaVersion: 1,
+        timestampMs: NOW - DAY,
+        source: 'ui',
+        previousHash: 'h0',
+        hash: 'h',
+        signature: 's',
+        signedCoreJcs: '{"payload":{"photos":[{"ref":{"mediaId":"orphan"}}]}}',
+        syncStatus: 'rejected',
+      } as never)
+      .execute();
+    expect((await buildPass(fs, ROOMY).run('app_start'))?.rowsDeleted).toBe(0);
+    expect(fs.files.has('/documents/media/orphan.jpg')).toBe(true);
+    await sql`UPDATE operations SET rejection_handled_at = ${NOW}`.execute(db.db);
+    expect((await buildPass(fs, ROOMY).run('app_start'))?.rowsDeleted).toBe(1);
+  });
+
   test('an unattached capture INSIDE the 24 h window is untouched — the user may still be typing', async () => {
     const fs = fsWith('recent');
     await seed({ id: 'recent', uploadStatus: 'pending', attached: false, capturedAt: NOW - 1000 });

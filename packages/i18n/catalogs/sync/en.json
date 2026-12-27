@@ -43,7 +43,7 @@
     "more": "Show {count} more",
     "handled": "Mark as checked",
     "refill": "Fill in again",
-    "refillGone": "It cannot be filled in again. Record it from the start."
+    "refillGone": "Record it again from the start."
   },
   "held": {
     "title": "Waiting for the owner ({count})",

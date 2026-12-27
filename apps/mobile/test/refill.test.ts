@@ -9,12 +9,14 @@ import {
   REPAIR_PERMISSION,
   repairModule,
   storeIntakeOptions,
+  readyAtFor,
   toOpenTicketInput,
   refusedIntakeDraft,
   REPAIR_OP,
   type OpenTicketInput,
 } from '@bolusi/modules/repair';
-import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import { insertMediaItem } from '@bolusi/device/media/queue';
+import { MONEY_OP, MONEY_PERMISSION } from '@bolusi/modules/money';
 import { parseSalesDraft } from '@bolusi/modules/sales';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -91,14 +93,29 @@ test('a refused intake comes back whole, and is saved as it was', async () => {
     downPayment: 200_000,
     waiting: true,
     technicianId: h.technicianId,
+    estimatedReadyAt: readyAtFor('3', Date.now()),
   };
   const { ticketId } = (await h.run('openTicket', input, h.ownerId)) as { ticketId: string };
   await refuseSince(h, before);
+  // The first photo is gone from the phone; the rest are still on it.
+  for (const { ref } of input.photos.slice(1)) {
+    await insertMediaItem(
+      h.db as never,
+      {
+        ...ref,
+        id: ref.mediaId,
+        tenantId: h.tenantId,
+        storeId: null,
+        localPath: '/x.jpg',
+      } as never,
+      (fn) => fn(),
+    );
+  }
 
   const [row, ...others] = (await listed(h, h.ownerId)).rejected;
   expect(others).toEqual([]);
   expect(row?.refill).toBe(true);
-  const refill = await readRefill(h.db as never, h.ownerId, row!.opId, noTicket);
+  const refill = await readRefill(h.db as never, h.ownerId, row!.opId, noTicket, Date.now());
   if (refill?.kind !== 'intake') throw new Error('expected an intake');
   const again = toOpenTicketInput(
     refill.draft,
@@ -106,7 +123,7 @@ test('a refused intake comes back whole, and is saved as it was', async () => {
       lists: DEFAULT_INTAKE_OPTIONS,
       hidden: Object.fromEntries(Object.keys(DEFAULT_INTAKE_OPTIONS).map((list) => [list, []])),
     } as never),
-    0,
+    Date.now(),
     [],
     'cash',
   );
@@ -120,16 +137,20 @@ test('a refused intake comes back whole, and is saved as it was', async () => {
     grades: { screen: 'original' },
     peripherals: input.peripherals,
     quoteLines: input.quoteLines,
-    photos: input.photos,
+    estimatedReadyAt: input.estimatedReadyAt,
     downPayment: 200_000,
     downPaymentAccount: 'cash',
     waiting: true,
     technicianId: h.technicianId,
   });
+  // The photo that is gone is taken again.
+  expect(refill.draft.photos).toEqual(
+    Object.fromEntries(input.photos.slice(1).map(({ slot, ref }) => [slot, ref])),
+  );
   // Consent to messages is asked again, never assumed.
   expect(refill.draft.messagesAgreed).toBeNull();
   // Nobody else gets a colleague's refused intake.
-  expect(await readRefill(h.db as never, h.cashierId, row!.opId, noTicket)).toBeNull();
+  expect(await readRefill(h.db as never, h.cashierId, row!.opId, noTicket, Date.now())).toBeNull();
 });
 
 test('a claim whose servisan is not here is not filled in as an ordinary, paid one', async () => {
@@ -139,7 +160,8 @@ test('a claim whose servisan is not here is not filled in as an ordinary, paid o
     .filter((op) => op.entityId === ticketId)
     .map(({ type, entityId, payload }) => ({ type, entityId, payload: { ...payload } }));
   const customer = { id: 'c', name: 'Yohanis Wenda', phone: null };
-  const refused = { ticketId, step, customer, claimed: null };
+  const refused = { ticketId, step, customer, claimed: null, kept: () => true, now: 0 };
+
   expect(refusedIntakeDraft(refused)).not.toBeNull();
   const claim = step.map((op) =>
     op.type === REPAIR_OP.ticketOpened
@@ -175,7 +197,7 @@ test('a refused sale comes back as its cart, payments left to enter again', asyn
   await refuseSince(h, before);
 
   const row = (await listed(h, h.cashierId)).rejected.find((one) => one.refill === true);
-  const refill = await readRefill(h.db as never, h.cashierId, row!.opId, noTicket);
+  const refill = await readRefill(h.db as never, h.cashierId, row!.opId, noTicket, Date.now());
   if (refill?.kind !== 'sale') throw new Error('expected a sale');
   expect(refill.cart).toMatchObject({
     saleId,
@@ -189,7 +211,10 @@ test('a refused sale comes back as its cart, payments left to enter again', asyn
   expect(parseSalesDraft({ current: refill.cart, held: [] })?.current).toEqual(refill.cart);
 });
 
-test('saving the filled in form settles the refusal and all of its step, nothing later', async () => {
+test.each([
+  { name: 'with its DP again', downPayment: 150_000, left: [] },
+  { name: 'without its DP, which was taken', downPayment: 0, left: [MONEY_OP.paymentReceived] },
+])('saving the form $name settles the step, nothing later', async ({ downPayment, left }) => {
   fixture = await bootFixture();
   await enrolledDevice(fixture);
   await seedTwoUsers(fixture, undefined, [
@@ -224,13 +249,14 @@ test('saving the filled in form settles the refusal and all of its step, nothing
     await app.db.db.deleteFrom(table).execute();
   }
 
-  await port.run('openTicket', { ...input, ticketId });
+  await port.run('openTicket', { ...input, ticketId, downPayment });
 
   const open = await app.db.db
     .selectFrom('operations')
     .select('type')
     .where('syncStatus', '=', 'rejected')
     .where('rejectionHandledAt', 'is', null)
+    .orderBy('seq')
     .execute();
-  expect(open.map(({ type }) => type)).toEqual([REPAIR_OP.customerWaitingSet]);
+  expect(open.map(({ type }) => type)).toEqual([...left, REPAIR_OP.customerWaitingSet]);
 });

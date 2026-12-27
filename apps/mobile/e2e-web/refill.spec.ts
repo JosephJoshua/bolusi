@@ -23,7 +23,7 @@ test('a refused intake opens filled in', async ({ page }) => {
   await shoot(page, '01-status');
   // One that can no longer be filled in says what to do instead.
   await refill(page, 'op-refused-old').click();
-  await expect(page.getByText('Tidak bisa diisi lagi.')).toBeVisible();
+  await expect(page.getByText('Catat ulang dari awal.')).toBeVisible();
   await shoot(page, '02-gone');
   await refill(page, 'op-refused-intake').click();
   await expect(page.getByTestId('sync-rejected-section')).toHaveCount(0);

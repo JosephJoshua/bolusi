@@ -189,6 +189,7 @@ function SyncStatusDialog({
   const checking = input.colleagueRefusals.find(({ userId }) => userId === checkingFor);
   const refused = refusedOps(input);
   const shownRefused = refused.slice(0, rejectedShown);
+  const canRefill = shownRefused.some((row) => (refillOf?.(row) ?? null) !== null);
   const held = heldForOwner(input);
   const manual = manualSync(input);
   const manualError = manualSyncErrorShown(input);
@@ -237,7 +238,8 @@ function SyncStatusDialog({
           <>
             <Button
               label={t('sync.action.syncNow')}
-              variant="text"
+              // Beside a quiet button it is drawn as one too, so neither leads.
+              variant={canRefill ? 'secondary' : 'text'}
               icon={RefreshCw}
               busy={sending}
               disabled={manual.kind === 'disabled'}
@@ -246,7 +248,8 @@ function SyncStatusDialog({
             />
             <Button
               label={t('sync.rejected.handled')}
-              variant="primary"
+              // What can still be filled in again comes before saying it was checked.
+              variant={canRefill ? 'secondary' : 'primary'}
               onClick={markHandled}
               data-testid="desktop.sync.rejected.handled"
             />

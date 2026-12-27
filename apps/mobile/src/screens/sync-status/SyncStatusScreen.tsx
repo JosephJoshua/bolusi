@@ -656,7 +656,7 @@ function RefillAction({
   return (
     <View style={styles.refill}>
       {gone ? (
-        <Text style={styles.sectionText}>{t('sync.rejected.refillGone')}</Text>
+        <Text style={styles.refillGone}>{t('sync.rejected.refillGone')}</Text>
       ) : (
         <Button
           label={t('sync.rejected.refill')}
@@ -732,6 +732,7 @@ const styles = StyleSheet.create({
   section: { marginTop: space.xl },
   sectionTitle: { ...type.bodyBold, color: color.text },
   sectionText: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  refillGone: { ...type.bodySm, color: color.text },
   refill: { flex: 1, alignItems: 'flex-start', marginTop: space.sm },
   sectionAction: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },
   rows: {

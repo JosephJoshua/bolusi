@@ -1,6 +1,8 @@
 // "Isi lagi" on Status data: an intake or a sale the server refused, as the form it was saved from,
 // so nobody types it a second time. Read from the person's own signed ops of that one step.
 import type { ClientDatabase } from '@bolusi/db-client';
+import { markPartRedone, markRefusalsRedone, mediaRefsInPayload } from '@bolusi/core';
+import { MONEY_OP } from '@bolusi/modules/money';
 import {
   REPAIR_OP,
   refusedIntakeDraft,
@@ -8,14 +10,36 @@ import {
   type TicketDetailRow,
 } from '@bolusi/modules/repair';
 import { refusedCart, REFUSED_SALE_NOT_REFILLED, SALES_OP } from '@bolusi/modules/sales';
+import type { SignedOperation } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
+import { knownMedia } from '../media/queue.js';
 import { payloadOf } from './refused-stock-subjects.js';
 
 const REFILLABLE: readonly string[] = [REPAIR_OP.ticketOpened, SALES_OP.saleRecorded];
 
 /** Whether an op of this type opens a record that "Isi lagi" can fill in again. */
 export const isRefillable = (type: string): boolean => REFILLABLE.includes(type);
+
+/**
+ * A refused intake or sale saved again settles its refusal (core `markRefusalsRedone`); the money taken
+ * with it only once money is entered again.
+ */
+export async function settleRedone(
+  db: Kysely<ClientDatabase>,
+  op: SignedOperation,
+  at: number,
+): Promise<void> {
+  const ops = db as unknown as Parameters<typeof markRefusalsRedone>[0];
+  if (isRefillable(op.type)) {
+    await markRefusalsRedone(ops, op, at, [MONEY_OP.paymentReceived]);
+  } else if (op.type === MONEY_OP.paymentReceived) {
+    const { document } = op.payload as { readonly document: { readonly id: string } };
+    const { type, userId, timestamp } = op;
+    const payment = { type, userId, timestampMs: timestamp };
+    await markPartRedone(ops, payment, document.id, REFILLABLE, at);
+  }
+}
 
 /** Whether saving `row` again saves all of its step (`step`: the types refused with it). */
 export const refillsWhole = (type: string, step: readonly string[]): boolean =>
@@ -27,6 +51,7 @@ export async function readRefill(
   userId: string,
   opId: string,
   ticketOf: (ticketId: string) => Promise<TicketDetailRow | null>,
+  now: number,
 ): Promise<Refill | null> {
   const lead = await db
     .selectFrom('operations')
@@ -65,11 +90,17 @@ export async function readRefill(
     return cart === null ? null : { kind: 'sale', cart };
   }
   const claimOf = payload?.['claimOf'];
+  const kept = await knownMedia(
+    db,
+    mediaRefsInPayload(payload).map(({ mediaId }) => mediaId),
+  );
   const draft = refusedIntakeDraft({
     ticketId: lead.entityId,
     step,
     customer,
     claimed: typeof claimOf === 'string' ? await ticketOf(claimOf) : null,
+    kept: (mediaId) => kept.has(mediaId),
+    now,
   });
   return draft === null ? null : { kind: 'intake', draft };
 }

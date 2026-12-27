@@ -42,6 +42,7 @@ export function refusedCart(refused: RefusedSale): CartDraft | null {
     lines: sale.lines.map(({ itemId, name, qty }) => ({ itemId, name, qty, onHand: null })),
     checkout: refused.checkout,
     saleId: refused.saleId,
+    refused: true,
     discount: sale.discount === null ? null : { ...sale.discount },
     bon: sale.bon > 0 ? { on: true, amount: sale.bon } : null,
     exchange: null,

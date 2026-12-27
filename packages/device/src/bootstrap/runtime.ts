@@ -26,7 +26,6 @@ import {
   readPersonalUserId,
   SearchIndexCache,
   createDirectorySource,
-  markRefusalsRedone,
   mediaRefsInPayload,
   PermissionEvaluator,
   readSyncState,
@@ -45,7 +44,7 @@ import {
 import { createClientOpStore, type ClientDatabase } from '@bolusi/db-client';
 
 import type { Bootstrapped } from './bootstrap.js';
-import { isRefillable } from './refused-work.js';
+import { settleRedone } from './refused-work.js';
 import { attachMediaToOperation } from '../media/queue.js';
 import { denialAuditDiagnostics } from '../ports/diagnostics.js';
 import { systemTimer } from '../ports/timer.js';
@@ -161,13 +160,7 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
     // A type the device does not hold folds in the signed-in person's store instead (person-access).
     await app.person.applyAppended(op);
     await attachMedia(op);
-    if (isRefillable(op.type)) {
-      await markRefusalsRedone(
-        app.db.db as unknown as Parameters<typeof markRefusalsRedone>[0],
-        op,
-        deps.clock.now(),
-      );
-    }
+    await settleRedone(app.db.db, op, deps.clock.now());
   };
   // A store visit's decisions fold only into the visit: the device's own records are its store's.
   const applyVisit: ProjectionApply = async (op) => {

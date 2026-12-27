@@ -74,12 +74,30 @@ for (const [width, height] of [
     await page.getByTestId('desktop.sync').click();
     await expect(page.getByTestId('desktop.sync.rejected')).toBeVisible();
     await page.getByTestId('desktop.sync.refill.op-refused-old').click();
-    await expect(page.getByText('Tidak bisa diisi lagi.')).toBeVisible();
+    await expect(page.getByText('Catat ulang dari awal.')).toBeVisible();
     await check(`status-${size}`);
     await page.getByTestId('desktop.sync.refill.op-refused-sale').click();
     await expect(page.getByTestId('desktop.sync.dialog')).toHaveCount(0);
     await expect(page.getByText('Tempered glass 9D').first()).toBeVisible();
     await check(`sale-${size}`);
+    // Its only item swapped for another: still that sale, not a new one beside it.
+    await page
+      .getByTestId(/^sales\.desk\.sell\.cart\.line\..+\.remove$/)
+      .first()
+      .click();
+    await page
+      .getByRole('button', { name: /^Tambah.*Charger Robot/ })
+      .first()
+      .click();
+    await page.getByTestId('desktop.sync').click();
+    await page.getByTestId('desktop.sync.refill.op-refused-sale').click();
+    await expect(page.getByTestId(/^sales\.desk\.sell\.cart\.line\.[^.]+$/)).toHaveCount(1);
+    await expect(
+      page
+        .getByTestId(/^sales\.desk\.sell\.cart\.line\.[^.]+$/)
+        .getByText(/Charger Robot/)
+        .first(),
+    ).toBeVisible();
     await page.getByTestId('desktop.sync').click();
     await page.getByTestId('desktop.sync.refill.op-refused-intake').click();
     await expect(page.getByTestId('repair.desk.intake.name')).toHaveValue('Yohanis Wenda');

@@ -3179,7 +3179,7 @@ const source = {
         more: 'Tampilkan {count} lainnya',
         handled: 'Tandai sudah dicek',
         refill: 'Isi lagi',
-        refillGone: 'Tidak bisa diisi lagi. Catat ulang dari awal.',
+        refillGone: 'Catat ulang dari awal.',
       },
       held: {
         title: 'Menunggu pemilik ({count})',
@@ -6677,7 +6677,7 @@ export const resources = {
           more: 'Show {count} more',
           handled: 'Mark as checked',
           refill: 'Fill in again',
-          refillGone: 'It cannot be filled in again. Record it from the start.',
+          refillGone: 'Record it again from the start.',
         },
         held: {
           title: 'Waiting for the owner ({count})',

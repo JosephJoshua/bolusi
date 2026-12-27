@@ -198,12 +198,14 @@ export interface OpRedoneDatabase {
 /**
  * A record saved again after the server refused it ("Isi lagi" opens the form with the record's own
  * id): the refusal is dealt with, and so is all that was saved in the same step, which was filled in
- * again with it. Later work on the record was not, so its refusals stay.
+ * again with it. Later work on the record was not, so its refusals stay. `apart` are the types of the
+ * step that only their own redoing settles (a payment left out of the form was still taken).
  */
 export async function markRefusalsRedone(
   db: Kysely<OpRedoneDatabase>,
   op: { readonly id: string; readonly type: string; readonly entityId: string },
   at: number,
+  apart: readonly string[],
 ): Promise<void> {
   const refused = await db
     .selectFrom('operations')
@@ -221,6 +223,49 @@ export async function markRefusalsRedone(
       .set({ rejectionHandledAt: at })
       .where('syncStatus', '=', sql.lit('rejected'))
       .where('rejectionHandledAt', 'is', null)
+      .where('userId', '=', userId)
+      .where('timestampMs', '=', timestampMs)
+      .$if(apart.length > 0, (query) => query.where('type', 'not in', apart))
+      .execute();
+  }
+}
+
+/**
+ * `op` is saved in the step that records `recordId` again: what was refused of its type in that
+ * record's refused step is dealt with. Any later change of that type is not a redoing.
+ */
+export async function markPartRedone(
+  db: Kysely<OpRedoneDatabase>,
+  op: {
+    readonly type: string;
+    readonly userId: string;
+    readonly timestampMs: number;
+  },
+  recordId: string,
+  recordTypes: readonly string[],
+  at: number,
+): Promise<void> {
+  const steps = await db
+    .selectFrom('operations')
+    .select(['userId', 'timestampMs', 'syncStatus'])
+    .where('entityId', '=', recordId)
+    .where('type', 'in', recordTypes)
+    .execute();
+  const again = steps.some(
+    (step) =>
+      step.syncStatus === 'local' &&
+      step.userId === op.userId &&
+      step.timestampMs === op.timestampMs,
+  );
+  if (!again) return;
+  for (const { userId, timestampMs, syncStatus } of steps) {
+    if (syncStatus !== 'rejected') continue;
+    await db
+      .updateTable('operations')
+      .set({ rejectionHandledAt: at })
+      .where('syncStatus', '=', sql.lit('rejected'))
+      .where('rejectionHandledAt', 'is', null)
+      .where('type', '=', op.type)
       .where('userId', '=', userId)
       .where('timestampMs', '=', timestampMs)
       .execute();

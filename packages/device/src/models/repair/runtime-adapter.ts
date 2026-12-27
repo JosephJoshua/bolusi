@@ -300,11 +300,16 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     // screen shows its tickets' sync status.
     subscribe: (listener) => deps.invalidation.subscribeTables(LIVE_TABLES, listener),
     refused: (opId) =>
-      readRefill(deps.db, deps.identity.userId, opId, (ticketId) =>
-        port.query('getTicket', { ticketId }).then(
-          ({ rows }) => rows[0] ?? null,
-          () => null,
-        ),
+      readRefill(
+        deps.db,
+        deps.identity.userId,
+        opId,
+        (ticketId) =>
+          port.query('getTicket', { ticketId }).then(
+            ({ rows }) => rows[0] ?? null,
+            () => null,
+          ),
+        Date.now(),
       ),
     ticketSyncStatuses: (ids) => readTicketSyncStatuses(deps.db, ids, deps.identity.userId),
     technicians,

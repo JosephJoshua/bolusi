@@ -2558,7 +2558,11 @@ function CounterPages({
         <IntakePage
           // Started from a claim or a booking; kept like any intake, it survives a lock or a visit to
           // another section and reopens as the intake in progress.
-          key={page.from === undefined ? 'intake' : 'from'}
+          key={
+            page.from === undefined
+              ? 'intake'
+              : `from:${page.from.ticketId ?? page.from.bookingId ?? page.from.claimOf?.ticketId ?? ''}`
+          }
           now={Date.now}
           restoredDraft={page.from ?? restoredDraft}
           prefilled={page.from !== undefined}
