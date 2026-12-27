@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { VisitPersonSchema } from './auth.js';
 import { zSignedOperation } from './envelope.js';
 import { zHeldRefusal } from './held-work.js';
+import { PaidElsewhereSchema } from './paid-elsewhere.js';
 import { zBase64, zMsEpoch, zUuid, zUuidV7 } from './primitives.js';
 
 /** Batch cap (api/01 §3): ≤ 500 ops (and ≤ 1 MiB gzipped, enforced at transport). */
@@ -240,6 +241,11 @@ export const zPullResponse = z.object({
    * device's own directory lists only its own store's people.
    */
   people: z.array(VisitPersonSchema).optional(),
+  /**
+   * On the last page of a pull that brings a store's pay (`pay.read`): what its people's other
+   * stores set and paid, by person; only those with something there.
+   */
+  paidElsewhere: z.record(zUuid, PaidElsewhereSchema).optional(),
   /**
    * The server was restored from a backup older than what this cursor had seen. `nextCursor` is
    * where its log ended; the reader drops what it pulled that the server no longer has.

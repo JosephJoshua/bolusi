@@ -87,7 +87,6 @@ import {
   taxYearLines,
   taxYearNote,
   taxYearSettled,
-  handedTax,
   refusedText,
   rateText,
   showsServisan,
@@ -666,6 +665,7 @@ function PersonPane({
     name,
     former,
     setsTerms,
+    setsThr,
     waiting,
     refused,
     offersKasbon,
@@ -711,7 +711,7 @@ function PersonPane({
           },
         ]
       : []),
-    ...(statement !== null && setsTerms && statement.thrTerms !== null
+    ...(statement !== null && setsThr && statement.thrTerms !== null
       ? [
           {
             key: 'thrTerms',
@@ -887,7 +887,7 @@ function PersonPane({
                 {statement === null || !showsExtras(statement, can) ? null : (
                   <Extras
                     statement={statement}
-                    onSet={setsTerms ? () => setTask({ kind: 'thrTerms', terms: null }) : undefined}
+                    onSet={setsThr ? () => setTask({ kind: 'thrTerms', terms: null }) : undefined}
                     onThr={
                       can.manage && thrPayable(statement.thrDue, now())
                         ? () =>
@@ -990,18 +990,16 @@ function PersonPane({
         />
       ) : task.kind === 'thr' ? (
         <PayThrDialog
-          userId={userId}
+          statement={task.statement}
           name={title}
           due={task.due}
-          tax={handedTax(task.statement, now())}
           onClose={close}
           onDone={() => done(tpay('pay.thr.doneFor', { name: nameWhole(title) }))}
         />
       ) : task.kind === 'bonus' ? (
         <BonusDialog
-          userId={userId}
+          statement={task.statement}
           name={title}
-          tax={handedTax(task.statement, now())}
           onClose={close}
           onDone={(when) =>
             done(

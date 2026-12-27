@@ -306,6 +306,7 @@ describe('permission denial audit (auth_permission_denials) — the load-bearing
       hasPermission: () => true,
       limitOf: () => null,
       rolesHeld: () => [],
+      paidElsewhere: () => Promise.resolve(null),
     };
   }
 

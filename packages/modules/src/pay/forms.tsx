@@ -26,6 +26,7 @@ import {
   DEFAULT_PTKP,
   NO_TAX_CONTEXT,
   settlesYear,
+  handedOverTax,
   taxMethodOf,
   type PtkpStatus,
   type TaxContext,
@@ -51,10 +52,11 @@ import {
 import { payAbilities, type PayAbilities } from './access.js';
 import { kasbonPlan, type KasbonPlan } from './advances.js';
 import { formerStillListed } from './leavers.js';
-import { addMonths, monthsById, type PayMonthDue } from './payday.js';
+import { addMonths, departedBy, type Departed, monthsById, type PayMonthDue } from './payday.js';
 import {
   NO_EXTRAS,
   thrDayInRange,
+  thrStillOwed,
   type ExtraKind,
   type PayoutExtras,
   type ThrDue,
@@ -321,6 +323,16 @@ function awayOf(people: readonly PayPerson[]): Record<string, StaffAway[]> {
   );
 }
 
+/** How each of `people` who no longer works here left, by id, as the pay queries take it. */
+export function departedOf(people: readonly PayPerson[], at: number): Record<string, Departed> {
+  return Object.fromEntries(
+    people.flatMap((person) => {
+      const departed = departedBy(person, at);
+      return departed === null ? [] : [[person.id, departed] as const];
+    }),
+  );
+}
+
 /** The month Gaji is open on and each person's own, the same on the list and on a person's page. */
 async function readPayMonth(
   rt: PayRuntime,
@@ -352,6 +364,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
   const waiting = await readWaitingKasbon(rt);
   const refused = await refusedKasbon(rt, at);
   const leftIds = new Set(former.map((person) => person.id));
+  const elsewhere = (person: PayPerson) => departedBy(person, at)?.elsewhere === true;
   if (can.view) {
     const due = await readPayMonth(rt, people, former, at);
     const board = (
@@ -360,6 +373,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
         at,
         months: monthsById(due),
         away: awayOf([...people, ...former]),
+        departed: departedOf(former, at),
       })
     ).rows[0]!;
     const byId = new Map(board.people.map((row) => [row.userId, row]));
@@ -373,6 +387,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
             kasbon: row.kasbon?.balance ?? 0,
             commission: row.commissionOwed,
             bonus: row.extras.bonus,
+            salary: row.salaryOwed,
           },
           at,
         )
@@ -398,11 +413,15 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
           paidThisMonth: row?.paidThisMonth ?? false,
           paid: row?.paid ?? null,
           bpjs: row?.bpjs ?? NO_BPJS,
-          // Someone who left is paid their last month: PPh 21 settles their year with it.
+          // Someone who left is paid their last month: PPh 21 settles their year with it, unless
+          // another store pays them now.
           tax:
             row === undefined
               ? NO_TAX_CONTEXT
-              : { ...row.tax, method: taxMethodOf(row.month, leftIds.has(person.id)) },
+              : {
+                  ...row.tax,
+                  method: taxMethodOf(row.month, leftIds.has(person.id) && !elsewhere(person)),
+                },
           extras: row?.extras ?? NO_EXTRAS,
           thrSet: row?.thrSet ?? false,
           thrDue: row?.thrDue ?? null,
@@ -466,6 +485,7 @@ export function usePersonPay(userId: string, now: () => number) {
       const [people, former] = [await payeesOf(rt), await rt.formerStaff()];
       const month = monthsById(await readPayMonth(rt, people, former, at))[userId];
       const away = [...people, ...former].find((person) => person.id === userId)?.away;
+      const departed = departedOf(former, at)[userId];
       return {
         kind: 'statement',
         statement: (
@@ -474,6 +494,7 @@ export function usePersonPay(userId: string, now: () => number) {
             at,
             ...(month ? { month } : {}),
             ...(away ? { away: [...away] } : {}),
+            ...(departed ? { departed } : {}),
           })
         ).rows[0]!,
       };
@@ -506,6 +527,11 @@ export function usePersonPay(userId: string, now: () => number) {
     former: leftPerson !== null,
     /** Salary and commission are set for active staff only; the server refuses them otherwise. */
     setsTerms: can.manage && left.status === 'ready' && leftPerson === null,
+    /** Their holiday and first day of work too, while someone who left may still be owed a THR. */
+    setsThr:
+      can.manage &&
+      left.status === 'ready' &&
+      (leftPerson === null || thrStillOwed(departedBy(leftPerson, now()), storeDayOf(now()))),
     waiting: shown,
     /** The reader's own request for them that an owner turned down in the last week. */
     refused: refused.status === 'ready' ? refused.data : null,
@@ -826,17 +852,23 @@ export function usePayMonthForm(
   const accounts = usePayAccounts('out');
   const [salary, setSalary] = useState(statement.pays[0]?.salary ?? 0);
   const kasbon = statement.kasbon ?? { balance: 0, installment: 0 };
-  // Someone who left is paid their last month: PPh 21 settles their year with it.
   const left = usePayQuery(
-    async (rt) => (await rt.formerStaff()).some((person) => person.id === statement.userId),
+    async (rt) => (await rt.formerStaff()).find((person) => person.id === statement.userId) ?? null,
     `payLeft:${statement.userId}`,
   );
-  const leaving = left.status === 'ready' && left.data;
+  const gone = left.status === 'ready' ? left.data : null;
+  const leaving = gone !== null;
   const bpjs =
     leaving && salary === 0
       ? NO_BPJS
       : (statement.pays.find((one) => one.salary === salary)?.bpjs ?? NO_BPJS);
-  const tax = { ...statement.tax, method: taxMethodOf(statement.month, leaving) };
+  // Someone who left is paid their last month: PPh 21 settles their year with it, unless another
+  // store pays them now.
+  const last = gone !== null && departedBy(gone, at)?.elsewhere !== true;
+  const tax = {
+    ...statement.tax,
+    method: last ? taxMethodOf(statement.month, last) : statement.tax.method,
+  };
   const usual = payoutFigures({
     salary,
     owed: statement.commission.owed,
@@ -893,6 +925,7 @@ export function usePayMonthForm(
           note: note.trim() === '' ? null : note.trim(),
           at,
           leaving,
+          taxMethod: tax.method,
         }),
       )
       .then((result) => {
@@ -1206,8 +1239,20 @@ export function useThrTermsForm(userId: string, current: ThrTerms | null, onDone
   };
 }
 
+/** What a THR or bonus handed over now comes to, its PPh 21 held back if no later pay counts it. */
+export interface HandedOver {
+  /** Null when a month's pay counts it. */
+  readonly pph21: number | null;
+  readonly paid: number;
+}
+
+function handedOver(taxNow: TaxContext | null, amount: number | null): HandedOver {
+  const pph21 = handedOverTax(taxNow, amount ?? 0);
+  return { pph21, paid: (amount ?? 0) - (pph21 ?? 0) };
+}
+
 /** A person's THR for one holiday: the rule's amount, or another with a note saying why. */
-export function usePayThrForm(userId: string, due: ThrDue, onDone: () => void) {
+export function usePayThrForm(statement: PayStatement, due: ThrDue, onDone: () => void) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const accounts = usePayAccounts('out');
@@ -1216,13 +1261,14 @@ export function usePayThrForm(userId: string, due: ThrDue, onDone: () => void) {
   const [note, setNote] = useState('');
   const amount = payAmount(digits);
   const changed = amount !== due.amount;
+  const handed = handedOver(statement.taxNow, amount);
   const holds = useDrawerHolds(account);
   const missing: MissingKey | null =
     amount === null || amount === 0
       ? 'pay.thr.missingAmount'
       : changed && note.trim() === ''
         ? 'pay.thr.missingNote'
-        : holds !== null && amount > holds
+        : holds !== null && handed.paid > holds
           ? otherSource(accounts, 'pay.payout.aboveDrawer', 'pay.payout.aboveDrawerOther')
           : null;
   const submit = (): void => {
@@ -1230,12 +1276,13 @@ export function usePayThrForm(userId: string, due: ThrDue, onDone: () => void) {
     void runner
       .run(() =>
         runtime.run('payThr', {
-          userId,
+          userId: statement.userId,
           amount,
           account,
           holiday: due.holiday,
           holidayDay: due.day,
           note: note.trim() === '' ? null : note.trim(),
+          pph21: handed.pph21,
         }),
       )
       .then((result) => {
@@ -1248,6 +1295,7 @@ export function usePayThrForm(userId: string, due: ThrDue, onDone: () => void) {
     digits,
     setDigits,
     amount,
+    handed,
     changed,
     account,
     setAccount,
@@ -1269,7 +1317,7 @@ export function nextPayMonth(statement: PayStatement): string {
 }
 
 /** A bonus: how much and what for, paid now or with the next month's pay. */
-export function useBonusForm(userId: string, onDone: (when: 'now' | 'pay') => void) {
+export function useBonusForm(statement: PayStatement, onDone: (when: 'now' | 'pay') => void) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const accounts = usePayAccounts('out');
@@ -1278,13 +1326,15 @@ export function useBonusForm(userId: string, onDone: (when: 'now' | 'pay') => vo
   const [when, setWhen] = useState<'now' | 'pay'>('now');
   const [account, setAccount] = useState<string>(CASH_ACCOUNT);
   const amount = payAmount(digits);
+  // One that waits for a month's pay is taxed with it.
+  const handed = handedOver(when === 'now' ? statement.taxNow : null, amount);
   const holds = useDrawerHolds(account);
   const missing: MissingKey | null =
     amount === null || amount === 0
       ? 'pay.bonus.missingAmount'
       : reason.trim() === ''
         ? 'pay.bonus.missingReason'
-        : when === 'now' && holds !== null && amount > holds
+        : when === 'now' && holds !== null && handed.paid > holds
           ? otherSource(accounts, 'pay.payout.aboveDrawer', 'pay.payout.aboveDrawerOther')
           : null;
   const submit = (): void => {
@@ -1292,10 +1342,11 @@ export function useBonusForm(userId: string, onDone: (when: 'now' | 'pay') => vo
     void runner
       .run(() =>
         runtime.run('giveBonus', {
-          userId,
+          userId: statement.userId,
           amount,
           account: when === 'now' ? account : null,
           reason: reason.trim(),
+          pph21: handed.pph21,
         }),
       )
       .then((result) => {
@@ -1308,6 +1359,7 @@ export function useBonusForm(userId: string, onDone: (when: 'now' | 'pay') => vo
     digits,
     setDigits,
     amount,
+    handed,
     reason,
     setReason,
     when,

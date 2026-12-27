@@ -19,7 +19,7 @@
 // server's refusal comes back under sync problems. Anything else it throws is a fault, not a verdict.
 import type { Kysely } from 'kysely';
 
-import type { SignedOperation, StoreKind } from '@bolusi/schemas';
+import type { PaidElsewhere, SignedOperation, StaffAway, StoreKind } from '@bolusi/schemas';
 
 import {
   DomainError,
@@ -64,10 +64,24 @@ export interface OpRuleContext<DB> {
    */
   heldUntilLeaving?(userId: string, permissionId: string): Promise<boolean>;
   /**
-   * Whether `userId` had stopped working in the op's store before `at` and has not come back.
-   * Absent on a device, whose screens go by the same dates from its staff list.
+   * When `userId` did not work at the op's store (`away`, open while they are gone) and when they
+   * worked at another one (`excused`), as its devices are told (server identity/departures.ts).
+   * Absent on a device, whose screens go by the same times from its staff list.
    */
-  goneSince?(userId: string, at: number): Promise<boolean>;
+  whereabouts?(userId: string): Promise<{
+    readonly away?: readonly StaffAway[];
+    readonly excused?: readonly StaffAway[];
+  }>;
+  /**
+   * What the business's other stores set and paid `userId`, for what counts once per person; null
+   * when none did. A device goes by what its last pull said.
+   */
+  paidElsewhere(userId: string): Promise<PaidElsewhere | null>;
+  /**
+   * Whether any of it changed without the op's device having heard, as {@link unheard} for records
+   * of this store. Absent on a device.
+   */
+  paidElsewhereUnheard?(userId: string): Promise<boolean>;
   /**
    * SHA-256 from the judging side's crypto port, for a value an op must have derived by hash (a
    * customer's status link code) rather than chosen.

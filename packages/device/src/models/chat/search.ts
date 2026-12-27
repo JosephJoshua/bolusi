@@ -216,45 +216,55 @@ export function findsOf(
     const conversation = conversations.get(message.conversationId);
     // A conversation left since the search was asked: nothing of it is shown.
     if (conversation === undefined) return [];
-    const file = message.media.find((item) => item.kind === 'file');
-    // What it carries is named before its words, so a find by a file's name or a servisan's
-    // number shows what was found.
-    const said = drawnText(
-      [
-        message.body.trim() === '' ? null : carriedName(message),
-        saidOf(
-          message.body,
-          message.media.filter((item) => item.kind === 'image').length,
-          message.media.some((item) => item.kind === 'audio'),
-          message.media.some((item) => item.kind === 'video'),
-          file?.kind === 'file' ? file.name : null,
-          message.card,
-          message.location !== null,
-        ),
-      ]
-        .filter((part) => part !== null)
-        .join(' · '),
-    );
-    return [
-      {
-        messageId: message.id,
-        conversationId: message.conversationId,
-        seq: message.seq,
-        title: [conversationTitle(conversation, state.userId, names), aboutOf(conversation)]
-          .filter((part) => part !== null)
-          .join(' · '),
-        author:
-          message.authorId === state.userId
-            ? you
-            : conversation.kind === 'direct'
-              ? null
-              : writer(message.authorId),
-        said,
-        parts: markedParts(said, typed),
-        carries: CHAT_SEARCH_FILTERS.find((kind) => carries(message, kind)) ?? null,
-        record: message.card?.kind ?? null,
-        time: listTime(message.sentAt, now),
-      },
-    ];
+    const title = [conversationTitle(conversation, state.userId, names), aboutOf(conversation)]
+      .filter((part) => part !== null)
+      .join(' · ');
+    const author =
+      message.authorId === state.userId
+        ? you
+        : conversation.kind === 'direct'
+          ? null
+          : writer(message.authorId);
+    return [findOf(message, { title, author }, typed, now)];
   });
+}
+
+/** One found message in words, under the conversation and the writer it is told by. */
+export function findOf(
+  message: ChatMessage,
+  { title, author }: Pick<ChatFind, 'title' | 'author'>,
+  typed: string,
+  now: number,
+): ChatFind {
+  const file = message.media.find((item) => item.kind === 'file');
+  // What it carries is named before its words, so a find by a file's name or a servisan's number
+  // shows what was found.
+  const said = drawnText(
+    [
+      message.body.trim() === '' ? null : carriedName(message),
+      saidOf(
+        message.body,
+        message.media.filter((item) => item.kind === 'image').length,
+        message.media.some((item) => item.kind === 'audio'),
+        message.media.some((item) => item.kind === 'video'),
+        file?.kind === 'file' ? file.name : null,
+        message.card,
+        message.location !== null,
+      ),
+    ]
+      .filter((part) => part !== null)
+      .join(' · '),
+  );
+  return {
+    messageId: message.id,
+    conversationId: message.conversationId,
+    seq: message.seq,
+    title,
+    author,
+    said,
+    parts: markedParts(said, typed),
+    carries: CHAT_SEARCH_FILTERS.find((kind) => carries(message, kind)) ?? null,
+    record: message.card?.kind ?? null,
+    time: listTime(message.sentAt, now),
+  };
 }

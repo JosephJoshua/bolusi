@@ -264,9 +264,11 @@
     "doneFor": "Gaji {month} {name} sudah dibayar.",
     "bpjs": "Potongan BPJS",
     "bpjsStore": "Bagian toko {amount}, disetor terpisah ke BPJS.",
+    "bpjsElsewhere": "BPJS bulan ini sudah dibayar sebagian di toko lain.",
     "pph21": "Potongan PPh 21",
     "pph21Refund": "Kelebihan PPh 21 dikembalikan",
     "pph21Ter": "Tarif efektif {rate}% dari {amount}.",
+    "pph21TerAll": "Tarif efektif {rate}% dari gaji di semua toko, {amount}.",
     "pph21Year": "Dihitung setahun, dikurangi yang sudah dipotong.",
     "pph21Settled": "PPh 21 (hitung setahun)",
     "bonus": "Bonus"
@@ -524,6 +526,9 @@
     "tallyLate": "Terlambat {count} kali, {duration}",
     "tallyAbsent": "Tidak masuk {count} hari",
     "tallyLeave": "{kind} {count} hari",
+    "elsewhere": "Masuk di {store}",
+    "elsewhereLeave": "{kind}, dicatat di {store}",
+    "tallyPart": "Izin beberapa jam {count} kali",
     "absent": "Tidak masuk",
     "filterAway": "Tidak masuk",
     "emptyAway": "Semua hadir bulan ini.",
@@ -535,6 +540,7 @@
     "title": "Aturan absen",
     "start": "Jam masuk",
     "startPlaceholder": "Contoh: 08.00",
+    "startOthers": "Hari dengan jam buka lain ikut bergeser: {days}.",
     "spot": "Lokasi toko",
     "spotPlaceholder": "Tempel titik dari Google Maps",
     "useHere": "Gunakan lokasi perangkat ini",
@@ -565,6 +571,7 @@
     "personSearch": "Cari nama karyawan",
     "kindLabel": "Jenis",
     "from": "Mulai",
+    "onDay": "Hari",
     "today": "Hari ini",
     "yesterday": "Kemarin",
     "otherDay": "Tanggal lain",
@@ -590,6 +597,14 @@
     "fewer": "Kurangi hari",
     "more": "Tambah hari",
     "badDays": "Isi 1 sampai 31 hari.",
+    "span": "Lama izin",
+    "spanOf": { "days": "Sehari atau lebih", "hours": "Beberapa jam" },
+    "fromTime": "Dari jam",
+    "toTime": "Sampai jam",
+    "toPlaceholder": "Contoh: 10.00",
+    "hours": "Jam",
+    "badHours": "Jam selesai harus setelah jam mulai.",
+    "missingHours": "Isi jam mulai dan selesai.",
     "daysUnit": "hari"
   },
   "schedule": {
@@ -672,6 +687,8 @@
     "forHoliday": "Hari raya",
     "basisFull": "Satu bulan gaji",
     "basisPart": "{months} dari 12 bulan kerja",
+    "basisAll": "gaji di semua toko",
+    "lastDay": "terakhir kerja {day}",
     "dueBy": "Paling lambat dibayar {date}.",
     "late": "Terlambat dibayar. Batasnya {date}.",
     "next": "THR berikutnya: {holiday}",
@@ -681,6 +698,9 @@
     "payAmount": "THR yang dibayar",
     "note": "Alasan jumlah diubah",
     "taxHint": "PPh 21 dipotong di gaji berikutnya.",
+    "taxNow": "Gaji tahun ini sudah dibayar semua, jadi PPh 21 dipotong sekarang.",
+    "taxDone": "Tidak ada PPh 21 yang dipotong dari uang ini.",
+    "received": "Uang yang diberikan",
     "missingAmount": "Isi jumlahnya.",
     "missingNote": "Tulis alasan jumlah diubah.",
     "doneFor": "THR {name} sudah dibayar.",
@@ -692,15 +712,14 @@
     "missingStart": "Pilih tanggal mulai kerja.",
     "done": "Data THR {name} disimpan.",
     "byRule": "THR sesuai aturan",
-    "setShort": "Atur",
-    "yearSettled": "THR ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember dulu."
+    "setShort": "Atur"
   },
   "bonus": {
     "give": "Beri bonus",
     "title": "Bonus {name}",
     "amount": "Jumlah bonus",
     "reason": "Alasan",
-    "when": "Dibayar",
+    "when": "Kapan dibayar",
     "now": "Sekarang",
     "withPay": "Bersama gaji",
     "saveLater": "Tambahkan ke gaji",
@@ -711,7 +730,6 @@
     "doneLater": "Bonus {name} ditambahkan ke gaji {month}.",
     "given": "Bonus: {reason}",
     "waiting": "Belum dibayar, ikut Bayar gaji",
-    "paidWith": "Bersama gaji {month}",
-    "yearSettled": "Bonus ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember dulu."
+    "paidWith": "Bersama gaji {month}"
   }
 }

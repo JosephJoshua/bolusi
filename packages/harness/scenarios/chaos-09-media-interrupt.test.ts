@@ -197,6 +197,9 @@ class FaultyMediaTransport implements MediaTransportPort {
   download(mediaId: string): Promise<Uint8Array> {
     return this.inner.download(mediaId);
   }
+  givenUp(mediaId: string): Promise<void> {
+    return this.inner.givenUp(mediaId);
+  }
   matchesServerHash(mediaId: string, sha256: string): Promise<boolean> {
     return this.inner.matchesServerHash(mediaId, sha256);
   }

@@ -10,7 +10,7 @@ import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 
-import { ATTENDANCE_KINDS, startTimeText, type AttendanceKind } from '../attendance.js';
+import { ATTENDANCE_KINDS, type AttendanceKind } from '../attendance.js';
 import {
   CORRECTION_DAYS,
   MAX_CORRECTION_NOTE,
@@ -29,7 +29,10 @@ import {
   type PersonSchedule,
   type StartMode,
   type Weekday,
+  startPlaceholder,
+  storeStartText,
 } from '../schedule-form.js';
+import type { StoreStarts } from '../schedule.js';
 
 function discardCopy() {
   return {
@@ -156,14 +159,14 @@ export function CorrectionDialog({
 /** "Jadwal karyawan": everyone's days off and start, and one person's week opened from it. */
 export function SchedulesDialog({
   people,
-  storeStart,
+  storeStarts,
   onClose,
   onDone,
   testId = 'pay.desk.schedule',
 }: {
   readonly people: readonly PayPerson[];
   /** The store's start time, in minutes after midnight; null when none is set. */
-  readonly storeStart: number | null;
+  readonly storeStarts: StoreStarts;
   readonly onClose: () => void;
   /** Gets what happened, in words. */
   readonly onDone: (notice: string) => void;
@@ -175,7 +178,7 @@ export function SchedulesDialog({
     return (
       <ScheduleDialog
         picked={picked}
-        storeStart={storeStart}
+        storeStarts={storeStarts}
         onClose={() => setPicked(null)}
         onDone={(notice) => {
           onDone(notice);
@@ -235,13 +238,13 @@ const MODE_LABEL = {
 /** One person's week: which days they are off, then when they start on the others. */
 function ScheduleDialog({
   picked,
-  storeStart,
+  storeStarts,
   onClose,
   onDone,
   testId,
 }: {
   readonly picked: PersonSchedule;
-  readonly storeStart: number | null;
+  readonly storeStarts: StoreStarts;
   readonly onClose: () => void;
   readonly onDone: (notice: string) => void;
   readonly testId: string;
@@ -251,10 +254,7 @@ function ScheduleDialog({
     () => WEEKDAYS.map((day) => ({ value: day, label: weekdayText(day) })),
     [],
   );
-  const storeText =
-    storeStart === null
-      ? tpay('pay.schedule.noStoreStart')
-      : tpay('pay.schedule.storeStart', { time: startTimeText(storeStart) });
+  const storeText = storeStartText(storeStarts);
   return (
     <TaskDialog
       title={form.title}
@@ -311,13 +311,13 @@ function ScheduleDialog({
         )}
         {form.mode === 'perDay' ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
-            {form.days.map(({ day, time, setTime }) => (
+            {form.days.map(({ day, index, time, setTime }) => (
               <TextField
                 key={day}
                 label={weekdayText(day)}
                 value={time}
                 onChange={(event) => setTime(event.target.value)}
-                placeholder={storeStart === null ? undefined : startTimeText(storeStart)}
+                placeholder={startPlaceholder(storeStarts, index)}
                 inputMode="numeric"
                 maxLength={5}
                 autoComplete="off"

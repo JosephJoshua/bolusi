@@ -7,6 +7,7 @@ import { BPJS_DEFAULT_RATES } from '../src/pay/index.js';
 import {
   addMonths,
   dueMonth,
+  monthsLeftUnpaid,
   monthsById,
   payMonthDue,
   paydaysToCome,
@@ -73,6 +74,34 @@ describe('the month to pay', () => {
     // Left and back within one month: all of it is still a month here.
     const short = { since, paid: [], away: [{ from: at('2025-12-01'), to: at('2025-12-20') }] };
     expect(dueMonth('2026-01-05', short)).toBe('2025-12');
+  });
+
+  test('someone who moved or left is paid the last months they worked, for a year after', () => {
+    const at = (day: string) => Date.parse(`${day}T10:00:00+09:00`);
+    const away = [{ from: at('2025-09-10'), to: null }];
+    const gone = { since, paid: [paid('2025-07', '2025-07-31')], away };
+    expect(unpaidMonths('2026-01-16', gone, false)).toEqual(['2025-08', '2025-09']);
+    expect(monthsLeftUnpaid('2026-01-16', gone, false)).toEqual(['2025-08', '2025-09']);
+    // The first unpaid one opens, then the one after it.
+    expect(dueMonth('2026-01-16', gone)).toBe('2025-08');
+    const once = { ...gone, paid: [...gone.paid, paid('2025-08', '2026-01-16')] };
+    expect(dueMonth('2026-01-16', once)).toBe('2025-09');
+    expect(monthsLeftUnpaid('2026-01-16', once, false)).toEqual(['2025-09']);
+    // Pay for their last month settles the ones before it, whoever paid those.
+    const last = { ...gone, paid: [paid('2025-09', '2025-09-30')] };
+    expect(monthsLeftUnpaid('2026-01-16', last, false)).toEqual([]);
+    // Over a year later it was settled outside Bolusi.
+    expect(monthsLeftUnpaid('2026-10-01', gone, false)).toEqual([]);
+    // Someone still here is paid three months back at most, and never counted as gone.
+    expect(unpaidMonths('2026-01-16', { since, paid: [] }, false)).toEqual([
+      '2025-11',
+      '2025-12',
+      '2026-01',
+    ]);
+    expect(monthsLeftUnpaid('2026-01-16', { since, paid: [] }, false)).toEqual([]);
+    // Nor is the month before their pay was first set, which may have been paid elsewhere.
+    const late = { since: '2025-09-01', paid: [], away };
+    expect(monthsLeftUnpaid('2025-09-20', late, false)).toEqual(['2025-09']);
   });
 
   test('what falls to someone gone after their last pay opens the month since', () => {

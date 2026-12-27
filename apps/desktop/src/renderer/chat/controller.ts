@@ -86,6 +86,14 @@ export function createWindowChat(client: CoreClient, userId: string): ChatContro
           limit,
         ),
       ),
+    overseeSearch: (request) =>
+      answered(
+        client.call<ChatAnswer<ChatOverseenHistoryResponse> | undefined>(
+          'chat.overseeSearch',
+          userId,
+          request,
+        ),
+      ),
     active: (active) =>
       answered(client.call<ChatAnswer<ChatTold> | undefined>('chat.active', userId, active)),
     typing: (conversationId, typing) =>

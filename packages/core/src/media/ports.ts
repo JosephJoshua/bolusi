@@ -74,6 +74,9 @@ export const MEDIA_ERROR_CODES = {
   /** Retryable under backoff. */
   RATE_LIMITED: 'RATE_LIMITED',
   STORAGE_ERROR: 'STORAGE_ERROR',
+  /** The server takes no file of this kind, or this large. */
+  MIME_UNSUPPORTED: 'MIME_UNSUPPORTED',
+  MEDIA_TOO_LARGE: 'MEDIA_TOO_LARGE',
 } as const;
 
 /**
@@ -125,6 +128,19 @@ export const NON_RETRYABLE_CODES: ReadonlySet<string> = new Set([
   MEDIA_ERROR_CODES.DEVICE_REVOKED,
   MEDIA_ERROR_CODES.INIT_MISMATCH,
   MEDIA_ERROR_CODES.MIME_MISMATCH,
+]);
+
+/**
+ * The codes after which the item will not reach the server as things stand: whoever waits for it is
+ * told (`MediaTransportPort.givenUp`). Two of them are still retried, since a newer server may take
+ * the item; it is then no longer given up.
+ */
+export const GIVEN_UP_CODES: ReadonlySet<string> = new Set([
+  LOCAL_CORRUPT_ERROR_CODE,
+  MEDIA_ERROR_CODES.INIT_MISMATCH,
+  MEDIA_ERROR_CODES.MIME_MISMATCH,
+  MEDIA_ERROR_CODES.MIME_UNSUPPORTED,
+  MEDIA_ERROR_CODES.MEDIA_TOO_LARGE,
 ]);
 
 /** Whether a `failed` item with this `lastErrorCode` may be picked up by an automatic trigger. */
@@ -191,6 +207,8 @@ export interface MediaTransportPort {
   putChunk(mediaId: string, index: number, bytes: Uint8Array): Promise<MediaChunkResponse>;
   status(mediaId: string): Promise<MediaStatusResponse>;
   complete(mediaId: string): Promise<MediaCompleteResponse>;
+  /** Tells the server that this item will not come, so a chat message naming it can say so. */
+  givenUp(mediaId: string): Promise<void>;
   /** `GET /v1/media/:id` (api/03 §3.5) — raw bytes; the caller verifies the hash (06 §6). */
   download(mediaId: string): Promise<Uint8Array>;
   /**
