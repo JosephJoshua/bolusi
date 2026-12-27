@@ -54,7 +54,12 @@ export const repairMoneyDocument: MoneyDocumentSource = {
     return amount > 0 ? { amount, account: SYSTEM_ACCOUNT.keptDepositRevenue } : null;
   },
 
-  chargeChangedBy: [...CANCEL_KINDS, REPAIR_OP.cancelFeeChanged, REPAIR_OP.quoteChanged],
+  chargeChangedBy: [
+    ...CANCEL_KINDS,
+    REPAIR_OP.cancelFeeChanged,
+    REPAIR_OP.quoteChanged,
+    REPAIR_OP.quoteCorrected,
+  ],
 
   // A cancelled servisan takes no DP (the work ended), so what is paid on it is the handover's money,
   // perhaps taken on a phone that had not heard of the cancel: it is taken whole, as with no fee,

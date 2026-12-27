@@ -6,6 +6,7 @@ import type { SetPrintSettingsInput } from './commands.js';
 import { normalizePhone, phoneInvalid } from './contact.js';
 import { tn } from './i18n.js';
 import type { PrintSettings } from './queries.js';
+import { defaultIntakeTerms, storeIntakeTerms } from './slip-terms.js';
 
 /** The logo as the form holds it: the signed ref, whether just picked or as saved. */
 export type PrintSettingsLogo = Pick<MediaRef, 'mediaId' | 'sha256' | 'mime'>;
@@ -30,7 +31,7 @@ export function printSettingsForm(saved: PrintSettings): PrintSettingsForm {
     phone: saved.phone,
     logo: saved.logo === null ? null : { ...saved.logo, mime: saved.logo.mime as MediaRefMime },
     logoOnDotMatrix: saved.logoOnDotMatrix,
-    intakeTerms: saved.intakeTerms ?? tn('repair.slip.terms.intake'),
+    intakeTerms: storeIntakeTerms(saved),
     handoverTerms: saved.handoverTerms ?? tn('repair.slip.terms.handover'),
     receiptNote: saved.receiptNote ?? '',
   };
@@ -70,8 +71,11 @@ function termsToSave(text: string, defaults: string): string | null {
   return text.trim() === defaults.trim() ? null : text;
 }
 
-/** The `setPrintSettings` input for a form. */
-export function printSettingsInput(form: PrintSettingsForm): SetPrintSettingsInput {
+/** The `setPrintSettings` input for a form, at a store that flags a phone after `uncollectedDays`. */
+export function printSettingsInput(
+  form: PrintSettingsForm,
+  uncollectedDays: number,
+): SetPrintSettingsInput {
   // A logo picked here carries its whole signed ref; one already saved is unchanged, so the
   // command keeps the stored one.
   const logo = form.logo === null ? null : 'type' in form.logo ? form.logo : undefined;
@@ -81,7 +85,7 @@ export function printSettingsInput(form: PrintSettingsForm): SetPrintSettingsInp
     phone: form.phone.trim(),
     ...(logo === undefined ? {} : { logo }),
     logoOnDotMatrix: form.logoOnDotMatrix,
-    intakeTerms: termsToSave(form.intakeTerms, tn('repair.slip.terms.intake')),
+    intakeTerms: termsToSave(form.intakeTerms, defaultIntakeTerms(uncollectedDays)),
     handoverTerms: termsToSave(form.handoverTerms, tn('repair.slip.terms.handover')),
     receiptNote: form.receiptNote,
   };

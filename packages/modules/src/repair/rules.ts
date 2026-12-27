@@ -71,7 +71,7 @@ import {
 import { sameModelAnySpelling } from './device-models.js';
 import { removedAccessories } from './applier.js';
 import { claimPutIntoRusak, type ClaimReason } from './claim-reason.js';
-import { finishedRepair, uncollectedBefore } from './flows.js';
+import { correctableLine, finishedRepair, uncollectedBefore } from './flows.js';
 import { belowList, listedRow } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 import {
@@ -108,6 +108,7 @@ import type {
   downPaymentReceivedPayload,
   intakeOptionsChangedPayload,
   quoteChangedPayload,
+  quoteCorrectedPayload,
   quoteChangeProposedPayload,
   quoteProposalDeclinedPayload,
   phonesCheckedPayload,
@@ -175,6 +176,8 @@ export const REPAIR_REFUSALS = defineRefusals(
     'priceChangeDecided',
     'priceChangeDifferent',
     'priceChangesPending',
+    'priceNotCorrectable',
+    'priceCorrectedSince',
     'invalidOptions',
     'notThisStore',
     'discountOwnerOnly',
@@ -300,13 +303,14 @@ const { refuse } = REPAIR_REFUSALS;
  * such as a manager within its store's limit, may write one, so the counter cannot charge the
  * customer the full price and record less. A proposal counts too, so a discount never waits on the
  * board for someone who may not give it. A limit is per servisan: every discount still standing on
- * it (all but declined ones, the line being written aside) counts with this one.
+ * it (all but declined ones, the line being written aside) counts with this one: `earlier` says
+ * which those are, and never by an id the signer picks for anything but the line being written.
  */
 async function requireDiscountPermission(
   op: SignedOperation,
   ctx: Pick<Parameters<Rule>[1], 'db' | 'holdsPermission' | 'withinLimit'>,
   amounts: readonly number[],
-  lineId?: string,
+  earlier: 'none' | 'all' | { readonly exceptLine: string },
 ): Promise<void> {
   const drop = amounts.reduce((sum, amount) => (amount < 0 ? sum - amount : sum), 0);
   if (drop === 0) return;
@@ -317,8 +321,11 @@ async function requireDiscountPermission(
       message: `user ${op.userId} cannot lower a price`,
     });
   }
-  const earlier = lineId === undefined ? 0 : await discountsStanding(ctx.db, op, lineId);
-  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.discount, earlier + drop);
+  const standing =
+    earlier === 'none'
+      ? 0
+      : await discountsStanding(ctx.db, op, earlier === 'all' ? undefined : earlier.exceptLine);
+  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.discount, standing + drop);
 }
 
 /** The payloads of one entity's ops of one type up to `at`, oldest first. */
@@ -562,14 +569,21 @@ async function pricedAgainstList(db: Db, op: SignedOperation) {
   if (ticket === undefined || ticket.claimOfTicketId !== null) return null;
   const lines = await db
     .selectFrom('repairQuoteLines')
-    .select(['id', 'amount', 'status', 'createdAt'])
+    .select(['id', 'amount', 'loweredBy', 'status', 'createdAt'])
     .where('ticketId', '=', ticket.id)
     .where('tenantId', '=', op.tenantId)
     .orderBy('createdAt')
     .orderBy('id')
     .execute();
   return {
-    counting: lines.filter((line) => line.status === 'intake' || line.status === 'applied'),
+    // What a correction took off passed the discount's permission and limit, so like a discount line
+    // it does not count as a price below the list.
+    counting: lines
+      .filter((line) => line.status === 'intake' || line.status === 'applied')
+      .map((line) => ({
+        ...line,
+        amount: Number(line.amount) + Number(line.loweredBy ?? 0),
+      })),
     floor: () =>
       listFloorAt(
         db,
@@ -583,7 +597,7 @@ async function pricedAgainstList(db: Db, op: SignedOperation) {
 
 /**
  * A priced servisan's parts and labour never come to less than the list asks for its repairs: a
- * price comes down only by a discount line, which the discount permission and limit govern. A
+ * price comes down only by a discount line or a correction, which the discount permission and limit govern. A
  * servisan at Rp 0 waits for its price, and a warranty claim is free.
  */
 function requireListFloor(amounts: readonly number[], floor: number): void {
@@ -596,17 +610,21 @@ function requireListFloor(amounts: readonly number[], floor: number): void {
 }
 
 /**
- * What the discounts still standing on the op's ticket take off, besides line `exceptLineId`: the
- * price drops already on the servisan, which its limit counts together with a new one (a discount,
- * or a cancel fee below the store's).
+ * What the discounts still standing on the op's ticket take off, besides line `exceptLineId`, and
+ * what corrections took off its prices: the price drops already on the servisan, which its limit
+ * counts together with a new one (a discount, a price put right lower, or a cancel fee below the
+ * store's).
  */
 async function discountsStanding(db: Db, op: TicketRef, exceptLineId?: string) {
   let query = db
     .selectFrom('repairQuoteLines')
-    .select(sql<number>`coalesce(sum(-amount), 0)`.as('drop'))
+    .select(
+      sql<number>`coalesce(sum(CASE WHEN amount < 0 THEN -amount ELSE coalesce(lowered_by, 0) END), 0)`.as(
+        'drop',
+      ),
+    )
     .where('ticketId', '=', op.entityId)
     .where('storeId', '=', storeOf(op))
-    .where('amount', '<', 0)
     .where('status', '!=', 'declined');
   if (exceptLineId !== undefined) query = query.where('id', '!=', exceptLineId);
   const row = await query.executeTakeFirst();
@@ -905,24 +923,42 @@ async function idTaken(
 export interface QuoteLineState {
   readonly id: string;
   readonly kind: QuoteLineKind;
+  readonly description: string;
+  readonly amount: number;
+  readonly typedAmount: number | null;
   readonly status: QuoteLineStatus;
 }
 
 async function findLine(
   db: Db,
-  op: SignedOperation,
+  op: TicketRef,
   lineId: string,
 ): Promise<QuoteLineState | undefined> {
   const row = await db
     .selectFrom('repairQuoteLines')
-    .select(['id', 'kind', 'status'])
+    .select(['id', 'kind', 'description', 'amount', 'typedAmount', 'status'])
     .where('id', '=', lineId)
     .where('ticketId', '=', op.entityId)
     .where('storeId', '=', storeOf(op))
     .executeTakeFirst();
   return row === undefined
     ? undefined
-    : { id: row.id, kind: row.kind as QuoteLineKind, status: row.status as QuoteLineStatus };
+    : {
+        ...row,
+        kind: row.kind as QuoteLineKind,
+        amount: Number(row.amount),
+        typedAmount: row.typedAmount === null ? null : Number(row.typedAmount),
+        status: row.status as QuoteLineStatus,
+      };
+}
+
+/** What a price line is for, as the servisan names it; null when it has no such line. */
+export async function lineDescription(
+  db: Db,
+  ref: TicketRef,
+  lineId: string,
+): Promise<string | null> {
+  return (await findLine(db, ref, lineId))?.description ?? null;
 }
 
 /** The open proposal `lineId` on `ticket`, or the error the command and the rule both raise. */
@@ -941,6 +977,42 @@ export function requireProposal(
       `quote line ${lineId} is ${line.status}`,
     );
   }
+}
+
+/**
+ * The agreed price line a correction puts right, or the error the command and the rule both raise.
+ * A discount is not a price, and a line still waiting for the customer is declined and typed again.
+ */
+export function requireCorrectable<
+  L extends Pick<QuoteLineState, 'kind' | 'amount' | 'typedAmount' | 'status'>,
+>(
+  ticket: TicketState,
+  line: L | undefined,
+  asked: { readonly lineId: string; readonly was: number; readonly amount: number },
+): L {
+  const { lineId, was, amount } = asked;
+  if (line === undefined) throw notFound('repair_quote_line', lineId);
+  if (line.amount !== was) {
+    throw invalidTransition(
+      ticket,
+      REPAIR_OP.quoteCorrected,
+      'priceCorrectedSince',
+      `quote line ${lineId} is ${line.amount}, not ${was}`,
+    );
+  }
+  if (!correctableLine(line) || amount < 0) {
+    throw refuse('priceNotCorrectable', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'lineId', issue: `a ${line.status} ${line.kind} line of ${line.amount}` },
+    });
+  }
+  if (amount === was) {
+    throw refuse('nothingChanged', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'amount', issue: 'the price is the same' },
+    });
+  }
+  return line;
 }
 
 async function requireFreshLine(db: Db, ticket: TicketState, lineId: string, event: string) {
@@ -1470,6 +1542,7 @@ export const ticketOpenedRule: Rule = async (op, ctx) => {
     op,
     ctx,
     payload.quoteLines.map((line) => line.amount),
+    'none',
   );
   const total = payload.quoteLines.reduce((sum, line) => sum + line.amount, 0);
   checkTotal(0, total);
@@ -2008,12 +2081,12 @@ export const unrepairableMarkedRule: Rule = async (op, { db }) => {
 
 /**
  * Every repair price a servisan has had, now's and none at all with it: each line counts from when
- * it was agreed, and lines are only ever added.
+ * it was agreed, at what it was then, and each correction from when it was made.
  */
 async function pricesHad(db: Db, ref: TicketRef, ticket: TicketState): Promise<readonly number[]> {
   const lines = await db
     .selectFrom('repairQuoteLines')
-    .select(['amount', 'createdAt', 'decidedAt'])
+    .select(['amount', 'typedAmount', 'createdAt', 'decidedAt'])
     .where('ticketId', '=', ref.entityId)
     .where('storeId', '=', storeOf(ref))
     .where('status', 'in', ['intake', 'applied'])
@@ -2021,15 +2094,38 @@ async function pricesHad(db: Db, ref: TicketRef, ticket: TicketState): Promise<r
   const prices = new Set([0, ticket.quoteTotal]);
   let total = 0;
   let from: number | null = null;
-  for (const { amount, at } of lines
-    .map((line) => ({ amount: Number(line.amount), at: Number(line.decidedAt ?? line.createdAt) }))
-    .sort((a, b) => a.at - b.at)) {
+  const agreed = lines.map((line) => ({
+    amount: Number(line.typedAmount ?? line.amount),
+    at: Number(line.decidedAt ?? line.createdAt),
+  }));
+  const corrected = (await priceCorrections(db, ref)).map(({ was, amount, at }) => ({
+    amount: amount - was,
+    at,
+  }));
+  for (const { amount, at } of [...agreed, ...corrected].sort((a, b) => a.at - b.at)) {
     // Lines of one moment (an intake's) were one price.
     if (from !== null && at !== from) prices.add(total);
     from = at;
     total += amount;
   }
   return [...prices];
+}
+
+/** The prices put right on the ticket, oldest first. */
+async function priceCorrections(db: Db, ref: TicketRef) {
+  const events = await db
+    .selectFrom('repairTicketEvents')
+    .select(['at', 'detailJson'])
+    .where('ticketId', '=', ref.entityId)
+    .where('storeId', '=', storeOf(ref))
+    .where('kind', '=', REPAIR_OP.quoteCorrected)
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  return events.map((event) => ({
+    ...(JSON.parse(event.detailJson) as { readonly was: number; readonly amount: number }),
+    at: Number(event.at),
+  }));
 }
 
 /** Whether the ticket was finished (`finishedRepair`), read from its history. */
@@ -2087,7 +2183,8 @@ async function standardFeeOf(db: Db, ref: TicketRef, ticket: TicketState): Promi
 export async function ticketApprovalBasis(db: Db, ref: TicketRef): Promise<string | null> {
   const ticket = await findTicket(db, ref);
   if (ticket === undefined) return null;
-  // Lines are only ever added, so a price that comes back to the same total still moves the basis.
+  // Lines and corrections are only ever added, so a price that comes back to the same total still
+  // moves the basis.
   const lines = await db
     .selectFrom('repairQuoteLines')
     .select(sql<number>`count(*)`.as('count'))
@@ -2098,12 +2195,12 @@ export async function ticketApprovalBasis(db: Db, ref: TicketRef): Promise<strin
     ticket.outcome,
     ticket.location,
     ticket.quoteTotal,
-    Number(lines?.count ?? 0),
+    Number(lines?.count ?? 0) + (await priceCorrections(db, ref)).length,
     ticket.customerId,
   ].join('|');
 }
 
-/** What the discounts standing on a servisan take off (all but declined ones). */
+/** What the price drops standing on a servisan take off (`discountsStanding`). */
 export async function ticketDiscounts(db: Db, ref: TicketRef): Promise<number> {
   return discountsStanding(db, ref);
 }
@@ -2171,7 +2268,7 @@ export const quoteChangeProposedRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const line = payloadOf<Payload<typeof quoteChangeProposedPayload>>(op);
   checkLineSign(line.kind, line.amount);
-  await requireDiscountPermission(op, ctx, [line.amount], line.lineId);
+  await requireDiscountPermission(op, ctx, [line.amount], { exceptLine: line.lineId });
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'price', ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
@@ -2192,7 +2289,7 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   // Recording the customer's yes to a discount an approval already allowed takes no right to give
   // one: the request behind the line is for this very amount.
   if (!line.fromProposal || !(await approvedDiscountLine(db, op, line))) {
-    await requireDiscountPermission(op, ctx, [line.amount], line.lineId);
+    await requireDiscountPermission(op, ctx, [line.amount], { exceptLine: line.lineId });
   }
   const waits = op.schemaVersion >= 2 && line.waitsForCustomer;
   const agreementMismatch = line.fromProposal
@@ -2223,6 +2320,54 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
       `quote line ${line.lineId} is a ${proposal!.kind}`,
     );
   }
+};
+
+/** What a correction must stand on, at the counter and before an owner is asked for it. */
+async function correctionOf(
+  db: Db,
+  ref: TicketRef,
+  asked: { readonly lineId: string; readonly was: number; readonly amount: number },
+) {
+  const ticket = await loadTicket(db, ref);
+  requireStep(ticket, 'price', ticket, REPAIR_OP.quoteCorrected);
+  const line = requireCorrectable(ticket, await findLine(db, ref, asked.lineId), asked);
+  const change = asked.amount - asked.was;
+  checkTotal(ticket.quoteTotal, change);
+  await requireNotBelowCharged(db, ref, ticket, change, REPAIR_OP.quoteCorrected);
+  return { ticket, line, change };
+}
+
+/** Refuses a lower price asked for that approving could not record, as the correction's rule would. */
+export async function requireCorrectionAskable(
+  ...asked: Parameters<typeof correctionOf>
+): Promise<void> {
+  await correctionOf(...asked);
+}
+
+/**
+ * A mistyped price put right on its own line. A lower one is a price drop like a discount: its
+ * permission and its limit, counted with the servisan's other drops. A higher one is what the
+ * customer agreed to pay.
+ */
+export const quoteCorrectedRule: Rule = async (op, ctx) => {
+  const asked = payloadOf<Payload<typeof quoteCorrectedPayload>>(op);
+  await requireDiscountPermission(op, ctx, [asked.amount - asked.was], 'all');
+  const { ticket, line, change } = await correctionOf(ctx.db, op, asked);
+  if (line.description !== asked.description) {
+    throw invalidTransition(
+      ticket,
+      op.type,
+      'priceCorrectedSince',
+      `quote line ${line.id} is named otherwise`,
+    );
+  }
+  if (change > 0 && !asked.customerAgreed) {
+    throw refuse('customerAgreementMismatch', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'customerAgreed', issue: 'a higher price needs the customer to agree' },
+    });
+  }
+  await requireClaimChargePermission(op, ctx.holdsPermission, ticket, change);
 };
 
 /** A proposal is decided only while the servisan is open, as applying it is. */

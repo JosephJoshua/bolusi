@@ -888,6 +888,8 @@ describe('an open step after the ticket changed elsewhere', () => {
     decidedAt: status === 'proposed' ? null : 2,
     decisionNote: null,
     approved: false,
+    typedAmount: null,
+    loweredBy: 0,
   });
   const row = (ticket: Partial<StepTicket> = {}): StepTicket => ({
     outcome: 'received',
@@ -1492,12 +1494,16 @@ describe('asking an owner instead', () => {
     expect(asksApproval(true, 50_000, 50_000)).toBe(false);
     // A limit is per servisan: the discounts already standing on it count with the new one.
     const standing = discountsStanding([
-      { amount: -15_000, status: 'applied' },
-      { amount: -10_000, status: 'declined' },
-      { amount: 200_000, status: 'intake' },
+      { amount: -15_000, status: 'applied', loweredBy: 0 },
+      { amount: -10_000, status: 'declined', loweredBy: 0 },
+      { amount: 200_000, status: 'intake', loweredBy: 0 },
     ]);
     expect(standing).toBe(15_000);
     expect(asksApproval(true, 50_000, standing + 40_000)).toBe(true);
+    // What a correction took off a price counts like a discount.
+    expect(discountsStanding([{ amount: 90_000, status: 'intake', loweredBy: 10_000 }])).toBe(
+      10_000,
+    );
   });
 
   test('Bayar nanti: their own within the limit, an owner’s approval covering what is due, or asking', () => {

@@ -1,5 +1,5 @@
 // The servisan decisions an owner may hand out through an approval request (approvals/kinds.ts):
-// a price drop, a cancel (with its fee), a cancelled servisan's lower fee (before and after it is
+// a price drop (a discount, or a mistyped price put right lower), a cancel (with its fee), a cancelled servisan's lower fee (before and after it is
 // charged), a down payment fix and a handover taken back.
 // Approving runs the same command the owner would, as the owner, so its rules (a manager's limit
 // included) judge it as if they had done it at the counter. "Bayar nanti" is a permit instead:
@@ -44,6 +44,8 @@ import {
   changeQuoteInput,
   correctDownPaymentHandler,
   correctDownPaymentInput,
+  correctPriceHandler,
+  correctPriceInput,
   undoHandoverHandler,
   undoHandoverInput,
 } from './commands.js';
@@ -68,6 +70,7 @@ import {
   cancelAnsweredSubject,
   cancelStanding,
   cancelSubjectOf,
+  correctionSubjectOf,
   discountSubjectOf,
   handoverSubjectOf,
 } from './flows.js';
@@ -82,6 +85,8 @@ import {
   freeHandoverListPrice,
   handoverDebt,
   REPAIR_REFUSALS,
+  lineDescription,
+  requireCorrectionAskable,
   requireDiscountAskable,
   requireTicketStepAt,
   ticketApprovalBasis,
@@ -370,6 +375,49 @@ export const repairApprovalKinds: ApprovalKinds = {
     blocked: (db, scope, input) => {
       const at = ticketRef(db, scope, input.ticketId);
       return blockedBy(() => requireDiscountAskable(at.db, at.ref, input));
+    },
+  }),
+  /** A mistyped price put right to a lower one, as the approver's: a drop like a discount. */
+  [REPAIR_APPROVAL_KIND.correctPrice]: approvalKind({
+    id: REPAIR_APPROVAL_KIND.correctPrice,
+    input: correctPriceInput,
+    handler: correctPriceHandler,
+    records: (_db, _scope, input) => ({
+      decision: [
+        {
+          type: REPAIR_OP.quoteCorrected,
+          entityId: input.ticketId,
+          payload: {
+            lineId: input.lineId,
+            was: input.was,
+            amount: input.amount,
+            reason: input.reason,
+            customerAgreed: input.customerAgreed,
+          },
+        },
+      ],
+    }),
+    commandPermission: REPAIR_PERMISSION.quoteChange,
+    permission: REPAIR_PERMISSION.discount,
+    askPermission: REPAIR_PERMISSION.quoteChange,
+    fits: (input) => input.amount < input.was,
+    target: ticketTarget,
+    amount: async (db, scope, input) =>
+      (await basisOf(db, scope, input.ticketId)) === null ? null : input.was - input.amount,
+    counted: async (db, scope, input) => {
+      const at = ticketRef(db, scope, input.ticketId);
+      return (await ticketDiscounts(at.db, at.ref)) + input.was - input.amount;
+    },
+    basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
+    subject: async (db, scope, input) => {
+      const ticket = await ticketRow(db, scope, input.ticketId);
+      if (ticket === undefined) return null;
+      const at = ticketRef(db, scope, input.ticketId);
+      return correctionSubjectOf(ticket, await lineDescription(at.db, at.ref, input.lineId));
+    },
+    blocked: (db, scope, input) => {
+      const at = ticketRef(db, scope, input.ticketId);
+      return blockedBy(() => requireCorrectionAskable(at.db, at.ref, input));
     },
   }),
   /** A cancel, at the store's fee or a lower one; what it is worth is how far below the fee. */

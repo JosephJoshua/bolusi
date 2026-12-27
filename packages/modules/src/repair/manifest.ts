@@ -58,6 +58,8 @@ import {
   hideIntakeOptionsInput,
   changeQuoteHandler,
   changeQuoteInput,
+  correctPriceHandler,
+  correctPriceInput,
   claimTicketHandler,
   claimTicketInput,
   correctCustomerDetailsHandler,
@@ -477,6 +479,11 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.quoteChange,
       input: changeQuoteInput,
       handler: changeQuoteHandler,
+    },
+    correctPrice: {
+      permission: REPAIR_PERMISSION.quoteChange,
+      input: correctPriceInput,
+      handler: correctPriceHandler,
     },
     applyProposal: {
       permission: REPAIR_PERMISSION.quoteChange,

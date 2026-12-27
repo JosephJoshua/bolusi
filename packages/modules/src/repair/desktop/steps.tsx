@@ -112,7 +112,12 @@ import type { ClaimReason } from '../claim-reason.js';
 import { ClaimReasonPicker } from './ClaimReasonPicker.js';
 import { GradePicker } from './GradePicker.js';
 import { LastPaidNote } from './LastPaidNote.js';
-import { useDecideProposal, usePriceChange, type PriceChangeDone } from '../price-change.js';
+import {
+  useDecideProposal,
+  usePriceChange,
+  usePriceCorrection,
+  type PriceChangeDone,
+} from '../price-change.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
   cancelFeeText,
@@ -247,12 +252,15 @@ function SmallPriceAnswers({
 
 /** Leaving a step that holds photos or notes asks first, so a mis-click does not lose them. */
 function useLeaveGuard(dirty: boolean, onClose: () => void) {
-  const [asking, setAsking] = useState(false);
+  // Where to once the person agrees to drop what they typed.
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const leaveFor = (go: () => void): void => (dirty ? setLeaving(() => go) : go());
   return {
-    requestClose: (): void => (dirty ? setAsking(true) : onClose()),
+    leaveFor,
+    requestClose: (): void => leaveFor(onClose),
     confirm: (
       <ConfirmDialog
-        open={asking}
+        open={leaving !== null}
         title={tn('repair.discardPhotos.title')}
         message={tn('repair.discardPhotos.message')}
         confirmLabel={tn('repair.discardPhotos.confirm')}
@@ -260,10 +268,10 @@ function useLeaveGuard(dirty: boolean, onClose: () => void) {
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {
-          setAsking(false);
-          onClose();
+          setLeaving(null);
+          leaving?.();
         }}
-        onCancel={() => setAsking(false)}
+        onCancel={() => setLeaving(null)}
         testId="repair.desk.leaveStep"
       />
     ),
@@ -1813,6 +1821,10 @@ export function AssignManyDialog({
 
 // ── price changes ───────────────────────────────────────────────────────────────────────────
 
+/** A whole row to press, that leads on to the next dialog. */
+const PICK_ROW =
+  'flex w-full items-center justify-between gap-4 rounded-sm border border-border px-3 py-2 text-left text-body text-text hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary';
+
 /**
  * A new price line after intake. The counter changes the price and answers whether the customer
  * already agreed as the save itself ("Setuju" / "Belum"); a technician only proposes it. A discount
@@ -1828,6 +1840,7 @@ export function PriceChangeDialog({
   onDone,
   onAsked,
   onReduce,
+  onCorrect = null,
   onClose,
 }: Omit<StepDialogProps, 'onDone'> & {
   readonly onDone: (said: PriceChangeDone) => void;
@@ -1840,6 +1853,8 @@ export function PriceChangeDialog({
   readonly onAsked?: (() => void) | undefined;
   /** Opens "Kurangi tagihan" for this servisan, offered when the new total is below its bill. */
   readonly onReduce?: ((amount: number) => void) | undefined;
+  /** Opens the correction of a price already on it instead; null with none to put right. */
+  readonly onCorrect?: (() => void) | null;
 }): React.JSX.Element {
   const [kind, setKind] = useState<PriceKind>('part');
   const [description, setDescription] = useState('');
@@ -1932,6 +1947,16 @@ export function PriceChangeDialog({
         }
       >
         <div className="flex flex-col gap-4">
+          {onCorrect === null ? null : (
+            <Button
+              label={tn('repair.price.correctAsk')}
+              variant="text"
+              size="sm"
+              className="-my-2 -ml-2 self-start"
+              onClick={() => leave.leaveFor(onCorrect)}
+              data-testid={`${testId}.correct`}
+            />
+          )}
           {form.listed.length === 0 ? null : (
             // Checked at Rp 0, its first price comes from the list: one click fills the line.
             <div role="group" aria-labelledby={`${testId}.listed.title`}>
@@ -2029,6 +2054,165 @@ export function PriceChangeDialog({
           ) : mode === 'change' && form.belowBillLine === null && form.small === null ? (
             <p className="text-small text-text-muted">{tn('repair.price.waitsHint')}</p>
           ) : null}
+        </div>
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+/** Which of a servisan's prices was typed wrong (Harga salah ketik?). */
+export function PriceToCorrectDialog({
+  stale,
+  lines,
+  onPick,
+  onClose,
+}: Pick<StepDialogProps, 'stale' | 'onClose'> & {
+  readonly lines: readonly QuoteLineRow[];
+  readonly onPick: (line: QuoteLineRow) => void;
+}): React.JSX.Element {
+  const runner = useActionRunner();
+  return (
+    <StepDialog
+      title={tn('repair.price.correctPick')}
+      runner={runner}
+      stale={stale}
+      onRequestClose={onClose}
+      size="sm"
+      testId="repair.desk.price.pick"
+      footer={<CancelButton onClick={onClose} />}
+    >
+      <div className="flex flex-col gap-2">
+        {lines.map((line) => (
+          <button
+            key={line.id}
+            type="button"
+            onClick={() => onPick(line)}
+            data-testid={`repair.desk.price.pick.${line.id}`}
+            className={PICK_ROW}
+          >
+            <span className="min-w-0">{line.description}</span>
+            <span className="tabular shrink-0">{formatMoney(line.amount)}</span>
+          </button>
+        ))}
+      </div>
+    </StepDialog>
+  );
+}
+
+/** A mistyped price put right on its own line; the history keeps what it was. */
+export function PriceCorrectionDialog({
+  ticketId,
+  stale,
+  line,
+  discounted,
+  total,
+  onDone,
+  onAsked,
+  onReduce,
+  onClose,
+}: StepDialogProps & {
+  /** The price as it read when the dialog opened. */
+  readonly line: QuoteLineRow;
+  /** What the price drops already on the servisan take off; a limit counts them too. */
+  readonly discounted: number;
+  readonly total: number;
+  /** A lower price beyond this person asked an owner instead. */
+  readonly onAsked: () => void;
+  readonly onReduce: (amount: number) => void;
+}): React.JSX.Element {
+  const [amount, setAmount] = useState<number | null>(null);
+  const [reason, setReason] = useState(() => tn('repair.price.correctReason'));
+  const form = usePriceCorrection(
+    { ticketId, line, discounted, total },
+    { amount, reason },
+    { onDone, onAsked, onReduce },
+  );
+  const testId = 'repair.desk.price.correct';
+  const blocked = !form.complete || stale !== null;
+  const leave = useLeaveGuard(stale === null && form.dirty, onClose);
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.price.correctTitle')}
+        runner={form.runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId={testId}
+        note={
+          form.small === null
+            ? form.hint
+            : { id: `${testId}.question`, text: form.small.text, tone: 'question' }
+        }
+        footer={
+          form.small !== null ? (
+            <SmallPriceAnswers
+              small={form.small}
+              busy={form.runner.busy}
+              disabled={blocked}
+              testId={testId}
+            />
+          ) : (
+            <>
+              <CancelButton onClick={leave.requestClose} />
+              {form.reduce === null ? (
+                <Button
+                  label={form.submitLabel}
+                  variant="primary"
+                  onClick={form.submit}
+                  busy={form.runner.busy}
+                  disabled={blocked}
+                  data-testid={`${testId}.submit`}
+                />
+              ) : (
+                <Button
+                  label={form.reduceLabel}
+                  variant="primary"
+                  onClick={form.reduce}
+                  data-testid={`${testId}.reduce`}
+                />
+              )}
+            </>
+          )
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex items-baseline justify-between gap-4 text-body text-text">
+            <p className="min-w-0">{line.description}</p>
+            <p className="tabular shrink-0">{formatMoney(line.amount)}</p>
+          </div>
+          <MoneyField
+            label={tn('repair.price.correctAmount')}
+            value={amount}
+            onChange={setAmount}
+            autoFocus
+            data-testid={`${testId}.amount`}
+          />
+          {form.totalLine === null ? null : (
+            <div className="flex flex-col gap-1">
+              <p className="tabular font-semibold text-text" data-testid={`${testId}.newTotal`}>
+                {form.totalLine}
+              </p>
+              {form.note === null ? null : (
+                <p className="text-small text-text-muted" data-testid={`${testId}.note`}>
+                  {form.note}
+                </p>
+              )}
+            </div>
+          )}
+          {form.belowBillLine === null ? null : (
+            <p className="text-small text-warning" data-testid={`${testId}.belowBill`}>
+              {form.belowBillLine}
+            </p>
+          )}
+          <TextArea
+            label={tn('repair.price.reason')}
+            rows={2}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            data-testid={`${testId}.reason`}
+          />
         </div>
       </StepDialog>
       {leave.confirm}
