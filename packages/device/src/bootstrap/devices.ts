@@ -2,7 +2,7 @@
 // and taking this one to another store, made as the signed-in owner. Online only, like "Karyawan". NODE-SAFE.
 import { StaffAdminError, staffAdminFailure, type StaffAdminPort } from '@bolusi/core';
 
-import { deviceList, type DeviceList } from '../models/devices/model.js';
+import { deviceList, type DeviceList, type StillHere } from '../models/devices/model.js';
 
 import { leaveStore, type LeavingDevice } from './leave-store.js';
 import type { AppSessionController } from './session.js';
@@ -16,10 +16,10 @@ export interface DeviceControls {
   readonly decide: (requestId: string, approve: boolean) => Promise<void>;
   /**
    * End this device's registration here, so it erases itself and can be set up at another store.
-   * Resolves with how many changes and photos had not reached the server, and then nothing was done;
-   * 0 once it left. REJECTS with a `StaffAdminError`.
+   * Resolves with what only this device still holds, and then nothing was done; none of it once it
+   * left. REJECTS with a `StaffAdminError`.
    */
-  readonly move: () => Promise<number>;
+  readonly move: () => Promise<StillHere>;
 }
 
 export interface DeviceControlsDeps {

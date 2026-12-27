@@ -265,7 +265,7 @@ describe('Settings on the PC', () => {
       elsewhere: [{ storeId: 's-2', storeName: 'Toko Abepura', rows: [row('d-abe', 'PC Kasir')] }],
       blocked: [],
     });
-    core.answers['devices.move'] = () => 2;
+    core.answers['devices.move'] = () => ({ unsent: 2, refused: 0 });
     renderApp();
     await openSettings('devices');
     await screen.findByText('Toko Abepura');

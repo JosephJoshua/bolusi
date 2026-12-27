@@ -335,7 +335,7 @@ export function demoDevicesFor(person: DemoPerson): DeviceControls | undefined {
     // As a PC that still holds work the server has not had.
     move: async () => {
       await server();
-      return 2;
+      return { unsent: 2, refused: 0 };
     },
     decide: async (requestId) => {
       await server();

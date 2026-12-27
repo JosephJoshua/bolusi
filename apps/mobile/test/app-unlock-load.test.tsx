@@ -150,7 +150,7 @@ describe('a device notification opens Perangkat (owner decision 2026-12-13)', ()
       load,
       block: () => Promise.resolve(),
       decide: () => Promise.resolve(),
-      move: () => Promise.resolve(0),
+      move: () => Promise.resolve({ unsent: 0, refused: 0 }),
     };
     screen = render(<App {...props({ devices, pushRoute: { route: 'devices' } })} />);
     await flush();

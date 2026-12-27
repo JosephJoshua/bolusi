@@ -182,6 +182,20 @@ const OFFLINE_KEY = {
 } as const;
 
 /** Why loading or blocking failed, in the owner's words. */
+/** What only this device holds, so that it cannot leave yet; all zero once it left. */
+export interface StillHere {
+  /** Records, photos, new PINs and chat messages the server does not have. */
+  readonly unsent: number;
+  /** Refused records nobody has checked: what they said is kept only here. */
+  readonly refused: number;
+}
+
+/** Why the device cannot leave its store yet, or null once it left. */
+export function stillHereMessage({ unsent, refused }: StillHere): string | null {
+  if (unsent > 0) return t('auth.devices.moveUnsent', { count: unsent });
+  return refused > 0 ? t('auth.devices.moveRefused', { count: refused }) : null;
+}
+
 export function devicesFailureMessage(
   reason: StaffAdminFailure,
   /** Opening the list, blocking a device, deciding on a browser, or taking this device away. */

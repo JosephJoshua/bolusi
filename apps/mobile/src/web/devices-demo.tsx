@@ -101,7 +101,7 @@ export function createDemoDeviceControls({
       return Promise.resolve();
     },
     // As a phone that still holds work the server has not had.
-    move: () => Promise.resolve(2),
+    move: () => Promise.resolve({ unsent: 2, refused: 0 }),
     decide: (requestId: string) => {
       requests = requests.filter((request) => request.id !== requestId);
       return Promise.resolve();

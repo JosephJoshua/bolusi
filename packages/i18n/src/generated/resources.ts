@@ -1040,11 +1040,12 @@ const source = {
         moveLabel: 'Pindahkan perangkat ini ke toko lain',
         moveTitle: 'Pindahkan ke toko lain?',
         moveBody:
-          'Data toko ini dihapus dari perangkat. Setelah itu, masuk dengan akun Anda dan pilih toko barunya.',
+          'Semua data toko ini dihapus dari perangkat, termasuk yang belum selesai diisi. Setelah itu, masuk dengan akun dan kata sandi Anda, lalu pilih toko baru. Perlu internet.',
         moveConfirm: 'Hapus dan pindahkan',
         moving: 'Menyiapkan perangkat…',
         moveUnsent:
           '{count} catatan atau foto belum terkirim. Sambungkan ke internet, tunggu sebentar, lalu coba lagi.',
+        moveRefused: '{count} catatan ditolak belum dicek. Buka Status data dulu, lalu coba lagi.',
         failure: {
           offline: 'Tidak ada internet. Daftar perangkat belum bisa dibuka.',
           offlineBlock: 'Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.',
@@ -4530,11 +4531,13 @@ export const resources = {
           moveLabel: 'Move this device to another store',
           moveTitle: 'Move to another store?',
           moveBody:
-            'This store’s data is erased from the device. Then sign in with your account and choose its new store.',
+            'All data of this store is erased from the device, including anything not finished. Then sign in with your account and password and choose the new store. This needs internet.',
           moveConfirm: 'Erase and move',
           moving: 'Getting the device ready…',
           moveUnsent:
             '{count} records or photos have not been sent yet. Connect to the internet, wait a moment, then try again.',
+          moveRefused:
+            '{count} refused records are not checked yet. Open Data status first, then try again.',
           failure: {
             offline: 'The device list needs the internet. Connect this device, then try again.',
             offlineBlock: 'No internet. The device may already be blocked. Try again.',

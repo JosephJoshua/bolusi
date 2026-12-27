@@ -1881,9 +1881,12 @@ As built:
   the devices of every other store the person may see, so a phone lost at one store is
   blocked from any (2026-12-27).
 - **"Pindah toko" takes the device in hand to another store** (2026-12-27), for someone who
-  may block it and register devices at another store. It goes online only, once every
-  change and photo reached the server: it erases itself as a blocked one does, keeps its
-  printer and paper, and opens the register screen, where the new store is chosen.
+  may block it and register devices at another store. It goes online only, once
+  nothing is left that exists on the device alone: every change, photo, new PIN and chat
+  message sent, every refused record checked. Unfinished forms go, which the confirmation
+  says. It takes no new records while leaving, erases itself as a blocked one does, keeps
+  its printer and paper, and opens the register screen, where the new store is chosen. If
+  the answer is lost, nobody works on it until the server says whether it left.
 - A blocked device erases everything the next time it reaches the server (data,
   photos, caches, keys, sign-in). The server must answer `DEVICE_REVOKED` first;
   no other failure erases. Unsent changes are lost: the confirmation names the

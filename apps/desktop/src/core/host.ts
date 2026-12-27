@@ -958,7 +958,11 @@ export function createCoreHost(deps: CoreHostDeps) {
       // A personal browser signs out instead.
       leaving:
         platform.personal === null && app !== null && sync !== null
-          ? { db: app.db.db as never, syncNow: () => sync?.syncNow() ?? Promise.resolve(null) }
+          ? {
+              db: app.db,
+              syncNow: () => sync?.syncNow() ?? Promise.resolve('NOT_READY'),
+              restart: () => deps.onBlocked?.(),
+            }
           : undefined,
       onOwnName: async (name) => {
         const booted = app;

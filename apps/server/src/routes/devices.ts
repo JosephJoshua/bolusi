@@ -96,10 +96,13 @@ async function authorizeRevoke(
   }
 }
 
-/** Whether `actor` may end this device's registration here to register it at another store. */
+/**
+ * Whether `actor` may end this device's registration here to register it at another store. Offered
+ * before the approval PIN is given: leaving asks for it.
+ */
 async function mayLeaveStore(db: TenantDb, actor: Actor, deviceId: string): Promise<boolean> {
   try {
-    await authorizeLeave(db, actor, deviceId);
+    await authorizeLeave(db, { ...actor, provesDecisions: true }, deviceId);
     return true;
   } catch (error) {
     if (error instanceof PermissionDeniedError || error instanceof ApiError) return false;
