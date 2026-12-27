@@ -150,17 +150,19 @@ describe('bootErasingBlocked', () => {
       const builder = new ChainBuilder(makeWorld(7, noblePort), noblePort);
       builder.genesis();
       const record = () =>
-        opRowOf(
-          builder.append({
-            type: 'repair.ticket_cancelled',
-            entityType: 'repair_ticket',
-            entityId: '019a0000-0000-7000-8000-000000000002',
-            payload: { reason: 'x', fee: 0 },
-          }),
-        );
+        builder.append({
+          type: 'repair.ticket_cancelled',
+          entityType: 'repair_ticket',
+          entityId: '019a0000-0000-7000-8000-000000000002',
+          payload: { reason: 'x', fee: 0 },
+        });
       const add = async () => {
         const op = record();
-        await insertOpLogRow(db, op, { syncStatus: status, syncedAt: null, arrivalSeq: null });
+        await insertOpLogRow(db, opRowOf(op), {
+          syncStatus: status,
+          syncedAt: null,
+          arrivalSeq: null,
+        });
         return op;
       };
       const first = await add();
