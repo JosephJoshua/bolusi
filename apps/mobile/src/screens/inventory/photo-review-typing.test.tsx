@@ -210,6 +210,8 @@ test('Terima barang: a barcode or a number too big stays in the box and holds th
   const line = { itemId: 'lcd', name: 'LCD Samsung A14', qty: 4, received: 0, returned: 0 };
   const order = {
     id: 'order-1',
+    supplierName: 'Jaya Cell',
+    orderNumber: 'PB-0001',
     lines: [{ ...line, inPack: null, itemPack: null }],
     receipts: [],
     notaPhotos: [],
