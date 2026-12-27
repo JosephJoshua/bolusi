@@ -833,7 +833,7 @@ export function createCoreHost(deps: CoreHostDeps) {
     booted: Bootstrapped,
     enroll: AppEnrollment,
     identity: CommandIdentity,
-    visitStoreId?: string,
+    visited?: VisitStore,
   ): RepairRuntime {
     // The window owns the camera, the signature pad and the print dialog; their results come back
     // through `media.*` and the window's own printing, so these seams are never called here.
@@ -874,7 +874,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       checkHandoverPhoto: handoverPhotoCheckFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
-      ...(visitStoreId === undefined ? {} : { visitStoreId }),
+      ...(visited === undefined ? {} : { visit: visited }),
     });
   }
 
@@ -1710,7 +1710,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       visit = {
         userId,
         store,
-        runtime: buildRepair(booted, enroll, home.identity, storeId),
+        runtime: buildRepair(booted, enroll, home.identity, store),
       };
       emit();
       return outcome;
@@ -1807,6 +1807,12 @@ export function createCoreHost(deps: CoreHostDeps) {
       staffFor(userId).onAddStore(name, kind),
     'staff.renameStore': (userId: string, storeId: string, name: string) =>
       staffFor(userId).onRenameStore(storeId, name),
+    'staff.storeClosing': (userId: string, storeId: string) =>
+      staffFor(userId).storeClosing.read(storeId),
+    'staff.closeStore': (userId: string, storeId: string, remove: boolean) =>
+      staffFor(userId).storeClosing.close(storeId, remove),
+    'staff.reopenStore': (userId: string, storeId: string) =>
+      staffFor(userId).storeClosing.reopen(storeId),
     'staff.idleLock': (userId: string) => staffFor(userId).idleLock.read(),
     'staff.setIdleLock': (userId: string, seconds: number) =>
       staffFor(userId).idleLock.set(seconds),

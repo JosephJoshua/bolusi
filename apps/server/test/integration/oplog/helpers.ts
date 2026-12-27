@@ -218,7 +218,8 @@ export const testUnitOf: OpRegistry['unitOf'] = (type) => serverOpRegistry.unitO
 /** A test registry's `placesOf`: the production places. */
 export const testPlacesOf: OpRegistry['placesOf'] = (type) => serverOpRegistry.placesOf(type);
 /** A test registry's `anyStore`: the production answer. */
-export const testAnyStore: OpRegistry['anyStore'] = (type) => serverOpRegistry.anyStore(type);
+export const testAnyStore: OpRegistry['anyStore'] = (type, closed) =>
+  serverOpRegistry.anyStore(type, closed);
 
 /** A test registry's `checkRule`: the production rules, so a type production knows is judged as in production. */
 export const testCheckRule: OpRegistry['checkRule'] = (op, ctx) =>

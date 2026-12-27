@@ -12,6 +12,8 @@ import {
   type Workplaces,
 } from '@bolusi/core';
 import type {
+  CloseStoreRes,
+  StoreClosingRes,
   AuditPage,
   AuditQuery,
   HeldWorkDecided,
@@ -46,6 +48,8 @@ export interface StaffControls {
   readonly loadStores: () => Promise<BusinessStores>;
   readonly onAddStore: (name: string, kind: StoreKind) => Promise<{ readonly storeId: string }>;
   readonly onRenameStore: (storeId: string, name: string) => Promise<void>;
+  /** "Tutup toko", for the main owner ({@link tenantAdmin}) only. */
+  readonly storeClosing: StoreClosingControls;
   /** "Kunci layar otomatis", for the main owner ({@link tenantAdmin}) only. */
   readonly idleLock: IdleLockControls;
   /** Before someone leaves a store: devices that may hold their unsent work, and what they hold. */
@@ -56,6 +60,15 @@ export interface StaffControls {
   readonly webLogin: WebLoginControls;
   /** "Riwayat perubahan": one page of who changed what and when, read live from the server. */
   readonly auditLog: (query: AuditQuery) => Promise<AuditPage>;
+}
+
+/** Closing a store: each REJECTS with a `StaffAdminError`. */
+export interface StoreClosingControls {
+  /** What is still there, counted by the server now. */
+  readonly read: (storeId: string) => Promise<StoreClosingRes>;
+  /** Closes it, or with `remove` takes away one never used; not `done` says what is left. */
+  readonly close: (storeId: string, remove: boolean) => Promise<CloseStoreRes>;
+  readonly reopen: (storeId: string) => Promise<void>;
 }
 
 /** How long every store's devices wait unused before they ask for a PIN again. */
@@ -173,6 +186,16 @@ export function createStaffControls(deps: StaffControlsDeps): StaffControls {
       thenRefresh(deps.port.addStore({ actingUserId: context().actingUserId, name, kind })),
     onRenameStore: async (storeId, name) =>
       thenRefresh(deps.port.renameStore({ actingUserId: context().actingUserId, storeId, name })),
+    storeClosing: {
+      read: async (storeId) =>
+        deps.port.storeClosing({ actingUserId: context().actingUserId, storeId }),
+      close: async (storeId, remove) =>
+        thenRefresh(
+          deps.port.closeStore({ actingUserId: context().actingUserId, storeId, remove }),
+        ),
+      reopen: async (storeId) =>
+        thenRefresh(deps.port.reopenStore({ actingUserId: context().actingUserId, storeId })),
+    },
     idleLock: {
       read: deps.loadIdleLock,
       set: async (seconds) =>

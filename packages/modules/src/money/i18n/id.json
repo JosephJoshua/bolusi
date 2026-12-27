@@ -86,6 +86,7 @@
     "laterCountSettled": "Hitungan kas berikutnya sudah beres, catatan tidak bisa dibatalkan.",
     "notADrawer": "Itu bukan laci kas toko ini.",
     "drawerNotYours": "Laci kas ini bukan untuk jabatan Anda.",
+    "drawerStoreClosed": "Toko ini sudah ditutup dan tidak menerima uang tunai. Pilih rekening.",
     "sameDrawer": "Pilih laci kas tujuan yang lain.",
     "sameAccount": "Pilih rekening tujuan yang lain.",
     "mainDrawerStays": "Laci kas utama tidak bisa dinonaktifkan.",

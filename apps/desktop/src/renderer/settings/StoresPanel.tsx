@@ -1,6 +1,6 @@
 // "Toko & Gudang" on the PC, the phone's StoresScreen in a desktop layout: the business's stores, a
 // new one added as a shop, a Gudang that also sells, or a Gudang that only keeps stock, and a store
-// renamed, each in a dialog. The main owner's alone; the server makes every change.
+// renamed, each in a dialog. Closing one is its own dialog (CloseStoreDialog.tsx), opened from the store's. The main owner's alone; the server makes every change.
 import {
   staffAdminFailure,
   type BusinessStores,
@@ -33,16 +33,19 @@ import {
   StatePanel,
   TextField,
 } from '@bolusi/ui-web';
-import { CircleAlert, MapPin, Plus, WifiOff } from 'lucide-react';
+import { Ban, CircleAlert, MapPin, Plus, WifiOff } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
+
+import { ClosedStoreDialog, CloseStoreDialog } from './CloseStoreDialog.js';
 
 type Loaded =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly business: BusinessStores };
 
-/** Which dialog is open: a new store, or one store's new name. */
-type Editing = { readonly kind: 'add' } | { readonly kind: 'rename'; readonly store: StoreName };
+/** Which dialog is open: a new store, or one store's name or closing. */
+type Editing =
+  { readonly kind: 'add' } | { readonly kind: 'rename' | 'close'; readonly store: StoreName };
 
 export function StoresPanel({ controls }: { readonly controls: StaffControls }): React.JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
@@ -137,6 +140,7 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
                 <span className="min-w-0 flex-1 break-words text-body font-semibold text-text">
                   {store.name}
                 </span>
+                {store.closed === true ? <Chip label={t('auth.stores.closed')} icon={Ban} /> : null}
                 {store.id === business.homeStoreId ? (
                   <Chip label={t('auth.stores.here')} icon={MapPin} />
                 ) : null}
@@ -148,10 +152,27 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
           ))}
         </ul>
       )}
-      {business === null || editing === null ? null : (
+      {business === null || editing === null ? null : editing.kind !== 'add' &&
+        (editing.kind === 'close' || editing.store.closed === true) ? (
+        <StoreClosing
+          store={editing.store}
+          controls={controls.storeClosing}
+          onClose={() => setEditing(null)}
+          onDone={async (message) => {
+            await reload();
+            setEditing(null);
+            setNotice(message);
+          }}
+        />
+      ) : (
         <StoreDialog
           stores={business.stores}
-          store={editing.kind === 'rename' ? editing.store : null}
+          store={editing.kind === 'add' ? null : editing.store}
+          onCloseStore={
+            editing.kind === 'add'
+              ? undefined
+              : () => setEditing({ kind: 'close', store: editing.store })
+          }
           onClose={() => {
             setEditing(null);
             // A store whose answer was lost was added all the same.
@@ -174,17 +195,29 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
   );
 }
 
+/** Closing an open store, or what a closed one still allows. */
+function StoreClosing(props: React.ComponentProps<typeof CloseStoreDialog>): React.JSX.Element {
+  return props.store.closed === true ? (
+    <ClosedStoreDialog {...props} />
+  ) : (
+    <CloseStoreDialog {...props} />
+  );
+}
+
 /** A new store (name and kind), or a store's new name (its kind shown, never changed). */
 function StoreDialog({
   stores,
   store,
   onClose,
+  onCloseStore,
   onSave,
 }: {
   readonly stores: readonly StoreName[];
   /** The store being renamed; null adds one. */
   readonly store: StoreName | null;
   readonly onClose: () => void;
+  /** "Tutup toko"; absent as a store is added. */
+  readonly onCloseStore?: (() => void) | undefined;
   readonly onSave: (name: string, kind: StoreKind) => Promise<void>;
 }): React.JSX.Element {
   const [name, setName] = useState(store?.name ?? '');
@@ -215,6 +248,18 @@ function StoreDialog({
       closeLabel={t('core.action.close')}
       size="md"
       testId="desktop.stores.edit"
+      aside={
+        onCloseStore === undefined ? undefined : (
+          <Button
+            label={t('auth.stores.closing.open')}
+            variant="dangerText"
+            edge="start"
+            onClick={onCloseStore}
+            disabled={busy}
+            data-testid="desktop.stores.edit.close"
+          />
+        )
+      }
       banner={
         failure === null ? undefined : (
           <Banner

@@ -1061,6 +1061,7 @@
     "outsideJobNotFound": "Servis luar ini tidak ditemukan. Buka lagi servisannya.",
     "outsidePriceTheirs": "Biaya mengikuti tagihan tempat servis, tidak bisa diubah di sini.",
     "storeNotAShop": "Toko itu tidak menerima servisan. Pilih toko lain.",
+    "storeClosed": "Toko itu sudah ditutup. Pilih toko lain.",
     "storeJobNotFound": "Kiriman HP ini tidak ditemukan. Sinkronkan, lalu coba lagi.",
     "storeJobTakenBack": "Toko asal sudah mengambil kembali HP ini.",
     "storeJobPrice": "Biaya untuk toko asal berbeda dengan tagihan ini. Buka lagi servisannya.",

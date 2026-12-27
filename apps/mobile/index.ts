@@ -102,7 +102,12 @@ import {
   readPrintedLines,
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
-import { createVoiceTuning, hushable, type VoiceRecorder } from '@bolusi/modules/screen-kit';
+import {
+  createVoiceTuning,
+  hushable,
+  type VisitStore,
+  type VoiceRecorder,
+} from '@bolusi/modules/screen-kit';
 import {
   clearHeldVoice,
   createNativeVoiceDeck,
@@ -647,7 +652,7 @@ function createRepair(
   > & {
     readonly scanCode: (() => Promise<string | null>) | undefined;
   },
-  visitStoreId?: string,
+  visited?: VisitStore,
 ): RepairRuntime {
   const { scanCode, ...photos } = capture;
   const sendPhoto = (mediaId: string): Promise<void> =>
@@ -670,7 +675,7 @@ function createRepair(
     app,
     runtime,
     identity,
-    ...(visitStoreId === undefined ? {} : { visitStoreId }),
+    ...(visited === undefined ? {} : { visit: visited }),
     media:
       readPrintedLines === null
         ? seams

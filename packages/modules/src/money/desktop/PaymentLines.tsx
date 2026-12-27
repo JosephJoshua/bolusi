@@ -44,6 +44,8 @@ export interface PaymentLinesProps {
   readonly qris?: QrisCheckout | undefined;
   /** The customer's deposit, offered as "Titipan" while something is left; absent elsewhere. */
   readonly deposit?: PaymentDeposit | null | undefined;
+  /** Cash can be taken; false at a store that has closed. */
+  readonly cash?: boolean | undefined;
   /** Paying less than what is due is fine here (a debt paid in part), so its change is final. */
   readonly partial?: boolean | undefined;
   /** Nothing has to be paid here at all, so the last line can be taken back too. */
@@ -127,11 +129,12 @@ export function PaymentLines({
   newKey,
   qris,
   deposit = null,
+  cash = true,
   partial = false,
   optional = false,
   testId = 'money.desk.payment',
 }: PaymentLinesProps): React.JSX.Element {
-  const methods = paymentMethods(accounts, deposit);
+  const methods = paymentMethods(accounts, deposit, cash);
   const labelOf = (account: string) =>
     methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
   // Another method is offered once every line has its own.

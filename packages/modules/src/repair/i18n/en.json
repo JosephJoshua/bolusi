@@ -1062,6 +1062,7 @@
     "outsideJobNotFound": "This outside repair was not found. Open the ticket again.",
     "outsidePriceTheirs": "This price follows the bill of the store that repaired it, so it cannot be changed here.",
     "storeNotAShop": "That store takes no repairs. Pick another store.",
+    "storeClosed": "That store has closed. Pick another store.",
     "storeJobNotFound": "This phone from another store was not found. Sync, then try again.",
     "storeJobTakenBack": "The sending store already took this phone back.",
     "storeJobPrice": "The price sent to the other store is not what this repair billed. Open the repair again.",

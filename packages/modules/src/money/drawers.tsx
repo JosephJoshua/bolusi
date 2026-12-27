@@ -27,6 +27,8 @@ export interface CashDrawer {
   readonly ref: string;
   /** More than one to pick from: only then does a screen show which. */
   readonly several: boolean;
+  /** Whether this person takes cash here: not at a store that has closed. */
+  readonly takesCash: boolean;
   readonly choose: (drawer: string) => void;
 }
 
@@ -44,6 +46,7 @@ export function useCashDrawerOf(
     current,
     ref: current?.ref ?? CASH_ACCOUNT,
     several: usable.length > 1,
+    takesCash: drawers.status !== 'ready' || current !== null,
     choose: (drawer) => void choice.choose(drawer),
   };
 }

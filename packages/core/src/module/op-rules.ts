@@ -92,6 +92,11 @@ export interface OpRuleContext<DB> {
    */
   storeKind(storeId: string): Promise<StoreKind | null>;
   /**
+   * Whether `storeId` had closed by `at` (owner decision 2026-12-27), as `storeKind` knows stores:
+   * false for one the judging side does not know. A device knows only that it closed, not when.
+   */
+  storeClosed(storeId: string, at: number): Promise<boolean>;
+  /**
    * When the server received the op (ms epoch, server clock); absent on a device, which judges by
    * the op's own timestamp. A rule whose verdict turns on time and must not trust the author's
    * clock (a phone set back to open a free warranty claim) judges by this when present.

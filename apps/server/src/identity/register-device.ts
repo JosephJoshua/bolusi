@@ -5,6 +5,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import type { DevicePlatform, EnrollRes } from '@bolusi/schemas';
 
 import { mintToken, sha256Hex } from '../crypto/index.js';
+import { ApiError } from '../errors.js';
 import { isUniqueViolation } from '../db-errors.js';
 import { appendAudit } from './audit.js';
 import { buildBundle, bundleEtag } from './bundle.js';
@@ -42,6 +43,16 @@ export async function registerDevice(db: TenantDb, device: NewDevice): Promise<E
     .where('signingKeyPublic', '=', device.devicePublicKeyB64)
     .executeTakeFirst();
   if (dupKey !== undefined) throw new IdentityError('ENROLL_KEY_REUSED');
+
+  // Held to the end: closing the store waits for this, and then counts the device.
+  const open = await db
+    .selectFrom('stores')
+    .select('id')
+    .where('id', '=', device.store.id)
+    .where('closedAt', 'is', null)
+    .forShare()
+    .executeTakeFirst();
+  if (open === undefined) throw new ApiError('PERMISSION_DENIED');
 
   // Register + mint.
   const deviceToken = mintToken('bdt_');

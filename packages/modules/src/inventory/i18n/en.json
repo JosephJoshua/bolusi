@@ -73,6 +73,7 @@
     "transferMismatch": "The shipment details do not match.",
     "transferCancelled": "The sending store has cancelled this shipment.",
     "sameStore": "Choose another store to send to.",
+    "storeClosed": "That store has closed. Pick another store.",
     "wrongStore": "This setting is for this store only.",
     "notOnTransfer": "This item is not on the shipment.",
     "moreThanSent": "That is more than was sent.",

@@ -244,7 +244,10 @@ const SCREEN_FILES = {
     [`${MODULES}/sales/screens/CashRounding.tsx`],
     [`${MODULES}/sales/desktop/CashRounding.tsx`],
   ],
-  stores: [[`${PHONE}/staff/StoresScreen.tsx`], [`${PC}/settings/StoresPanel.tsx`]],
+  stores: [
+    [`${PHONE}/staff/StoresScreen.tsx`, `${PHONE}/staff/CloseStorePage.tsx`],
+    [`${PC}/settings/StoresPanel.tsx`, `${PC}/settings/CloseStoreDialog.tsx`],
+  ],
   devices: [[`${PHONE}/settings/DevicesScreen.tsx`], [`${PC}/settings/DevicesPanel.tsx`]],
   searchWords: [
     [`${MODULES}/search-words/screens/SearchWordsScreen.tsx`],

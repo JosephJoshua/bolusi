@@ -62,7 +62,12 @@ export interface DeviceBundle {
   readonly store: { readonly id: string; readonly name: string; readonly kind?: StoreKind };
   /** Every store of the business; absent from an older server. */
   readonly stores?:
-    | readonly { readonly id: string; readonly name: string; readonly kind?: StoreKind }[]
+    | readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly kind?: StoreKind;
+        readonly closed?: boolean | undefined;
+      }[]
     | undefined;
   readonly settings: { readonly idleLockSeconds: number };
   /** The first store month (`2026-11`) the books take records in; absent from an older server. */

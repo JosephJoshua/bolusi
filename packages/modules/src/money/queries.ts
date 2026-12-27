@@ -964,7 +964,7 @@ export interface DrawerRow {
   /** The roles it is limited to; empty for every role. */
   readonly roleIds: readonly string[];
   readonly active: boolean;
-  /** Whether the caller may use it (`drawerOpenTo`). */
+  /** Whether the caller may use it (`drawerOpenTo`); nobody once the store has closed. */
   readonly usable: boolean;
   /** The most one cash-out takes without a store owner: the owner's amount, or the default. */
   readonly cashOutLimit: number;
@@ -999,7 +999,7 @@ export async function drawersHandler(
       main: ref === CASH_ACCOUNT,
       roleIds,
       active: row === undefined || Number(row.active) === 1,
-      usable: drawerOpenTo(roleIds, held, manages),
+      usable: qctx.storeClosed !== true && drawerOpenTo(roleIds, held, manages),
       cashOutLimit: cashOutLimitOf(row),
       cashOutLimitSet: row?.cashOutLimit != null,
     };

@@ -27,7 +27,8 @@ import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.
 /** The production registry, letting a visit write a note too. */
 const visitNotes: OpRegistry = {
   ...serverOpRegistry,
-  anyStore: (type) => type === 'notes.note_created' || serverOpRegistry.anyStore(type),
+  anyStore: (type, closed) =>
+    (type === 'notes.note_created' && !closed) || serverOpRegistry.anyStore(type, closed),
 };
 
 let h: SyncHarness;
@@ -504,8 +505,8 @@ describe('with the production registry', () => {
   });
 
   test('a change its type keeps to the store’s own devices is refused from another store', async () => {
-    expect(serverOpRegistry.anyStore('notes.note_created')).toBe(false);
-    expect(serverOpRegistry.anyStore('approvals.request_approved')).toBe(true);
+    expect(serverOpRegistry.anyStore('notes.note_created', false)).toBe(false);
+    expect(serverOpRegistry.anyStore('approvals.request_approved', false)).toBe(true);
     const w = await world();
     const phone = await ownerPhone(w);
     const genesis = phone.builder.genesis({ userId: w.owner });
@@ -524,7 +525,7 @@ describe('with the production registry', () => {
       'inventory.opname_stock_adjusted',
       'inventory.transfer_settled',
     ]) {
-      expect(serverOpRegistry.anyStore(type), type).toBe(true);
+      expect(serverOpRegistry.anyStore(type, false), type).toBe(true);
     }
     for (const type of [
       'money.cash_moved',
@@ -534,7 +535,7 @@ describe('with the production registry', () => {
       'money.card_settlement_corrected',
       'inventory.opname_counted',
     ]) {
-      expect(serverOpRegistry.anyStore(type), type).toBe(false);
+      expect(serverOpRegistry.anyStore(type, false), type).toBe(false);
     }
   });
 
@@ -752,7 +753,7 @@ describe('with the production registry', () => {
         .executeTakeFirstOrThrow();
       return { outcome, status };
     };
-    return { ...w, phone, other, approve, reject, cancel, standing };
+    return { ...w, phone, other, ticket, approve, reject, cancel, standing };
   }
   const asWaiting = { outcome: 'received', status: 'waiting' };
 
@@ -761,6 +762,58 @@ describe('with the production registry', () => {
     const ops = [w.approve(w.phone, w.owner), w.cancel(w.phone, w.owner)];
     expect((await push(w.phone, ops)).map((r) => r.status)).toEqual(['accepted', 'accepted']);
     expect(await w.standing()).toEqual({ outcome: 'cancelled', status: 'approved' });
+  });
+
+  test('a store that has closed takes payments of what it is owed, not cash or other work', async () => {
+    const w = await askedAtB();
+    const at = h.clock.now();
+    await h.db
+      .updateTable('stores')
+      .set({ closedAt: BigInt(at - 5_000), closedBy: w.owner })
+      .where('id', '=', w.storeB)
+      .execute();
+    const entry = (n: number) =>
+      `0198f400-0000-7000-8000-${(0x500 + n).toString(16).padStart(12, '0')}`;
+    const pay = (n: number, account: string) =>
+      w.phone.builder.append({
+        type: 'money.payment_received',
+        entityType: 'money_entry',
+        entityId: entry(n),
+        schemaVersion: 1,
+        payload: {
+          document: {
+            kind: 'repair.ticket',
+            id: w.ticket,
+            label: formatTicketNumber(w.counterB.world.deviceId, 1),
+          },
+          account,
+          amount: 50_000,
+          reference: null,
+          tendered: null,
+        },
+        storeId: w.storeB,
+        userId: w.owner,
+        timestamp: at - 1_000,
+      });
+    const results = await push(w.phone, [
+      note(w.phone, 'everyday work', { storeId: w.storeB, userId: w.owner }),
+      pay(1, 'cash'),
+      pay(2, `account:${entry(9)}`),
+    ]);
+    // The store's everyday work stays its own, and no drawer there takes cash. A payment into a
+    // bank account goes on to the ledger's own rules: here, that the account exists.
+    expect(results.map((r) => [r.status, r.code, r.reason])).toEqual([
+      ['rejected', 'SCOPE_VIOLATION', expect.any(String)],
+      ['rejected', 'RULE_VIOLATED', 'money.refusal.drawerStoreClosed'],
+      ['rejected', 'RULE_VIOLATED', 'money.refusal.accountNotUsable'],
+    ]);
+    // Nothing about the phone is wrong: it only had not heard.
+    const device = await h.db
+      .selectFrom('devices')
+      .select('status')
+      .where('id', '=', w.phone.world.deviceId)
+      .executeTakeFirstOrThrow();
+    expect(device.status).toBe('active');
   });
 
   test('a cancel sent from A with no approval, or not the one asked for, is refused', async () => {

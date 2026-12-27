@@ -48,6 +48,43 @@ test('the main owner adds a pure Gudang and renames a store', async ({ page }) =
   );
 });
 
+test('the main owner closes a store with nothing left, opens it again, and removes one never used', async ({
+  page,
+}) => {
+  await page.goto('/?screen=stores&state=ready');
+  // Another store still has work: what is left is listed, and there is nothing to press but look again.
+  await page.getByTestId('stores-store-s-demo').click();
+  await page.getByTestId('stores-close').click();
+  await expect(page.getByTestId('stores-close-steps')).toBeVisible();
+  await expect(page.getByTestId('stores-close-confirm')).toHaveCount(0);
+  await shoot(page, 'close-left');
+  await page.goto('/?screen=stores&state=ready');
+
+  await page.getByTestId('stores-store-st-demo-manokwari').click();
+  await shoot(page, 'edit');
+  await page.getByTestId('stores-close').click();
+  await expect(page.getByTestId('stores-close-ready')).toBeVisible();
+  await shoot(page, 'close-ready');
+  await page.getByTestId('stores-close-confirm').click();
+  await expect(page.getByRole('alert')).toContainText('Toko Manokwari');
+  await expect(page.getByTestId('stores-store-st-demo-manokwari')).toContainText('Ditutup');
+  await shoot(page, 'closed-list');
+  await page.getByTestId('stores-store-st-demo-manokwari').click();
+  await shoot(page, 'closed');
+  await page.getByTestId('stores-reopen').click();
+  await expect(page.getByTestId('stores-store-st-demo-manokwari')).not.toContainText('Ditutup');
+
+  await page.getByTestId('stores-add').click();
+  await page.getByTestId('stores-name.field').fill('Toko Biak');
+  await page.getByTestId('stores-save').click();
+  await page.getByTestId('stores-list').getByText('Toko Biak').click();
+  await page.getByTestId('stores-close').click();
+  await expect(page.getByTestId('stores-close-confirm')).toBeVisible();
+  await shoot(page, 'remove');
+  await page.getByTestId('stores-close-confirm').click();
+  await expect(page.getByTestId('stores-list').getByText('Toko Biak')).toHaveCount(0);
+});
+
 test('without internet nothing changes and the owner is told why', async ({ page }) => {
   await page.goto('/?screen=stores&state=offline');
   await page.getByTestId('stores-add').click();

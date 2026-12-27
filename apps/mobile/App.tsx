@@ -4155,6 +4155,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             load={staff.loadStores}
                             onAdd={staff.onAddStore}
                             onRename={staff.onRenameStore}
+                            closing={staff.storeClosing}
                             onClose={backToSettings}
                             onRegisterSurfaceNav={registerSurfaceNav}
                           />

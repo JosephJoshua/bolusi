@@ -12,7 +12,12 @@ import {
   type WorkplacePerson,
 } from '@bolusi/core';
 import { flipSwitches, PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
-import { IDLE_LOCK_DEFAULT, type HeldWorkDecided, type HeldWorkGroup } from '@bolusi/schemas';
+import {
+  IDLE_LOCK_DEFAULT,
+  type HeldWorkDecided,
+  type HeldWorkGroup,
+  type StoreClosingRes,
+} from '@bolusi/schemas';
 
 import type { HeldWorkControls, StaffControls, StaffWorkplaces } from '../../bootstrap/staff.js';
 
@@ -102,11 +107,29 @@ function change(
   return { id, type, entityType, entityId: id, at, ...details };
 }
 
+/** Manokwari is empty and ready to close, a store added here was never used, the rest are at work. */
+function demoLeft(storeId: string): StoreClosingRes {
+  const ready = storeId === 'st-demo-manokwari';
+  const fresh = /^st-demo-\d+$/.test(storeId);
+  const busy = !ready && !fresh;
+  return {
+    lastOpen: false,
+    neverUsed: fresh,
+    devices: busy ? 2 : 0,
+    servisan: busy ? 14 : 0,
+    bookings: busy ? 1 : 0,
+    items: busy ? 126 : 0,
+    transfers: busy ? 1 : 0,
+    cash: busy ? 1_350_000 : 0,
+    deposits: busy ? 250_000 : 0,
+  };
+}
+
 /** The demo business's stores around `home`; changes last until the page reloads. */
 export function createDemoStores(
   home: StoreName,
   wait: () => Promise<void> = () => Promise.resolve(),
-): Pick<StaffControls, 'loadStores' | 'onAddStore' | 'onRenameStore'> {
+): Pick<StaffControls, 'loadStores' | 'onAddStore' | 'onRenameStore' | 'storeClosing'> {
   let stores: readonly StoreName[] = [
     home,
     ...[
@@ -128,6 +151,25 @@ export function createDemoStores(
       await wait();
       if (!stores.some((store) => store.id === storeId)) throw new StaffAdminError('denied');
       stores = stores.map((store) => (store.id === storeId ? { ...store, name } : store));
+    },
+    storeClosing: {
+      read: async (storeId) => {
+        await wait();
+        return demoLeft(storeId);
+      },
+      close: async (storeId, remove) => {
+        await wait();
+        stores = remove
+          ? stores.filter((store) => store.id !== storeId)
+          : stores.map((store) => (store.id === storeId ? { ...store, closed: true } : store));
+        return { done: true, left: demoLeft(storeId) };
+      },
+      reopen: async (storeId) => {
+        await wait();
+        stores = stores.map((store) =>
+          store.id === storeId ? { ...store, closed: false } : store,
+        );
+      },
     },
   };
 }

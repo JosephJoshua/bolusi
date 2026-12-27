@@ -112,7 +112,7 @@ export async function buildBundle(
 
   const stores = await db
     .selectFrom('stores')
-    .select(['id', 'name', 'kind'])
+    .select(['id', 'name', 'kind', 'closedAt'])
     .where('tenantId', '=', tenantId)
     .orderBy('id')
     .execute();
@@ -245,6 +245,7 @@ export async function buildBundle(
       id: row.id,
       name: row.name,
       kind: StoreKindSchema.parse(row.kind),
+      ...(row.closedAt === null ? {} : { closed: true }),
     })),
     settings: { idleLockSeconds: readIdleLock(tenant.configuration) },
     ...(knows.has('booksOpenFrom') ? { booksOpenFrom: await booksOpenFrom(db) } : {}),

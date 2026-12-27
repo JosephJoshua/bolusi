@@ -57,6 +57,8 @@ export interface ScopeLookup {
   storeExists(storeId: string): Promise<boolean>;
   /** What the store is (a shop or a Gudang); asked only of a store that exists. */
   storeKind(storeId: string): Promise<StoreKind>;
+  /** When the store closed; null while it is open. */
+  closedAt(storeId: string): Promise<number | null>;
   userExists(userId: string): Promise<boolean>;
   /** Whether the user is a member of the store (`user_stores`). */
   worksAt(userId: string, storeId: string): Promise<boolean>;
@@ -104,6 +106,16 @@ export async function storeKindIn(db: TenantDb, storeId: string): Promise<StoreK
   return row === undefined ? null : StoreKindSchema.parse(row.kind);
 }
 
+/** When `storeId` closed by the server's own record; null while it is open, or for no such store. */
+export async function storeClosedAt(db: TenantDb, storeId: string): Promise<number | null> {
+  const row = await db
+    .selectFrom('stores')
+    .select('closedAt')
+    .where('id', '=', storeId)
+    .executeTakeFirst();
+  return row?.closedAt == null ? null : Number(row.closedAt);
+}
+
 /**
  * Memoizes the scope step's reads for one push transaction. A batch is one device's ops, nearly
  * always one store and one author, so this turns per-op reads into one per batch. Lives only for one
@@ -112,6 +124,7 @@ export async function storeKindIn(db: TenantDb, storeId: string): Promise<StoreK
 export function createScopeLookup(db: TenantDb, tenantId: string): ScopeLookup {
   const cache = new Map<string, Promise<boolean>>();
   const kinds = new Map<string, Promise<StoreKind>>();
+  const closings = new Map<string, Promise<number | null>>();
   const once = (key: string, load: () => Promise<unknown>) => {
     let value = cache.get(key);
     if (value === undefined) {
@@ -137,6 +150,14 @@ export function createScopeLookup(db: TenantDb, tenantId: string): ScopeLookup {
         kinds.set(storeId, kind);
       }
       return kind;
+    },
+    closedAt: (storeId) => {
+      let closed = closings.get(storeId);
+      if (closed === undefined) {
+        closed = storeClosedAt(db, storeId);
+        closings.set(storeId, closed);
+      }
+      return closed;
     },
     userExists: (userId) =>
       once(`user:${userId}`, () =>
@@ -225,6 +246,21 @@ export async function checkScope(
     return { reason: 'a store-scoped op type must carry a storeId, not null' };
   }
 
+  // A closed store takes only what settles it (owner decision 2026-12-27). What its people recorded
+  // before it closed is judged as ever, however late it arrives.
+  const closedAt = op.storeId === null ? null : await lookup.closedAt(op.storeId);
+  if (
+    closedAt !== null &&
+    op.timestamp >= closedAt &&
+    !ledFromHere &&
+    !registry.anyStore(op.type, true)
+  ) {
+    return {
+      reason: `op type ${op.type} is not written in a store that has closed`,
+      tamper: false,
+    };
+  }
+
   // §9.2 (D22, task 157): a device writes its own store's ops, and another store's only as someone
   // who works there (a store visit, owner decision 2026-12-09: an owner answers store B's requests
   // from the phone set up at store A). The author must be a member of the op's store, so a mechanic
@@ -241,8 +277,12 @@ export async function checkScope(
   // If a refactor ever routes system ops through this step, conflict detection's ops (which carry
   // the conflicted entity's store) are refused here: that is the intended tripwire.
   if (op.storeId !== null && op.storeId !== device.storeId) {
-    if (!ledFromHere && !registry.anyStore(op.type)) {
-      return { reason: `op type ${op.type} is written only by its own store's devices` };
+    if (!ledFromHere && !registry.anyStore(op.type, closedAt !== null)) {
+      return {
+        reason: `op type ${op.type} is written only by its own store's devices`,
+        // Settling a closed store that has opened again meanwhile: the device had not heard.
+        ...(registry.anyStore(op.type, true) ? { tamper: false as const } : {}),
+      };
     }
     // Someone who has since left that store wrote it while they worked there: the permission step
     // refuses it as theirs who left, which the owner may still take in (departed.ts).

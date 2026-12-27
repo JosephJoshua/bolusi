@@ -67,18 +67,18 @@ export type HarnessDatabase = ClientDatabase & FixtureDatabase;
  * src/dist boundary. `defineModule` below is `src`'s, which is the copy under test.
  */
 export function defineFixtureModule(
-  options: { readonly anyStore?: boolean } = {},
+  options: { readonly anyStore?: true | 'closed' } = {},
 ): AnyModuleDefinition<HarnessDatabase> {
   const base = makeFixtureModuleManifest({ encodeCursor, decodeCursor });
   // A store visit may write the fixture's item (`OperationDeclaration.anyStore`).
   const created = base.operations['fixture.item_created'];
   const manifest: typeof base =
-    options.anyStore === true && created !== undefined
+    options.anyStore !== undefined && created !== undefined
       ? {
           ...base,
           operations: {
             ...base.operations,
-            'fixture.item_created': { ...created, anyStore: true },
+            'fixture.item_created': { ...created, anyStore: options.anyStore },
           },
         }
       : base;
@@ -177,7 +177,9 @@ export async function openModuleHarness(
     readonly visitStoreId?: string;
     readonly decisionProven?: (userId: string) => boolean;
     /** The fixture's item may be written by a store visit. */
-    readonly anyStore?: boolean;
+    readonly anyStore?: true | 'closed';
+    /** The store visited has closed. */
+    readonly visitClosed?: boolean;
   } = {},
 ): Promise<ModuleHarness> {
   const startMs = 1_726_000_000_000;
@@ -279,6 +281,7 @@ export async function openModuleHarness(
       : {
           device: { tenantId, storeId: options.visitStoreId, deviceId },
           homeStoreId: storeId,
+          ...(options.visitClosed === undefined ? {} : { visitClosed: options.visitClosed }),
         }),
     ...(options.decisionProven === undefined ? {} : { decisionProven: options.decisionProven }),
     evaluator,

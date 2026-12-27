@@ -307,6 +307,7 @@ export function createUsersRouter(deps: ServerDeps) {
                 .selectFrom('stores')
                 .select('id')
                 .where('id', '=', storeId)
+                .where('closedAt', 'is', null)
                 .executeTakeFirst();
               if (store === undefined) throw new ApiError('PERMISSION_DENIED');
               await requirePermission(db, {
@@ -420,7 +421,7 @@ export function createUsersRouter(deps: ServerDeps) {
             const [stores, users, memberships, grants, mainOwner] = await Promise.all([
               db
                 .selectFrom('stores')
-                .select(['id', 'name', 'kind'])
+                .select(['id', 'name', 'kind', 'closedAt'])
                 .where('id', 'in', [...mine])
                 .orderBy('id')
                 .execute(),
@@ -457,7 +458,12 @@ export function createUsersRouter(deps: ServerDeps) {
               return theirs ? [{ userId: user.id, name: user.name, roleIds, storeIds }] : [];
             });
             people.sort((a, b) => a.name.localeCompare(b.name));
-            return { stores, people };
+            return {
+              stores: stores.map(({ closedAt, ...store }) =>
+                closedAt === null ? store : { ...store, closed: true },
+              ),
+              people,
+            };
           });
           return c.json(workplaces);
         }),
@@ -509,14 +515,19 @@ export function createUsersRouter(deps: ServerDeps) {
               await db.updateTable('users').set(patch).where('id', '=', targetUserId).execute();
             }
             if (body.storeIds !== undefined) {
-              // Each target store must exist in this tenant.
+              // Each target store must exist in this tenant, and still be open to join.
               for (const storeId of body.storeIds) {
                 const store = await db
                   .selectFrom('stores')
-                  .select('id')
+                  .select('closedAt')
                   .where('id', '=', storeId)
                   .executeTakeFirst();
-                if (store === undefined) throw new ApiError('PERMISSION_DENIED');
+                if (
+                  store === undefined ||
+                  (store.closedAt !== null && !currentStores.includes(storeId))
+                ) {
+                  throw new ApiError('PERMISSION_DENIED');
+                }
               }
               // Leaving a store and coming back to one are noted while their grants still stand
               // (identity/departures.ts). A deactivated person's departures stay open.

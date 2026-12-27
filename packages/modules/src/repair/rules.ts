@@ -258,6 +258,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'outsideJobNotFound',
     'outsidePriceTheirs',
     'storeNotAShop',
+    'storeClosed',
     'storeJobNotFound',
     'storeJobTakenBack',
     'storeJobPrice',
@@ -2693,6 +2694,12 @@ export const storeJobSentRule: Rule = async (op, ctx) => {
     throw refuse('storeNotAShop', {
       code: 'VALIDATION_FAILED',
       details: { field: 'toStoreId', issue: 'takes no servisan' },
+    });
+  }
+  if (await ctx.storeClosed(payload.toStoreId, ctx.receivedAt ?? op.timestamp)) {
+    throw refuse('storeClosed', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'toStoreId', issue: 'has closed' },
     });
   }
   const ticket = await loadTicket(db, { ...op, entityId: payload.ticketId });

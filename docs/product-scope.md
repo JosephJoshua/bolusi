@@ -2737,6 +2737,28 @@ Joseph chose all the missing device and printing features of the audit; this is 
 - The words name no customer, amount or number. A tap opens the record, at its store.
 - One line in Pengaturan, "Pekerjaan untuk Anda", turns them all off.
 
+## Closing a store (2026-12-27)
+
+Joseph chose "phones, stock and cash first" on a card. In Pengaturan, "Toko & Gudang", the main
+owner opens a store and presses "Tutup toko".
+
+- **A store closes only when nothing is left there**: customers' phones (one sent there by another
+  store counts), bookings, unfinished Kiriman, stock, customers' Titipan and cash. Until then the
+  page lists what is left and what to do, the store's devices last (move or block them). The last
+  open store never closes.
+- **Unpaid bon and bills stay.** An owner opens the closed store from "Ganti toko" and settles them
+  into or from a bank account. No drawer there takes cash, and nothing else is recorded.
+- A closed store stays in reports and history, marked "Ditutup". No Kiriman, servisan, booking,
+  device or new staff member goes there. Its people stay members; the owner moves them in Tim.
+- Work recorded before it closed and synced later is judged as ever.
+- "Buka lagi" opens it again. **A store never used is removed** instead.
+- It needs internet, and is recorded in Riwayat perubahan.
+
+## How long before the screen locks (2026-12-27)
+
+The main owner picks 1 to 30 minutes in Pengaturan, "Kunci layar otomatis", for the phones and PCs
+of every store. A browser keeps its own 15 minutes.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

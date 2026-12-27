@@ -137,6 +137,8 @@ export interface QueryContext<DB> {
   limitOf(permissionId: string): number | null;
   /** The roles the caller holds in this store (authz `rolesHeld`), for rows limited to roles. */
   rolesHeld(): readonly string[];
+  /** The store being read has closed, seen on a store visit: nothing goes through its drawers. */
+  readonly storeClosed?: boolean;
   /**
    * The device's live search indexes (search/live-index.ts), when the runtime keeps them. Read
    * through `searchIndexFor`, which builds a one-off index when this is absent.

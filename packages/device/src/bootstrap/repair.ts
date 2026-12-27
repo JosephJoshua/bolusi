@@ -57,7 +57,7 @@ import type { Bootstrapped } from './bootstrap.js';
 import { notesMediaSeamsFor } from './notes.js';
 import { createRepairPrinting, type PrintPlatform } from './repair-printing.js';
 import { payloadOf, STOCK_REJECTED_SUBJECTS } from './refused-stock-subjects.js';
-import type { AppRuntime } from './runtime.js';
+import type { AppRuntime, VisitedStore } from './runtime.js';
 import type { RejectedSubject, RejectedSubjectReaders } from './sync-status-reads.js';
 
 export type { RepairMediaSeams };
@@ -178,17 +178,17 @@ export function createSessionRepairRuntime(deps: {
    * that store and make its decisions, through a runtime acting there. Nothing that belongs to the
    * device itself (its printer) is offered.
    */
-  readonly visitStoreId?: string;
+  readonly visit?: VisitedStore;
 }): RepairRuntime {
   const { app } = deps;
-  const visit = deps.visitStoreId;
+  const { visit } = deps;
   const home = {
     tenantId: deps.identity.tenantId,
     storeId: deps.identity.storeId,
     deviceId: deps.identity.deviceId,
   };
   const identity: CommandIdentity =
-    visit === undefined ? deps.identity : { ...deps.identity, storeId: visit };
+    visit === undefined ? deps.identity : { ...deps.identity, storeId: visit.id };
   const printing =
     deps.print === undefined || visit !== undefined
       ? undefined

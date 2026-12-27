@@ -322,7 +322,15 @@ export const DeviceBundleSchema = z.object({
   // Every store of the business, by name: an owner picks which stores share a central payment
   // method from any device. Optional so a device still applies a bundle from an older server.
   stores: z
-    .array(z.object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() }))
+    .array(
+      z.object({
+        id: zBundleId,
+        name: zDisplayName,
+        kind: StoreKindSchema.optional(),
+        /** Present once the store has closed. */
+        closed: z.boolean().optional(),
+      }),
+    )
     .max(500)
     .optional(),
   // idleLockSeconds: integer seconds, NO range bound — the [60,3600] range is owned by the
@@ -439,7 +447,15 @@ export type UpdateUserReq = z.infer<typeof UpdateUserReq>;
  * they may move between them. Someone who also works where the asker may not is left out.
  */
 export const zWorkplacesResponse = z.object({
-  stores: z.array(z.object({ id: zId, name: z.string(), kind: StoreKindSchema })),
+  stores: z.array(
+    z.object({
+      id: zId,
+      name: z.string(),
+      kind: StoreKindSchema,
+      /** Closed: nobody joins it, and who works there can be moved out. */
+      closed: z.boolean().optional(),
+    }),
+  ),
   people: z.array(
     z.object({
       userId: zId,
@@ -533,6 +549,40 @@ export type CreateStoreReq = z.infer<typeof CreateStoreReq>;
 
 export const RenameStoreReq = z.object({ name: zStoreName }).strict();
 export type RenameStoreReq = z.infer<typeof RenameStoreReq>;
+
+/**
+ * `GET /v1/tenant/stores/:id/closing`: what is still at a store. It closes once every count is 0
+ * (owner decision 2026-12-27); a store never used goes away instead.
+ */
+export const StoreClosingRes = z.object({
+  /** The only store still open, which stays. */
+  lastOpen: z.boolean(),
+  /** Nothing was ever recorded there and nobody but the main owners belongs to it. */
+  neverUsed: z.boolean(),
+  /** Phones and PCs registered there: they may hold work not sent yet. */
+  devices: z.number().int(),
+  /** Customers' phones not handed back, wherever they are being repaired. */
+  servisan: z.number().int(),
+  /** Bookings still to come. */
+  bookings: z.number().int(),
+  /** Items with stock there, Rusak and Titip jual included. */
+  items: z.number().int(),
+  /** Kiriman on the way to or from it, or not settled. */
+  transfers: z.number().int(),
+  /** Rupiah in its drawers. */
+  cash: z.number().int(),
+  /** Customers' Titipan it still holds, in rupiah. */
+  deposits: z.number().int(),
+});
+export type StoreClosingRes = z.infer<typeof StoreClosingRes>;
+
+/** `remove`: take away a store never used, rather than close it. */
+export const CloseStoreReq = z.object({ remove: z.boolean() }).strict();
+export type CloseStoreReq = z.infer<typeof CloseStoreReq>;
+
+/** `done`: false when something was still there, which `left` says. */
+export const CloseStoreRes = z.object({ done: z.boolean(), left: StoreClosingRes });
+export type CloseStoreRes = z.infer<typeof CloseStoreRes>;
 
 export const IDLE_LOCK_MIN = 60;
 export const IDLE_LOCK_MAX = 3600;

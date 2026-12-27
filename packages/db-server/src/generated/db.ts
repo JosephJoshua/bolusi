@@ -2617,6 +2617,8 @@ export interface StaffDepartures {
 }
 
 export interface Stores {
+  closedAt: Int8 | null;
+  closedBy: string | null;
   createdAt: Int8;
   id: string;
   kind: Generated<string>;

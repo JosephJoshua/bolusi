@@ -178,6 +178,8 @@ export function createModuleRuntime<DB>(
           const store = (await readStores(db)).find((row) => row.id === storeId);
           return store === undefined ? null : (store.kind ?? 'store');
         },
+        storeClosed: async (storeId) =>
+          (await readStores(db)).some((row) => row.id === storeId && row.closed === true),
         withinLimit: (userId, permissionId, amount, check) =>
           Promise.resolve(
             used(
@@ -220,6 +222,7 @@ export function createModuleRuntime<DB>(
     ...(search !== undefined ? { search } : {}),
     ...(dataHere !== undefined ? { dataHere } : {}),
     tableReads: projectionTableReads(registry.projections, registry.operations),
+    storeClosed: options.visitClosed === true,
   });
 
   return {

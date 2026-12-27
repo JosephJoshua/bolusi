@@ -873,7 +873,8 @@ async function judgeBatch(
       // Its decision may be written from here as the lead may, when the lead is taken in this very
       // unit (refused, it refuses them all). One the log already holds takes nothing along: its
       // decision came with it, so an honest resend is all duplicates.
-      const leadMay = unit.leads && unit.complete && deps.registry.anyStore(ops[unit.start]!.type);
+      const leadMay =
+        unit.leads && unit.complete && deps.registry.anyStore(ops[unit.start]!.type, false);
       let ledFromHere = false;
       for (const op of span) {
         await processOp(op, null, ledFromHere);

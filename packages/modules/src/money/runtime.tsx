@@ -37,6 +37,7 @@ export interface KasbonFromDeposit {
 export interface MoneyStore {
   readonly id: string;
   readonly name: string;
+  readonly closed?: boolean | undefined;
 }
 
 /** A role a drawer can be limited to, named as the staff list names it ("Kasir"). */

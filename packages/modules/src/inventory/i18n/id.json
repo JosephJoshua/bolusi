@@ -73,6 +73,7 @@
     "transferMismatch": "Data kiriman tidak sesuai.",
     "transferCancelled": "Kiriman ini sudah dibatalkan toko pengirim.",
     "sameStore": "Pilih toko lain sebagai tujuan.",
+    "storeClosed": "Toko itu sudah ditutup. Pilih toko lain.",
     "wrongStore": "Pengaturan ini hanya untuk toko ini.",
     "notOnTransfer": "Barang ini tidak ada di kiriman.",
     "moreThanSent": "Jumlah melebihi yang dikirim.",

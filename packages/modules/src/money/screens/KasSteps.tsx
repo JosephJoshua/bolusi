@@ -824,6 +824,7 @@ export function ReceiveDebtStep({
           partial
           accounts={receipt.accounts}
           deposit={receipt.deposit}
+          cash={receipt.takesCash}
           onChange={receipt.setLines}
           newKey={receipt.newKey}
           qris={qris}

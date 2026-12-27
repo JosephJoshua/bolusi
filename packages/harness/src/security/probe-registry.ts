@@ -2140,6 +2140,70 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/tenant/stores'),
   },
+  'GET /v1/tenant/stores/:storeId/closing': {
+    // Another business's store is refused like one that exists nowhere.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/tenant/stores/${ctx.tenantBStoreId}/closing`,
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'what keeps a store open is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      (ctx) => `/v1/tenant/stores/${ctx.tenantBStoreId}/closing`,
+    ),
+  },
+  'POST /v1/tenant/stores/:storeId/close': {
+    // Another business's store is refused like one that exists nowhere.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/tenant/stores/${ctx.tenantBStoreId}/close`,
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: JSON.stringify({ remove: false }),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'closing a store is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      (ctx) => `/v1/tenant/stores/${ctx.tenantBStoreId}/close`,
+    ),
+  },
+  'POST /v1/tenant/stores/:storeId/reopen': {
+    // Another business's store is refused like one that exists nowhere.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/tenant/stores/${ctx.tenantBStoreId}/reopen`,
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'opening a store again is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      (ctx) => `/v1/tenant/stores/${ctx.tenantBStoreId}/reopen`,
+    ),
+  },
   'PATCH /v1/tenant/stores/:storeId': {
     // Stores are the business's own; another business's store is refused like one that exists nowhere.
     crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },

@@ -35,6 +35,7 @@ import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { enforceBucket, ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
+import { storeClosedAt } from '../oplog/steps/scope.js';
 import { sendLinkOrder } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
 import { idOfRequest } from '../request-id.js';
@@ -71,6 +72,9 @@ async function findLink(
   const code = normalizeOrderCode(c.req.param('code') ?? '');
   const link = code === null ? undefined : await deps.authDirectory.findOrderLink(code);
   if (link === undefined || code === null) throw new ApiError('NOT_FOUND');
+  // A store that has closed takes nothing new.
+  const closed = await deps.forTenant(link.tenantId, (db) => storeClosedAt(db, link.storeId));
+  if (closed !== null) throw new ApiError('NOT_FOUND');
   return { ...link, code };
 }
 

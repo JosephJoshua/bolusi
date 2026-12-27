@@ -510,6 +510,7 @@ export function StoresDemo({
       load={unreachable ? () => Promise.reject(new StaffAdminError('offline')) : stores.loadStores}
       onAdd={stores.onAddStore}
       onRename={stores.onRenameStore}
+      closing={stores.storeClosing}
       onClose={() => undefined}
     />
   );

@@ -61,20 +61,21 @@ export async function revokeControlSessions(
 }
 
 /**
- * Refuse the browsers `userId` asked for with a password that no longer holds: requests still
+ * Refuse the browsers asked for by someone whose password no longer holds, or at a store that
+ * closes: requests still
  * waiting, and approved ones the browser has not collected yet (the claim reads the request locked,
  * so it sees the refusal).
  */
 export async function refuseOpenDeviceRequests(
   db: TenantDb,
-  userId: string,
+  of: { readonly userId: string } | { readonly storeId: string },
   decidedBy: string,
   now: number,
 ): Promise<void> {
   await db
     .updateTable('deviceRequests')
     .set({ status: 'refused', decidedBy, decidedAt: BigInt(now) })
-    .where('userId', '=', userId)
+    .where((eb) => ('userId' in of ? eb('userId', '=', of.userId) : eb('storeId', '=', of.storeId)))
     .where((eb) =>
       eb.or([
         eb('status', '=', 'pending'),

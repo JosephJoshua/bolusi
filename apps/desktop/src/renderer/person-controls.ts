@@ -21,6 +21,7 @@ import {
 } from '@bolusi/core';
 import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
 import { proofKindsFor, type ProofKind } from '@bolusi/device/models/approval-pin/model';
+import type { CloseStoreRes, StoreClosingRes } from '@bolusi/schemas';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
 import type {
@@ -455,6 +456,11 @@ export function useSettingsAccess(
           onAddStore: (name, kind) =>
             decide<{ readonly storeId: string }>('staff.addStore', name, kind),
           onRenameStore: (storeId, name) => decide<void>('staff.renameStore', storeId, name),
+          storeClosing: {
+            read: (storeId) => decide<StoreClosingRes>('staff.storeClosing', storeId),
+            close: (storeId, remove) => decide<CloseStoreRes>('staff.closeStore', storeId, remove),
+            reopen: (storeId) => decide<void>('staff.reopenStore', storeId),
+          },
           idleLock: {
             read: () => call<number>('staff.idleLock'),
             set: (seconds) => decide<void>('staff.setIdleLock', seconds),

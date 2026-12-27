@@ -33,6 +33,7 @@ export {
   feeWindow,
   type FeeToRecord,
 } from './bank-fees.js';
+export { drawerTotal } from './rules.js';
 export { claimOf, storeMoneyIn, type StatementReads } from './statement-claims.js';
 export type { LateDevicesRead } from './late-devices.js';
 export type {

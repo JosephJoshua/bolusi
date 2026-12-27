@@ -159,10 +159,15 @@ export interface PlaceChoice {
 
 /** What "Tempat kerja" offers for `personId`; null when there is nothing this owner may pick. */
 export function placeChoice(read: WorkplacesRead, personId: string): PlaceChoice | null {
-  if (read.kind !== 'ready' || read.value === null || read.value.stores.length < 2) return null;
+  if (read.kind !== 'ready' || read.value === null) return null;
   const person = read.value.people.find((candidate) => candidate.id === personId);
   if (person === undefined) return null;
-  const { stores, homeStoreId } = read.value;
+  const { homeStoreId } = read.value;
+  // Nobody joins a store that has closed; who still belongs to one can leave it.
+  const stores = read.value.stores.filter(
+    (store) => store.closed !== true || person.storeIds.includes(store.id),
+  );
+  if (stores.length < 2) return null;
   return { stores, current: person.storeIds, homeStoreId };
 }
 
@@ -217,7 +222,11 @@ export function placeNote(
   storeId: string,
 ): { readonly text: string; readonly leaves: boolean } | undefined {
   const now = choice.current.includes(storeId);
-  if (now === picked.includes(storeId)) return undefined;
+  if (now === picked.includes(storeId)) {
+    return choice.stores.some((store) => store.id === storeId && store.closed === true)
+      ? { text: t('auth.stores.closed'), leaves: false }
+      : undefined;
+  }
   return { text: t(now ? 'auth.staff.placeLeaves' : 'auth.staff.placeAdds'), leaves: now };
 }
 

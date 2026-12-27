@@ -86,6 +86,7 @@ export const MONEY_REFUSALS = defineRefusals(
   'money',
   [
     'alreadyRecorded',
+    'drawerStoreClosed',
     'documentNotFound',
     'notChargeable',
     'chargeMismatch',
@@ -1254,11 +1255,18 @@ function isDrawerKind(kind: MoneyAccountKind | 'cash'): boolean {
 
 export type DrawerCtx = Pick<
   Parameters<Rule>[1],
-  'db' | 'holdsPermission' | 'rolesOf' | 'unheard' | 'stands'
+  'db' | 'holdsPermission' | 'rolesOf' | 'storeClosed' | 'unheard' | 'stands'
 >;
 
 /** The op's author may use this drawer (`drawerOpenTo`), by the judging side's directory. */
 export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, drawer: string) {
+  // A store closes with its drawers empty, and nobody is there to open one again.
+  if (await ctx.storeClosed(storeOf(op), op.timestamp)) {
+    throw refuse('drawerStoreClosed', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'drawer', issue: 'the store has closed', account: drawer },
+    });
+  }
   const roleIds = await drawerRoles(ctx.db, storeOf(op), drawer);
   if (roleIds.length === 0) return;
   const manages = await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts, {

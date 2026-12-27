@@ -9,7 +9,9 @@
 // No queue: staff changes are online only, so a network fault is `offline` right away and the owner
 // tries again, rather than a change that lands hours later on a device they no longer watch.
 import {
+  CloseStoreRes,
   PERSON_SESSION_HEADER,
+  StoreClosingRes,
   zAuditPage,
   zHeldWorkDecided,
   zHeldWorkResponse,
@@ -282,6 +284,26 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
 
     async renameStore({ actingUserId, storeId, name }) {
       await call(actingUserId, 'PATCH', `/v1/tenant/stores/${storeId}`, { name });
+    },
+
+    async storeClosing({ actingUserId, storeId }) {
+      const json = StoreClosingRes.safeParse(
+        await call(actingUserId, 'GET', `/v1/tenant/stores/${storeId}/closing`),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data;
+    },
+
+    async closeStore({ actingUserId, storeId, remove }) {
+      const json = CloseStoreRes.safeParse(
+        await call(actingUserId, 'POST', `/v1/tenant/stores/${storeId}/close`, { remove }),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data;
+    },
+
+    async reopenStore({ actingUserId, storeId }) {
+      await call(actingUserId, 'POST', `/v1/tenant/stores/${storeId}/reopen`, {});
     },
 
     async setIdleLock({ actingUserId, seconds }) {

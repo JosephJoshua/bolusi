@@ -326,7 +326,7 @@ export function useSendDeviceOut(ticketId: string, onDone: () => void) {
   /** Another of the business's stores repairs it, instead of someone outside. */
   const [ownStore, setOwnStore] = useState(false);
   const [store, setStore] = useState<string | null>(null);
-  const shops = useOtherShops();
+  const shops = useOtherShops().filter((one) => one.closed !== true);
   const [phone, setPhone] = useState('');
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<MediaRef | null>(null);
