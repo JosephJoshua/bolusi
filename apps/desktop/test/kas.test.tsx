@@ -646,7 +646,7 @@ describe('Kas on the PC', () => {
     // Transfers and QRIS taken by hand, and a card machine's day as one line with how far its slip
     // is off; cash is counted in the drawer, not here.
     await within(table).findAllByText(/^Transfer BRI\s·/);
-    expect(within(table).getByText(/^Kurang\sRp\s350\.000\sdari\scatatan$/)).toBeTruthy();
+    expect(within(table).getByText(/^Kurang\sRp\s350\.000\sdari\sBolusi$/)).toBeTruthy();
     expect(within(table).queryByText(/Tunai/)).toBeNull();
     // One already flagged stays, with who flagged it, and can only be found now.
     expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(1);
