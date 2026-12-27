@@ -219,6 +219,22 @@ const askDiscount = asks('repair.discount', 'counter', (w) => ({
   amount: -25_000,
   customerAgreed: true,
 }));
+/** Asks to put the servisan's first price right, whatever it reads now. */
+const askCorrection: Ask = async (w, over = {}, role = 'counter') => {
+  const [ticket] = (await w.repair('owner').query('getTicket', { ticketId: w.ticketId })).rows;
+  const line = ticket.quoteLines.find((one: { amount: number }) => one.amount > 0);
+  return asks('repair.correctPrice', 'counter', onTicket)(
+    w,
+    {
+      lineId: line.id,
+      was: line.amount,
+      amount: line.amount - 25_000,
+      customerAgreed: false,
+      ...over,
+    },
+    role,
+  );
+};
 const askWaiting = (w: World) => askDiscount(w, { customerAgreed: false });
 const askCancel = asks('repair.cancel', 'counter', onTicket);
 const askFee = asks('repair.cancelFee', 'manager', (w) => ({ ...onTicket(w), fee: 0 }));
@@ -456,6 +472,27 @@ const STEPS: Readonly<Record<string, Step>> = {
   'a discount on nothing': over(askDiscount, { ticketId: NOBODY }),
   'a discount on a cancelled servisan': then(cancel, askDiscount),
   'a discount on one collected': then(collected, askDiscount),
+  'a price correction asked': (w) => askCorrection(w),
+  'a price correction asked by a technician': (w) => askCorrection(w, {}, 'technician'),
+  'a price correction asked twice': then(askCorrection, askCorrection),
+  'a price correction that raises': (w) => askCorrection(w, { amount: 900_000 }),
+  'a price correction from another price': (w) => askCorrection(w, { was: 1_000_000 }),
+  'a price correction below nothing': (w) => askCorrection(w, { amount: -1 }),
+  'a price correction on a cancelled servisan': then(cancel, (w) => askCorrection(w)),
+  'a price correction approved': then(askCorrection, approve),
+  'a price correction approved, asked again': then(askCorrection, approve, askCorrection),
+  'a price correction approved by a manager': then(askCorrection, by(approve, 'manager')),
+  'a price correction beyond a manager': then(
+    (w) => askCorrection(w, { amount: 0 }),
+    by(approve, 'manager'),
+  ),
+  'a price correction past a manager with a discount': then(
+    (w) => discount(w, 30_000),
+    askCorrection,
+    by(approve, 'manager'),
+  ),
+  'a price correction rejected': then(askCorrection, reject),
+  'a price correction the price changed under': then(askCorrection, (w) => change(w), approve),
   'a decision nobody knows': (w) => ask(w, 'repair.unknown', { ticketId: w.ticketId }),
   'a discount approved': then(askDiscount, approve),
   'a discount approved by a manager': then(askDiscount, by(approve, 'manager')),

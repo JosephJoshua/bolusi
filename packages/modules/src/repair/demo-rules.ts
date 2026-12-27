@@ -17,6 +17,7 @@ import {
   freeHandoverNeedsOwner,
   REPAIR_REFUSALS,
   UNDOABLE_CHANGES,
+  requireCorrectable,
 } from './rules.js';
 
 const { refuse } = REPAIR_REFUSALS;
@@ -45,11 +46,11 @@ function requireWithinLimit(actor: DemoActor, permission: string, amount: number
   if (limit !== null && amount > limit) throw refuse('overLimit', { code: 'PERMISSION_DENIED' });
 }
 
-/** What the discounts standing on a servisan take off, one line aside. */
+/** What the price drops standing on a servisan take off, one line aside. */
 export function discountsStanding(ticket: TicketDetailRow, exceptLineId?: string): number {
   return ticket.quoteLines
-    .filter((l) => l.amount < 0 && l.status !== 'declined' && l.id !== exceptLineId)
-    .reduce((sum, l) => sum - l.amount, 0);
+    .filter((l) => l.status !== 'declined' && l.id !== exceptLineId)
+    .reduce((sum, l) => sum + (l.amount < 0 ? -l.amount : l.loweredBy), 0);
 }
 
 function requireDiscount(actor: DemoActor, amounts: readonly number[], earlier: number): void {
@@ -106,6 +107,39 @@ function judgeTotal(ticket: TicketDetailRow, amount: number, money: DocumentMone
   if (amount < 0 && billed !== null && ticket.quoteTotal + amount < billed) {
     throw refuse('priceBelowCharged');
   }
+}
+
+/** Refuses a price put right as asked where the line, the servisan or its bill does not allow it. */
+export function judgeCorrectionAsk(
+  ticket: TicketDetailRow,
+  asked: { readonly lineId: string; readonly was: number; readonly amount: number },
+  money: DocumentMoney | null,
+): QuoteLineRow {
+  demoStep('price', ticket);
+  const line = requireCorrectable(
+    ticket,
+    ticket.quoteLines.find((candidate) => candidate.id === asked.lineId),
+    asked,
+  );
+  judgeTotal(ticket, asked.amount - asked.was, money);
+  return line;
+}
+
+/** A mistyped price put right (`quoteCorrectedRule`). */
+export function judgeCorrection(
+  actor: DemoActor,
+  ticket: TicketDetailRow,
+  asked: Parameters<typeof judgeCorrectionAsk>[1] & { readonly customerAgreed: boolean },
+  money: DocumentMoney | null,
+): QuoteLineRow {
+  const change = asked.amount - asked.was;
+  requireDiscount(actor, [change], discountsStanding(ticket));
+  const line = judgeCorrectionAsk(ticket, asked, money);
+  if (change > 0 && !asked.customerAgreed) throw refuse('customerAgreementMismatch');
+  if (change > 0 && ticket.claimOfTicketId !== null && !actor.holds(P.warrantyException)) {
+    throw refuse('claimChargeOwnerOnly', { code: 'PERMISSION_DENIED' });
+  }
+  return line;
 }
 
 /** Refuses a discount asked for that approving could not record (`requireDiscountAskable`). */

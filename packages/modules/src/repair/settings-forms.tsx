@@ -24,6 +24,7 @@ import {
   slipPhoneInvalid,
   type PrintSettingsForm,
 } from './print-settings-form.js';
+import { saysUncollectedDays, storeIntakeTerms } from './slip-terms.js';
 import type { CancelFees, PrintSettings, StoreMessages } from './queries.js';
 import {
   parseReminderDraft,
@@ -375,6 +376,8 @@ export interface PrintSettingsFormState extends SettingsFormBase {
   readonly form: PrintSettingsForm;
   /** Why the phone line cannot be saved, once a save was tried. */
   readonly phoneError: string | undefined;
+  /** Where the days the intake terms say are set, while they say them. */
+  readonly daysHint: string | undefined;
   readonly edit: (patch: Partial<PrintSettingsForm>) => void;
   /** This device can pick a logo photo. */
   readonly canPickLogo: boolean;
@@ -387,7 +390,14 @@ export function usePrintSettingsForm(saved: PrintSettings): PrintSettingsFormSta
   const [baseline, setBaseline] = useState<PrintSettingsForm>(() => printSettingsForm(saved));
   const [form, setForm] = useState<PrintSettingsForm>(baseline);
   const { note: notice, say: setNotice } = useDoneNote();
-  const dirty = !samePrintSettingsForm(form, baseline);
+  const { uncollectedDays } = saved;
+  // What is saved, and so what counts as a change: the terms with the store's own number of days,
+  // which is set in Batas waktu and not by typing over it here.
+  const filled: PrintSettingsForm = {
+    ...form,
+    intakeTerms: storeIntakeTerms({ intakeTerms: form.intakeTerms, uncollectedDays }),
+  };
+  const dirty = !samePrintSettingsForm(filled, baseline);
   const [attempted, setAttempted] = useState(false);
   // A line already saved stays the store's own: it never keeps the rest from being saved.
   const badPhone = form.phone.trim() !== baseline.phone.trim() && slipPhoneInvalid(form.phone);
@@ -415,14 +425,17 @@ export function usePrintSettingsForm(saved: PrintSettings): PrintSettingsFormSta
   const save = (onUnchanged?: () => void): void => {
     if (runner.busy) return;
     if (!dirty) {
-      onUnchanged?.();
+      // Another number typed over the days goes back to the store's, where the hint says it is set.
+      if (samePrintSettingsForm(form, filled)) onUnchanged?.();
+      else setForm(filled);
       return;
     }
     setAttempted(true);
     if (badPhone) return;
-    const sent = form;
+    const sent = filled;
+    setForm(sent);
     void runner
-      .run(() => runtime.run('setPrintSettings', printSettingsInput(sent)))
+      .run(() => runtime.run('setPrintSettings', printSettingsInput(sent, uncollectedDays)))
       .then((result) => {
         if (result === undefined) return;
         setBaseline(sent);
@@ -434,6 +447,12 @@ export function usePrintSettingsForm(saved: PrintSettings): PrintSettingsFormSta
   return {
     runner,
     form,
+    daysHint: saysUncollectedDays(form.intakeTerms)
+      ? tn('repair.printSettings.daysHint', {
+          setting: tn('repair.uncollected.title'),
+          days: uncollectedDays,
+        })
+      : undefined,
     phoneError: attempted && badPhone ? tn('repair.problem.customerPhone') : undefined,
     edit,
     canPickLogo: runtime.pickPhoto !== undefined,

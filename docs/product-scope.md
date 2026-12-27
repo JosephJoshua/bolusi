@@ -370,8 +370,9 @@ Agreed with the owner after reviewing what the repair release still lacks.
   Anything not ticked needs the handover note; the servisan history keeps what was
   and was not checked.
 - **Phones not collected:** a repaired or cancelled phone still in the store is
-  flagged once it has waited the store's number of days (60 until its owner sets
-  another, 1 to 365). The counter and owners see it on the board ("Belum diambil",
+  flagged once it has waited the store's number of days (30 until its owner sets
+  another, 1 to 365; Joseph 2026-12-27). The app's intake terms print that same number,
+  also inside terms the store edited; a sentence the store wrote itself stays as it is. The counter and owners see it on the board ("Belum diambil",
   longest waiting first) and on the servisan. The flag itself changes nothing. The
   days count from when it was last marked repaired, or cancelled. Once flagged, an
   owner may let the phone go ("Lepas HP", Joseph 2026-12-01): a reason and a photo,
@@ -2675,6 +2676,23 @@ Agreed with the owner: the web app gets a layout for phones, complete, not only 
 - Nota, struk and labels go through the browser's print window, which also saves a PDF. A Bluetooth
   receipt printer needs the phone app. Barcodes are scanned where the browser can (Chrome on
   Android); elsewhere the code is typed.
+
+## Correcting a mistyped servisan price (2026-12-27)
+
+Joseph chose this on a card. Before, a price could only be added to or discounted, so "350.000"
+typed as "3.500.000" showed a discount nobody gave.
+
+- **"Ubah harga" opens with "Harga salah ketik?"**, which puts one price right. The total, the bill
+  and the reports follow the right price. The servisan's history keeps the old one, who changed it
+  and why, and the line says "Sebelumnya Rp 3.500.000".
+- **A lower price follows the discount rule**: the owner, or a Manajer within their limit; the
+  counter asks. All that corrections took off a servisan counts with its discounts, and raising a
+  price again gives none of the limit back.
+- **A higher price needs the customer's yes.** On a warranty claim only an owner may charge more.
+- Only an agreed price of an open servisan can be corrected: not a discount, not one still waiting
+  for the customer, and never to below a bill already made ("Kurangi tagihan" lowers that).
+  Technicians still only propose.
+- The server is released before the apps: `repair.quote_corrected` is new.
 
 ## Work that reaches someone (2026-12-27)
 

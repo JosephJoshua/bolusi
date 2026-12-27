@@ -195,6 +195,9 @@ function SettingsForm({
             multiline
             testID={`${testID}.intakeTerms`}
           />
+          {settings.daysHint === undefined ? null : (
+            <Text style={[repairStyles.caption, styles.daysHint]}>{settings.daysHint}</Text>
+          )}
         </View>
         <View style={repairStyles.gap}>
           <TextInput
@@ -284,6 +287,7 @@ const styles = StyleSheet.create({
   logoGroup: { gap: space.md },
   // The logo and the typed lines are two groups of the header.
   afterLogo: { marginTop: space.xl },
+  daysHint: { marginTop: space.xs },
   termsHint: { ...type.bodySm, color: color.textMuted },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
   logoBox: {

@@ -162,20 +162,20 @@ describe('flagging one phone', () => {
 });
 
 describe('the store’s limit', () => {
-  test('is two months until a store owner sets another; staff cannot change it', async () => {
+  test('is 30 days until a store owner sets another; staff cannot change it', async () => {
     const h = await harness(5304);
     expect((await h.query('uncollectedDays', {}, h.cashierId)).rows[0]).toStrictEqual({
       days: DEFAULT_UNCOLLECTED_DAYS,
     });
-    expect(DEFAULT_UNCOLLECTED_DAYS).toBe(60);
+    expect(DEFAULT_UNCOLLECTED_DAYS).toBe(30);
     for (const userId of [h.cashierId, h.technicianId, h.zeroUserId]) {
-      await expectCode(h.run('setUncollectedDays', { days: 30 }, userId), 'PERMISSION_DENIED');
+      await expectCode(h.run('setUncollectedDays', { days: 21 }, userId), 'PERMISSION_DENIED');
     }
-    await h.run('setUncollectedDays', { days: 30 }, h.storeOwnerId);
+    await h.run('setUncollectedDays', { days: 21 }, h.storeOwnerId);
     expect((await h.query('uncollectedDays', {}, h.technicianId)).rows[0]).toStrictEqual({
-      days: 30,
+      days: 21,
     });
-    await expectCode(h.run('setUncollectedDays', { days: 30 }, h.ownerId), 'VALIDATION_FAILED');
+    await expectCode(h.run('setUncollectedDays', { days: 21 }, h.ownerId), 'VALIDATION_FAILED');
     await h.run('setUncollectedDays', { days: 45 }, h.ownerId);
     expect((await h.query('uncollectedDays', {}, h.cashierId)).rows[0].days).toBe(45);
   });
