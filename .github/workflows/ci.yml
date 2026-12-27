@@ -92,21 +92,24 @@ jobs:
           git diff --exit-code -- packages/db-client/src/generated
 
   # The counter PC app in a real Electron window (keyboard handling, layout at common sizes). Spec
-  # files run side by side on one runner; the three layout walks, each minutes long, share another.
+  # files run side by side on two runners; the three layout walks, each minutes long, share another.
   desktop-e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: ['--project=layout-*', --project=rest]
+        part:
+          - --project=layout-*
+          - --project=rest --shard=1/2
+          - --project=rest --shard=2/2
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: pnpm exec tsc -b
-      - run: pnpm --filter @bolusi/desktop e2e '${{ matrix.part }}'
+      - run: pnpm --filter @bolusi/desktop e2e ${{ matrix.part }}
       # What the page held when a test failed (Playwright's error context), to find a rare failure's
       # cause from the run itself.
       - if: failure()
