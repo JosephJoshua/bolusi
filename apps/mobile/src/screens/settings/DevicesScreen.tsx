@@ -232,7 +232,7 @@ export function DevicesScreen({
             onConfirm={() => decide(deciding.row, deciding.approve)}
             cancelLabel={t('core.action.back')}
             onCancel={() => setDeciding(null)}
-            {...(deciding.approve ? {} : { tone: 'destructive' as const })}
+            tone={deciding.approve ? 'primary' : 'destructive'}
             testID="devices-decide"
           />
         ) : confirming === null ? undefined : (

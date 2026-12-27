@@ -194,11 +194,6 @@ export const opnameCountedRule: Rule = async (op, { db }) => {
       details: { field: 'countedAt', issue: `expected ${String(countedAt)}` },
     });
   }
-  // A part sent back is counted again by someone other than who counted it.
-  const recount = (await opnameRecounts(db, op.tenantId, head.id)).get(payload.itemId);
-  if (recount !== undefined && op.timestamp > recount.askedAt && recount.fromUser === op.userId) {
-    throw refuse('recountByOther');
-  }
 };
 
 export const opnameSubmittedRule: Rule = async (op, { db }) => {

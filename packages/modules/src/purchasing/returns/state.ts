@@ -4,7 +4,12 @@
 import type { Kysely } from 'kysely';
 
 import type { StockPlace } from '../../inventory/constants.js';
-import type { ReturnOutcome, StockOutcome } from '../constants.js';
+import {
+  RETURN_OUTCOMES,
+  RETURN_STOCK_SOURCE,
+  type ReturnOutcome,
+  type StockOutcome,
+} from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
 
 export interface ReturnLineState {
@@ -18,6 +23,8 @@ export interface ReturnLineState {
   readonly credited: number;
   /** The supplier has them and no bill counts them. */
   readonly unbilled: number;
+  /** Back where they were kept: the return was recorded by mistake. */
+  readonly cancelled: number;
   /** Still with the supplier, waiting on an outcome. */
   readonly open: number;
 }
@@ -41,10 +48,11 @@ const NO_ANSWERS: Readonly<Record<ReturnOutcome, number>> = {
   refused: 0,
   credited: 0,
   unbilled: 0,
+  cancelled: 0,
 };
-/** The pieces of a part that have an answer. */
+/** The pieces of a part that have an outcome. */
 export const answeredPieces = (counts: Readonly<Record<ReturnOutcome, number>>): number =>
-  counts.replaced + counts.refused + counts.credited + counts.unbilled;
+  RETURN_OUTCOMES.reduce((sum, outcome) => sum + counts[outcome], 0);
 
 /** One return's parts and what came of them, or undefined when it is not this tenant's. */
 export async function loadReturnState(
@@ -109,21 +117,20 @@ export async function loadReturnState(
 }
 
 /**
- * What an answer brings into the store, part by part: a replacement is good stock; refused parts go
- * back where they were kept, so those kept in Rusak go back there.
+ * What an outcome brings into the store, part by part: a replacement is good stock; refused parts,
+ * and those of a cancelled return, go back where they were kept, so those kept in Rusak go back there.
  */
-export function answerStock(
-  outcome: StockOutcome,
+export function answerStock<O extends StockOutcome>(
+  outcome: O,
   answered: readonly { readonly itemId: string; readonly qty: number }[],
   sent: readonly Pick<ReturnLineState, 'itemId' | 'place'>[],
 ) {
-  const kind =
-    outcome === 'replaced' ? ('return_replacement' as const) : ('return_refused' as const);
+  const kind = RETURN_STOCK_SOURCE[outcome];
   return answered.map(({ itemId, qty }) => ({
     kind,
     itemId,
     qty,
-    ...(outcome === 'refused' && sent.find((line) => line.itemId === itemId)?.place === 'rusak'
+    ...(outcome !== 'replaced' && sent.find((line) => line.itemId === itemId)?.place === 'rusak'
       ? { place: 'rusak' as const }
       : {}),
   }));

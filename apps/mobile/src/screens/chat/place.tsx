@@ -22,6 +22,7 @@ import {
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { useBrowserHost } from '../../browser/host.js';
 import { useSettingsVisit } from '../../media/settings-visit.js';
 import { CHAT_VOICE_WIDTH } from './voice.js';
 
@@ -80,6 +81,7 @@ export function SendPlaceSheet({
 }): React.JSX.Element {
   const { at, again } = useStaffChatPlace(access, true);
   const openSettings = useSettingsVisit(again);
+  const inBrowser = useBrowserHost() !== null;
   return (
     <Sheet
       title={t('auth.chat.location.title')}
@@ -104,7 +106,7 @@ export function SendPlaceSheet({
               testID="chat-place-send"
             />
           </View>
-        ) : at.kind === 'finding' ? undefined : at.kind === 'none' ? (
+        ) : at.kind === 'finding' ? undefined : at.kind === 'none' || inBrowser ? (
           <Button label={t('auth.chat.location.again')} onPress={again} testID="chat-place-again" />
         ) : (
           // Asking again changes nothing until it is allowed or switched on.
@@ -147,7 +149,13 @@ export function SendPlaceSheet({
                 {at.rough ? <Text style={styles.sure}>{t('auth.chat.location.wide')}</Text> : null}
               </>
             ) : (
-              <Text style={styles.sure}>{t(TROUBLE[at.kind])}</Text>
+              <Text style={styles.sure}>
+                {t(
+                  at.kind === 'denied' && inBrowser
+                    ? 'auth.chat.location.deniedBrowser'
+                    : TROUBLE[at.kind],
+                )}
+              </Text>
             )}
           </View>
         </View>

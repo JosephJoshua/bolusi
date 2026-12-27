@@ -7,11 +7,7 @@ import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
-import {
-  approveText,
-  missingAsZeroCaption,
-  type ApproveOpnameForm,
-} from '../src/inventory/opname/actions.js';
+import { approveText, missingAsZeroCaption } from '../src/inventory/opname/actions.js';
 import { opnameStageChip, refusedApprovalText } from '../src/inventory/opname/approval.js';
 import type { InventoryRuntime } from '../src/inventory/runtime.js';
 import { notCountText } from '../src/inventory/typed-count.js';
@@ -23,9 +19,9 @@ beforeAll(() => {
 });
 
 describe('approveText', () => {
-  const text = (adjusted: number, zeroed: number, zeroedRusak = 0) =>
+  const text = (adjusted: number, zeroed: number, zeroedRusak = 0, sameCounter: string[] = []) =>
     approveText({
-      outlook: { adjusted, zeroed, zeroedRusak } as ApproveOpnameForm['outlook'],
+      outlook: { adjusted, zeroed, zeroedRusak, sameCounter, review: null },
       caution: null,
       limit: null,
     });
@@ -38,6 +34,11 @@ describe('approveText', () => {
     expect(warning).toContain('0');
     expect(text(3, 0).warning).toBeNull();
     expect(text(0, 12).adjust).toBeNull();
+  });
+
+  test('a recount by the person who counted first is said, before anything else', () => {
+    expect(text(3, 0, 0, ['LCD A12']).warning).toBe('LCD A12 dihitung ulang oleh orang yang sama.');
+    expect(text(3, 2, 0, ['LCD A12', 'Lem']).warning).toMatch(/^2 barang dihitung ulang/);
   });
 
   test('Rusak pieces nobody counted are told apart from the parts nobody counted', () => {

@@ -20,6 +20,8 @@ import {
   Sheet,
   SyncChip,
   TextButton,
+  Banner,
+  SwitchRow,
   color,
   radius,
   size,
@@ -33,6 +35,7 @@ import { CHAT_TONES, type ChatTone } from '@bolusi/schemas';
 import { Fragment, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useBrowserHost, type BrowserHost } from '../../browser/host.js';
 import type { ChatToneChoice } from '../../push/use-notices.js';
 import { syncChipAccessibilityLabels } from '../sync-status/chip-a11y.js';
 import { initialsOf } from '@bolusi/device/models/switcher/model';
@@ -160,6 +163,7 @@ export function SettingsScreen({
     (module) => (module.part ?? 'business') === 'business' && module.rows.length > 0,
   );
   const role = roleLabel(currentUser.roleKeys);
+  const browser = useBrowserHost();
   const [picksTone, setPicksTone] = useState(false);
   // A section taken away while it is open (a grant changed) falls back to Settings itself.
   const opened = business.find((module) => module.testID === section);
@@ -381,27 +385,34 @@ export function SettingsScreen({
             </>
           )}
 
-          <Part title={t('core.settings.thisDevice')} testID="settings-part-device" />
+          <Part
+            title={t(browser === null ? 'core.settings.thisDevice' : 'auth.web.thisBrowser')}
+            testID="settings-part-device"
+          />
           {moduleSections('device')}
-          <Rows style={[styles.rows, styles.first]} inset>
-            <ListRow
-              leading={<RowIcon name="notifications" />}
-              primaryText={t('core.settings.notifications')}
-              secondaryText={t(
-                chatTone === undefined
-                  ? 'core.settings.notificationsHint'
-                  : 'core.settings.notificationsToneHint',
-              )}
-              onPress={() => onSection(NOTIFICATIONS)}
-              testID={NOTIFICATIONS}
-            />
-          </Rows>
+          {browser !== null ? (
+            <BrowserNotifications browser={browser} />
+          ) : (
+            <Rows style={[styles.rows, styles.first]} inset>
+              <ListRow
+                leading={<RowIcon name="notifications" />}
+                primaryText={t('core.settings.notifications')}
+                secondaryText={t(
+                  chatTone === undefined
+                    ? 'core.settings.notificationsHint'
+                    : 'core.settings.notificationsToneHint',
+                )}
+                onPress={() => onSection(NOTIFICATIONS)}
+                testID={NOTIFICATIONS}
+              />
+            </Rows>
+          )}
 
           <Section
-            title={t('core.settings.device')}
+            title={t(browser === null ? 'core.settings.device' : 'core.settings.about')}
             rows={false}
             above={
-              onOpenSetup === undefined ? null : (
+              onOpenSetup === undefined || browser !== null ? null : (
                 <ListRow
                   leading={<RowIcon name="phoneDevice" />}
                   primaryText={t('auth.setup.reopen')}
@@ -416,7 +427,9 @@ export function SettingsScreen({
             <View style={styles.facts} testID="settings-device-info">
               <FactGrid>
                 <Fact
-                  label={t('core.settings.deviceName')}
+                  label={t(
+                    browser === null ? 'core.settings.deviceName' : 'auth.web.deviceNameField',
+                  )}
                   value={device.deviceName}
                   // With the action, the name takes the row, so "Ubah" sits at the end of its label.
                   wide={onRenameDevice !== undefined}
@@ -424,7 +437,9 @@ export function SettingsScreen({
                     onRenameDevice === undefined ? undefined : (
                       <TextButton
                         label={t('core.action.edit')}
-                        accessibilityLabel={t('auth.rename.titlePhone')}
+                        accessibilityLabel={t(
+                          browser === null ? 'auth.rename.titlePhone' : 'auth.web.renameTitle',
+                        )}
                         onPress={onRenameDevice}
                         testID="settings-device-rename"
                       />
@@ -488,6 +503,56 @@ function namesOf(rows: readonly SettingsModuleRow[]): string {
         names: names.slice(0, 2).join(', '),
         count: names.length - 2,
       });
+}
+
+/**
+ * A browser's notifications, all kinds with one switch as its site permission is one, and the sound
+ * of a new chat message while Bolusi is open.
+ */
+function BrowserNotifications({ browser }: { readonly browser: BrowserHost }): React.JSX.Element {
+  const { alerts, chatSound } = browser;
+  return (
+    <Section title={t('core.settings.notifications')} testID="settings-section-notifications">
+      {alerts === undefined ? null : alerts.status === 'on' || alerts.status === 'off' ? (
+        <View style={styles.inset}>
+          <SwitchRow
+            label={t('auth.web.push.title')}
+            caption={t(alerts.status === 'on' ? 'auth.web.push.on' : 'auth.web.push.off')}
+            value={alerts.status === 'on'}
+            onValueChange={(on) => {
+              if (alerts.busy) return;
+              if (on) alerts.turnOn();
+              else alerts.turnOff();
+            }}
+            testID="settings-browser-notifications"
+          />
+          {alerts.problem === null ? null : (
+            <Banner
+              variant="danger"
+              message={t(
+                alerts.problem === 'offline' ? 'auth.web.push.offline' : 'auth.web.push.failed',
+              )}
+              testID="settings-browser-notifications-problem"
+            />
+          )}
+        </View>
+      ) : (
+        <View style={styles.inset}>
+          <Text style={styles.note} testID="settings-browser-notifications-note">
+            {t(alerts.status === 'blocked' ? 'auth.web.push.blocked' : 'auth.web.push.unsupported')}
+          </Text>
+        </View>
+      )}
+      <View style={styles.inset}>
+        <SwitchRow
+          label={t('core.settings.chatSound')}
+          value={chatSound.on}
+          onValueChange={chatSound.set}
+          testID="settings-chat-sound"
+        />
+      </View>
+    </Section>
+  );
 }
 
 /** A part of Settings (Saya, Usaha, Perangkat ini): a heading over its sections. */
@@ -615,6 +680,9 @@ const styles = StyleSheet.create({
   sectionTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
   link: { alignItems: 'flex-start' },
   rows: { marginHorizontal: -space.lg },
+  // Rows run edge to edge; what is not a ListRow keeps the gutter itself.
+  inset: { paddingHorizontal: space.lg },
+  note: { ...type.bodySm, color: color.textMuted, paddingVertical: space.md },
   plain: { marginTop: space.sm },
   rowIcon: {
     width: size.avatarRow,

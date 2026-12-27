@@ -43,6 +43,8 @@ export function movementTitle(movement: MovementRow): string {
           return ti('inventory.movement.returnReplaced', { return: movement.useLabel ?? '' });
         case 'return_refused':
           return ti('inventory.movement.returnRefused', { return: movement.useLabel ?? '' });
+        case 'return_cancelled':
+          return ti('inventory.movement.returnCancelled', { return: movement.useLabel ?? '' });
         case 'consignment_receipt':
           return ti('inventory.movement.consignmentIn', { source: movement.useLabel ?? '' });
         default:

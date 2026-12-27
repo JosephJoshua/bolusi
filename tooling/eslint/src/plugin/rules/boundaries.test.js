@@ -76,6 +76,11 @@ tester.run('boundaries', rule, {
       code: `import { ed25519 } from '@noble/curves/ed25519.js';`,
       filename: '/repo/apps/server/src/crypto.ts',
     },
+    // the web app's phone window draws the phone app's screens in a browser
+    {
+      code: `import { App } from '@mobile/App.js'; import { SellHome } from '@bolusi/modules/sales/screens';`,
+      filename: '/repo/apps/web/src/phone/PhoneWindow.tsx',
+    },
     // only apps/mobile may import */screens
     {
       code: `import { NotesScreen } from '@bolusi/modules/notes/screens';`,
@@ -330,6 +335,12 @@ tester.run('boundaries', rule, {
       code: `import { open } from '@op-engineering/op-sqlite';`,
       filename: '/repo/packages/core/src/oplog/append.ts',
       errors: [{ messageId: 'dbDriver' }],
+    },
+    // the rest of the web app stays off the phone app
+    {
+      code: `import { App } from '@mobile/App.js'; import { SellHome } from '@bolusi/modules/sales/screens';`,
+      filename: '/repo/apps/web/src/app/main.ts',
+      errors: [{ messageId: 'appImport' }, { messageId: 'screensOutsideMobile' }],
     },
     // */screens outside apps/mobile → error (primary fixture)
     {

@@ -197,13 +197,35 @@ export async function opnameRecounts(
   );
 }
 
-/** Whether a recount is done in one place: counted again after it was asked, by someone else. */
+/**
+ * Whether a recount is done in one place: counted again on the shelf after it was asked. Anyone may, as a store
+ * can have one person who counts; `countedTwice` then tells the approver.
+ */
 function recountDone(recount: OpnameRecount, latest: OpnameCount | undefined): boolean {
   return (
     latest !== undefined &&
     latest.at > recount.askedAt &&
-    (recount.fromUser === null || latest.userId !== recount.fromUser)
+    // One typed from a sheet printed before the ask (its device had not heard) is no recount.
+    (latest.sheetId === null || sheetCovers(latest.countedAt, recount.askedAt))
   );
+}
+
+/**
+ * Whether the count that stands is by the person whose count of that place was sent back, so no
+ * second person ever looked: `counts` are the part's, in one place.
+ */
+function countedTwice(
+  recount: OpnameRecount | undefined,
+  counts: readonly OpnameCount[],
+  itemId: string,
+): boolean {
+  if (recount === undefined) return false;
+  const last = latestCounts(counts, null).get(itemId);
+  const sentBack = latestCounts(
+    counts.filter((count) => count.at <= recount.askedAt),
+    null,
+  ).get(itemId);
+  return recountDone(recount, last) && last?.userId === sentBack?.userId;
 }
 
 export interface ScopeItem {
@@ -499,8 +521,10 @@ export interface OpnameLine {
   readonly difference: number | null;
   /** Moves between a paper sheet's printing and the count being typed in: "Berubah saat dihitung". */
   readonly movedWhileCounted: number;
-  /** Waiting to be counted again: a recount asked of someone else, or a sheet line that changed. */
+  /** Waiting to be counted again: a recount asked, or a sheet line that changed. */
   readonly recountPending: boolean;
+  /** Sent back and counted again by the same person. */
+  readonly sameCounter: boolean;
 }
 
 /**
@@ -520,6 +544,12 @@ export function foldOpnameLines(input: {
     rusak: latestCounts(input.counts, 'rusak'),
   };
   const awaited = awaitedRecounts(input.recounts, input.counts, input.movements);
+  const sentBack = new Map<string, OpnameCount[]>();
+  for (const count of input.counts) {
+    if (!input.recounts.has(count.itemId)) continue;
+    const key = `${count.itemId}:${count.place}`;
+    sentBack.set(key, [...(sentBack.get(key) ?? []), count]);
+  }
   const lineOf = (itemId: string, place: StockPlace): OpnameLine => {
     const count = latest[place].get(itemId) ?? null;
     const moves = input.movements.get(itemId) ?? [];
@@ -535,6 +565,11 @@ export function foldOpnameLines(input: {
           ? movedBetween(moves, count.countedAt, count.at, place)
           : 0,
       recountPending: (awaited.get(itemId)?.[place] ?? null) !== null,
+      sameCounter: countedTwice(
+        input.recounts.get(itemId),
+        sentBack.get(`${itemId}:${place}`) ?? [],
+        itemId,
+      ),
     };
   };
   return input.itemIds.flatMap((itemId) => {

@@ -122,6 +122,14 @@ Mobile's `EXPO_PUBLIC_API_URL` must reach the server (typically
   crypto, secrets sealed in IndexedDB, live updates over server-sent events. One tab
   holds the data at a time. Nothing is copied: a screen or rule changed for the PC
   changes here too.
+- On a phone (`apps/web/src/app/on-phone.ts`) the same address opens the phone app's
+  screens instead: `apps/mobile/App.tsx` through react-native-web, over the same core
+  worker (`apps/web/src/phone`). A phone screen changes there with the phone app. Where
+  a browser must say or do something else, the screen reads `useBrowserHost()`
+  (`apps/mobile/src/browser/host.ts`), which is null in the phone app. A native package a
+  phone screen imports needs a stand-in in `apps/web/src/phone/shims` and
+  `apps/web/phone-screens.ts`, or the web build fails. To see it on a PC, make the
+  window narrower than 600 px and reload.
 
 ```sh
 pnpm --filter @bolusi/web dev     # status page at localhost:5184, API calls proxied to BOLUSI_API_URL (default :3000)

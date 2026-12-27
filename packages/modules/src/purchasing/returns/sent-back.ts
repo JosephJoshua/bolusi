@@ -1,8 +1,9 @@
 // Pieces of an order that went back to its supplier: what its returns sent, less what came back in
-// their place (replaced, or refused by the supplier). They no longer count as extra on the order,
+// their place (replaced, refused by the supplier, or the return cancelled). They no longer count as extra on the order,
 // and a delivery cannot be voided as if they were still here.
 import type { Kysely } from 'kysely';
 
+import { STOCK_OUTCOMES } from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
 
 type Db = Pick<Kysely<PurchasingDatabase>, 'selectFrom'>;
@@ -31,7 +32,7 @@ export async function sentBackOf(
     .select(['r.orderId', 'l.itemId', (eb) => eb.fn.sum<number | string>('l.qty').as('qty')])
     .where('r.tenantId', '=', tenantId)
     .where('r.orderId', 'in', orderIds)
-    .where('s.outcome', 'in', ['replaced', 'refused'])
+    .where('s.outcome', 'in', STOCK_OUTCOMES)
     .groupBy(['r.orderId', 'l.itemId'])
     .execute();
   const came = new Map(back.map((row) => [`${row.orderId}:${row.itemId}`, Number(row.qty)]));

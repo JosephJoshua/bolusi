@@ -2004,7 +2004,10 @@
       "later": "Not now"
     },
     "browserOn": "{browser} on {system}",
+    "openFailed": "The data in this browser did not open",
+    "openFailedHint": "Reload the page. If it still fails, contact the owner.",
     "enrollTitle": "Sign in to Bolusi",
+    "credentialsTitle": "Sign in with your account",
     "deviceNameField": "Browser name",
     "deviceNamePlaceholder": "For example: Chrome on the laptop",
     "nameDeviceFirst": "Name this browser first.",
@@ -2687,6 +2690,7 @@
       "submit": "Send location",
       "again": "Find again",
       "denied": "Allow location for Bolusi in the phone settings, then try again.",
+      "deniedBrowser": "Allow location from the icon beside the site’s address, then try again.",
       "off": "Location is off on this phone. Turn it on, then try again.",
       "none": "Your location was not found. Try again outdoors.",
       "open": "Open in Maps",
@@ -2788,6 +2792,8 @@
     "crop": {
       "title": "Adjust photo",
       "hint": "Drag the photo to choose the part that shows.",
+      "smaller": "Smaller",
+      "larger": "Larger",
       "zoom": "Zoom",
       "save": "Use photo"
     },
@@ -2796,6 +2802,7 @@
       "refused": "You cannot change this photo.",
       "failed": "The photo has not changed. Try again.",
       "camera": "The camera is not allowed yet. Open the phone’s settings to allow it.",
+      "cameraBrowser": "The camera is not allowed. Allow it from the icon beside the site’s address.",
       "unreadable": "This photo cannot be opened. Choose another one."
     }
   }

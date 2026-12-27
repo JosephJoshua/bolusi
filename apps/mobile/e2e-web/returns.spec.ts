@@ -123,4 +123,18 @@ test('an owner sends parts back with a reason', async ({ page }) => {
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText('Retur dikirim.');
   await expect(page.getByTestId('purchasing.return.stage')).toContainText('Di supplier');
   await shoot(page, '11-sent');
+
+  // Recorded by mistake: cancelled with why, and the part is back where it was kept.
+  await tap(page, 'purchasing.return.cancel');
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
+  await shoot(page, '12-cancel');
+  await page.getByTestId('purchasing.cancel.reason.field').first().fill('Salah pilih supplier');
+  await shoot(page, '12b-cancel-ready');
+  await page.getByText('Batalkan retur', { exact: true }).last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Retur dibatalkan.',
+  );
+  await expect(page.getByTestId('purchasing.return.stage')).toContainText('Dibatalkan');
+  await expect(page.getByTestId('purchasing.return.settle')).toHaveCount(0);
+  await shoot(page, '13-cancelled');
 });

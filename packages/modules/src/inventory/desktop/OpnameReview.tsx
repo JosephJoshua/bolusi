@@ -1,6 +1,6 @@
 // The opname's review on the counter PC: each part's count beside what the store should have, the
 // difference, and what it is worth for whoever may see costs. Paper counts of parts that moved while
-// counting are flagged, and picked lines can go back for a recount by someone else.
+// counting are flagged, and picked lines can go back for a recount.
 import { formatNumber, formatSignedMoney, t } from '@bolusi/i18n';
 import {
   BulkBar,
@@ -11,7 +11,7 @@ import {
   Tabs,
   type ColumnDef,
 } from '@bolusi/ui-web';
-import { Check, CircleDashed, PackageX, RotateCcw, TriangleAlert } from 'lucide-react';
+import { Check, CircleDashed, PackageX, RotateCcw, TriangleAlert, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { TableFrame } from '../../screen-kit/desktop/table.js';
@@ -280,6 +280,15 @@ function reviewColumns({
                 icon={RotateCcw}
                 tone="warning"
               />
+            ) : null}
+            {line.sameCounter ? (
+              <span data-testid={`${testId}.sameCounter.${reviewLineKey(line)}`}>
+                <Chip
+                  label={ti('inventory.opname.review.sameCounter')}
+                  icon={UserRound}
+                  tone="warning"
+                />
+              </span>
             ) : null}
             {line.movedWhileCounted === 0 ? null : (
               <span
