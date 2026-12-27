@@ -61,6 +61,7 @@ import {
   referenceRequired,
   type MoneyAccountKind,
   type PaymentAccountKind,
+  type CountShift,
 } from './constants.js';
 import { depositRecordsKnown, depositTakenUnseen, depositThatPaid } from './deposits.js';
 import {
@@ -76,7 +77,7 @@ import type {
   MoneyDocumentSources,
 } from './documents.js';
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
-import { isOpenCheck, openingOfCounts, type OpenCheckFacts } from './count-checks.js';
+import { isOpenCheck, openingOfCounts, sameCount, type OpenCheckFacts } from './count-checks.js';
 import type { OutsideJobSource } from './outside-job.js';
 import type { PayDatabase } from '../pay/schema.js';
 import type { MoneyDatabase } from './schema.js';
@@ -788,6 +789,7 @@ async function latestCount(
       'firstCounted',
       'relatedEntryId',
       'expectedSeen',
+      'countShift',
     ])
     .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_counted')
@@ -819,6 +821,7 @@ async function latestCount(
       (settled ?? 0),
     seenDifference: row.expectedSeen === null ? null : counted - Number(row.expectedSeen),
     settled: settled !== null,
+    shift: row.countShift,
   };
 }
 
@@ -908,12 +911,13 @@ async function requireCheckFollowed(
   drawer: string,
 ): Promise<void> {
   const { db } = ctx;
-  const { counted, note, firstCounted, checkedCount, expectedSeen } = payloadOf<{
+  const { counted, note, firstCounted, checkedCount, expectedSeen, shift } = payloadOf<{
     counted: number;
     note: string;
     firstCounted?: number | null;
     checkedCount?: string | null;
     expectedSeen?: number | null;
+    shift?: CountShift;
   }>(op);
   const store = storeOf(op);
   const unheard = [op.entityId];
@@ -937,7 +941,11 @@ async function requireCheckFollowed(
       !(await ctx.withinLimit(op.userId, MONEY_PERMISSION.voidPayment, 1, asked));
     if (
       latest !== null &&
-      isOpenCheck(latest, op.timestamp, { userId: op.userId, blind: await blind() })
+      isOpenCheck(latest, op.timestamp, {
+        userId: op.userId,
+        blind: await blind(),
+        shift: shift ?? null,
+      })
     ) {
       throw refuse('checkSkipped', {
         code: 'VALIDATION_FAILED',
@@ -949,6 +957,7 @@ async function requireCheckFollowed(
   if (
     latest === null ||
     latest.id !== checkedCount ||
+    !sameCount(latest.shift, shift ?? null) ||
     latest.checkedCount !== null ||
     latest.firstCounted !== null ||
     (firstCounted ?? counted) !== latest.counted

@@ -7,7 +7,6 @@ import type { QueryState } from '../screen-kit/index.js';
 import { useMoneyCategories } from './category-settings.js';
 import { MONEY_PERMISSION } from './constants.js';
 import {
-  countToday,
   dayStart,
   differenceToSettle,
   drawerMoves,
@@ -21,6 +20,7 @@ import {
   type NamedBalance,
   type OpenBalances,
 } from './kas.js';
+import { drawerState, type DrawerState } from './drawer-shift.js';
 import { useCashDrawer, type CashDrawer } from './drawers.js';
 import type {
   MoneyCategoryLists,
@@ -97,8 +97,8 @@ export interface KasDay {
   readonly otherDifferences: readonly OtherDifference[];
   /** The latest count's difference an owner still has to settle. */
   readonly difference: CashCountRow | null;
-  /** Today's count, when the drawer was counted today. */
-  readonly counted: CashCountRow | null;
+  /** Whether the drawer is open or closed; null while it loads. */
+  readonly state: DrawerState | null;
   /** Reads it all again, after a read failed. */
   readonly retry: () => void;
   readonly may: {
@@ -181,7 +181,7 @@ export function useKasDay(now: () => number): KasDay {
     open: splitOpenBalances(readyOr(balances) ?? []),
     difference: drawer === null ? null : differenceToSettle(drawer.counts),
     otherDifferences: others,
-    counted: drawer === null ? null : countToday(drawer.counts, now()),
+    state: drawer === null ? null : drawerState(drawer, now()),
     retry: () => setNonce((n) => n + 1),
     may: {
       read: can(MONEY_PERMISSION.read),

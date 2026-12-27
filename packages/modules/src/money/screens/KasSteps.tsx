@@ -50,6 +50,7 @@ import {
   OTHER_CATEGORY,
   MAX_REFERENCE,
   MONEY_PERMISSION,
+  type CountShift,
 } from '../constants.js';
 import { ta } from '../../approvals/i18n.js';
 import { drawerLabel } from '../drawers.js';
@@ -156,7 +157,7 @@ export function Line({
   );
 }
 
-// ── Tutup kas ──────────────────────────────────────────────────────────────────────────────────
+// ── Buka kas, Ganti kasir, Tutup kas ──────────────────────────────────────────────────────────────────────────────────
 
 /**
  * Count the drawer. The book's figure is shown so the counter sees the difference before saving;
@@ -167,6 +168,7 @@ export function CountCashStep({
   onDone,
   onCancel,
   now,
+  shift: asked,
   testID = 'money.count',
   onRegisterDiscardGuard,
   cartsLeft = 0,
@@ -175,6 +177,8 @@ export function CountCashStep({
 }: StepProps & {
   /** The screen's clock: a check left open today is taken up again. */
   readonly now: () => number;
+  /** Which count it is; the one the drawer waits for unless named. */
+  readonly shift?: CountShift | undefined;
   readonly testID?: string | undefined;
   /** Carts still at Jual on this device (sales' `cartsLeft`): a sale there is not in the drawer yet. */
   readonly cartsLeft?: number | undefined;
@@ -191,32 +195,31 @@ export function CountCashStep({
     setNote,
     view,
     amount,
-    noteMissing,
+    missing,
+    shift,
+    title,
+    shiftHint,
     submit,
     dirty,
     recount,
     drawerLine,
     overtaken,
     late,
-  } = useCashCount(onDone, now);
+  } = useCashCount(asked, onDone, now);
   const leave = useStepLeave(dirty, { chrome, onDone, onCancel, onRegisterDiscardGuard }, testID);
   const cards = cardsWaiting(useCardMachines());
 
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm('money.kas.count')}
+      title={title}
       dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tm(view.next === 'check' ? 'money.count.check' : 'money.count.save')}
       onPrimary={submit}
-      primaryDisabled={amount === null || noteMissing}
-      primaryHint={
-        noteMissing
-          ? tm(view.mayRecount ? 'money.count.recountOrReason' : 'money.count.reasonHint')
-          : undefined
-      }
+      primaryDisabled={missing !== null}
+      primaryHint={missing ?? undefined}
       question={
         view.mayRecount && view.outcome === 'off' ? tm('money.count.recountHint') : undefined
       }
@@ -240,7 +243,13 @@ export function CountCashStep({
           <Banner variant="warning" message={late} testID={`${testID}.late`} />
         </View>
       )}
-      {cartsLeft > 0 ? (
+      {shiftHint === null ? null : (
+        <Text style={styles.shiftHint} testID={`${testID}.hint`}>
+          {shiftHint}
+        </Text>
+      )}
+      {/* Only a drawer being closed has a sale or a card batch still to finish. */}
+      {shift === 'close' && cartsLeft > 0 ? (
         <View style={styles.cartsLeft}>
           <Banner
             variant="warning"
@@ -251,7 +260,7 @@ export function CountCashStep({
           />
         </View>
       ) : null}
-      {cards > 0 && onOpenCards !== undefined ? (
+      {shift === 'close' && cards > 0 && onOpenCards !== undefined ? (
         <View style={styles.cartsLeft}>
           <Banner
             variant="warning"
@@ -648,6 +657,7 @@ export function SettleCountStep({
     live,
     drawerName,
     countedBy,
+    shiftLine,
     hint,
     submit,
     opening,
@@ -685,6 +695,11 @@ export function SettleCountStep({
         </Text>
       )}
       <Text style={styles.muted}>{countedBy}</Text>
+      {shiftLine === null ? null : (
+        <Text style={styles.muted} testID={`${testID}.shift`}>
+          {shiftLine}
+        </Text>
+      )}
       <View style={styles.sum}>
         {sum.lines.map((line) => (
           <Line
@@ -1156,6 +1171,7 @@ const styles = StyleSheet.create({
   receiptHint: { ...type.caption, color: color.textMuted },
   spend: { marginTop: space.sm },
   receiptWarning: { ...type.caption, fontWeight: '600', color: color.warning },
+  shiftHint: { ...type.body, color: color.text, marginBottom: space.lg },
   fromDrawer: { ...type.bodyBold, color: color.text, marginBottom: space.lg },
   throughNote: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   fact: { ...type.body, color: color.text },

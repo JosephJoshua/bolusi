@@ -8,6 +8,7 @@ import { formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { useMemo, useRef, useState } from 'react';
 
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
+import { useOpenFirst } from '../money/open-first.js';
 import type { ReceivePaymentsInput } from '../money/commands.js';
 import { MONEY_PERMISSION, depositDocument } from '../money/constants.js';
 import { useCashDrawer, useDrawerHere } from '../money/drawers.js';
@@ -133,6 +134,34 @@ export function useDepositTake(
             : problems.includes('pick')
               ? tm('money.pay.problem.pick')
               : tm('money.receive.hint');
+  const submit = (): void => {
+    if (input === null) return;
+    const byCash = input.payments.some((payment) => payment.account === drawer.ref);
+    const save = (): void => {
+      void runner
+        .run(() =>
+          quote === null
+            ? runtime.run('receivePayments', input)
+            : sales.run('takeQuoteDownPayment', {
+                quoteId: quote.quoteId,
+                payments: input.payments,
+              }),
+        )
+        .then((result) => {
+          if (result === undefined) return;
+          if (byCash) drawer.open();
+          onDone({
+            documents: [input.document],
+            entryIds: result.entryIds,
+            qr: [],
+            at: Date.now(),
+            change: entry.change,
+          });
+        });
+    };
+    openFirst(byCash, () => changeCheck.guard(input.payments, save));
+  };
+  const openFirst = useOpenFirst(submit);
   return {
     amount,
     accounts: accountRows,
@@ -146,30 +175,6 @@ export function useDepositTake(
     dirty: typedLines !== null,
     runner,
     changeCheck,
-    submit: () => {
-      if (input === null) return;
-      changeCheck.guard(input.payments, () => {
-        void runner
-          .run(() =>
-            quote === null
-              ? runtime.run('receivePayments', input)
-              : sales.run('takeQuoteDownPayment', {
-                  quoteId: quote.quoteId,
-                  payments: input.payments,
-                }),
-          )
-          .then((result) => {
-            if (result === undefined) return;
-            if (input.payments.some((payment) => payment.account === drawer.ref)) drawer.open();
-            onDone({
-              documents: [input.document],
-              entryIds: result.entryIds,
-              qr: [],
-              at: Date.now(),
-              change: entry.change,
-            });
-          });
-      });
-    },
+    submit,
   };
 }

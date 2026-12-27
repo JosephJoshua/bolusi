@@ -26,6 +26,7 @@ export {
 export type { CashCountRow, DrawerRow, OpenBalanceRow } from '../queries.js';
 export type { NamedBalance } from '../kas.js';
 export { targetOf, type MoneyTarget } from '../kas.js';
+export { OpenFirstProvider } from './OpenFirst.js';
 export { KasHistory, VoidPaymentStep } from './KasHistory.js';
 export { KasPositions, KasPositionsBody } from './KasPositions.js';
 export { CardSettlementStep } from './CardSettlement.js';

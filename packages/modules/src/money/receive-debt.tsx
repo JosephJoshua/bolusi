@@ -8,6 +8,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { useChangeCheck } from './change-check.js';
+import { useOpenFirst } from './open-first.js';
 import type { MoneyDocument } from './documents.js';
 import type { NamedBalance } from './kas.js';
 import { allocatePayments, debtPayment, type DebtPayment } from './kas.js';
@@ -285,24 +286,25 @@ export function useReceiveDebt(
     }
     const { inputs } = receipt;
     if (inputs === null) return;
-    // The change is checked on the lines as typed, before they are split over the debts.
-    changeCheck.guard(receipt.taken?.payments ?? [], () => {
+    const byCash = inputs.some((one) => one.payments.some((paid) => paid.account === drawer.ref));
+    const save = (): void => {
       void runner
         .run(async () => {
           const now = owesOf(await readDebts(runtime, balances), balances);
           if (!sameAmounts(now, receipt.owes)) return undefined;
           const { entryIds } = await runtime.run('receiveDebts', { receipts: [...inputs] });
           saved.current = true;
-          if (inputs.some((one) => one.payments.some((paid) => paid.account === drawer.ref))) {
-            drawer.open();
-          }
+          if (byCash) drawer.open();
           return entryIds;
         })
         .then((entryIds) => {
           if (entryIds !== undefined) done(entryIds);
         });
-    });
+    };
+    // The change is checked on the lines as typed, before they are split over the debts.
+    openFirst(byCash, () => changeCheck.guard(receipt.taken?.payments ?? [], save));
   };
+  const openFirst = useOpenFirst(submit);
   const settled = receipt.owed === 0 && !receipt.paidByQr;
   return {
     receipt: settled ? { ...receipt, hint: null } : receipt,

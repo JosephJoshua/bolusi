@@ -596,6 +596,18 @@ book for repairs and starts the store's money ledger.
   stores stays an owner's.
 - **Tutup kas per drawer**, daily, with the same blind count; an owner settles
   each drawer's difference on its own.
+- **Buka kas, Ganti kasir, Tutup kas (2026-12-27):** a drawer is open or closed,
+  so a shortage has a shift. Each is one plain count, the same form. Buka kas
+  starts the day; Ganti kasir is one count that closes for the first cashier and
+  opens for the next; a drawer left open overnight is closed by the next Buka
+  kas, with no second count. The day's first cash from a customer asks to open
+  the drawer first, and "Nanti saja" goes on without: the day then reads "Kas
+  tidak dibuka hari ini", and is not asked about again. Only whoever may count is
+  asked, never on a visit to another store or in Latihan. Kas and Mulai show the
+  one count the drawer waits for. In Kontrol staf a settled difference belongs to
+  whoever opened the shift, less what was already off when they opened, which
+  goes back to the shift before; a drawer nobody opened leaves it with whoever
+  counted.
 - **Uang awal laci (2026-12-25):** what a drawer's first count finds above the
   book is the money it started with: opening balance, never profit, and no
   reason asked. A drawer nothing ever moved in records it with that count; after
@@ -2946,8 +2958,8 @@ of every store. A browser keeps its own 15 minutes.
 
 Chosen by the owner; the placement is ours, kept off the everyday screens.
 
-- **"Cetak ringkasan"** in Riwayat kas, on a day its drawer was counted: what came in by method,
-  payments cancelled since, cash put in and taken out, and each count with what should have been
+- **"Cetak ringkasan"** in Riwayat kas, on a day its drawer was closed or handed over: what came in by
+  method, payments cancelled since, cash put in and taken out, and each count with what should have been
   there and why. Whoever prints it signs. Someone who counts blind gets the counts alone, and signs
   only that page.
 - **"Cetak tagihan"** on a customer's page once they owe for more than one thing: each with its date,

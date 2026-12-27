@@ -342,6 +342,7 @@ import {
 import {
   CostDraftCard,
   MoneyRuntimeProvider,
+  OpenFirstProvider,
   tm,
   type MoneyRuntime,
   type TaxPaymentOpen,
@@ -4804,7 +4805,19 @@ function AppScreens(props: AppProps): React.JSX.Element {
                         return (
                           <>
                             <Shown key="home" testID="shell-home-surface" when={cover === null}>
-                              {homeSurface()}
+                              {moneyRuntime === null ? (
+                                homeSurface()
+                              ) : (
+                                <MoneyRuntimeProvider runtime={moneyRuntime}>
+                                  <OpenFirstProvider
+                                    enabled={!visiting && props.practice === undefined}
+                                    now={props.clock ?? systemClock.now}
+                                    chrome={{ syncChip: null, avatar: null }}
+                                  >
+                                    {homeSurface()}
+                                  </OpenFirstProvider>
+                                </MoneyRuntimeProvider>
+                              )}
                             </Shown>
                             {cover}
                           </>

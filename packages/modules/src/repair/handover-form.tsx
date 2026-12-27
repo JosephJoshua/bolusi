@@ -4,6 +4,7 @@
 import type { MediaRef } from '@bolusi/schemas';
 
 import { useChangeCheck } from '../money/change-check.js';
+import { useOpenFirst } from '../money/open-first.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { REPAIR_PERMISSION } from './constants.js';
@@ -145,7 +146,9 @@ export function useHandoverForm(
   const drawer = useRepairDrawerHere();
   const submit = (): void => {
     if (!ready || photo === null || signature === null) return;
-    changeCheck.guard(payment.input.payments, () => {
+    const { payments = [] } = payment.input;
+    const byCash = payments.some((paid) => paid.account === drawer.ref);
+    const save = (): void => {
       void runner
         .run(() =>
           runtime.run('returnDevice', {
@@ -160,15 +163,14 @@ export function useHandoverForm(
         )
         .then((result) => {
           if (result === undefined) return;
-          const moved = [
-            ...(payment.input.payments ?? []).map((paid) => paid.account),
-            ...result.refundedFrom,
-          ];
+          const moved = [...payments.map((paid) => paid.account), ...result.refundedFrom];
           if (moved.includes(drawer.ref)) drawer.open();
           onDone();
         });
-    });
+    };
+    openFirst(byCash, () => changeCheck.guard(payments, save));
   };
+  const openFirst = useOpenFirst(submit);
 
   return {
     runner,

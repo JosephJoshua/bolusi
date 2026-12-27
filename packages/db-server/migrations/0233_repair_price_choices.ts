@@ -1,4 +1,4 @@
-// A price line that is one of a few the customer picks from. Mirrors client migration 155.
+// A price line that is one of a few the customer picks from. Mirrors client migration 156.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

@@ -22,6 +22,7 @@ import {
 } from '../money/payment-entry.js';
 import { methodsByHand, useQrisCheckout } from '../money/qris-hooks.js';
 import { canSimulateQris } from '../money/qris.js';
+import { useOpenFirst } from '../money/open-first.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION } from './constants.js';
@@ -209,25 +210,30 @@ export function useDownPaymentForm(
       qris.show(line.key);
       return;
     }
-    void runner
-      .run<unknown>(() =>
-        fix === null
-          ? runtime.run('recordDownPayment', { ticketId, amount, ...through })
-          : asking
-            ? runtime.approvals.run('requestApproval', {
-                kind: REPAIR_APPROVAL_KIND.downPayment,
-                input: fix,
-                reason,
-              })
-            : runtime.run('correctDownPayment', fix),
-      )
-      .then((result) => {
-        if (result === undefined) return;
-        // A fix only puts the record right: no cash changes hands.
-        if (!correcting && through.account === drawer.ref) drawer.open();
-        (asking ? done.onAsked : done.onDone)();
-      });
+    // A fix only puts the record right: no cash changes hands.
+    const byCash = !correcting && through.account === drawer.ref;
+    const save = (): void => {
+      void runner
+        .run<unknown>(() =>
+          fix === null
+            ? runtime.run('recordDownPayment', { ticketId, amount, ...through })
+            : asking
+              ? runtime.approvals.run('requestApproval', {
+                  kind: REPAIR_APPROVAL_KIND.downPayment,
+                  input: fix,
+                  reason,
+                })
+              : runtime.run('correctDownPayment', fix),
+        )
+        .then((result) => {
+          if (result === undefined) return;
+          if (byCash) drawer.open();
+          (asking ? done.onAsked : done.onDone)();
+        });
+    };
+    openFirst(byCash, save);
   };
+  const openFirst = useOpenFirst(submit);
 
   return {
     runner,

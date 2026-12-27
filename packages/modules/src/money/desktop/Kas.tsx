@@ -4,14 +4,7 @@
  * owes or is owed on the right; Riwayat lists a day's records, where an owner cancels a payment.
  * Each task opens as a dialog over the page.
  */
-import {
-  formatDay,
-  formatMoney,
-  formatNumber,
-  formatSignedMoney,
-  formatTime,
-  t,
-} from '@bolusi/i18n';
+import { formatDay, formatMoney, formatNumber, formatSignedMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -44,6 +37,8 @@ import { usePlaceOpen, type DocumentPrinter, type PlaceOpen } from '../../screen
 import { cardsButtonLabel, useCardMachines } from '../card-settlement-form.js';
 import { countsBlind, type CostPrefill } from '../cash-forms.js';
 import type { KasOpenTarget } from '../kas.js';
+import type { CountShift } from '../constants.js';
+import { drawerTasks } from '../drawer-shift.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import {
@@ -74,6 +69,8 @@ import { ta } from '../../approvals/i18n.js';
 import {
   accountLabel,
   countedLine,
+  drawerStateText,
+  shiftLabel,
   dayStart,
   differencesTitle,
   givesBack,
@@ -125,7 +122,7 @@ import { paperDate } from '../../screen-kit/paper-dates.js';
 type KasTab = 'today' | 'history' | 'positions' | 'checks';
 
 type Task =
-  | { readonly kind: 'count' }
+  | { readonly kind: 'count'; readonly shift?: CountShift | undefined }
   | { readonly kind: 'cards' }
   | { readonly kind: 'move'; readonly prefill?: CostPrefill | undefined }
   | {
@@ -204,6 +201,7 @@ export function KasPage({
   // The day Riwayat shows; null for today, so a page left open overnight moves on with the clock.
   const [historyDay, setHistoryDay] = useState<number | null>(null);
   const close = (): void => setTask(null);
+  const count = (shift: CountShift): void => setTask({ kind: 'count', shift });
   /** A refund or lower bill asked of an owner; its answer shows here if it is no. */
   const asked = (): void => {
     setNoticeEntryId(null);
@@ -252,7 +250,6 @@ export function KasPage({
         // The day's cash tasks belong to Hari ini and Riwayat, not beside the statement check.
         actions={
           <>
-            {/* Once today's count is in, the count is a recount and nothing on the page leads. */}
             {/* Posisi kas spans every drawer, and Cocokkan mutasi is the statement: one drawer's actions stay on its own tabs. */}
             {moves ? (
               <Button
@@ -271,12 +268,13 @@ export function KasPage({
                 data-testid="money.desk.kas.cards"
               />
             ) : null}
-            {counts ? (
+            {counts && day.state !== null ? (
+              // Once today is closed the count is a recount, and nothing on the page leads.
               <Button
-                label={tm(day.counted === null ? 'money.kas.count' : 'money.count.recount')}
-                variant={day.counted === null ? 'primary' : 'secondary'}
+                label={tm(shiftLabel(day.state, drawerTasks(day.state).lead))}
+                variant={day.state.kind === 'closed' ? 'secondary' : 'primary'}
                 shortcut="F3"
-                onClick={() => setTask({ kind: 'count' })}
+                onClick={() => count(drawerTasks(day.state!).lead)}
                 data-testid="money.desk.kas.count"
               />
             ) : null}
@@ -369,6 +367,7 @@ export function KasPage({
         <Today
           day={day}
           onSettle={(count, drawer) => setTask({ kind: 'settle', count, drawer })}
+          onCount={count}
           onReceive={(balance) => setTask({ kind: 'receive', balance })}
           onRefund={(balance) => setTask({ kind: 'refund', target: targetOf(balance) })}
         />
@@ -376,6 +375,7 @@ export function KasPage({
 
       {task?.kind === 'count' ? (
         <CountCashDialog
+          shift={task.shift}
           onDone={close}
           onClose={close}
           now={now}
@@ -533,17 +533,22 @@ function VisitDifferences({
 function Today({
   day,
   onSettle,
+  onCount,
   onReceive,
   onRefund,
 }: {
   readonly day: ReturnType<typeof useKasDay>;
   /** `drawer` names another drawer than this device's. */
   readonly onSettle: (count: CashCountRow, drawer?: DrawerRow) => void;
+  /** Counts the drawer another way than the button on top does. */
+  readonly onCount: (shift: CountShift) => void;
   readonly onReceive: (balance: NamedBalance) => void;
   readonly onRefund: (balance: NamedBalance) => void;
 }): React.JSX.Element {
-  const { drawerQuery, drawer, accounts, entriesReady, moneyIn, moves, open, difference, counted } =
+  const { drawerQuery, drawer, accounts, entriesReady, moneyIn, moves, open, difference, state } =
     day;
+  const other = state === null ? null : drawerTasks(state).other;
+  const runtime = useMoneyRuntime();
   const { may } = day;
   const testId = 'money.desk.kas';
   // The page is this drawer's, so its cash reads plain "Tunai" even where the store keeps several.
@@ -590,18 +595,28 @@ function Today({
                       </>
                     ) : null}
                     {/* A blind count shows no figure: whether the drawer is counted leads instead. */}
-                    <p
-                      className={
-                        may.seeExpected
-                          ? 'mt-1 text-body text-text-muted'
-                          : 'text-heading font-semibold text-text'
-                      }
-                      data-testid={`${testId}.lastCount`}
-                    >
-                      {counted === null
-                        ? tm('money.kas.notCounted')
-                        : tm('money.kas.counted', { time: formatTime(counted.countedAt) })}
-                    </p>
+                    <div className="flex items-center justify-between gap-3">
+                      <p
+                        className={
+                          may.seeExpected
+                            ? 'mt-1 text-body text-text-muted'
+                            : 'text-heading font-semibold text-text'
+                        }
+                        data-testid={`${testId}.lastCount`}
+                      >
+                        {state === null ? null : drawerStateText(state, runtime.nameOf, Date.now())}
+                      </p>
+                      {/* The count it does not wait for ("Ganti kasir") stays a quiet word beside it. */}
+                      {may.count && state !== null && other !== null ? (
+                        <Button
+                          label={tm(shiftLabel(state, other))}
+                          size="sm"
+                          variant="text"
+                          onClick={() => onCount(other)}
+                          data-testid={`money.desk.kas.count.${other}`}
+                        />
+                      ) : null}
+                    </div>
                   </Card>
                 )
               }

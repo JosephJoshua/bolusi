@@ -471,7 +471,7 @@ async function countBlind(h: RepairHarness, drawer: string, counted: number): Pr
   const openCheck = async (): Promise<ReturnType<typeof resumeCount>> => {
     const row = (await h.moneyQuery('cashDrawer', { drawer, counts: 1 }, kasir)).rows[0] as
       { counts: CashCountRow[] } | undefined;
-    return resumeCount(row?.counts ?? [], h.now(), { userId: kasir, blind: true });
+    return resumeCount(row?.counts ?? [], h.now(), { userId: kasir, blind: true, shift: 'close' });
   };
   // A check left open earlier today is taken up again; only without one does the form save a new one.
   if ((await openCheck()) === null) {
