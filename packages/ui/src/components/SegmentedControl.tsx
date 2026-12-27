@@ -12,8 +12,8 @@
  *   a `ChipRow`, so a long set keeps one line's height; the edge with more fades, and the picked
  *   option is scrolled into sight.
  * - `sections`, a place's sections (Jual, Riwayat, Pelanggan): `fill` while they share one row, and
- *   the compact `scroll` row once a large font would stack them, so they never take more than one
- *   line, and a place's few sections still fit whole rather than one half under the fade.
+ *   the same cells in a `scroll` row once they would stack, so they never take more than one line.
+ *   A cell with a tint is a section and a filled pill is a view of the list under it, in every place.
  * - `inline`, a few short options beside a label (a condition check's state): a plain row sized to
  *   its options whose pills never shrink; the caller stacks it under its label when it does not fit.
  *
@@ -51,12 +51,12 @@ export interface SegmentedControlProps<V extends string> {
   readonly layout?: 'fill' | 'sections' | 'scroll' | 'inline' | undefined;
   readonly size?: 'regular' | 'compact' | undefined;
   /**
-   * `scroll` only: run the row through the screen's side padding (AppShell content, `space.lg`) to
+   * `scroll` and `sections`: run the row through the screen's side padding (AppShell content, `space.lg`) to
    * the screen edges, so a pill cut off at the edge shows there are more to swipe to.
    */
   readonly bleed?: boolean | undefined;
   /**
-   * `scroll` only: a button that stays at the row's end, whatever is swiped, and opens the options
+   * `scroll` and `sections`: a button that stays at the row's end, whatever is swiped, and opens the options
    * seldom picked in a `Sheet` of the screen's.
    */
   readonly more?: { readonly label: string; readonly onPress: () => void } | undefined;
@@ -85,6 +85,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     columnGap: space.xs,
   },
+  // A section in a scrolling row reads as the cells of `OptionGrid` do, where fewer share one row.
+  sectionCell: { minHeight: touch.min, borderRadius: radius.sm },
+  sectionPicked: {
+    borderWidth: border.focus,
+    paddingHorizontal: space.md - (border.focus - border.hairline),
+  },
+  sectionLabel: { fontSize: type.bodySm.fontSize, fontWeight: type.bodySm.fontWeight },
   // No lineHeight on a pill's one line of text: with it, Android 15+ dropped the last word of
   // "Tidak dicek" while the measured box still held it (RN issue #57110; QA runs 1 to 5). The pill's
   // own height centres the text, so the line height adds nothing here.
@@ -103,6 +110,9 @@ export function SegmentedControl<V extends string>(
 ): React.JSX.Element {
   const { layout = 'fill' } = props;
   if (layout === 'scroll' || layout === 'inline') return <PillRow {...props} layout={layout} />;
+  if (layout === 'sections' && props.more !== undefined) {
+    return <PillRow {...props} layout="scroll" size="compact" cells />;
+  }
   const { options, value, onChange, size, testID = 'ui.segmented' } = props;
   return (
     <OptionGrid
@@ -114,7 +124,7 @@ export function SegmentedControl<V extends string>(
       testID={testID}
       beyondOneRow={
         layout === 'sections'
-          ? () => <PillRow {...props} layout="scroll" size="compact" grow />
+          ? () => <PillRow {...props} layout="scroll" size="compact" grow cells />
           : undefined
       }
     />
@@ -129,12 +139,15 @@ function PillRow<V extends string>({
   size = 'regular',
   bleed = false,
   grow = false,
+  cells = false,
   more,
   testID = 'ui.segmented',
 }: SegmentedControlProps<V> & {
   readonly layout: 'scroll' | 'inline';
   /** The pills share out the row's spare width, so a few sections still span it like cells. */
   readonly grow?: boolean;
+  /** Drawn as a place's sections rather than a list's views. */
+  readonly cells?: boolean;
 }): React.JSX.Element {
   const compact = size === 'compact';
   const inline = layout === 'inline';
@@ -160,8 +173,10 @@ function PillRow<V extends string>({
           compact ? styles.compactOption : styles.option,
           inline ? styles.inlineOption : null,
           grow ? styles.growOption : null,
+          cells ? styles.sectionCell : null,
+          cells && selected ? styles.sectionPicked : null,
           {
-            backgroundColor: selected ? color.primary : color.surface,
+            backgroundColor: selected ? (cells ? color.infoBg : color.primary) : color.surface,
             borderColor: selected ? color.primary : color.border,
           },
         ]}
@@ -169,7 +184,8 @@ function PillRow<V extends string>({
         <Text
           style={[
             compact ? styles.compactLabel : styles.label,
-            { color: selected ? color.onPrimary : color.text },
+            cells ? styles.sectionLabel : null,
+            { color: selected ? (cells ? color.info : color.onPrimary) : color.text },
           ]}
         >
           {option.label}
@@ -177,7 +193,7 @@ function PillRow<V extends string>({
         {option.count === undefined ? null : (
           <CountBadge
             count={option.count}
-            selected={selected}
+            selected={selected && !cells}
             testID={`${testID}.${option.value}.count`}
           />
         )}
@@ -207,7 +223,7 @@ function PillRow<V extends string>({
       <View style={styles.beforeMore}>
         <BleedProvider value={{ left: gutter.left, right: 0 }}>{row}</BleedProvider>
       </View>
-      <MorePill {...more} testID={`${testID}.more`} />
+      <MorePill {...more} cell={cells} testID={`${testID}.more`} />
     </View>
   );
 }
@@ -215,8 +231,10 @@ function PillRow<V extends string>({
 function MorePill({
   label,
   onPress,
+  cell,
   testID,
 }: {
+  readonly cell: boolean;
   readonly label: string;
   readonly onPress: () => void;
   readonly testID: string;
@@ -230,9 +248,15 @@ function MorePill({
       accessibilityLabel={label}
       onPress={onPress}
       hitSlop={{ top: COMPACT_SLOP, bottom: COMPACT_SLOP }}
-      style={[styles.compactOption, { backgroundColor: color.surface, borderColor: color.border }]}
+      style={[
+        styles.compactOption,
+        cell ? styles.sectionCell : null,
+        { backgroundColor: color.surface, borderColor: color.border },
+      ]}
     >
-      <Text style={[styles.compactLabel, { color: color.text }]}>{label}</Text>
+      <Text style={[styles.compactLabel, cell ? styles.sectionLabel : null, { color: color.text }]}>
+        {label}
+      </Text>
       <Icon name="expand" size={sizes.iconChip} color={color.textMuted} />
     </Pressable>
   );

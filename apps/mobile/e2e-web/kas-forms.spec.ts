@@ -24,6 +24,7 @@ async function methods(page: Page): Promise<void> {
   await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-money');
   await tap(page, 'settings-payment-methods');
 }
 
@@ -173,6 +174,7 @@ test('a drawer keeps its own name, and is not switched off while money is in it'
   await tap(page, 'shell-tabs.attention');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-money');
   await tap(page, 'settings-payment-methods');
   await page.getByTestId('money.methods').getByText('Laci aksesoris').first().click();
   await tap(page, 'money.drawerForm.active');
@@ -200,6 +202,7 @@ test('a monthly cost asks its category, and stops even with a mistake in the for
   await expect(page.getByTestId('attention')).toBeVisible();
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-money');
   await tap(page, 'settings-money-recurring');
   await tap(page, 'money.recurring.primary');
   await fill(page, 'money.recurringForm.name', 'Kontrak ruko');

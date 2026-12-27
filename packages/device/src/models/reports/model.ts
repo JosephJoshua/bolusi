@@ -478,7 +478,11 @@ function changeOf(
     full: t(up ? 'auth.reports.up' : 'auth.reports.down', { change }),
     short: `${up ? '↑' : '↓'}\u00a0${change}`,
   });
-  const started = () => ({ full: t('auth.reports.new'), short: t('auth.reports.newShort') });
+  const zero = column.unit === 'rupiah' ? formatMoney(0) : formatNumber(0);
+  const started = () => ({
+    full: t('auth.reports.new', { before: zero }),
+    short: t('auth.reports.newShort'),
+  });
   if (off) {
     if (before === 0) return started();
     const was = t('auth.reports.before', { before: differenceText(before) });

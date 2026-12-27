@@ -335,10 +335,8 @@ export function ItemsHome({
           options={options}
           value={section}
           onChange={setPicked}
-          // Up to three share the width; a fourth would stack them a row each, so they scroll in
-          // one row instead.
-          layout={options.length > 3 ? 'scroll' : 'sections'}
-          bleed={options.length > 3}
+          layout="sections"
+          bleed
           testID="items.sections"
         />
         {section === 'stock' ? null : <LearnHere page={section} />}

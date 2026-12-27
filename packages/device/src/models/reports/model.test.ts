@@ -119,7 +119,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   expect(abepura.cells[3]!.change).toMatch(/^↓ turun dari \d+(,\d)?%$/);
   expect(abepura.cells[5]).toMatchObject({
     text: '\u2212Rp\u00a035.000',
-    change: 'Sebelumnya 0',
+    change: 'Sebelumnya Rp\u00a00',
     changeShort: 'Dari 0',
   });
   expect(table!.total!.label).toBe('Total');
@@ -381,7 +381,7 @@ test('a cash difference is says what it was, never up or down', () => {
     'Sebelumnya −Rp 20.000',
     'Sebelumnya −Rp 20.000',
     'Sebelumnya −Rp 20.000',
-    'Sebelumnya 0',
+    'Sebelumnya Rp 0',
   ]);
 });
 

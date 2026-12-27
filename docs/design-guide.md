@@ -242,7 +242,8 @@ who sees them; both apps draw from it:
   lesson in one blue line at the top, until that person has done it or closed it, and leaving the
   lesson comes back to the page (`repair/learn-pages.ts`). A new rarely opened page gets its lesson
   there, not a help text of its own.
-- **Beranda**: Perlu dicek | Ringkasan | Laporan. Owners open here. Perlu dicek is one
+- **Beranda**: Perlu dicek | Ringkasan | Perkiraan uang | Untung rugi, and on the phone every other
+  report under a pinned "Laporan". Owners open here. Perlu dicek is one
   list ranked in three groups (`repair/attention-rank.tsx`): what waits on the person, oldest
   first; money and stock that may be lost, most rupiah first; then the rest. A request opens
   on its answer, a list worked off elsewhere opens there, and one kind can be read alone. Requests
@@ -253,7 +254,9 @@ who sees them; both apps draw from it:
   Pesanan | Tagihan | Retur | Supplier.
 - **Tim**: Absensi, Gaji, Karyawan (PIN, Jabatan, Batas). On the phone it opens from the
   person menu.
-- **Pengaturan**, grouped Saya | Usaha | Perangkat ini.
+- **Pengaturan**, grouped Saya | Usaha | Perangkat ini. On the phone a business
+  section of three or more settings is one row naming what it holds, which opens them on a page of
+  their own; so are the notification kinds. The PC's side list already shows one section at a time.
 
 A person sees only the places they work in. Absen is asked once after a person's first PIN
 of the day (not of whoever sets the attendance rules), and stays in the person menu.

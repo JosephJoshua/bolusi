@@ -160,8 +160,8 @@ describe('a place to send', () => {
       fix: () => Promise.resolve({ lat: 0, lng: 0, accuracyMeters: 0, capturedAt: 1 }),
     });
     expect(unsure).toMatchObject({ rough: true, place: { accuracyMeters: 100_000 } });
-    expect(accuracyText(12.4)).toBe('Selisih sekitar 12 meter');
-    expect(accuracyText(2_340)).toBe('Selisih sekitar 2,3 kilometer');
+    expect(accuracyText(12.4)).toBe('Bisa meleset sekitar 12 meter');
+    expect(accuracyText(2_340)).toBe('Bisa meleset sekitar 2,3 kilometer');
   });
 
   it.each([

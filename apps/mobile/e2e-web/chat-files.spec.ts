@@ -30,7 +30,7 @@ test('an Excel file and a place in a chat: what they are, and what the phone doe
   await expect(room).toContainText('Disimpan di Unduhan.');
   await shoot(page, 'excel-saved');
 
-  await expect(room).toContainText('Selisih sekitar 14 meter');
+  await expect(room).toContainText('Bisa meleset sekitar 14 meter');
   await page.getByRole('button', { name: 'Buka di Maps' }).first().scrollIntoViewIfNeeded();
   await shoot(page, 'place');
 });
@@ -106,11 +106,15 @@ test('where the person is goes out once, after they have seen how sure it is', a
   await page.getByTestId('chat-composer.field').first().fill('Belum selesai');
   await add(page);
   await tap(page, 'chat-photo-source-location');
-  await expect(page.getByTestId('chat-place').first()).toContainText('Selisih sekitar 12 meter');
+  await expect(page.getByTestId('chat-place').first()).toContainText(
+    'Bisa meleset sekitar 12 meter',
+  );
   await shoot(page, 'send-place');
   await tap(page, 'chat-place-send');
   await expect(page.getByTestId('chat-place')).toHaveCount(0);
-  await expect(page.getByTestId('chat-room').first()).toContainText('Selisih sekitar 12 meter');
+  await expect(page.getByTestId('chat-room').first()).toContainText(
+    'Bisa meleset sekitar 12 meter',
+  );
   // What was being written stays in the field.
   await expect(page.getByTestId('chat-composer.field').first()).toHaveValue('Belum selesai');
   await page.waitForTimeout(400);
@@ -119,7 +123,7 @@ test('where the person is goes out once, after they have seen how sure it is', a
 
 for (const [asked, says] of [
   ['finding', 'Mencari lokasi Anda'],
-  ['rough', 'Selisih sekitar 640 meter'],
+  ['rough', 'Bisa meleset sekitar 640 meter'],
   ['denied', 'Izinkan lokasi untuk Bolusi'],
   ['off', 'Lokasi di HP ini mati'],
   ['none', 'Lokasi tidak ditemukan'],

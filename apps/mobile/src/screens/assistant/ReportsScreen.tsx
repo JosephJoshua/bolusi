@@ -58,7 +58,9 @@ import {
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/screens/day-field';
-import { REPORT_MAX_RECORDS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { MoreSheet } from '@bolusi/modules/screen-kit/screens/views';
+import { splitViews } from '@bolusi/modules/shared/split-views';
+import { REPORT_MAX_RECORDS, REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   ActionChip,
   AmountRow,
@@ -1063,9 +1065,15 @@ function ShortRow({
  */
 export type BerandaSection = 'attention' | 'summary' | 'ahead' | ReportId;
 
+/** The reports opened now and then, picked under "Laporan"; Untung rugi stays in sight. */
+const RARE_SECTIONS: ReadonlySet<BerandaSection> = new Set(
+  REPORTS.filter((report) => report !== 'profit'),
+);
+
 /**
  * Beranda's one row of tabs: Perlu dicek for whoever answers requests, Ringkasan, Perkiraan uang for
- * whoever keeps the books, then each report by its short name. Past three it scrolls sideways rather than squeezing each tab's words.
+ * whoever keeps the books, and Untung rugi. The other reports wait under "Laporan", a sheet of names
+ * read down rather than a dozen swiped past; the one open joins the row.
  */
 export function BerandaSections({
   value,
@@ -1074,8 +1082,11 @@ export function BerandaSections({
   summary = true,
   ahead = false,
   reports,
+  onMore,
 }: {
   readonly value: BerandaSection;
+  /** Opens the sheet of the reports that are not in the row (`BerandaReportsSheet`). */
+  readonly onMore: () => void;
   readonly onChange: (section: BerandaSection) => void;
   /** Perlu dicek's name, where it is Beranda's first section. */
   readonly attentionLabel?: string | undefined;
@@ -1092,16 +1103,50 @@ export function BerandaSections({
       : [{ value: 'attention' as BerandaSection, label: attentionLabel }]),
     ...(summary ? [{ value: 'summary' as BerandaSection, label: t('auth.reports.summary') }] : []),
     ...(ahead ? [{ value: 'ahead' as BerandaSection, label: t('auth.ahead.tab') }] : []),
-    ...reports.map((id) => ({ value: id as BerandaSection, label: t(`auth.reports.tab.${id}`) })),
+    ...reports.map(reportOption),
   ];
+  const { shown, more } = splitViews(options, RARE_SECTIONS, value);
   return (
     <SegmentedControl<BerandaSection>
-      options={options}
+      options={shown}
       value={value}
       onChange={onChange}
-      layout={options.length > 3 ? 'scroll' : 'fill'}
-      size={options.length > 3 ? 'compact' : 'regular'}
+      layout="sections"
+      bleed
+      more={more.length === 0 ? undefined : { label: t('auth.reports.title'), onPress: onMore }}
       testID="beranda-sections"
+    />
+  );
+}
+
+const reportOption = (id: ReportId) => ({
+  value: id as BerandaSection,
+  label: t(`auth.reports.tab.${id}`),
+});
+
+/** The reports under "Laporan". */
+export function BerandaReportsSheet({
+  value,
+  reports,
+  onChange,
+  onClose,
+}: {
+  readonly value: BerandaSection;
+  readonly reports: readonly ReportId[];
+  readonly onChange: (section: BerandaSection) => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const { more } = splitViews(reports.map(reportOption), RARE_SECTIONS, value);
+  return (
+    <MoreSheet
+      title={t('auth.reports.title')}
+      moves={more.map((option) => ({
+        key: option.value,
+        label: option.label,
+        onPress: () => onChange(option.value),
+      }))}
+      onClose={onClose}
+      testID="beranda-reports"
     />
   );
 }

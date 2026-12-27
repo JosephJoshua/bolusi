@@ -20,6 +20,7 @@ test('an owner adds a cost category, then files a cost and other money in from K
   await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-money');
   await tap(page, 'settings-money-categories');
   await expect(page.getByTestId('money.categories.expense.row.utilities')).toContainText(
     'Listrik & air',

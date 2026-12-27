@@ -776,6 +776,7 @@ async function openIntakeOptions(page: Page, role: Role): Promise<void> {
   await expect(page.getByTestId('account-menu')).toBeVisible();
   await shoot(page, `account-menu-${role}`);
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-intake-options');
   await expect(page.getByTestId('repair.options.open.checks')).toBeVisible();
 }
@@ -880,6 +881,7 @@ test('intake offers the owner’s lists and the ticket keeps their names', async
 
   // Back home in the same page: the demo runtime lives in memory.
   await tap(page, 'repair.options.back');
+  await tap(page, 'settings-screen.back');
   await tap(page, 'settings-screen.back');
   await expect(page.getByTestId('repair.board')).toBeVisible();
   await tap(page, 'repair.board.newIntake');
@@ -1463,6 +1465,7 @@ test('the owner sets what the slips print at the top', async ({ page }) => {
   await open(page, 'owner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-print-settings');
   await expect(page.getByTestId('repair.printSettings')).toBeVisible();
   await shoot(page, 'print-settings');
@@ -1641,6 +1644,7 @@ test('the store owner sets when a phone counts as not collected', async ({ page 
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
   await shoot(page, 'uncollected-settings-row');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-uncollected-days');
   await expect(page.getByTestId('repair.uncollected.lateDays.field')).toHaveValue('3');
   await expect(page.getByTestId('repair.uncollected.days.field')).toHaveValue('60');
@@ -1655,6 +1659,7 @@ test('the store owner sets when a phone counts as not collected', async ({ page 
   ).toBeVisible();
   await tap(page, 'repair.uncollected.back');
   await tap(page, 'settings-screen.back');
+  await tap(page, 'settings-screen.back');
   // 72 days is no longer past the limit.
   await openView(page, 'uncollected');
   await expect(page.getByTestId('repair.board.row.t-7')).toHaveCount(0);
@@ -1664,6 +1669,7 @@ test('the store owner sets after how many days work is late', async ({ page }) =
   await open(page, 'storeOwner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-uncollected-days');
   await fill(page, 'repair.uncollected.lateDays', '0');
   await tap(page, 'repair.uncollected.primary');
@@ -1675,6 +1681,7 @@ test('the store owner sets after how many days work is late', async ({ page }) =
     page.getByText('Pengingat disimpan.').filter({ visible: true }).first(),
   ).toBeVisible();
   await tap(page, 'repair.uncollected.back');
+  await tap(page, 'settings-screen.back');
   await tap(page, 'settings-screen.back');
   // Five days is no longer late.
   await tap(page, 'repair.board.views.late');

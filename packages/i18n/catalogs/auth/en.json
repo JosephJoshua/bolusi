@@ -1613,7 +1613,7 @@
       "returnTechnicians": "Counted for the technician of the first repair, not whoever did the claim."
     },
     "from": "from {before}",
-    "new": "Was 0",
+    "new": "Was {before}",
     "column": {
       "account": "Account",
       "debit": "Debit",

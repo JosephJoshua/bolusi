@@ -184,6 +184,7 @@ import type { ChatVoices } from './src/screens/chat/voice.js';
 import { AheadScreen } from './src/screens/assistant/AheadScreen.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import {
+  BerandaReportsSheet,
   BerandaSections,
   ReportsScreen,
   type BerandaSection,
@@ -1008,6 +1009,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
     readonly storeId: string | undefined;
   } | null>(null);
   // Where Perangkat's back arrow returns: Settings, or Perlu dicek and a tapped notification.
+  // The section of Pengaturan open on its own page, so back from a setting returns to it.
+  const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
   // A page opened from elsewhere than its menu (a step of "Siapkan toko" on Perlu dicek, an answer
   // of Tanya AI): its back returns there.
@@ -1903,6 +1906,16 @@ function AppScreens(props: AppProps): React.JSX.Element {
       ),
     [selectTab, attentionInBeranda, berandaOnAttention],
   );
+  const [picksReport, setPicksReport] = useState(false);
+  const openBerandaSection = (next: BerandaSection): void => {
+    if (next === 'attention') {
+      selectTab('attention');
+      return;
+    }
+    setReportLead(undefined);
+    setBerandaSection(next);
+    selectTab('beranda');
+  };
   const berandaSections = (
     <BerandaSections
       value={tab === 'attention' ? 'attention' : berandaSection}
@@ -1910,15 +1923,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
       summary={showsSummary}
       ahead={showsAhead}
       reports={reports}
-      onChange={(next) => {
-        if (next === 'attention') {
-          selectTab('attention');
-          return;
-        }
-        setReportLead(undefined);
-        setBerandaSection(next);
-        selectTab('beranda');
-      }}
+      onChange={openBerandaSection}
+      onMore={() => setPicksReport(true)}
     />
   );
   // A tapped approval notification shows Perlu dicek, which opens the request; someone who
@@ -1996,7 +2002,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
     setItemsOpen({
       nonce: askNonce.current,
       target:
-        learnedOn === 'orders' ? { section: 'orders', orders: 'orders' } : { section: learnedOn },
+        learnedOn === 'orders' ? { section: 'orders', orders: 'open' } : { section: learnedOn },
     });
     selectTab('items');
   }, [learnedOn, onLearnedOn, currentUser, homeTabs, selectTab]);
@@ -2503,6 +2509,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
         return;
       case 'account':
       case 'device':
+        setSettingsSection(null);
         page('settings');
         return;
       case 'uncollected':
@@ -3348,6 +3355,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
                         if (shellZone.route === 'settings' && currentUser !== null) {
                           return (
                             <SettingsScreen
+                              section={settingsSection}
+                              onSection={setSettingsSection}
                               locale={props.locale}
                               onSelectLocale={props.onSelectLocale}
                               chatTone={props.chatTone}
@@ -3437,6 +3446,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                               modules={[
                                 {
                                   section: tpay('pay.place.title'),
+                                  icon: 'money',
                                   testID: 'settings-section-pay',
                                   // One's own pay is one's own, not the business's setup.
                                   part: 'you',
@@ -3454,6 +3464,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                 },
                                 {
                                   section: tn('repair.board.title'),
+                                  icon: 'repair',
                                   testID: 'settings-section-repair',
                                   rows: [
                                     ...(repairSettings.storeHours
@@ -3548,6 +3559,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                 },
                                 {
                                   section: t('core.settings.printing'),
+                                  icon: 'print',
                                   testID: 'settings-section-printing',
                                   // This phone's paper and printer, for anyone who prints here.
                                   part: 'device',
@@ -3579,6 +3591,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                 },
                                 {
                                   section: tm('money.kas.title'),
+                                  icon: 'money',
                                   testID: 'settings-section-money',
                                   rows: [
                                     ...(canManageAccounts
@@ -3618,6 +3631,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                 },
                                 {
                                   section: tsales('sales.settings.section'),
+                                  icon: 'sell',
                                   testID: 'settings-section-sales',
                                   rows: [
                                     ...(canManagePriceCategories
@@ -3668,6 +3682,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                 },
                                 {
                                   section: t('core.settings.other'),
+                                  icon: 'settings',
                                   testID: 'settings-section-other',
                                   rows: [
                                     ...(props.repair !== undefined &&
@@ -4649,6 +4664,14 @@ function AppScreens(props: AppProps): React.JSX.Element {
       ) : (
         practiceOffer
       )}
+      {picksReport && zone.kind === 'shell' && zone.route === 'home' ? (
+        <BerandaReportsSheet
+          value={tab === 'attention' ? 'attention' : berandaSection}
+          reports={reports}
+          onChange={openBerandaSection}
+          onClose={() => setPicksReport(false)}
+        />
+      ) : null}
       {accountMenu && currentUser !== null && zone.kind === 'shell' ? (
         <Sheet
           title={currentUser.name}
@@ -4744,7 +4767,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
                 primaryText={t('core.settings.title')}
                 onPress={() => {
                   setAccountMenu(false);
-                  leaveHome(() => setRoute('settings'));
+                  leaveHome(() => {
+                    setSettingsSection(null);
+                    setRoute('settings');
+                  });
                 }}
                 testID="shell-open-settings"
               />

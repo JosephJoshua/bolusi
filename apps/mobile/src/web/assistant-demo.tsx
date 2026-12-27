@@ -16,7 +16,12 @@ import { DEMO_ASK_PHOTOS } from './chat-demo.js';
 import { AssistantScreen } from '../screens/assistant/AssistantScreen.js';
 import { AheadScreen } from '../screens/assistant/AheadScreen.js';
 import { BerandaScreen } from '../screens/assistant/BerandaScreen.js';
-import { BerandaSections, ReportsScreen } from '../screens/assistant/ReportsScreen.js';
+import {
+  BerandaReportsSheet,
+  BerandaSections,
+  ReportsScreen,
+  type BerandaSection,
+} from '../screens/assistant/ReportsScreen.js';
 
 export function AssistantDemo({
   offline = false,
@@ -110,7 +115,13 @@ export function AheadDemo({
       syncChip={null}
       avatar={null}
       sections={
-        <BerandaSections value="ahead" ahead reports={REPORTS} onChange={() => undefined} />
+        <BerandaSections
+          value="ahead"
+          ahead
+          reports={REPORTS}
+          onChange={() => undefined}
+          onMore={() => undefined}
+        />
       }
       onOpen={() => undefined}
     />
@@ -126,6 +137,10 @@ export function ReportsDemo({
   readonly report?: ReportId;
 }): React.JSX.Element {
   const [report, setReport] = useState<ReportId>(initialReport);
+  const [picks, setPicks] = useState(false);
+  const open = (section: BerandaSection): void => {
+    if (section !== 'summary' && section !== 'attention' && section !== 'ahead') setReport(section);
+  };
   const controls = useMemo(() => {
     const demo = createDemoAssistantControls({ charts: 'none' });
     return offline
@@ -146,14 +161,19 @@ export function ReportsDemo({
           <BerandaSections
             value={report}
             reports={REPORTS}
-            onChange={(section) => {
-              if (section !== 'summary' && section !== 'attention' && section !== 'ahead') {
-                setReport(section);
-              }
-            }}
+            onChange={open}
+            onMore={() => setPicks(true)}
           />
         }
       />
+      {picks ? (
+        <BerandaReportsSheet
+          value={report}
+          reports={REPORTS}
+          onChange={open}
+          onClose={() => setPicks(false)}
+        />
+      ) : null}
     </DownloadProvider>
   );
 }

@@ -822,6 +822,7 @@ test('an owner sets each item category’s warranty in Pengaturan', async ({ pag
   await page.goto('/?screen=repair&state=owner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-sales');
   await tap(page, 'settings-warranties');
   const save = page.getByTestId('sales.warranties.primary').first();
   await expect(save).toBeDisabled();
@@ -837,6 +838,7 @@ test('an owner picks the step this store rounds a cash sale to', async ({ page }
   await page.goto('/?screen=repair&state=owner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-sales');
   await tap(page, 'settings-cash-rounding');
   const save = page.getByTestId('sales.rounding.primary').first();
   await expect(save).toBeDisabled();
@@ -929,6 +931,7 @@ test('an owner makes a paket of two items at one price in Pengaturan', async ({ 
   await page.goto('/?screen=repair&state=owner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-sales');
   await tap(page, 'settings-pakets');
   await expect(page.getByTestId('sales.pakets.row.paket-hp-baru').first()).toBeVisible();
   await shoot(page, 'pakets-list');

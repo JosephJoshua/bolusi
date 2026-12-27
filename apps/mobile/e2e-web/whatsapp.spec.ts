@@ -97,6 +97,7 @@ test('the owner sees what it cost this month and changes the limit', async ({ pa
   await open(page, 'storeOwner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await page.getByTestId('settings-automatic-messages').scrollIntoViewIfNeeded();
   await shoot('settings-row');
   await tap(page, 'settings-automatic-messages');
@@ -123,6 +124,7 @@ test('a store with no number yet is told why it cannot be turned on', async ({ p
   await open(page, 'storeOwner', false);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-automatic-messages');
   await expect(page.getByTestId('repair.messages.blocked')).toContainText('Tidak wajib');
   await expect(page.getByTestId('repair.messages.link')).toBeHidden();
@@ -136,6 +138,7 @@ test('the main owner goes from the automatic messages to linking a number, and b
   await open(page, 'owner', false);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-automatic-messages');
   await shoot('settings-no-number-owner');
   await tap(page, 'repair.messages.link');
@@ -152,6 +155,7 @@ test('an owner links their own WhatsApp, leaves it to another store, and takes i
   await open(page, 'owner', false);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-whatsapp-number');
   await expect(at('.optional')).toContainText('Tidak wajib');
   await shoot('number-whose');
@@ -192,6 +196,7 @@ test("the owner links the store's number, corrected to the one that was scanned"
   await open(page, 'owner', false);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-whatsapp-number');
   await tap(page, 'repair.number.whose.store');
   // What it changes comes before anything is asked for.

@@ -35,6 +35,7 @@ export async function addDrawer(page: Page, name: string): Promise<void> {
   await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
   await tap('ui.avatarButton');
   await tap('shell-open-settings');
+  await tap('settings-section-money');
   await tap('settings-payment-methods');
   await tap('money.methods.addDrawer');
   await page.getByTestId('money.drawerForm.name.field').fill(name);
@@ -68,4 +69,18 @@ export async function pressHardwareBack(page: Page): Promise<void> {
     (globalThis as unknown as { hardwareBack: () => boolean }).hardwareBack(),
   );
   expect(consumed, 'the app would have closed').toBe(true);
+}
+
+/** Opens one of Beranda's reports, from under "Laporan" where it waits there. */
+export async function openReport(page: Page, report: string): Promise<void> {
+  const chip = page.getByTestId(`beranda-sections.${report}`).filter({ visible: true }).first();
+  await expect(
+    page.getByTestId('beranda-sections').filter({ visible: true }).first(),
+  ).toBeVisible();
+  if ((await chip.count()) > 0) {
+    await chip.click();
+    return;
+  }
+  await page.getByTestId('beranda-sections.more').filter({ visible: true }).first().click();
+  await page.getByTestId(`beranda-reports.${report}`).click();
 }
