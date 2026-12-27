@@ -237,6 +237,7 @@ export function createCoreRepairRuntime(deps: {
       roles: () => call('money.roles'),
       readReceipt: (mediaId, categories) => call('money.readReceipt', mediaId, categories),
       checkSpend,
+      lateDevices: () => call('money.lateDevices'),
       statementElsewhere: (ask) => call('money.statementElsewhere', ask),
       drawerChoice: createDrawerChoice({
         read: () => call('money.drawer.read'),

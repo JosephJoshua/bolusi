@@ -36,6 +36,7 @@ import {
   type QrisPort,
   type ReceiptReader,
   type SpendCheck,
+  type LateDevicesRead,
   type StatementElsewhere,
   type StatementServerRead,
 } from '@bolusi/modules/money';
@@ -93,6 +94,7 @@ export interface RepairRuntimeDeps {
   readonly readReceipt?: ReceiptReader | undefined;
   /** What each store using an account recorded into it, as this user; absent, none is read. */
   readonly statementElsewhere?: StatementServerRead | undefined;
+  readonly lateDevices?: LateDevicesRead | undefined;
   /** What spending would do to the forecast, as this user; absent, not said. */
   readonly checkSpend?: SpendCheck | undefined;
   /** The server reading the shop's own price list, as this user; absent, none is read. */
@@ -200,6 +202,20 @@ function payPort(deps: RepairRuntimeDeps) {
   };
 }
 
+async function onlyDevice(
+  db: Kysely<ClientDatabase>,
+  { storeId, deviceId }: Pick<CommandIdentity, 'storeId' | 'deviceId'>,
+): Promise<boolean> {
+  const devices = [...(await readDeviceRegistry(db)).values()];
+  return !devices.some(
+    (device) =>
+      device.kind === 'member' &&
+      device.status === 'active' &&
+      device.storeId === storeId &&
+      device.id !== deviceId,
+  );
+}
+
 /** The read with this store told apart; unread, whether this device is the store's only one. */
 export function othersOf(
   read: StatementServerRead | undefined,
@@ -218,15 +234,22 @@ export function othersOf(
         ledger,
       };
     }
-    const devices = [...(await readDeviceRegistry(db)).values()];
-    const alone = !devices.some(
-      (device) =>
-        device.kind === 'member' &&
-        device.status === 'active' &&
-        device.storeId === storeId &&
-        device.id !== deviceId,
-    );
-    return { kind: outcome.kind, alone };
+    return { kind: outcome.kind, alone: await onlyDevice(db, { storeId, deviceId }) };
+  };
+}
+
+/** Without internet, only a store with another device may be missing its sales. */
+export function lateDevicesHere(
+  read: LateDevicesRead | undefined,
+  db: Kysely<ClientDatabase>,
+  here: Pick<CommandIdentity, 'storeId' | 'deviceId'>,
+): LateDevicesRead | undefined {
+  if (read === undefined) return undefined;
+  return async () => {
+    const late = await read();
+    return late.kind === 'offline' && (await onlyDevice(db, here))
+      ? { kind: 'listed', names: [] }
+      : late;
   };
 }
 
@@ -257,6 +280,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       ...(deps.readReceipt === undefined ? {} : { readReceipt: deps.readReceipt }),
       checkSpend: deps.checkSpend,
       statementElsewhere: othersOf(deps.statementElsewhere, deps.db, deps.identity),
+      lateDevices: lateDevicesHere(deps.lateDevices, deps.db, deps.identity),
       statementQris: statementQrisStorage(deps.db),
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),

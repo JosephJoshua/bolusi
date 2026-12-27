@@ -547,6 +547,9 @@ book for repairs and starts the store's money ledger.
   beyond their bill, through the method they paid with (a cancelled servisan's
   DP less its fee, an overpayment). Anything more, a lower bill or a cancelled
   payment is an owner's. A cancel fee larger than the DP is paid at handover.
+- **Sales not here yet (2026-12-27):** Tutup kas names another device of the store that took cash
+  in the last 7 days and has not been heard from for over an hour, and says when there is no
+  internet to ask. It only warns; the count goes on.
 - **Tutup kas, daily:** each store counts its drawer once a day. Bolusi knows
   what should be there (cash in, less refunds, less cash taken out with a
   reason: to the owner, a small expense, a bank deposit; or change money put

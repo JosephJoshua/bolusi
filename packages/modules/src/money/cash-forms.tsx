@@ -63,6 +63,7 @@ import {
   takenBack,
   type ReceiptFill,
 } from './receipt-scan.js';
+import { useLateDevices } from './use-late-devices.js';
 import { useSpendWarning } from './spend-warning.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 
@@ -100,6 +101,7 @@ export function useCashCount(onDone: () => void, now: () => number) {
   const drawer = useDrawer(cash.ref);
   const [form, setForm] = useState<CashCountForm>(NEW_CASH_COUNT);
   const [note, setNote] = useState('');
+  const late = useLateDevices();
   // Who counted the drawer after this form's check, until it is counted here again.
   const [overtaken, setOvertaken] = useState<{ readonly by: string | null } | null>(null);
   // This form's own closing count follows its check too, and is nobody else's.
@@ -191,6 +193,8 @@ export function useCashCount(onDone: () => void, now: () => number) {
   };
   const recount = (): void => setForm(form.check === null ? NEW_CASH_COUNT : recountCash(form));
   return {
+    /** Another device's cash sales may not be here yet; null when they are. */
+    late,
     runner,
     cash,
     drawer,

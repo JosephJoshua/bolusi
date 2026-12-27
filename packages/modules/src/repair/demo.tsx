@@ -1334,6 +1334,11 @@ export function demoSharedBank(search: string): boolean {
   return new URLSearchParams(search).get('sharedbank') === '1';
 }
 
+/** Whether a preview URL's store has a phone whose sales have not arrived (`?latedevice=1`). */
+export function demoLateDevice(search: string): boolean {
+  return new URLSearchParams(search).get('latedevice') === '1';
+}
+
 /** Whether a preview URL's other stores send phones here and repair this one's (`?stores=1`). */
 export function demoBetweenStores(search: string): boolean {
   return new URLSearchParams(search).get('stores') === '1';
@@ -1537,6 +1542,8 @@ export interface DemoRepairOptions {
   readonly konterBon?: number | null | undefined;
   /** The bank account takes another store's money too (`demoSharedBank`). */
   readonly sharedBank?: boolean | undefined;
+  /** A phone of the store took cash and has been silent since (`demoLateDevice`). */
+  readonly lateDevice?: boolean | undefined;
   /** The store sends WhatsApp messages by itself, and two did not arrive. */
   readonly messaging?: boolean | undefined;
   /**
@@ -1708,6 +1715,7 @@ export function demoRepairRuntime(
     betweenStores = false,
     konterBon = null,
     sharedBank = false,
+    lateDevice = false,
     offers = () => true,
     practising,
   }: DemoRepairOptions = {},
@@ -4574,6 +4582,8 @@ export function demoRepairRuntime(
       },
       qris,
       statementElsewhere: demoStatementElsewhere(sharedBank, ledger.bankLedger),
+      lateDevices: () =>
+        Promise.resolve({ kind: 'listed' as const, names: lateDevice ? ['HP Kasir Depan'] : [] }),
       statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),

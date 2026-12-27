@@ -12,6 +12,19 @@ const fill = (page: Page, testID: string, text: string) =>
   page.getByTestId(`${testID}.field`).fill(text);
 const shoot = (page: Page, name: string) => check(page, 'kas-count', name);
 
+test('a phone whose sales have not arrived is named above the count', async ({ page }) => {
+  await page.goto('/?screen=repair&state=counter&latedevice=1');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.count');
+  await expect(page.getByTestId('money.count.late')).toContainText('HP Kasir Depan');
+  await shoot(page, 'count-late-device');
+  // It only warns: the count goes on.
+  await fill(page, 'money.count.counted', '1000');
+  await tap(page, 'money.count.primary');
+  await expect(page.getByTestId('money.count.recount')).toBeVisible();
+});
+
 test('the counter counts blind, counts again, and the first figure is saved', async ({ page }) => {
   await page.goto('/?screen=repair&state=counter');
   await toServisan(page);

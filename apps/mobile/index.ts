@@ -56,6 +56,7 @@ import {
   createFetchCountSheetReader,
   createFetchOftenFaulty,
   createFetchSpendCheck,
+  createFetchLateDevices,
   createFetchStatementElsewhere,
   createFetchStockElsewhere,
   createFetchHandoverPhotoCheck,
@@ -707,6 +708,12 @@ function createRepair(
     }),
     // Stok di toko lain, read live as the person.
     stockElsewhere: createFetchStockElsewhere({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // Other devices whose cash sales may be missing, said as the drawer is counted.
+    lateDevices: createFetchLateDevices({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

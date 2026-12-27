@@ -264,7 +264,10 @@
     "keptAtOpen": "Dihitung {time}",
     "recountOrReason": "Hitung ulang atau tulis alasannya.",
     "overtaken": "Laci ini baru saja dihitung. Hitung lagi, alasan Anda tetap tersimpan.",
-    "overtakenBy": "Laci ini baru saja dihitung {name}. Hitung lagi, alasan Anda tetap tersimpan."
+    "overtakenBy": "Laci ini baru saja dihitung {name}. Hitung lagi, alasan Anda tetap tersimpan.",
+    "devicesLate": "Penjualan di {devices} mungkin belum masuk. Buka Bolusi di sana dulu.",
+    "deviceUnnamed": "Penjualan di perangkat lain mungkin belum masuk. Buka Bolusi di sana dulu.",
+    "devicesOffline": "Tidak ada internet. Penjualan di perangkat lain mungkin belum masuk."
   },
   "move": {
     "fromAccount": "Dari rekening",

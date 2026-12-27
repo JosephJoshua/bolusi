@@ -21,6 +21,7 @@ import type { MoneyModule } from './manifest.js';
 import type { QrisPort } from './qris.js';
 import type { ReceiptReader } from './receipt-scan.js';
 import type { SpendCheck } from './spend-check.js';
+import type { LateDevicesRead } from './late-devices.js';
 import type { StatementElsewhere } from './statement-elsewhere.js';
 
 /** What "Jadikan kasbon" records: the deposit, who owes it, and its amount and bank account. */
@@ -71,6 +72,11 @@ export interface MoneyPort extends ModulePort<MoneyModule> {
    * (`POST /v1/ai/statement/elsewhere`); absent where the device cannot ask.
    */
   readonly statementElsewhere?: StatementElsewhere | undefined;
+  /**
+   * This store's other devices whose cash sales may not be here yet, asked as the drawer is counted
+   * (`GET /v1/ai/cash/late-devices`); absent where the device cannot ask.
+   */
+  readonly lateDevices?: LateDevicesRead | undefined;
   /**
    * Where this device keeps which bank account each QRIS is paid into, for matching a statement
    * (statement-check.tsx); absent, it is asked every time.

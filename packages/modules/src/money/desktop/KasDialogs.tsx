@@ -121,6 +121,7 @@ export function CountCashDialog({
     recount,
     drawerLine,
     overtaken,
+    late,
   } = useCashCount(onDone, now);
   const testId = 'money.desk.count';
   const cards = cardsWaiting(useCardMachines());
@@ -155,6 +156,7 @@ export function CountCashDialog({
       testId={testId}
     >
       {overtaken === null ? null : <Banner tone="info" message={overtaken} className="mb-1" />}
+      {late === null ? null : <Banner tone="warning" message={late} className="mb-1" />}
       {cartsLeft > 0 ? (
         <Banner
           tone="warning"
