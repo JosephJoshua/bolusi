@@ -6,8 +6,17 @@
     "moduleResolution": "Bundler",
     "types": ["vite/client"],
     "paths": {
-      "@desktop/*": ["../desktop/src/*"]
+      "@desktop/*": ["../desktop/src/*"],
+      "@mobile/*": ["../mobile/*"]
     }
   },
-  "include": ["src", "test", "vite.config.ts", "vite.app.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "test",
+    "vite.config.ts",
+    "vite.app.config.ts",
+    "phone-screens.ts",
+    "subset-font.d.ts",
+    "vitest.config.ts"
+  ]
 }
