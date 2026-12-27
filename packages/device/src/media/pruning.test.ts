@@ -9,7 +9,12 @@
 // never pruned automatically, regardless of storage pressure — it is un-uploaded evidence" (§7).
 // It is driven at 10 MB free — below EVERY band, including the one where capture itself is refused —
 // because a threshold-shaped bug would survive a test run at a comfortable free-space figure.
-import { STORAGE_LOUD_BYTES, STORAGE_WARNING_BYTES, UPLOADED_RETENTION_MS } from '@bolusi/core';
+import {
+  markRejectionsHandled,
+  STORAGE_LOUD_BYTES,
+  STORAGE_WARNING_BYTES,
+  UPLOADED_RETENTION_MS,
+} from '@bolusi/core';
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -297,7 +302,7 @@ describe('§4/§7 — the orphan rule', () => {
       .execute();
     expect((await buildPass(fs, ROOMY).run('app_start'))?.rowsDeleted).toBe(0);
     expect(fs.files.has('/documents/media/orphan.jpg')).toBe(true);
-    await sql`UPDATE operations SET rejection_handled_at = ${NOW}`.execute(db.db);
+    await markRejectionsHandled(db.db as never, { makers: ['user-1'], opIds: ['op-1'], at: NOW });
     expect((await buildPass(fs, ROOMY).run('app_start'))?.rowsDeleted).toBe(1);
   });
 
