@@ -214,7 +214,7 @@ describe('Cek catatan bank', () => {
     await settle(4_000);
     const [settled] = await settlements();
     expect(cardLine(settled!).gap?.text.replace(/\u00a0/g, ' ')).toBe(
-      'Kurang Rp 6.000 dari catatan',
+      'Kurang Rp 6.000 dari Bolusi',
     );
     expect(checksCount({ ...checks, cards: [settled!] }, h.now() - HOUR).open).toBe(1);
   });

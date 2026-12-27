@@ -246,7 +246,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
         await page.getByRole('button', { name: 'Keluar', exact: true }).click();
         await expect(page.getByTestId('money.desk.move')).toBeHidden();
         await page.getByTestId('money.desk.kas.count').click();
-        await expect(page.getByTestId('money.desk.count')).toContainText('belum tutup EDC');
+        await expect(page.getByTestId('money.desk.count')).toContainText('belum ditutup');
         await check(`kas-count-cards-${size}`);
         await page.keyboard.press('Escape');
         await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
