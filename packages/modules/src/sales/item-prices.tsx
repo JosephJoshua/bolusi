@@ -166,7 +166,7 @@ export function fieldNote(row: PriceDraft): string | null {
 export const MAX_TYPED_PRICE = Number.MAX_SAFE_INTEGER;
 
 /** Why an amount is no price; null for one that is, or none. */
-function priceProblem(digits: string): string | null {
+export function priceProblem(digits: string): string | null {
   if (digits === '') return null;
   const amount = Number(digits);
   if (amount === 0) return tsales('sales.prices.zero');
@@ -176,7 +176,8 @@ function priceProblem(digits: string): string | null {
 }
 
 /** A typed field's price; null while it is empty or no price. */
-const priceOf = (digits: string): number | null => parseRupiah(digits, MAX_SELL_PRICE) || null;
+export const priceOf = (digits: string): number | null =>
+  parseRupiah(digits, MAX_SELL_PRICE) || null;
 
 const OWN_PRICE = {
   list: 'listPrice',

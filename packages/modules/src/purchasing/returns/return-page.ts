@@ -1,7 +1,7 @@
 // One return's page, described once for the phone and the PC (screen-kit/record-page.ts): whose
 // parts went back and why, how they travel, what became of each, every result the supplier gave,
 // and what may be done with it.
-import { formatDayInText, formatDayTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
+import { formatDayTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import type {
@@ -24,6 +24,7 @@ import {
   PLACE_LABEL,
   recordedAndUndone,
   returnChip,
+  returnWhen,
 } from './return-form.js';
 
 export type ReturnMove =
@@ -31,7 +32,8 @@ export type ReturnMove =
   | { readonly kind: 'message'; readonly shipping: ReturnShippingRow }
   | { readonly kind: 'shipping'; readonly shipping: ReturnShippingRow }
   | { readonly kind: 'voidCredit'; readonly credit: ReturnCreditRow }
-  | { readonly kind: 'undoAnswer'; readonly answer: ReturnSettlementRow };
+  | { readonly kind: 'undoAnswer'; readonly answer: ReturnSettlementRow }
+  | { readonly kind: 'cancel'; readonly shippingPaid: boolean };
 
 export function returnPage(
   row: ReturnDetailRow,
@@ -53,6 +55,12 @@ export function returnPage(
   const chip = returnChip(row);
   const settles =
     returnAllows(returnStage(row), 'settle') && who.hasPermission(INVENTORY_PERMISSION.returnParts);
+  const travelled =
+    shipping !== null &&
+    (shipping.courier !== null ||
+      shipping.resi !== null ||
+      shipping.photo !== null ||
+      shipping.paid !== null);
   const sends = shipping !== null && sendsReturns(who);
   const history = historyRows(row, credits, who.hasPermission(INVENTORY_PERMISSION.voidReceipt));
   return {
@@ -61,7 +69,7 @@ export function returnPage(
     reference: null,
     chip: { label: tp(chip.key), icon: chip.icon, tone: chip.tone },
     lead: null,
-    when: tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) }),
+    when: returnWhen(row),
     facts: [
       {
         id: 'reason',
@@ -88,7 +96,8 @@ export function returnPage(
         : null,
     more: null,
     blocks: [
-      ...(shipping === null
+      // A cancelled return says how it travelled only when it did.
+      ...(shipping === null || (row.cancelled && !travelled)
         ? []
         : [shippingBlock(shipping, sends && shippingEditable(row, shipping))]),
       {
@@ -128,7 +137,18 @@ export function returnPage(
           ]),
     ],
     recorded: null,
-    last: [],
+    // Recorded by mistake: only while the supplier answered none of it.
+    last:
+      settles && row.open === row.sent
+        ? [
+            {
+              id: 'cancel',
+              label: tp('purchasing.return.cancel'),
+              danger: true,
+              move: { kind: 'cancel', shippingPaid: shipping?.paid != null },
+            },
+          ]
+        : [],
   };
 }
 
@@ -245,12 +265,16 @@ function settlementRow(
           ]),
       ...(settlement.note === null
         ? []
-        : [tp('purchasing.bill.noteLine', { note: settlement.note })]),
+        : [
+            settlement.outcome === 'cancelled'
+              ? tp('purchasing.return.cancelReasonLine', { reason: settlement.note })
+              : tp('purchasing.bill.noteLine', { note: settlement.note }),
+          ]),
       settlement.userName === null ? at : `${settlement.userName} · ${at}`,
     ].join('\n'),
     warning: null,
     amount: credit === undefined ? null : credit.amount,
-    ...(settlement.outcome !== 'credited' && undoes
+    ...(settlement.outcome !== 'credited' && settlement.outcome !== 'cancelled' && undoes
       ? {
           action: {
             id: `undo.${settlement.id}`,

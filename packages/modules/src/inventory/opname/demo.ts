@@ -407,9 +407,6 @@ export function demoOpnames(options: DemoOpnamesOptions) {
         if (!inOpname.has(itemId)) {
           throw INVENTORY_REFUSALS.refuse('notInOpname', { code: 'VALIDATION_FAILED' });
         }
-        if (opname.recounts.get(itemId)?.fromUser === who.userId) {
-          throw INVENTORY_REFUSALS.refuse('recountByOther');
-        }
       }
       const ids: string[] = [];
       const awaited = awaitedRecounts(opname.recounts, opname.counts, movesOf(opname.counts));

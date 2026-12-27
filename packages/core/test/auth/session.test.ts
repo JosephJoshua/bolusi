@@ -142,6 +142,20 @@ describe('SEC-AUTH-07 — user switch is attributed and the chain stays unbroken
 });
 
 describe('SEC-AUTH-08 — idle lock preserves work', () => {
+  it('a touch on a device that slept past the deadline does not keep the session open', async () => {
+    const s = await setup(5, 300);
+    await s.sm.switchTo(s.h.ownerId);
+    s.h.clock.advance(299_000);
+    s.sm.recordActivity();
+    s.h.clock.advance(299_000);
+    expect(await s.sm.checkIdle()).toHaveLength(0);
+
+    s.h.clock.advance(1_000);
+    s.sm.recordActivity();
+    expect(await s.sm.checkIdle()).toHaveLength(1);
+    expect(s.sm.current).toBeNull();
+  });
+
   it('idle past idleLockSeconds ends the session with reason idle_lock, source system', async () => {
     const s = await setup(5, 300);
     await s.sm.switchTo(s.h.ownerId);

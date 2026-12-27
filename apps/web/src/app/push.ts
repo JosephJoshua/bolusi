@@ -5,6 +5,8 @@ import type { BrowserPushBridge, BrowserPushPermission } from '@desktop/main/bri
 import type { WebPushSubscription } from '@desktop/core/api.js';
 import { minesChatSound } from '@desktop/renderer/chat-sound.js';
 
+import { conversationShown } from './conversation-shown.js';
+
 /** The worker's address beside the app's page, so its scope is the app's own path (/app/). */
 const WORKER = `${import.meta.env.BASE_URL}sw.js`;
 const OPEN_MESSAGE = 'bolusi.push.open';
@@ -17,8 +19,7 @@ const SHOWING_MESSAGE = 'bolusi.push.showing';
 function chatShown(data: unknown): boolean {
   const id = (data as { params?: { conversationId?: unknown } } | null)?.params?.conversationId;
   if (typeof id !== 'string') return false;
-  const open = document.querySelector<HTMLElement>('[data-conversation]');
-  return open?.dataset['conversation'] === id;
+  return conversationShown() === id;
 }
 
 function supported(): boolean {

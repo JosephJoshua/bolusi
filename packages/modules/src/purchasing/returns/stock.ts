@@ -1,7 +1,7 @@
 // Purchasing's say over parts a return moves. The inventory rules call these on the device and on
 // the server: parts leave only as a return of this store lists them (that part, from that place, in
 // that quantity, by the person who recorded it), and come back only as a settlement of it says
-// (replaced into stock; refused, back to the place they left from). Inventory refuses a second
+// (replaced into stock; refused or the return cancelled, back to the place they left from). Inventory refuses a second
 // movement for the same record and part.
 import type { Kysely } from 'kysely';
 
@@ -104,7 +104,7 @@ function settlementSource(outcome: StockOutcome): StockSourceTarget {
       }
       const state = await loadReturnState(db, op.tenantId, settlement.returnId);
       const line = state?.lines.find((candidate) => candidate.itemId === itemId);
-      // A replacement is good stock; refused parts go back where they were kept.
+      // A replacement is good stock; other parts go back where they were kept.
       const place = outcome === 'replaced' ? 'stock' : line?.place;
       if (state === undefined || place !== placeOf(input)) throw mismatch();
       return { label: state.returnNumber };
@@ -180,3 +180,4 @@ async function leftAt(input: SystemCostInput): Promise<SystemCost | null> {
 
 export const returnReplacementSource = settlementSource('replaced');
 export const returnRefusedSource = settlementSource('refused');
+export const returnCancelledSource = settlementSource('cancelled');

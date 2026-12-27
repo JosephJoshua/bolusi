@@ -856,6 +856,33 @@ function journey(world: ChainWorld): OpSpec[] {
         schemaVersion: 2,
         payload: { reason: 'Ternyata diganti', unbilled: true },
       },
+      // The return itself was a mistake: all of it is back.
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x636),
+        schemaVersion: 3,
+        payload: {
+          returnId: id(0x630),
+          outcome: 'cancelled',
+          note: 'Salah barang',
+          lines: [{ itemId: part, qty: 2 }],
+        },
+      },
+      {
+        type: 'inventory.stock_received',
+        entityType: 'inventory_movement',
+        entityId: id(0x637),
+        payload: {
+          itemId: part,
+          qty: 2,
+          source: {
+            kind: 'return_cancelled',
+            id: id(0x636),
+            label: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
     ];
   };
   /** A transfer sent and cancelled, one sent and settled back, and one from the other store that

@@ -123,6 +123,7 @@ export function desktopPrinting(
   if (printers === undefined) {
     return {
       ...named,
+      throughBrowser: true,
       output: async (slip) => {
         await printHtml(slip.html);
         return 'unconfirmed';

@@ -8,8 +8,10 @@
   "permission": {
     "cameraDeniedTitle": "Kamera belum diizinkan",
     "cameraDeniedBody": "Buka pengaturan aplikasi, lalu izinkan Kamera.",
+    "cameraDeniedBrowser": "Izinkan Kamera lewat ikon di samping alamat situs, lalu coba lagi.",
     "videoDeniedTitle": "Kamera atau mikrofon belum diizinkan",
-    "videoDeniedBody": "Buka pengaturan aplikasi, lalu izinkan Kamera dan Mikrofon."
+    "videoDeniedBody": "Buka pengaturan aplikasi, lalu izinkan Kamera dan Mikrofon.",
+    "videoDeniedBrowser": "Izinkan Kamera dan Mikrofon lewat ikon di samping alamat situs, lalu coba lagi."
   },
   "storage": {
     "lowWarning": "Penyimpanan hampir penuh. Foto lama yang sudah disinkronkan akan dihapus dari HP ini.",

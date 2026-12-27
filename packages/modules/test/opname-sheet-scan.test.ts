@@ -33,7 +33,6 @@ function part(itemId: string, name: string, categoryId: string | null = 'lcd'): 
     recount: false,
     awaits: { stock: null, rusak: null },
     recountFrom: null,
-    sentBackFrom: null,
     undecided: 0,
   };
 }
@@ -71,7 +70,7 @@ describe('a photographed count sheet', () => {
       LINES,
       CATEGORIES,
       [page([line(1, 'Baterai Samsung A55', 4), line(2, 'LCD iPhone 11', 2, { damaged: 1 })])],
-      'u1',
+      5,
     );
     expect(scan.rows.map((r) => [r.row, r.itemId, r.issue, r.moved])).toStrictEqual([
       [1, 'a55', null, false],
@@ -91,7 +90,7 @@ describe('a photographed count sheet', () => {
       LINES,
       CATEGORIES,
       [page([line(1, 'LCD iPhone 11', 3)])],
-      'u1',
+      5,
     );
     expect(scan.rows[0]).toMatchObject({ itemId: 'ip11', moved: true, issue: null });
     const nowhere = matchSheetScan(
@@ -99,7 +98,7 @@ describe('a photographed count sheet', () => {
       LINES,
       CATEGORIES,
       [page([line(9, 'Kamera Oppo A5', 3)])],
-      'u1',
+      5,
     );
     expect(nowhere.rows[0]).toMatchObject({ itemId: null, issue: 'noPart' });
     expect(countsOf(nowhere, new Map())).toStrictEqual([]);
@@ -113,7 +112,7 @@ describe('a photographed count sheet', () => {
       lines,
       CATEGORIES,
       [page([line(1, 'LCD Samsung A14', 4), line(2, 'LCD iPhone 11', 2), line(2, '', 1)])],
-      'u1',
+      5,
     );
     expect(scan.rows.map((r) => [r.itemId, r.issue])).toStrictEqual([
       [null, 'noPart'],
@@ -130,8 +129,7 @@ describe('a photographed count sheet', () => {
     const lines = [part('one', 'Kabel data'), part('two', 'Kabel data')];
     const [numbered, moved] = [2, 7].map(
       (row) =>
-        matchSheetScan(OPNAME, lines, CATEGORIES, [page([line(row, 'kabel  data', 3)])], 'u1')
-          .rows[0],
+        matchSheetScan(OPNAME, lines, CATEGORIES, [page([line(row, 'kabel  data', 3)])], 5).rows[0],
     );
     expect(numbered).toMatchObject({ itemId: 'two', issue: null });
     expect(moved).toMatchObject({ issue: 'name' });
@@ -143,7 +141,7 @@ describe('a photographed count sheet', () => {
       LINES,
       CATEGORIES,
       [page([line(2, 'LCD iPhone 11', 7, { sure: false }), line(3, 'LCD Redmi Note 13', 5)])],
-      'u1',
+      5,
     );
     expect(scan.rows[0]!.issue).toBe('unclear');
     expect(countsOf(scan, new Map())).toStrictEqual([{ itemId: 'rn13', counted: 5, rusak: false }]);
@@ -163,7 +161,7 @@ describe('a photographed count sheet', () => {
         page([line(2, 'LCD iPhone 11', 7), line(2, 'LCD iPhone 11', 1)], 'OP-W4M-0003', [2]),
         page([line(1, 'Baterai Samsung A55', 9)], 'OP-W4M-0001'),
       ],
-      'u1',
+      5,
     );
     expect(scan.rows.map((r) => r.issue)).toStrictEqual(['repeated', 'repeated']);
     expect(scan.otherSheets).toStrictEqual([1]);
@@ -176,7 +174,7 @@ describe('a photographed count sheet', () => {
       LINES,
       CATEGORIES,
       [page([line(2, 'LCD iPhone 11', 2)]), page([line(2, 'LCD iPhone 11', 2)], 'op w4m 0003')],
-      'u1',
+      5,
     );
     expect(twice.rows).toHaveLength(1);
     const differ = matchSheetScan(
@@ -184,7 +182,7 @@ describe('a photographed count sheet', () => {
       LINES,
       CATEGORIES,
       [page([line(2, 'LCD iPhone 11', 2)]), page([line(2, 'LCD iPhone 11', 3)])],
-      'u1',
+      5,
     );
     expect(differ.rows.map((r) => r.issue)).toStrictEqual(['twice', 'twice']);
     expect(countsOf(differ, new Map())).toStrictEqual([]);
@@ -197,7 +195,7 @@ describe('a photographed count sheet', () => {
       [at('LCD iPhone 11 Pro', 1), at('LCD iPhone 11', 2)],
       [at('LCD iPhone 11', 2), at('LCD iPhone 11 Pro', 1)],
     ]) {
-      const scan = matchSheetScan(OPNAME, lines, CATEGORIES, [page(rows)], 'u1');
+      const scan = matchSheetScan(OPNAME, lines, CATEGORIES, [page(rows)], 5);
       expect(scan.rows.map((r) => [r.readName, r.issue])).toStrictEqual(
         rows.map((r) => [r.name, r.name === 'LCD iPhone 11' ? 'name' : null]),
       );
@@ -214,7 +212,7 @@ describe('a photographed count sheet', () => {
         LINES,
         CATEGORIES,
         [page([line(2, 'LCD iPhone 11', 2)]), page([line(2, 'LCD iPhone 11', 2, { sure })])],
-        'u1',
+        5,
       );
     const said = (count: number | null) => ({ count, damaged: null });
     const of = (...edits: (readonly [string, number | null])[]) => {
@@ -235,19 +233,17 @@ describe('a photographed count sheet', () => {
     expect(of(['0.0', 5], ['1.0', 5])).toStrictEqual([[5], ['0.0', '1.0'], []]);
   });
 
-  test('a part waiting for someone else’s recount is not counted by this person', () => {
+  test('a part sent back since the sheet was printed is not taken off it', () => {
     const lines = LINES.map((l) =>
       l.itemId === 'ip11'
-        ? { ...l, recount: true, recountFrom: 'u1', sentBackFrom: 'u1', counted: 4 }
+        ? { ...l, recount: true, recountFrom: 'u1', awaits: { stock: 9, rusak: null }, counted: 4 }
         : l,
     );
-    const scan = matchSheetScan(
-      OPNAME,
-      lines,
-      CATEGORIES,
-      [page([line(2, 'LCD iPhone 11', 2)])],
-      'u1',
-    );
+    const at = (printedAt: number) =>
+      matchSheetScan(OPNAME, lines, CATEGORIES, [page([line(2, 'LCD iPhone 11', 2)])], printedAt);
+    // A sheet printed after the ask is a recount of its own.
+    expect(at(10).rows[0]!.issue).toBeNull();
+    const scan = at(5);
     expect(scan.rows[0]).toMatchObject({ issue: 'blocked', before: { count: 4, damaged: null } });
     expect(countsOf(scan, new Map([['0.0', { count: 2, damaged: null }]]))).toStrictEqual([]);
   });

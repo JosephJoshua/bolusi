@@ -11,7 +11,6 @@ import { mulberry32 } from '@bolusi/test-support';
 import { afterEach, expect, test } from 'vitest';
 
 import type { OpnameSheet } from '../src/inventory/opname/queries.js';
-import { countBlocked } from '../src/inventory/opname/view.js';
 import type { RepairHarness } from './support/repair-harness.js';
 import { walkStore } from './support/walk-store.js';
 
@@ -24,11 +23,9 @@ const START = 12;
 const WALKS = Number(process.env['OPNAME_WALKS'] ?? 6);
 const FIRST_SEED = Number(process.env['OPNAME_WALK_SEED'] ?? 7101);
 const STEPS = 40;
-// A part sent back for a recount is counted by someone else; a phone that has not heard of the ask
-// yet may count it offline, and that count is refused with why. So is a count or an end made offline
-// after the other phone ended the counting. Every other refusal is a finding.
+// A count or an end made offline after the other phone ended the counting is refused with why. Every
+// other refusal is a finding.
 const EXPECTED_REFUSALS = new Set([
-  'inventory.opname_counted: inventory.refusal.recountByOther',
   'inventory.opname_counted: inventory.refusal.opnameNotCounting',
   'inventory.opname_submitted: inventory.refusal.opnameNotCounting',
 ]);
@@ -51,8 +48,6 @@ interface OpnameAt {
   readonly id: string;
   /** When each part was last counted in it, by the counting phone's clock. */
   readonly countedAt: Map<string, number>;
-  /** Who counted each part last: a recount goes to someone else. */
-  readonly countedBy: Map<string, string>;
 }
 
 test('stock opname while the store works offline: what is approved is what is there', async () => {
@@ -141,7 +136,7 @@ test('stock opname while the store works offline: what is approved is what is th
           { categoryIds: null, note: null },
           owner.storeOwnerId,
         )) as { opnameId: string };
-        opname = { id: opnameId, countedAt: new Map(), countedBy: new Map() };
+        opname = { id: opnameId, countedAt: new Map() };
         path.push('owner starts an opname');
         await push(owner);
         await pull(counter);
@@ -151,7 +146,6 @@ test('stock opname while the store works offline: what is approved is what is th
         const sheet = await sheetOn(counter, opname.id);
         const line = sheet?.lines.find((one) => one.itemId === itemId);
         if (sheet?.opname.stage !== 'counting' || line === undefined) continue;
-        if (countBlocked(line, counter.managerId)) continue;
         await counter.runInventory(
           'countOpname',
           {
@@ -165,7 +159,6 @@ test('stock opname while the store works offline: what is approved is what is th
           counter.managerId,
         );
         opname.countedAt.set(itemId, now());
-        opname.countedBy.set(itemId, counter.managerId);
         path.push(`counter counts ${name}: ${shelf.get(itemId)}/${rusak.get(itemId)}`);
       } else if (roll < 0.74) {
         if (opname === null || opname.countedAt.size < items.length) continue;
@@ -181,11 +174,8 @@ test('stock opname while the store works offline: what is approved is what is th
         await pull(owner);
         if ((await sheetOn(owner, opname.id))?.opname.stage !== 'submitted') continue;
         if (prng() < 0.3) {
-          // Sent back for a recount, by someone else: counted again on the owner's phone.
-          const by =
-            opname.countedBy.get(itemId) === owner.storeOwnerId
-              ? owner.managerId
-              : owner.storeOwnerId;
+          // Sent back and counted again on the owner's phone, by the same person or another.
+          const by = pick([owner.managerId, owner.storeOwnerId]);
           await owner.runInventory(
             'askOpnameRecount',
             { opnameId: opname.id, itemIds: [itemId], note: 'Cek lagi' },
@@ -204,7 +194,6 @@ test('stock opname while the store works offline: what is approved is what is th
             by,
           );
           opname.countedAt.set(itemId, now());
-          opname.countedBy.set(itemId, by);
           path.push(`owner asks a recount of ${name} and counts it`);
           continue;
         }

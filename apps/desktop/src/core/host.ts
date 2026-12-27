@@ -199,8 +199,10 @@ import {
   type AheadSpendReq,
   type StatementElsewhereReq,
   type ReceiptCategoryChoice,
+  type Location,
   type StoreKind,
   type VideoMime,
+  zLocation,
 } from '@bolusi/schemas';
 
 import type { Handlers, PlainAnswers } from '../main/rpc.js';
@@ -288,8 +290,8 @@ export interface CoreHost<M extends string = string> {
   stop(): Promise<void>;
 }
 
-/** A counter PC has no GPS; every op and photo honestly records no location. */
-const NO_LOCATION: LocationPort = { getBestFix: () => null };
+/** A place older than this no longer says where the work happened. */
+const PLACE_KEPT_MS = 60_000;
 
 /**
  * A query or command named by the window. Only the module's own names run; the input itself is
@@ -586,6 +588,14 @@ export function createCoreHost(deps: CoreHostDeps) {
   let bootError: string | null = null;
   /** The language this PC shows; read from its database at boot. */
   let locale: Locale = DEFAULT_LOCALE;
+  // A counter PC has no GPS: only a phone's browser says where it is (`device.place`).
+  let lastPlace: { readonly fix: Location; readonly at: number } | null = null;
+  const place: LocationPort = {
+    getBestFix: () =>
+      lastPlace !== null && Math.abs(clock.now() - lastPlace.at) <= PLACE_KEPT_MS
+        ? lastPlace.fix
+        : null,
+  };
   let stopped = false;
   /** The owner's login, kept here so the control-session token never reaches the window. */
   let heldLogin: LoginResult | null = null;
@@ -1266,7 +1276,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       appState: deps.appState,
       netInfo: deps.netInfo,
       newId,
-      location: NO_LOCATION,
+      location: place,
       background: null,
       onQueueChanged: () => void rereadSyncStatus(),
       onError: (error) => warn('media drain trigger failed', error),
@@ -1370,7 +1380,7 @@ export function createCoreHost(deps: CoreHostDeps) {
         crypto,
         clock: workTime,
         idSource: newId,
-        location: NO_LOCATION,
+        location: place,
         platform: platform.kind,
         appVersion: deps.appVersion,
         onBlocked: deps.onBlocked,
@@ -1748,9 +1758,16 @@ export function createCoreHost(deps: CoreHostDeps) {
       requireSession()
         .lockNow()
         .catch((error: unknown) => warn('manual lock was not recorded', error)),
+    // Where the phone this browser runs on is, read by its page for a clock about to be recorded.
+    'device.place'(found: unknown) {
+      lastPlace = { fix: zLocation.parse(found), at: clock.now() };
+    },
     'session.recordActivity'() {
       session?.recordActivity();
     },
+    // The window is back in view: its computer or browser may have slept past the idle deadline.
+    'session.checkIdle': () =>
+      session?.tick().catch((error: unknown) => warn('idle lock tick failed', error)),
     'session.updateWorkspace'(next: UserWorkspace) {
       session?.updateWorkspace(next);
     },

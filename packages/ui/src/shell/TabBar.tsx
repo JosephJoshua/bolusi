@@ -11,7 +11,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import { Text } from '../text.js';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { CoachedPressable } from '../coach.js';
 import { CountBadge } from '../components/CountBadge.js';
@@ -45,6 +45,9 @@ export interface TabBarProps<K extends string> {
  */
 export const RAIL_WIDTH = 80;
 
+/** A place on the rail, where the screen is tall enough for all of them at it. */
+const RAIL_TAB = size.header + space.lg;
+
 /** A bold caption letter's width, as a share of the font size: a little over most words' average. */
 const BOLD_LETTER = 0.65;
 
@@ -54,6 +57,11 @@ const BOLD_LETTER = 0.65;
  * Worked out from the words, not measured, so it holds from the first frame on every screen.
  */
 export function barLabelMaxScale(labels: readonly string[], width: number): number {
+  return Math.max(1, Math.floor(barLabelFit(labels, width) * 20) / 20);
+}
+
+/** The scale at which the labels just fit: under 1 on a screen narrower than the phones sold today. */
+function barLabelFit(labels: readonly string[], width: number): number {
   const words = labels
     .map((label) => Math.max(0, ...label.split(/\s+/).map((word) => word.length)))
     .sort((a, b) => a - b);
@@ -67,8 +75,7 @@ export function barLabelMaxScale(labels: readonly string[], width: number): numb
     const room = width - held * touch.min - rest.length * 2 * space.xs;
     fits = Math.min(fits, room / (letters * BOLD_LETTER * type.caption.fontSize));
   }
-  if (fits === Infinity) return 1;
-  return Math.max(1, Math.floor(fits * 20) / 20);
+  return fits === Infinity ? 1 : fits;
 }
 
 export function railWidth(textScale: number): number {
@@ -138,7 +145,6 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     borderRightWidth: border.hairline,
     borderRightColor: color.border,
-    paddingTop: space.md,
   },
   // On a tablet the tabs sit under the content's column, not at the far edges of the screen.
   // No gutter of its own: each tab's padding already holds its label off the screen's edge, and six
@@ -170,10 +176,8 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   wordWidth: { flexShrink: 0 },
-  railTabs: { gap: space.xs },
+  railTabs: { gap: space.xs, paddingTop: space.md },
   railTab: {
-    flex: 1,
-    minHeight: size.header + space.lg,
     paddingHorizontal: space.xs,
     justifyContent: 'center',
   },
@@ -201,28 +205,82 @@ export function TabBar<K extends string>({
   testID = 'ui.tabBar',
 }: TabBarProps<K>): React.JSX.Element {
   const rail = variant === 'rail';
-  const { textScale, width } = useViewport();
+  const { textScale, width, height } = useViewport();
   // Along the bottom: each tab's widest word in bold, as measured.
   const [words, setWords] = useState<Readonly<Record<string, number>>>({});
   const wordsOf = (label: string) => label.split(/\s+/).filter((word) => word !== '');
   const widest = (label: string) => Math.max(0, ...wordsOf(label).map((word) => words[word] ?? 0));
-  const floors = tabs.map((tab) =>
-    Math.max(touch.min, Math.ceil(widest(tab.label)) + 2 * space.xs),
-  );
   // Along the bottom the labels grow with the system font only as far as their words still fit
   // side by side, one word a line at most.
-  const maxScale = rail
-    ? undefined
-    : barLabelMaxScale(
-        tabs.map((tab) => tab.label),
-        Math.min(width, size.contentMax),
-      );
+  const labels = tabs.map((tab) => tab.label);
+  const barWidth = Math.min(width, size.contentMax);
+  const maxScale = rail ? undefined : barLabelMaxScale(labels, barWidth);
   const uncapped = maxScale !== undefined && maxScale < PREVIEW_SCALE ? styles.uncapped : null;
+  // On a very narrow screen the tabs give up their side padding, so the last place is never cut
+  // off: a short label's touch target already keeps the words beside it apart.
+  const side = !rail && barLabelFit(labels, barWidth) < 1 ? 0 : space.xs;
+  const floors = tabs.map((tab) => Math.max(touch.min, Math.ceil(widest(tab.label)) + 2 * side));
   // Measured again whenever the text is (a new font size remounts it), so the latest width stands.
   const measureWord = (word: string) => (event: LayoutChangeEvent) => {
     const width = event.nativeEvent.layout.width;
     setWords((was) => (was[word] === width ? was : { ...was, [word]: width }));
   };
+  // Every place in view on a phone held sideways too: closer together, and past that it scrolls.
+  const tight = height < space.md + tabs.length * (RAIL_TAB + space.xs);
+  const railTab = {
+    minHeight: tight ? Math.max(touch.min, Math.floor(height / tabs.length)) : RAIL_TAB,
+  };
+  const places = (
+    <View style={rail ? (tight ? null : styles.railTabs) : styles.tabs} accessibilityRole="tablist">
+      {tabs.map((tab, index) => {
+        const chosen = tab.key === selected;
+        return (
+          <CoachedPressable
+            key={tab.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: chosen }}
+            accessibilityLabel={
+              tab.countLabel === undefined ? tab.label : `${tab.label}, ${tab.countLabel}`
+            }
+            onPress={() => onSelect(tab.key)}
+            style={({ pressed }) => [
+              styles.tab,
+              rail ? styles.railTab : styles.barTab,
+              rail ? railTab : { minWidth: floors[index], paddingHorizontal: side },
+              pressed && styles.pressed,
+            ]}
+            testID={`${testID}.${tab.key}`}
+          >
+            <View>
+              <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
+              {tab.count === undefined || tab.count <= 0 ? null : (
+                <View style={styles.count}>
+                  <CountBadge count={tab.count} unseen testID={`${testID}.${tab.key}.count`} />
+                </View>
+              )}
+            </View>
+            <Text
+              style={[styles.label, chosen && styles.labelSelected, uncapped]}
+              maxFontSizeMultiplier={maxScale}
+            >
+              {tab.label}
+            </Text>
+            {rail ? null : (
+              <Text
+                style={[styles.label, styles.labelSelected, styles.boldWidth, uncapped]}
+                maxFontSizeMultiplier={maxScale}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                aria-hidden
+              >
+                {tab.label}
+              </Text>
+            )}
+          </CoachedPressable>
+        );
+      })}
+    </View>
+  );
   return (
     <View
       style={rail ? [styles.rail, { width: railWidth(textScale) }] : styles.bar}
@@ -250,55 +308,7 @@ export function TabBar<K extends string>({
           </View>
         </View>
       )}
-      <View style={rail ? styles.railTabs : styles.tabs} accessibilityRole="tablist">
-        {tabs.map((tab, index) => {
-          const chosen = tab.key === selected;
-          return (
-            <CoachedPressable
-              key={tab.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: chosen }}
-              accessibilityLabel={
-                tab.countLabel === undefined ? tab.label : `${tab.label}, ${tab.countLabel}`
-              }
-              onPress={() => onSelect(tab.key)}
-              style={({ pressed }) => [
-                styles.tab,
-                rail ? styles.railTab : styles.barTab,
-                rail ? null : { minWidth: floors[index] },
-                pressed && styles.pressed,
-              ]}
-              testID={`${testID}.${tab.key}`}
-            >
-              <View>
-                <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
-                {tab.count === undefined || tab.count <= 0 ? null : (
-                  <View style={styles.count}>
-                    <CountBadge count={tab.count} unseen testID={`${testID}.${tab.key}.count`} />
-                  </View>
-                )}
-              </View>
-              <Text
-                style={[styles.label, chosen && styles.labelSelected, uncapped]}
-                maxFontSizeMultiplier={maxScale}
-              >
-                {tab.label}
-              </Text>
-              {rail ? null : (
-                <Text
-                  style={[styles.label, styles.labelSelected, styles.boldWidth, uncapped]}
-                  maxFontSizeMultiplier={maxScale}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  aria-hidden
-                >
-                  {tab.label}
-                </Text>
-              )}
-            </CoachedPressable>
-          );
-        })}
-      </View>
+      {rail ? <ScrollView showsVerticalScrollIndicator={false}>{places}</ScrollView> : places}
     </View>
   );
 }

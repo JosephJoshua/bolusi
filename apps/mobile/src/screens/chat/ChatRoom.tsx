@@ -274,6 +274,9 @@ type Versions =
       readonly versions: readonly { readonly body: string; readonly replacedAt: number }[];
     };
 
+/** In a browser the open conversation is written on the page, so no notification tells of it. */
+const conversationMark = (conversation: string): object => ({ dataSet: { conversation } });
+
 export function ChatRoom({
   controller,
   state,
@@ -883,794 +886,803 @@ export function ChatRoom({
     ) : null;
 
   return (
-    <AppShell
-      title={selecting ? t('auth.chat.select.count', { count: ticked.length }) : title}
-      titleVariant="detail"
-      subtitleAbout={selecting ? undefined : (about ?? undefined)}
-      subtitle={selecting ? title : there}
-      subtitleLive={!selecting && presence !== null && presence.typing.length > 0}
-      onBack={selecting ? leaveSelection : () => leaving.requestLeave(onBack)}
-      backLabel={t(selecting ? 'auth.chat.select.leave' : 'core.action.back')}
-      syncChip={null}
-      avatar={
-        selecting ? (
-          <View style={styles.headerAction} testID="chat-selecting">
-            {ticked.length === 1 ? (
-              <ActionChip
-                icon="more"
-                label={t('auth.chat.select.more')}
-                labelShown={false}
-                onPress={() => {
-                  const only = entries.find((entry) => entry.key === ticked[0]?.id);
-                  leaveSelection();
-                  if (only?.kind === 'message') setPicked(only);
-                }}
-                testID="chat-select-more"
-              />
-            ) : null}
-          </View>
-        ) : (
-          <View style={styles.headerAction}>
-            <ActionChip
-              icon="search"
-              label={t('auth.chat.find.inChat')}
-              labelShown={false}
-              onPress={() => leaving.requestLeave(onSearch)}
-              testID="chat-search-in"
-            />
-            {conversation === undefined ? (
-              <View testID="chat-no-info" />
-            ) : (
-              <ActionChip
-                icon={conversation.kind === 'direct' ? 'info' : 'staff'}
-                label={t(
-                  conversation.kind === 'direct' ? 'auth.chat.kept.info' : 'auth.chat.group.info',
-                )}
-                labelShown={false}
-                onPress={() => leaving.requestLeave(onInfo)}
-                testID="chat-info"
-              />
-            )}
-          </View>
-        )
-      }
-      banner={
-        notice === null ? undefined : (
-          <View onLayout={(event) => setNoticeTall(event.nativeEvent.layout.height)}>{notice}</View>
-        )
-      }
-      bottomAction={
-        selecting ? (
-          <SelectBar offers={selectionOffers(ticked)} full={selection.full} onStep={together} />
-        ) : closed ? (
-          <View style={styles.closed} testID="chat-closed">
-            <Icon name="ban" size={size.iconInline} color={color.textMuted} />
-            <Text style={styles.closedText}>{t('auth.chat.peerGone', { name: title })}</Text>
-          </View>
-        ) : (
-          <>
-            {/* Over what scrolls, so what is answered stays in sight on a short screen. */}
-            {target === null ? null : (
-              <View
-                style={styles.target}
-                onLayout={(event) => setTargetTall(event.nativeEvent.layout.height)}
-                testID="chat-target"
-              >
-                <View style={styles.targetBar} />
-                <View style={styles.targetWords}>
-                  <Text style={styles.targetTitle}>
-                    {room.editing !== null
-                      ? t('auth.chat.editing')
-                      : t('auth.chat.replyingTo', { name: target.author })}
-                  </Text>
-                  <ValueText lines={1} style={styles.targetText}>
-                    {target.text}
-                  </ValueText>
-                </View>
+    <View style={styles.fill} {...conversationMark(conversationId)}>
+      <AppShell
+        title={selecting ? t('auth.chat.select.count', { count: ticked.length }) : title}
+        titleVariant="detail"
+        subtitleAbout={selecting ? undefined : (about ?? undefined)}
+        subtitle={selecting ? title : there}
+        subtitleLive={!selecting && presence !== null && presence.typing.length > 0}
+        onBack={selecting ? leaveSelection : () => leaving.requestLeave(onBack)}
+        backLabel={t(selecting ? 'auth.chat.select.leave' : 'core.action.back')}
+        syncChip={null}
+        avatar={
+          selecting ? (
+            <View style={styles.headerAction} testID="chat-selecting">
+              {ticked.length === 1 ? (
                 <ActionChip
-                  icon="close"
-                  label={t('auth.chat.stopReply')}
+                  icon="more"
+                  label={t('auth.chat.select.more')}
                   labelShown={false}
-                  onPress={room.cancel}
-                  testID="chat-target-close"
+                  onPress={() => {
+                    const only = entries.find((entry) => entry.key === ticked[0]?.id);
+                    leaveSelection();
+                    if (only?.kind === 'message') setPicked(only);
+                  }}
+                  testID="chat-select-more"
                 />
-              </View>
-            )}
-            <ScrollView
-              ref={writing}
-              style={{
-                maxHeight: sizes.writing(
-                  (notice === null ? 0 : noticeTall) +
-                    (target === null ? 0 : targetTall) +
-                    (pins.shown === null ? 0 : pinsTall),
-                ),
-              }}
-              contentContainerStyle={styles.composer}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              // Where it does not all fit, its end is on show: the field's last line and its button.
-              onContentSizeChange={() => writing.current?.scrollToEnd({ animated: false })}
-              onLayout={() => writing.current?.scrollToEnd({ animated: false })}
-              testID="chat-writing"
-            >
-              {room.photos.length < CHAT_MEDIA_MAX ? null : (
-                <Text style={styles.photosFull} testID="chat-photos-full">
-                  {t('auth.chat.photo.atMost', { count: CHAT_MEDIA_MAX })}
-                </Text>
+              ) : null}
+            </View>
+          ) : (
+            <View style={styles.headerAction}>
+              <ActionChip
+                icon="search"
+                label={t('auth.chat.find.inChat')}
+                labelShown={false}
+                onPress={() => leaving.requestLeave(onSearch)}
+                testID="chat-search-in"
+              />
+              {conversation === undefined ? (
+                <View testID="chat-no-info" />
+              ) : (
+                <ActionChip
+                  icon={conversation.kind === 'direct' ? 'info' : 'staff'}
+                  label={t(
+                    conversation.kind === 'direct' ? 'auth.chat.kept.info' : 'auth.chat.group.info',
+                  )}
+                  labelShown={false}
+                  onPress={() => leaving.requestLeave(onInfo)}
+                  testID="chat-info"
+                />
               )}
-              {room.photos.length === 0 || loadPhoto === undefined ? null : (
-                <ScrollView
-                  {...SCROLLS_SIDEWAYS}
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.staged}
-                  keyboardShouldPersistTaps="handled"
-                  testID="chat-staged"
+            </View>
+          )
+        }
+        banner={
+          notice === null ? undefined : (
+            <View onLayout={(event) => setNoticeTall(event.nativeEvent.layout.height)}>
+              {notice}
+            </View>
+          )
+        }
+        bottomAction={
+          selecting ? (
+            <SelectBar offers={selectionOffers(ticked)} full={selection.full} onStep={together} />
+          ) : closed ? (
+            <View style={styles.closed} testID="chat-closed">
+              <Icon name="ban" size={size.iconInline} color={color.textMuted} />
+              <Text style={styles.closedText}>{t('auth.chat.peerGone', { name: title })}</Text>
+            </View>
+          ) : (
+            <>
+              {/* Over what scrolls, so what is answered stays in sight on a short screen. */}
+              {target === null ? null : (
+                <View
+                  style={styles.target}
+                  onLayout={(event) => setTargetTall(event.nativeEvent.layout.height)}
+                  testID="chat-target"
                 >
-                  {room.photos.map((photo) => (
-                    <View key={photo.mediaId} style={styles.stagedTile}>
-                      <ChatPhoto
-                        photo={photo}
-                        load={loadPhoto}
-                        testID={`chat-staged-${photo.mediaId}`}
-                      />
-                      <StagedRemove
-                        label={t('auth.chat.photo.remove')}
-                        onPress={() => room.removePhoto(photo.mediaId)}
-                        testID={`chat-staged-remove-${photo.mediaId}`}
-                      />
-                    </View>
-                  ))}
-                </ScrollView>
-              )}
-              {room.video === null ? null : (
-                <StagedCard
-                  remove={{
-                    label: t('auth.chat.video.remove'),
-                    onPress: () => room.removePhoto(room.video?.mediaId ?? ''),
-                    testID: 'chat-staged-remove-video',
-                  }}
-                >
-                  <ChatVideoRow video={room.video} testID="chat-staged-video" />
-                </StagedCard>
-              )}
-              {room.file === null ? null : (
-                <StagedCard
-                  remove={{
-                    label: t('auth.chat.file.remove'),
-                    onPress: () => room.removePhoto(room.file?.mediaId ?? ''),
-                    testID: 'chat-staged-remove-file',
-                  }}
-                >
-                  <ChatStagedFile file={room.file} testID="chat-staged-file" />
-                </StagedCard>
-              )}
-              {room.card === null ? null : (
-                <StagedCard
-                  remove={{
-                    label: t('auth.chat.card.remove'),
-                    onPress: room.removeCard,
-                    testID: 'chat-staged-remove-card',
-                  }}
-                >
-                  <ChatCardRow
-                    card={{ ...room.card, storeId: null }}
-                    staged
-                    testID="chat-staged-card"
-                  />
-                </StagedCard>
-              )}
-              {room.announcing ? (
-                <View style={styles.announcing} testID="chat-announcing">
-                  <Icon name="announcement" size={size.iconInline} color={color.primary} />
-                  <Text style={styles.announcingText}>{t('auth.chat.announce.staged')}</Text>
+                  <View style={styles.targetBar} />
+                  <View style={styles.targetWords}>
+                    <Text style={styles.targetTitle}>
+                      {room.editing !== null
+                        ? t('auth.chat.editing')
+                        : t('auth.chat.replyingTo', { name: target.author })}
+                    </Text>
+                    <ValueText lines={1} style={styles.targetText}>
+                      {target.text}
+                    </ValueText>
+                  </View>
                   <ActionChip
                     icon="close"
-                    label={t('auth.chat.announce.remove')}
+                    label={t('auth.chat.stopReply')}
                     labelShown={false}
-                    onPress={() => room.announce(false)}
-                    testID="chat-announce-remove"
+                    onPress={room.cancel}
+                    testID="chat-target-close"
                   />
                 </View>
-              ) : null}
-              {room.fileTrouble === null ? null : (
-                <Text style={styles.photoFailed} testID="chat-file-trouble">
-                  {fileTroubleText(room.fileTrouble)}
-                </Text>
               )}
-              {room.photoFailed ? (
-                <Text style={styles.photoFailed} testID="chat-photo-failed">
-                  {t(
-                    videos?.record === undefined
-                      ? 'auth.chat.photo.failed'
-                      : 'auth.chat.video.failed',
-                  )}
-                </Text>
-              ) : null}
-              {room.photosComing ? (
-                <Text style={styles.photosComing} testID="chat-photos-coming">
-                  {t('auth.assistant.photo.reading')}
-                </Text>
-              ) : null}
-              {room.photoNote === null ? null : (
-                <Text style={styles.photoFailed} testID="chat-photo-note">
-                  {room.photoNote === 'most'
-                    ? t('auth.chat.photo.most', { count: CHAT_MEDIA_MAX })
-                    : t(`auth.chat.photo.${room.photoNote}`)}
-                </Text>
-              )}
-              {room.tooLong ? (
-                <Text style={styles.photoFailed} testID="chat-too-long">
-                  {t('auth.chat.tooLong', { count: formatNumber(CHAT_BODY_MAX) })}
-                </Text>
-              ) : null}
-              {voiceTrouble === null ? null : (
-                <Text style={styles.photoFailed} testID="chat-voice-trouble">
-                  {voiceTrouble}
-                </Text>
-              )}
-              {room.naming.length === 0 ? null : (
-                <View
-                  style={styles.naming}
-                  accessibilityLabel={t('auth.chat.mention.list')}
-                  testID="chat-naming"
-                >
-                  {room.naming.map((person, at) => (
-                    <Pressable
-                      key={person.userId}
-                      accessibilityRole="button"
-                      accessibilityLabel={[
-                        t('auth.chat.mention.pick', { name: person.name }),
-                        person.about,
-                      ]
-                        .filter((part) => part != null)
-                        .join(', ')}
-                      onPress={() => room.name(person)}
-                      style={({ pressed }) => [
-                        styles.namingRow,
-                        at > 0 ? styles.namingNext : null,
-                        pressed ? styles.namingPressed : null,
-                      ]}
-                      testID={`chat-name-${person.userId}`}
-                    >
-                      <ChatFaceView face={personFace(person.userId, person.name)} />
-                      <View style={styles.namingWords}>
-                        <ValueText lines={1} style={styles.namingName}>
-                          {person.name}
-                        </ValueText>
-                        {person.about == null ? null : (
-                          <Text style={styles.meta}>{person.about}</Text>
-                        )}
+              <ScrollView
+                ref={writing}
+                style={{
+                  maxHeight: sizes.writing(
+                    (notice === null ? 0 : noticeTall) +
+                      (target === null ? 0 : targetTall) +
+                      (pins.shown === null ? 0 : pinsTall),
+                  ),
+                }}
+                contentContainerStyle={styles.composer}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                // Where it does not all fit, its end is on show: the field's last line and its button.
+                onContentSizeChange={() => writing.current?.scrollToEnd({ animated: false })}
+                onLayout={() => writing.current?.scrollToEnd({ animated: false })}
+                testID="chat-writing"
+              >
+                {room.photos.length < CHAT_MEDIA_MAX ? null : (
+                  <Text style={styles.photosFull} testID="chat-photos-full">
+                    {t('auth.chat.photo.atMost', { count: CHAT_MEDIA_MAX })}
+                  </Text>
+                )}
+                {room.photos.length === 0 || loadPhoto === undefined ? null : (
+                  <ScrollView
+                    {...SCROLLS_SIDEWAYS}
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.staged}
+                    keyboardShouldPersistTaps="handled"
+                    testID="chat-staged"
+                  >
+                    {room.photos.map((photo) => (
+                      <View key={photo.mediaId} style={styles.stagedTile}>
+                        <ChatPhoto
+                          photo={photo}
+                          load={loadPhoto}
+                          testID={`chat-staged-${photo.mediaId}`}
+                        />
+                        <StagedRemove
+                          label={t('auth.chat.photo.remove')}
+                          onPress={() => room.removePhoto(photo.mediaId)}
+                          testID={`chat-staged-remove-${photo.mediaId}`}
+                        />
                       </View>
-                    </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+                {room.video === null ? null : (
+                  <StagedCard
+                    remove={{
+                      label: t('auth.chat.video.remove'),
+                      onPress: () => room.removePhoto(room.video?.mediaId ?? ''),
+                      testID: 'chat-staged-remove-video',
+                    }}
+                  >
+                    <ChatVideoRow video={room.video} testID="chat-staged-video" />
+                  </StagedCard>
+                )}
+                {room.file === null ? null : (
+                  <StagedCard
+                    remove={{
+                      label: t('auth.chat.file.remove'),
+                      onPress: () => room.removePhoto(room.file?.mediaId ?? ''),
+                      testID: 'chat-staged-remove-file',
+                    }}
+                  >
+                    <ChatStagedFile file={room.file} testID="chat-staged-file" />
+                  </StagedCard>
+                )}
+                {room.card === null ? null : (
+                  <StagedCard
+                    remove={{
+                      label: t('auth.chat.card.remove'),
+                      onPress: room.removeCard,
+                      testID: 'chat-staged-remove-card',
+                    }}
+                  >
+                    <ChatCardRow
+                      card={{ ...room.card, storeId: null }}
+                      staged
+                      testID="chat-staged-card"
+                    />
+                  </StagedCard>
+                )}
+                {room.announcing ? (
+                  <View style={styles.announcing} testID="chat-announcing">
+                    <Icon name="announcement" size={size.iconInline} color={color.primary} />
+                    <Text style={styles.announcingText}>{t('auth.chat.announce.staged')}</Text>
+                    <ActionChip
+                      icon="close"
+                      label={t('auth.chat.announce.remove')}
+                      labelShown={false}
+                      onPress={() => room.announce(false)}
+                      testID="chat-announce-remove"
+                    />
+                  </View>
+                ) : null}
+                {room.fileTrouble === null ? null : (
+                  <Text style={styles.photoFailed} testID="chat-file-trouble">
+                    {fileTroubleText(room.fileTrouble)}
+                  </Text>
+                )}
+                {room.photoFailed ? (
+                  <Text style={styles.photoFailed} testID="chat-photo-failed">
+                    {t(
+                      videos?.record === undefined
+                        ? 'auth.chat.photo.failed'
+                        : 'auth.chat.video.failed',
+                    )}
+                  </Text>
+                ) : null}
+                {room.photosComing ? (
+                  <Text style={styles.photosComing} testID="chat-photos-coming">
+                    {t('auth.assistant.photo.reading')}
+                  </Text>
+                ) : null}
+                {room.photoNote === null ? null : (
+                  <Text style={styles.photoFailed} testID="chat-photo-note">
+                    {room.photoNote === 'most'
+                      ? t('auth.chat.photo.most', { count: CHAT_MEDIA_MAX })
+                      : t(`auth.chat.photo.${room.photoNote}`)}
+                  </Text>
+                )}
+                {room.tooLong ? (
+                  <Text style={styles.photoFailed} testID="chat-too-long">
+                    {t('auth.chat.tooLong', { count: formatNumber(CHAT_BODY_MAX) })}
+                  </Text>
+                ) : null}
+                {voiceTrouble === null ? null : (
+                  <Text style={styles.photoFailed} testID="chat-voice-trouble">
+                    {voiceTrouble}
+                  </Text>
+                )}
+                {room.naming.length === 0 ? null : (
+                  <View
+                    style={styles.naming}
+                    accessibilityLabel={t('auth.chat.mention.list')}
+                    testID="chat-naming"
+                  >
+                    {room.naming.map((person, at) => (
+                      <Pressable
+                        key={person.userId}
+                        accessibilityRole="button"
+                        accessibilityLabel={[
+                          t('auth.chat.mention.pick', { name: person.name }),
+                          person.about,
+                        ]
+                          .filter((part) => part != null)
+                          .join(', ')}
+                        onPress={() => room.name(person)}
+                        style={({ pressed }) => [
+                          styles.namingRow,
+                          at > 0 ? styles.namingNext : null,
+                          pressed ? styles.namingPressed : null,
+                        ]}
+                        testID={`chat-name-${person.userId}`}
+                      >
+                        <ChatFaceView face={personFace(person.userId, person.name)} />
+                        <View style={styles.namingWords}>
+                          <ValueText lines={1} style={styles.namingName}>
+                            {person.name}
+                          </ValueText>
+                          {person.about == null ? null : (
+                            <Text style={styles.meta}>{person.about}</Text>
+                          )}
+                        </View>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+                {room.held !== null && voices !== undefined ? (
+                  <HeldVoicePanel held={room.held} usePlayback={voices.usePlayback} />
+                ) : room.voice.busy ? (
+                  <VoicePanel
+                    recording={room.voice.state.kind === 'recording'}
+                    level={voiceLevel}
+                    state={room.voice.state.kind}
+                    title={
+                      room.voice.state.kind === 'recording'
+                        ? `${t('auth.chat.voice.recording')} ${voiceLength(room.voice.state.seconds * 1000)}`
+                        : room.voice.state.kind === 'writing'
+                          ? t('auth.chat.voice.keeping')
+                          : t('auth.chat.voice.record')
+                    }
+                    aside={{ label: t('auth.chat.voice.listen'), onPress: room.listenFirst }}
+                    cancel={{
+                      label: t('auth.chat.voice.cancel'),
+                      onPress: room.voice.cancel,
+                      discards: true,
+                    }}
+                    done={{ label: t('auth.chat.composer.send'), onPress: room.voice.finish }}
+                    testID="chat-voice"
+                  />
+                ) : (
+                  <ChatComposer
+                    speak={
+                      room.canRecord
+                        ? {
+                            label: t('auth.chat.voice.record'),
+                            onPress: () => {
+                              room.voice.dismiss();
+                              room.voice.start();
+                            },
+                          }
+                        : undefined
+                    }
+                    attach={
+                      loadPhoto === undefined || room.photoSources.length === 0
+                        ? undefined
+                        : {
+                            icon:
+                              room.photoSources.includes('pdf') ||
+                              room.photoSources.includes('card')
+                                ? 'attachment'
+                                : 'camera',
+                            label: addLabel,
+                            onPress: addPhoto,
+                          }
+                    }
+                    value={room.text}
+                    onChangeText={room.setText}
+                    placeholder={t(
+                      room.photos.length > 0 ||
+                        room.video !== null ||
+                        room.file !== null ||
+                        room.card !== null
+                        ? 'auth.chat.composer.caption'
+                        : 'auth.chat.composer.placeholder',
+                    )}
+                    accessibilityLabel={t('auth.chat.composer.field')}
+                    onSend={room.submit}
+                    canSend={room.canSend}
+                    focusCount={toField}
+                    send={t('auth.chat.composer.send')}
+                    testID="chat-composer"
+                  />
+                )}
+              </ScrollView>
+            </>
+          )
+        }
+        overlay={
+          leaving.overlay !== null ? (
+            leaving.overlay
+          ) : viewing !== null && photos !== undefined ? (
+            <ChatPhotoViewer
+              photos={viewing.photos}
+              initialIndex={viewing.index}
+              from={viewing.from}
+              load={photos.load}
+              handoff={files?.handoff}
+              onClose={() => setViewing(null)}
+            />
+          ) : room.locating && location !== undefined ? (
+            <SendPlaceSheet
+              access={location}
+              onSend={room.sendLocation}
+              onClose={room.closeLocation}
+            />
+          ) : linkSheet !== null ? (
+            linkSheet
+          ) : choosingSource ? (
+            <Sheet
+              title={addLabel}
+              closeLabel={t('core.action.close')}
+              onClose={() => setChoosingSource(false)}
+              testID="chat-photo-sources"
+            >
+              <IconGrid
+                columns={3}
+                items={room.photoSources.map((source) => ({
+                  key: source,
+                  icon: PHOTO_SOURCE[source].icon,
+                  label: PHOTO_SOURCE[source].label(),
+                  spoken: PHOTO_SOURCE[source].spoken(),
+                  onPress: () => {
+                    setChoosingSource(false);
+                    room.addPhoto(source);
+                  },
+                  testID: `chat-photo-source-${source}`,
+                }))}
+                testID="chat-photo-source-grid"
+              />
+              <View style={[styles.actions, styles.belowGrid]}>
+                {offersAnnounce ? (
+                  <ListRow
+                    primaryText={t('auth.chat.announce.send')}
+                    secondaryText={t('auth.chat.announce.sendHint')}
+                    leading={<Icon name="announcement" size={size.iconInline} color={color.text} />}
+                    onPress={() => {
+                      setChoosingSource(false);
+                      room.announce(true);
+                    }}
+                    testID="chat-announce"
+                  />
+                ) : null}
+              </View>
+            </Sheet>
+          ) : deleting !== null ? (
+            <ConfirmSheet
+              title={t('auth.chat.delete.title')}
+              message={t('auth.chat.delete.body')}
+              confirmLabel={t('auth.chat.delete.confirm')}
+              tone="destructive"
+              onConfirm={() => {
+                controller.remove(deleting.line.id);
+                setDeleting(null);
+              }}
+              cancelLabel={t('core.action.back')}
+              onCancel={() => setDeleting(null)}
+              testID="chat-delete"
+            />
+          ) : deletingAll !== null ? (
+            <ConfirmSheet
+              title={t('auth.chat.select.deleteTitle', { count: deletingAll.ids.length })}
+              message={[
+                t('auth.chat.delete.body'),
+                deletingAll.skipped === 0
+                  ? null
+                  : t('auth.chat.select.deleteSome', { count: deletingAll.skipped }),
+              ]
+                .filter((part) => part !== null)
+                .join(' ')}
+              confirmLabel={t('auth.chat.delete.confirm')}
+              tone="destructive"
+              onConfirm={() => {
+                controller.removeAll(deletingAll.ids);
+                setDeletingAll(null);
+                leaveSelection();
+              }}
+              cancelLabel={t('core.action.back')}
+              onCancel={() => setDeletingAll(null)}
+              testID="chat-select-delete-ask"
+            />
+          ) : untasking !== null ? (
+            <ConfirmSheet
+              title={t('auth.chat.task.removeTitle')}
+              message={t('auth.chat.task.removeBody')}
+              confirmLabel={t('auth.chat.task.remove')}
+              tone="destructive"
+              onConfirm={() => {
+                controller.removeTask(untasking.line.id);
+                setUntasking(null);
+              }}
+              cancelLabel={t('core.action.back')}
+              onCancel={() => setUntasking(null)}
+              testID="chat-task-remove"
+            />
+          ) : taskForm.target !== null && conversation !== undefined ? (
+            <Sheet
+              title={t(
+                taskForm.target.task === null ? 'auth.chat.task.make' : 'auth.chat.task.change',
+              )}
+              closeLabel={t('core.action.close')}
+              onClose={taskForm.close}
+              testID="chat-task-form"
+              footer={
+                <Button
+                  label={t(
+                    taskForm.target.task === null ? 'auth.chat.task.make' : 'core.action.save',
+                  )}
+                  disabled={!taskForm.canSave}
+                  onPress={taskForm.save}
+                  testID="chat-task-save"
+                />
+              }
+            >
+              <Text style={styles.taskAsk} accessibilityRole="header">
+                {t('auth.chat.task.whose')}
+              </Text>
+              <View style={styles.taskForm}>
+                {memberRows(state, conversation).map((person) => (
+                  <ListRow
+                    key={person.userId}
+                    primaryText={person.me ? `${person.name} (${t('auth.chat.you')})` : person.name}
+                    secondaryText={person.about ?? undefined}
+                    leading={
+                      <Avatar userId={person.userId} initials={person.initials} size="row" />
+                    }
+                    selected={taskForm.assigneeId === person.userId}
+                    onPress={() => taskForm.setAssignee(person.userId)}
+                    testID={`chat-task-for-${person.userId}`}
+                  />
+                ))}
+              </View>
+              <Text style={[styles.taskAsk, styles.taskAskNext]} accessibilityRole="header">
+                {t('auth.chat.task.when')}
+              </Text>
+              <SegmentedControl
+                options={taskForm.dues.map((choice) => ({
+                  value: choice.key,
+                  label: taskDueChoice(choice, now),
+                }))}
+                value={taskForm.due}
+                onChange={taskForm.setDue}
+                testID="chat-task-due"
+              />
+            </Sheet>
+          ) : discarding !== null ? (
+            <ConfirmSheet
+              title={t('auth.chat.discardAsk.title')}
+              message={t('auth.chat.discardAsk.body')}
+              confirmLabel={t('auth.chat.discard')}
+              tone="destructive"
+              onConfirm={() => {
+                if (discarding.line.changeId !== null) controller.discard(discarding.line.changeId);
+                setDiscarding(null);
+              }}
+              cancelLabel={t('core.action.back')}
+              onCancel={() => setDiscarding(null)}
+              testID="chat-discard"
+            />
+          ) : versions !== null ? (
+            <Sheet
+              title={t('auth.chat.versions.title')}
+              closeLabel={t('core.action.close')}
+              onClose={() => setVersions(null)}
+              testID="chat-versions"
+            >
+              {versions.kind === 'loading' ? (
+                <ActivityIndicator color={color.primary} />
+              ) : versions.kind === 'failed' ? (
+                <Text style={styles.sheetNote}>{t('auth.chat.versions.failed')}</Text>
+              ) : (
+                <View style={styles.versions}>
+                  {versions.versions.map((version, index) => (
+                    <View key={index} style={styles.version}>
+                      <Text style={styles.versionText}>{version.body}</Text>
+                      <Text style={styles.meta}>{formatDayTime(version.replacedAt)}</Text>
+                    </View>
                   ))}
                 </View>
               )}
-              {room.held !== null && voices !== undefined ? (
-                <HeldVoicePanel held={room.held} usePlayback={voices.usePlayback} />
-              ) : room.voice.busy ? (
-                <VoicePanel
-                  recording={room.voice.state.kind === 'recording'}
-                  level={voiceLevel}
-                  state={room.voice.state.kind}
-                  title={
-                    room.voice.state.kind === 'recording'
-                      ? `${t('auth.chat.voice.recording')} ${voiceLength(room.voice.state.seconds * 1000)}`
-                      : room.voice.state.kind === 'writing'
-                        ? t('auth.chat.voice.keeping')
-                        : t('auth.chat.voice.record')
-                  }
-                  aside={{ label: t('auth.chat.voice.listen'), onPress: room.listenFirst }}
-                  cancel={{
-                    label: t('auth.chat.voice.cancel'),
-                    onPress: room.voice.cancel,
-                    discards: true,
-                  }}
-                  done={{ label: t('auth.chat.composer.send'), onPress: room.voice.finish }}
-                  testID="chat-voice"
-                />
-              ) : (
-                <ChatComposer
-                  speak={
-                    room.canRecord
-                      ? {
-                          label: t('auth.chat.voice.record'),
-                          onPress: () => {
-                            room.voice.dismiss();
-                            room.voice.start();
-                          },
-                        }
-                      : undefined
-                  }
-                  attach={
-                    loadPhoto === undefined || room.photoSources.length === 0
-                      ? undefined
-                      : {
-                          icon:
-                            room.photoSources.includes('pdf') || room.photoSources.includes('card')
-                              ? 'attachment'
-                              : 'camera',
-                          label: addLabel,
-                          onPress: addPhoto,
-                        }
-                  }
-                  value={room.text}
-                  onChangeText={room.setText}
-                  placeholder={t(
-                    room.photos.length > 0 ||
-                      room.video !== null ||
-                      room.file !== null ||
-                      room.card !== null
-                      ? 'auth.chat.composer.caption'
-                      : 'auth.chat.composer.placeholder',
-                  )}
-                  accessibilityLabel={t('auth.chat.composer.field')}
-                  onSend={room.submit}
-                  canSend={room.canSend}
-                  focusCount={toField}
-                  send={t('auth.chat.composer.send')}
-                  testID="chat-composer"
-                />
-              )}
-            </ScrollView>
-          </>
-        )
-      }
-      overlay={
-        leaving.overlay !== null ? (
-          leaving.overlay
-        ) : viewing !== null && photos !== undefined ? (
-          <ChatPhotoViewer
-            photos={viewing.photos}
-            initialIndex={viewing.index}
-            from={viewing.from}
-            load={photos.load}
-            handoff={files?.handoff}
-            onClose={() => setViewing(null)}
-          />
-        ) : room.locating && location !== undefined ? (
-          <SendPlaceSheet
-            access={location}
-            onSend={room.sendLocation}
-            onClose={room.closeLocation}
-          />
-        ) : linkSheet !== null ? (
-          linkSheet
-        ) : choosingSource ? (
-          <Sheet
-            title={addLabel}
-            closeLabel={t('core.action.close')}
-            onClose={() => setChoosingSource(false)}
-            testID="chat-photo-sources"
-          >
-            <IconGrid
-              columns={3}
-              items={room.photoSources.map((source) => ({
-                key: source,
-                icon: PHOTO_SOURCE[source].icon,
-                label: PHOTO_SOURCE[source].label(),
-                spoken: PHOTO_SOURCE[source].spoken(),
-                onPress: () => {
-                  setChoosingSource(false);
-                  room.addPhoto(source);
-                },
-                testID: `chat-photo-source-${source}`,
-              }))}
-              testID="chat-photo-source-grid"
+            </Sheet>
+          ) : pins.replacing !== null ? (
+            <ConfirmSheet
+              title={t('auth.chat.pins.fullTitle')}
+              message={t('auth.chat.pins.fullBody', {
+                count: CHAT_PINS_MAX,
+                text: oneLine(pins.replacing.text),
+              })}
+              confirmLabel={t('auth.chat.pins.fullConfirm')}
+              tone="primary"
+              onConfirm={pins.replace}
+              cancelLabel={t('core.action.back')}
+              onCancel={pins.keep}
+              testID="chat-pins-full"
             />
-            <View style={[styles.actions, styles.belowGrid]}>
-              {offersAnnounce ? (
-                <ListRow
-                  primaryText={t('auth.chat.announce.send')}
-                  secondaryText={t('auth.chat.announce.sendHint')}
-                  leading={<Icon name="announcement" size={size.iconInline} color={color.text} />}
-                  onPress={() => {
-                    setChoosingSource(false);
-                    room.announce(true);
+          ) : forwarding !== null ? (
+            <ForwardSheet
+              state={state}
+              names={names}
+              now={now}
+              said={forwarding.said}
+              onForward={(conversationIds) => {
+                const count = forwarding.ids.length;
+                const sent = controller.forward(forwarding.ids, conversationIds);
+                setForwarding(null);
+                leaveSelection();
+                if (sent.length > 0) {
+                  say(
+                    count === 1
+                      ? t('auth.chat.forward.done')
+                      : t('auth.chat.select.forwarded', { count }),
+                  );
+                }
+              }}
+              onClose={() => setForwarding(null)}
+            />
+          ) : infoOf !== null ? (
+            <Sheet
+              title={actionLabel('info', infoOf.line)}
+              closeLabel={t('core.action.close')}
+              onClose={() => setInfoOf(null)}
+              testID="chat-message-info"
+            >
+              <View style={styles.infoSaid}>
+                <ValueText lines={2} style={styles.infoSaidText} testID="chat-info-said">
+                  {infoOf.said.replace(/[ \t\r\n]+/g, ' ')}
+                </ValueText>
+              </View>
+              <ReadersList readers={readerNames(state, liveLine(infoOf), names)} words="seen" />
+            </Sheet>
+          ) : readersOf !== null ? (
+            <Sheet
+              title={t('auth.chat.announce.who')}
+              subtitle={oneLine(readersOf.said)}
+              closeLabel={t('core.action.close')}
+              onClose={() => setReadersOf(null)}
+              testID="chat-readers-sheet"
+            >
+              <ReadersList
+                readers={announcementReaders(state, liveLine(readersOf), names)}
+                words="confirmed"
+              />
+            </Sheet>
+          ) : reacted !== null ? (
+            <Sheet
+              title={t('auth.chat.reaction.who')}
+              subtitle={oneLine(reacted.said)}
+              closeLabel={t('core.action.close')}
+              onClose={() => setReacted(null)}
+              testID="chat-reacted"
+            >
+              <View style={styles.actions}>
+                {reacted.line.reactions.map((reaction) => {
+                  const own = reaction.userId === state.userId;
+                  return (
+                    <ListRow
+                      key={reaction.userId}
+                      primaryText={
+                        own ? t('auth.chat.you') : (names.person(reaction.userId) ?? '…')
+                      }
+                      leading={<Text style={styles.reactEmoji}>{reaction.emoji}</Text>}
+                      trailing={
+                        own ? (
+                          <TextButton
+                            label={t('auth.chat.reaction.yours')}
+                            icon="close"
+                            onPress={() => {
+                              controller.react(reacted.line.id, null);
+                              setReacted(null);
+                            }}
+                            testID="chat-reacted-own"
+                          />
+                        ) : undefined
+                      }
+                      testID="chat-reacted-row"
+                    />
+                  );
+                })}
+              </View>
+            </Sheet>
+          ) : picked !== null ? (
+            <Sheet
+              title={
+                picked.line.mine ? t('auth.chat.you') : (names.person(picked.line.authorId) ?? '…')
+              }
+              subtitle={oneLine(picked.said)}
+              closeLabel={t('core.action.close')}
+              onClose={() => {
+                setPicked(null);
+                setReactAll(false);
+                setShowRare(false);
+              }}
+              testID="chat-actions"
+            >
+              {lineReacts(picked.line) && !showRare ? (
+                <ReactionPick
+                  own={
+                    picked.line.reactions.find((one) => one.userId === state.userId)?.emoji ?? null
+                  }
+                  all={reactAll}
+                  onAll={setReactAll}
+                  onReact={(emoji) => {
+                    controller.react(picked.line.id, emoji);
+                    setPicked(null);
+                    setReactAll(false);
                   }}
-                  testID="chat-announce"
                 />
               ) : null}
-            </View>
-          </Sheet>
-        ) : deleting !== null ? (
-          <ConfirmSheet
-            title={t('auth.chat.delete.title')}
-            message={t('auth.chat.delete.body')}
-            confirmLabel={t('auth.chat.delete.confirm')}
-            tone="destructive"
-            onConfirm={() => {
-              controller.remove(deleting.line.id);
-              setDeleting(null);
-            }}
-            cancelLabel={t('core.action.back')}
-            onCancel={() => setDeleting(null)}
-            testID="chat-delete"
-          />
-        ) : deletingAll !== null ? (
-          <ConfirmSheet
-            title={t('auth.chat.select.deleteTitle', { count: deletingAll.ids.length })}
-            message={[
-              t('auth.chat.delete.body'),
-              deletingAll.skipped === 0
-                ? null
-                : t('auth.chat.select.deleteSome', { count: deletingAll.skipped }),
-            ]
-              .filter((part) => part !== null)
-              .join(' ')}
-            confirmLabel={t('auth.chat.delete.confirm')}
-            tone="destructive"
-            onConfirm={() => {
-              controller.removeAll(deletingAll.ids);
-              setDeletingAll(null);
-              leaveSelection();
-            }}
-            cancelLabel={t('core.action.back')}
-            onCancel={() => setDeletingAll(null)}
-            testID="chat-select-delete-ask"
-          />
-        ) : untasking !== null ? (
-          <ConfirmSheet
-            title={t('auth.chat.task.removeTitle')}
-            message={t('auth.chat.task.removeBody')}
-            confirmLabel={t('auth.chat.task.remove')}
-            tone="destructive"
-            onConfirm={() => {
-              controller.removeTask(untasking.line.id);
-              setUntasking(null);
-            }}
-            cancelLabel={t('core.action.back')}
-            onCancel={() => setUntasking(null)}
-            testID="chat-task-remove"
-          />
-        ) : taskForm.target !== null && conversation !== undefined ? (
-          <Sheet
-            title={t(
-              taskForm.target.task === null ? 'auth.chat.task.make' : 'auth.chat.task.change',
-            )}
-            closeLabel={t('core.action.close')}
-            onClose={taskForm.close}
-            testID="chat-task-form"
-            footer={
-              <Button
-                label={t(
-                  taskForm.target.task === null ? 'auth.chat.task.make' : 'core.action.save',
-                )}
-                disabled={!taskForm.canSave}
-                onPress={taskForm.save}
-                testID="chat-task-save"
-              />
-            }
-          >
-            <Text style={styles.taskAsk} accessibilityRole="header">
-              {t('auth.chat.task.whose')}
-            </Text>
-            <View style={styles.taskForm}>
-              {memberRows(state, conversation).map((person) => (
-                <ListRow
-                  key={person.userId}
-                  primaryText={person.me ? `${person.name} (${t('auth.chat.you')})` : person.name}
-                  secondaryText={person.about ?? undefined}
-                  leading={<Avatar userId={person.userId} initials={person.initials} size="row" />}
-                  selected={taskForm.assigneeId === person.userId}
-                  onPress={() => taskForm.setAssignee(person.userId)}
-                  testID={`chat-task-for-${person.userId}`}
-                />
-              ))}
-            </View>
-            <Text style={[styles.taskAsk, styles.taskAskNext]} accessibilityRole="header">
-              {t('auth.chat.task.when')}
-            </Text>
-            <SegmentedControl
-              options={taskForm.dues.map((choice) => ({
-                value: choice.key,
-                label: taskDueChoice(choice, now),
-              }))}
-              value={taskForm.due}
-              onChange={taskForm.setDue}
-              testID="chat-task-due"
-            />
-          </Sheet>
-        ) : discarding !== null ? (
-          <ConfirmSheet
-            title={t('auth.chat.discardAsk.title')}
-            message={t('auth.chat.discardAsk.body')}
-            confirmLabel={t('auth.chat.discard')}
-            tone="destructive"
-            onConfirm={() => {
-              if (discarding.line.changeId !== null) controller.discard(discarding.line.changeId);
-              setDiscarding(null);
-            }}
-            cancelLabel={t('core.action.back')}
-            onCancel={() => setDiscarding(null)}
-            testID="chat-discard"
-          />
-        ) : versions !== null ? (
-          <Sheet
-            title={t('auth.chat.versions.title')}
-            closeLabel={t('core.action.close')}
-            onClose={() => setVersions(null)}
-            testID="chat-versions"
-          >
-            {versions.kind === 'loading' ? (
-              <ActivityIndicator color={color.primary} />
-            ) : versions.kind === 'failed' ? (
-              <Text style={styles.sheetNote}>{t('auth.chat.versions.failed')}</Text>
-            ) : (
-              <View style={styles.versions}>
-                {versions.versions.map((version, index) => (
-                  <View key={index} style={styles.version}>
-                    <Text style={styles.versionText}>{version.body}</Text>
-                    <Text style={styles.meta}>{formatDayTime(version.replacedAt)}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-          </Sheet>
-        ) : pins.replacing !== null ? (
-          <ConfirmSheet
-            title={t('auth.chat.pins.fullTitle')}
-            message={t('auth.chat.pins.fullBody', {
-              count: CHAT_PINS_MAX,
-              text: oneLine(pins.replacing.text),
-            })}
-            confirmLabel={t('auth.chat.pins.fullConfirm')}
-            tone="primary"
-            onConfirm={pins.replace}
-            cancelLabel={t('core.action.back')}
-            onCancel={pins.keep}
-            testID="chat-pins-full"
-          />
-        ) : forwarding !== null ? (
-          <ForwardSheet
-            state={state}
-            names={names}
-            now={now}
-            said={forwarding.said}
-            onForward={(conversationIds) => {
-              const count = forwarding.ids.length;
-              const sent = controller.forward(forwarding.ids, conversationIds);
-              setForwarding(null);
-              leaveSelection();
-              if (sent.length > 0) {
-                say(
-                  count === 1
-                    ? t('auth.chat.forward.done')
-                    : t('auth.chat.select.forwarded', { count }),
-                );
-              }
-            }}
-            onClose={() => setForwarding(null)}
-          />
-        ) : infoOf !== null ? (
-          <Sheet
-            title={actionLabel('info', infoOf.line)}
-            closeLabel={t('core.action.close')}
-            onClose={() => setInfoOf(null)}
-            testID="chat-message-info"
-          >
-            <View style={styles.infoSaid}>
-              <ValueText lines={2} style={styles.infoSaidText} testID="chat-info-said">
-                {infoOf.said.replace(/[ \t\r\n]+/g, ' ')}
-              </ValueText>
-            </View>
-            <ReadersList readers={readerNames(state, liveLine(infoOf), names)} words="seen" />
-          </Sheet>
-        ) : readersOf !== null ? (
-          <Sheet
-            title={t('auth.chat.announce.who')}
-            subtitle={oneLine(readersOf.said)}
-            closeLabel={t('core.action.close')}
-            onClose={() => setReadersOf(null)}
-            testID="chat-readers-sheet"
-          >
-            <ReadersList
-              readers={announcementReaders(state, liveLine(readersOf), names)}
-              words="confirmed"
-            />
-          </Sheet>
-        ) : reacted !== null ? (
-          <Sheet
-            title={t('auth.chat.reaction.who')}
-            subtitle={oneLine(reacted.said)}
-            closeLabel={t('core.action.close')}
-            onClose={() => setReacted(null)}
-            testID="chat-reacted"
-          >
-            <View style={styles.actions}>
-              {reacted.line.reactions.map((reaction) => {
-                const own = reaction.userId === state.userId;
-                return (
-                  <ListRow
-                    key={reaction.userId}
-                    primaryText={own ? t('auth.chat.you') : (names.person(reaction.userId) ?? '…')}
-                    leading={<Text style={styles.reactEmoji}>{reaction.emoji}</Text>}
-                    trailing={
-                      own ? (
-                        <TextButton
-                          label={t('auth.chat.reaction.yours')}
-                          icon="close"
-                          onPress={() => {
-                            controller.react(reacted.line.id, null);
-                            setReacted(null);
-                          }}
-                          testID="chat-reacted-own"
-                        />
-                      ) : undefined
-                    }
-                    testID="chat-reacted-row"
-                  />
-                );
-              })}
-            </View>
-          </Sheet>
-        ) : picked !== null ? (
-          <Sheet
-            title={
-              picked.line.mine ? t('auth.chat.you') : (names.person(picked.line.authorId) ?? '…')
-            }
-            subtitle={oneLine(picked.said)}
-            closeLabel={t('core.action.close')}
-            onClose={() => {
-              setPicked(null);
-              setReactAll(false);
-              setShowRare(false);
-            }}
-            testID="chat-actions"
-          >
-            {lineReacts(picked.line) && !showRare ? (
-              <ReactionPick
-                own={
-                  picked.line.reactions.find((one) => one.userId === state.userId)?.emoji ?? null
-                }
-                all={reactAll}
-                onAll={setReactAll}
-                onReact={(emoji) => {
-                  controller.react(picked.line.id, emoji);
-                  setPicked(null);
-                  setReactAll(false);
-                }}
-              />
-            ) : null}
-            {reactAll ? null : (
-              <>
-                {quick.length === 0 || showRare ? null : (
-                  <IconGrid
-                    columns={4}
-                    items={quick.map((action) => ({
-                      key: action,
-                      icon: ACTION_ICON[action],
-                      label: rowLabel(action, picked.line),
-                      spoken: actionLabel(action, picked.line),
-                      onPress: () => run(action, picked),
-                      testID: `chat-action-${action}`,
-                    }))}
-                    testID="chat-action-row"
-                  />
-                )}
-                <View style={[styles.actions, quick.length === 0 ? null : styles.belowGrid]}>
-                  {(showRare ? menu.rare : menu.usual.filter((one) => !quick.includes(one))).map(
-                    actionRow,
-                  )}
-                  {showRare
-                    ? null
-                    : taskActions(picked.line, state.userId)
-                        .filter((action) => action !== 'remove')
-                        .map(taskRow)}
-                  {showRare || menu.rare.length === 0 ? null : (
-                    <ListRow
-                      primaryText={t('auth.chat.select.more')}
-                      leading={<Icon name="more" size={size.iconInline} color={color.text} />}
-                      onPress={() => setShowRare(true)}
-                      testID="chat-action-more"
+              {reactAll ? null : (
+                <>
+                  {quick.length === 0 || showRare ? null : (
+                    <IconGrid
+                      columns={4}
+                      items={quick.map((action) => ({
+                        key: action,
+                        icon: ACTION_ICON[action],
+                        label: rowLabel(action, picked.line),
+                        spoken: actionLabel(action, picked.line),
+                        onPress: () => run(action, picked),
+                        testID: `chat-action-${action}`,
+                      }))}
+                      testID="chat-action-row"
                     />
                   )}
-                  {showRare
-                    ? null
-                    : taskActions(picked.line, state.userId)
-                        .filter((action) => action === 'remove')
-                        .map(taskRow)}
-                  {showRare ? null : menu.last.map(actionRow)}
-                </View>
-              </>
-            )}
-          </Sheet>
-        ) : undefined
-      }
-      testID="chat-room"
-    >
-      <View style={styles.bleed}>
-        <PinsBar pins={pins} onUnpin={selecting ? undefined : unpin} onTall={setPinsTall} />
-        <FlatList
-          ref={list}
-          data={entries}
-          inverted
-          renderItem={renderEntry}
-          keyExtractor={entryKey}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.lines}
-          onScroll={(event) => {
-            scrolled.current = event.nativeEvent.contentOffset.y;
-            setAway(scrolled.current > AWAY_AT);
-            point();
-          }}
-          scrollEventThrottle={64}
-          // Reaching the top brings the older messages, as scrolling up does in any chat.
-          onEndReached={() => {
-            if (hasOlder && room.older === 'idle') room.loadOlder();
-          }}
-          onEndReachedThreshold={0.2}
-          // A row not measured yet: go near it, then to it once it is drawn.
-          onScrollToIndexFailed={({ index, averageItemLength }) => {
-            list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
-            setTimeout(
-              () =>
-                list.current?.scrollToIndex({
-                  index,
-                  viewPosition: aim.current,
-                  animated: aim.current !== 1,
-                }),
-              100,
-            );
-          }}
-          // The list is drawn upside down, so its footer is the top of the conversation.
-          ListFooterComponent={
-            <View style={styles.top}>
-              {hasOlder ? (
-                room.older === 'loading' ? (
-                  <ActivityIndicator color={color.primary} />
-                ) : (
-                  <TextButton
-                    label={t('auth.chat.older')}
-                    icon="history"
-                    onPress={room.loadOlder}
-                    testID="chat-older"
-                  />
-                )
-              ) : (
-                <>
-                  {conversation === undefined ? null : (
-                    <ChatFaceView face={faceOf(conversation, state.userId, title)} />
-                  )}
-                  {subtitle === null ? null : <Text style={styles.topNote}>{subtitle}</Text>}
-                  {entries.length === 0 ? (
-                    <Text style={styles.topNote}>{t('auth.chat.empty.none')}</Text>
-                  ) : null}
+                  <View style={[styles.actions, quick.length === 0 ? null : styles.belowGrid]}>
+                    {(showRare ? menu.rare : menu.usual.filter((one) => !quick.includes(one))).map(
+                      actionRow,
+                    )}
+                    {showRare
+                      ? null
+                      : taskActions(picked.line, state.userId)
+                          .filter((action) => action !== 'remove')
+                          .map(taskRow)}
+                    {showRare || menu.rare.length === 0 ? null : (
+                      <ListRow
+                        primaryText={t('auth.chat.select.more')}
+                        leading={<Icon name="more" size={size.iconInline} color={color.text} />}
+                        onPress={() => setShowRare(true)}
+                        testID="chat-action-more"
+                      />
+                    )}
+                    {showRare
+                      ? null
+                      : taskActions(picked.line, state.userId)
+                          .filter((action) => action === 'remove')
+                          .map(taskRow)}
+                    {showRare ? null : menu.last.map(actionRow)}
+                  </View>
                 </>
               )}
-              {room.older === 'offline' || room.older === 'failed' ? (
-                <Text style={styles.topNote}>{t('auth.chat.needsInternet')}</Text>
-              ) : null}
+            </Sheet>
+          ) : undefined
+        }
+        testID="chat-room"
+      >
+        <View style={styles.bleed}>
+          <PinsBar pins={pins} onUnpin={selecting ? undefined : unpin} onTall={setPinsTall} />
+          <FlatList
+            ref={list}
+            data={entries}
+            inverted
+            renderItem={renderEntry}
+            keyExtractor={entryKey}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.lines}
+            onScroll={(event) => {
+              scrolled.current = event.nativeEvent.contentOffset.y;
+              setAway(scrolled.current > AWAY_AT);
+              point();
+            }}
+            scrollEventThrottle={64}
+            // Reaching the top brings the older messages, as scrolling up does in any chat.
+            onEndReached={() => {
+              if (hasOlder && room.older === 'idle') room.loadOlder();
+            }}
+            onEndReachedThreshold={0.2}
+            // A row not measured yet: go near it, then to it once it is drawn.
+            onScrollToIndexFailed={({ index, averageItemLength }) => {
+              list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+              setTimeout(
+                () =>
+                  list.current?.scrollToIndex({
+                    index,
+                    viewPosition: aim.current,
+                    animated: aim.current !== 1,
+                  }),
+                100,
+              );
+            }}
+            // The list is drawn upside down, so its footer is the top of the conversation.
+            ListFooterComponent={
+              <View style={styles.top}>
+                {hasOlder ? (
+                  room.older === 'loading' ? (
+                    <ActivityIndicator color={color.primary} />
+                  ) : (
+                    <TextButton
+                      label={t('auth.chat.older')}
+                      icon="history"
+                      onPress={room.loadOlder}
+                      testID="chat-older"
+                    />
+                  )
+                ) : (
+                  <>
+                    {conversation === undefined ? null : (
+                      <ChatFaceView face={faceOf(conversation, state.userId, title)} />
+                    )}
+                    {subtitle === null ? null : <Text style={styles.topNote}>{subtitle}</Text>}
+                    {entries.length === 0 ? (
+                      <Text style={styles.topNote}>{t('auth.chat.empty.none')}</Text>
+                    ) : null}
+                  </>
+                )}
+                {room.older === 'offline' || room.older === 'failed' ? (
+                  <Text style={styles.topNote}>{t('auth.chat.needsInternet')}</Text>
+                ) : null}
+              </View>
+            }
+            testID="chat-lines"
+          />
+          {away && pointing && !selecting ? (
+            <View style={styles.newest} pointerEvents="box-none">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  unread > 0 ? t('auth.chat.newestCount', { count: unread }) : t('auth.chat.newest')
+                }
+                onPress={() => {
+                  setAway(false);
+                  list.current?.scrollToOffset({ offset: 0, animated: true });
+                }}
+                hitSlop={space.xs}
+                style={({ pressed }) => [styles.newestButton, pressed ? styles.pressed : null]}
+                testID="chat-newest"
+              >
+                <Icon name="expand" size={size.iconInline + space.xs} color={color.primary} />
+                {unread > 0 ? (
+                  <View style={styles.newestCount}>
+                    <CountBadge count={unread} unseen testID="chat-newest-count" />
+                  </View>
+                ) : null}
+              </Pressable>
             </View>
-          }
-          testID="chat-lines"
-        />
-        {away && pointing && !selecting ? (
-          <View style={styles.newest} pointerEvents="box-none">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                unread > 0 ? t('auth.chat.newestCount', { count: unread }) : t('auth.chat.newest')
-              }
-              onPress={() => {
-                setAway(false);
-                list.current?.scrollToOffset({ offset: 0, animated: true });
-              }}
-              hitSlop={space.xs}
-              style={({ pressed }) => [styles.newestButton, pressed ? styles.pressed : null]}
-              testID="chat-newest"
-            >
-              <Icon name="expand" size={size.iconInline + space.xs} color={color.primary} />
-              {unread > 0 ? (
-                <View style={styles.newestCount}>
-                  <CountBadge count={unread} unseen testID="chat-newest-count" />
-                </View>
-              ) : null}
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-    </AppShell>
+          ) : null}
+        </View>
+      </AppShell>
+    </View>
   );
 }
 
@@ -2222,6 +2234,7 @@ export const Entry = memo(function Entry({
 });
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   lines: { paddingVertical: space.sm, paddingHorizontal: space.lg, gap: space.xs },
   top: { alignItems: 'center', gap: space.sm, paddingVertical: space.lg },
   topNote: { ...type.caption, color: color.textMuted, textAlign: 'center' },

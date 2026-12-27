@@ -8,8 +8,10 @@
   "permission": {
     "cameraDeniedTitle": "Camera is not allowed",
     "cameraDeniedBody": "Open this app’s settings, then turn on the Camera permission.",
+    "cameraDeniedBrowser": "Allow the Camera from the icon beside the site’s address, then try again.",
     "videoDeniedTitle": "Camera or microphone not allowed",
-    "videoDeniedBody": "Open this app’s settings, then turn on Camera and Microphone."
+    "videoDeniedBody": "Open this app’s settings, then turn on Camera and Microphone.",
+    "videoDeniedBrowser": "Allow the Camera and Microphone from the icon beside the site’s address, then try again."
   },
   "storage": {
     "lowWarning": "Storage is getting low. Old photos that have already been synced will be cleaned up.",

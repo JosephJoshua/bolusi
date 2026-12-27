@@ -62,9 +62,13 @@ test('a new product takes several colours, each with its own stock', async ({ pa
   await expect(names).toContainText('Case motif bunga Bening');
   await names.scrollIntoViewIfNeeded();
   await shoot('new-product-typed');
+  await page.getByTestId('inventory.form.price.field').first().fill('35000');
+  await page.getByTestId('inventory.form.price').first().scrollIntoViewIfNeeded();
+  await shoot('new-product-price');
   await tap(page, 'inventory.form.primary');
   await expect(page.getByTestId('inventory.part.options').first()).toContainText('Bening');
   await shoot('new-product-saved');
+  await expect(page.getByTestId('inventory.part.prices').first()).toContainText('35.000');
 });
 
 test('a category field is marked as stocked per choice', async ({ page }) => {

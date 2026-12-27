@@ -6,6 +6,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
+import { PHONE_ALIASES, PHONE_EXTENSIONS, phoneIcons } from './phone-screens.js';
+
 // The back office, served at /app/: the PC app's window and core code, with the core in a worker of
 // the tab. The built page runs SQLite's WebAssembly ('wasm-unsafe-eval') and shows photos and
 // videos from `blob:` and `data:` URLs; it talks only to its own server.
@@ -67,12 +69,20 @@ const version = (
 export default defineConfig({
   root: 'src/app',
   base: '/app/',
-  plugins: [react(), tailwindcss(), contentSecurityPolicy(), serviceWorker()],
+  plugins: [react(), tailwindcss(), phoneIcons(), contentSecurityPolicy(), serviceWorker()],
   resolve: {
-    // Shared with the PC app rather than copied.
-    alias: { '@desktop': fileURLToPath(new URL('../desktop/src', import.meta.url)) },
+    // Shared with the PC app and the phone app rather than copied.
+    alias: [
+      {
+        find: '@desktop',
+        replacement: fileURLToPath(new URL('../desktop/src', import.meta.url)),
+      },
+      ...PHONE_ALIASES,
+    ],
+    extensions: [...PHONE_EXTENSIONS],
   },
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  // react-native-web's animations name React Native's global object.
+  define: { __APP_VERSION__: JSON.stringify(version), global: 'globalThis' },
   // SQLite's loader finds its .wasm next to itself; pre-bundling would move it away.
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   worker: { format: 'es' },
@@ -82,7 +92,7 @@ export default defineConfig({
     // OPFS sync access handles and top-level await: browsers from 2023 on.
     target: 'es2022',
     // Kept by the browser after the first visit, and the core runs offline from it.
-    chunkSizeWarningLimit: 3500,
+    chunkSizeWarningLimit: 5000,
   },
   server: {
     port: 5185,

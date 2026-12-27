@@ -24,7 +24,7 @@ export interface SourcedMove {
 export interface StockSources {
   /** The supplier behind a delivery, a replacement or pieces left on consignment. */
   readonly supplierOf: ReadonlyMap<string, string>;
-  /** The Kiriman behind an arrival, a cancel or a settlement. */
+  /** The Kiriman behind an arrival, a cancel or a settlement, or the return a cancel took back. */
   readonly transferOf: ReadonlyMap<string, string>;
   /** Deliveries and arrivals recorded by mistake: they never brought anything. */
   readonly voided: ReadonlySet<string>;
@@ -146,15 +146,17 @@ export async function takenSuppliers(
       if (row.voidedAt !== null) voided.add(row.id);
     }
   }
-  const returnIds = useIds(['return_replacement', 'return_refused']);
+  const returnIds = useIds(['return_replacement', 'return_refused', 'return_cancelled']);
   if (returnIds.length > 0) {
     for (const row of await db
       .selectFrom('purchasingReturnSettlements as s')
       .innerJoin('purchasingReturns as r', 'r.id', 's.returnId')
-      .select(['s.id', 'r.supplierId'])
+      .select(['s.id', 's.returnId', 's.outcome', 'r.supplierId'])
       .where('s.id', 'in', returnIds)
       .execute()) {
-      supplierOf.set(row.id, row.supplierId);
+      // A cancelled return never reached its supplier: the pieces keep the one they left with.
+      if (row.outcome === 'cancelled') transferOf.set(row.id, row.returnId);
+      else supplierOf.set(row.id, row.supplierId);
     }
     for (const row of await db
       .selectFrom('purchasingReturnUndone')
