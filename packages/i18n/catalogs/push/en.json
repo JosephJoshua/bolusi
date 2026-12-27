@@ -37,6 +37,22 @@
     "title": "Customer answered a price change",
     "body": "A customer answered a price change on a repair. Tap to view."
   },
+  "work": {
+    "assignedTitle": "New repair for you",
+    "assignedBody": "A repair was given to you.",
+    "finishedTitle": "Repair finished",
+    "finishedBody": "A repair you took in is finished.",
+    "unrepairableTitle": "Repair cannot be done",
+    "unrepairableBody": "Tell the customer whose phone you took in.",
+    "phoneSentTitle": "Phone from another store",
+    "phoneSentBody": "Another store sent a phone to be repaired at your store.",
+    "goodsSentTitle": "Goods on their way to your store",
+    "goodsSentBody": "Another store sent goods to your store.",
+    "goodsAskedTitle": "Another store asks for goods",
+    "goodsAskedBody": "A request for goods waits for your store’s answer.",
+    "goodsDeclinedTitle": "Request for goods declined",
+    "goodsDeclinedBody": "That store cannot send the goods you asked for."
+  },
   "order": {
     "title": "New order from a link",
     "body": "A customer ordered from their order link. Tap to view.",

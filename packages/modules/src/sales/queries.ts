@@ -56,7 +56,8 @@ import {
   type CashRoundingStep,
 } from './constants.js';
 import { bonDueAt } from './bon-due.js';
-import { bonLimitsThen } from './bon-history.js';
+import { otherSalesOfQuote } from './quote-sold-twice.js';
+import { bonTermsThen, categoryBonDays } from './bon-history.js';
 import {
   loadPrices,
   ownPrice,
@@ -332,7 +333,6 @@ export function customerTermsRow({
   readonly deposit: number;
   readonly now: number | undefined;
 }): CustomerTermsRow {
-  const dueAt = (bon: OpenBon): number => bon.dueOn ?? bonDueAt(bon.soldAt, category.bonDays);
   const bonLimit = ownBonLimit ?? category.bonLimit;
   // Goods are always bon; a servisan is what it was when it went home, not what the limit is now.
   const bons = open.filter((one) => one.bon);
@@ -347,8 +347,8 @@ export function customerTermsRow({
     bonOwed: sum(bons) + overspent,
     owed: sum(open) + overspent,
     bonDays: category.bonDays,
-    bonOverdue: now === undefined ? 0 : sum(bons.filter((bon) => dueAt(bon) <= now)),
-    bonDueAt: bons.length === 0 ? null : Math.min(...bons.map(dueAt)),
+    bonOverdue: now === undefined ? 0 : sum(bons.filter((bon) => bon.dueOn <= now)),
+    bonDueAt: bons.length === 0 ? null : Math.min(...bons.map((bon) => bon.dueOn)),
     deposit: Math.max(0, deposit),
   };
 }
@@ -405,8 +405,11 @@ export interface OpenBon {
   /** When it was sold, or a servisan last went home. */
   readonly soldAt: number;
   readonly owed: number;
-  /** A bon from before Bolusi falls due when the owner said; a sale's by its category's days. */
-  readonly dueOn: number | null;
+  /**
+   * A bon from before Bolusi falls due when the owner said, any other by the days of the category it
+   * was taken at: moving the customer to another one leaves it as it was.
+   */
+  readonly dueOn: number;
 }
 
 /**
@@ -427,6 +430,7 @@ async function bonOpenOf(
       'salesSales.id as saleId',
       'salesSales.customerId as customerId',
       'salesSales.soldAt as soldAt',
+      'salesSales.categoryId as categoryId',
       sql<string | number>`COALESCE(SUM(money_lines.debit - money_lines.credit), 0)`.as('owed'),
     ])
     .where('moneyLines.storeId', '=', storeId)
@@ -434,8 +438,14 @@ async function bonOpenOf(
     .where('moneyLines.documentKind', '=', SALES_DOCUMENT_KIND)
     .where('salesSales.tenantId', '=', qctx.tenantId)
     .where('salesSales.customerId', 'is not', null)
-    .groupBy(['salesSales.id', 'salesSales.customerId', 'salesSales.soldAt']);
+    .groupBy([
+      'salesSales.id',
+      'salesSales.customerId',
+      'salesSales.soldAt',
+      'salesSales.categoryId',
+    ]);
   if (customerIds !== null) query = query.where('salesSales.customerId', 'in', [...customerIds]);
+  const daysOf = await categoryBonDays(qctx);
   const open = new Map<string, OpenBon[]>();
   for (const row of await query.execute()) {
     const owed = Number(row.owed);
@@ -446,7 +456,7 @@ async function bonOpenOf(
       bon: true,
       soldAt: Number(row.soldAt),
       owed,
-      dueOn: null,
+      dueOn: bonDueAt(Number(row.soldAt), daysOf(row.categoryId)),
     });
     open.set(row.customerId, list);
   }
@@ -493,7 +503,7 @@ async function bonOpenOf(
       bon: row.bon,
       soldAt: row.since,
       owed: row.owed,
-      dueOn: null,
+      dueOn: row.dueOn,
     });
     open.set(row.customerId, list);
   }
@@ -515,6 +525,8 @@ export async function repairsOwed(
     readonly since: number;
     readonly owed: number;
     readonly bon: boolean;
+    /** When it falls due as bon, by the category its customer bought at when it went home. */
+    readonly dueOn: number;
   }[]
 > {
   const db = qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>;
@@ -553,17 +565,23 @@ export async function repairsOwed(
   // Goes by the record it was taken in under, or the one that is joined into, as the counter's
   // handover does (`customerBonLimit`).
   const records = await customerRecords(qctx.db, storeId);
-  const limitThen = await bonLimitsThen(qctx, [
+  const termsThen = await bonTermsThen(qctx, [
     ...new Set(owing.flatMap((row) => [row.customerId, records.kept(row.customerId)])),
   ]);
+  const daysOf = await categoryBonDays(qctx);
   return owing.map((row) => {
     const since = handed.get(row.ticketId) ?? Number(row.chargedAt);
+    const [own, kept] = [row.customerId, records.kept(row.customerId)].map((id) =>
+      termsThen(id, since),
+    );
+    const terms = kept!.limit > 0 ? kept! : own!;
     return {
       ticketId: row.ticketId,
       customerId: row.customerId,
       since,
       owed: Number(row.owed),
-      bon: [row.customerId, records.kept(row.customerId)].some((id) => limitThen(id, since) > 0),
+      bon: terms.limit > 0,
+      dueOn: bonDueAt(since, daysOf(terms.categoryId)),
     };
   });
 }
@@ -1439,6 +1457,8 @@ export interface SaleRow {
   readonly pakets: readonly (SalePaket & { readonly items: readonly PaketItem[] })[];
   /** Left owing on bon when it was rung up; 0 when paid in full. */
   readonly bon: number;
+  /** The days bon of the category it was made at stays unpaid before it is overdue. */
+  readonly bonDays: number;
   readonly pieces: number;
   readonly soldBy: string;
   /** Null when this device does not know them. */
@@ -1646,6 +1666,7 @@ async function saleHandler(
         rounding: Number(sale.rounding),
         pakets,
         bon: Number(sale.bon),
+        bonDays: (await categoryBonDays(qctx))(sale.categoryId),
         pieces: Number(sale.pieces),
         soldBy: sale.soldBy,
         soldAt: Number(sale.soldAt),
@@ -2416,6 +2437,91 @@ export const orderWordsQuery = {
   permission: SALES_PERMISSION.sell,
   input: orderWordsInput,
   handler: orderWordsHandler,
+} as const;
+
+// ── quotesSoldTwice (sales of one penawaran on two devices offline) ─────────────────────────────
+
+export interface QuoteSoldTwiceRow {
+  /** The sale flagged. */
+  readonly saleId: string;
+  readonly saleNumber: string;
+  readonly quoteNumber: string;
+  readonly customerName: string | null;
+  readonly total: number;
+  readonly soldAt: number;
+  readonly byName: string | null;
+  readonly cancelled: boolean;
+  /** The quote's other sales that still stand, oldest first. */
+  readonly others: readonly {
+    readonly saleNumber: string;
+    readonly total: number;
+    readonly soldAt: number;
+    readonly byName: string | null;
+  }[];
+}
+
+export const quotesSoldTwiceInput = z.object({ saleIds: z.array(zUuid).max(500) }).strict();
+
+async function quotesSoldTwiceHandler(
+  { saleIds }: z.output<typeof quotesSoldTwiceInput>,
+  qctx: Qctx,
+): Promise<QueryPage<QuoteSoldTwiceRow>> {
+  if (saleIds.length === 0) return { rows: [], nextCursor: null };
+  const db = qctx.db as unknown as Kysely<SalesDatabase>;
+  const sales = await db
+    .selectFrom('salesSales as s')
+    .innerJoin('salesQuotes as q', 'q.id', 's.quoteId')
+    .leftJoin('repairCustomers as c', 'c.id', 's.customerId')
+    .select([
+      's.id',
+      's.saleNumber',
+      's.total',
+      's.soldAt',
+      's.soldBy',
+      's.cancelledAt',
+      'q.id as quoteId',
+      'q.quoteNumber',
+      'c.name as customerName',
+    ])
+    .where('s.tenantId', '=', qctx.tenantId)
+    .where('s.storeId', '=', qctx.storeId ?? '')
+    .where('s.id', 'in', saleIds)
+    .orderBy('s.soldAt')
+    .orderBy('s.id')
+    .execute();
+  const others = await Promise.all(
+    sales.map(({ id, quoteId }) =>
+      otherSalesOfQuote(db, { tenantId: qctx.tenantId, quoteId, saleId: id }),
+    ),
+  );
+  const names = await userNames(
+    qctx.db,
+    [...sales, ...others.flat()].map((sale) => sale.soldBy),
+  );
+  const said = (sale: { saleNumber: string; total: number; soldAt: number; soldBy: string }) => ({
+    saleNumber: sale.saleNumber,
+    total: Number(sale.total),
+    soldAt: Number(sale.soldAt),
+    byName: names.get(sale.soldBy) ?? null,
+  });
+  return {
+    rows: sales.map((sale, n) => ({
+      ...said(sale),
+      saleId: sale.id,
+      quoteNumber: sale.quoteNumber,
+      customerName: sale.customerName,
+      cancelled: sale.cancelledAt !== null,
+      others: others[n]!.map(said),
+    })),
+    nextCursor: null,
+  };
+}
+
+export const quotesSoldTwiceQuery = {
+  name: 'quotesSoldTwice',
+  permission: SALES_PERMISSION.read,
+  input: quotesSoldTwiceInput,
+  handler: quotesSoldTwiceHandler,
 } as const;
 
 // ── arrivedLate (returns and warranty claims that reached the server after their deadline) ──────

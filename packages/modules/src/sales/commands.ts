@@ -526,8 +526,9 @@ const zSaleLines = z
 const zLapsed = z.boolean().default(false);
 
 /**
- * The quote a cart names is past its last day, by the screen's clock: it lends no prices, and is
- * still sold with the cart. The sale's rule judges it by its own time.
+ * The quote a cart names is past its last day, by the screen's clock, or its seller chose the usual
+ * prices ("Gunakan harga biasa"): it lends no prices, and is still sold with the cart. The sale's
+ * rule judges it by its own time, and takes the list's prices beside the quote's.
  */
 const zQuoteLapsed = z.boolean().default(false);
 

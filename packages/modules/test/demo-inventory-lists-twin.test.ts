@@ -573,10 +573,13 @@ test.each([ANSWERS, ...Object.keys(WATCHED)])('%s', (read) => {
   expect(madeUp[read] ?? {}).toEqual(real[read] ?? {});
 });
 
-/** The numbers a device writes next, which only its own commands ask for. */
-const NUMBERS = ['nextTransferNumber', 'nextOpnameNumber'];
+/**
+ * The numbers a device writes next, which only its own commands ask for, and what Windows tells of,
+ * which a practice never does.
+ */
+const NOT_SHOWN = ['nextTransferNumber', 'nextOpnameNumber', 'goodsReached'];
 
 test('every read of Barang is watched, and shows something', () => {
-  const shown = new Set([...NUMBERS, ...Object.keys(real).map((read) => WATCHED[read]?.query)]);
+  const shown = new Set([...NOT_SHOWN, ...Object.keys(real).map((read) => WATCHED[read]?.query)]);
   expect(Object.keys(inventoryModule.queries).filter((query) => !shown.has(query))).toEqual([]);
 });

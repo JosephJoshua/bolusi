@@ -76,16 +76,40 @@ function complete(draft: DiscountDraft): boolean {
   return draft.amount !== null && draft.amount > 0 && draft.reason.trim() !== '';
 }
 
-/** The newest request this person made for this cart, if any. */
-function latestMine(rows: readonly ApprovalRow[]): ApprovalRow | null {
-  return rows.find((row) => row.mine && row.kind === SALES_APPROVAL_KIND.discount) ?? null;
+type Asked = Pick<ApprovalRow, 'status' | 'input'>;
+
+/**
+ * Whether a request covers what is typed: not one for less, nor one weighed against a bigger cart
+ * than this one now (goods taken off since).
+ */
+function covers({ input }: Asked, amount: number | null, gross: number | null): boolean {
+  return (
+    Number(input['discount'] ?? 0) >= (amount ?? 0) &&
+    (gross === null || Number(input['total'] ?? 0) <= gross)
+  );
+}
+
+/**
+ * The request this cart's discount stands on, whoever asked it, from the cart's rows newest first:
+ * an approved one that covers what is typed, else the newest. One a colleague was given on the
+ * shift before counts for the same cart, as the rules judge it.
+ */
+export function discountRequest<Row extends Asked & Pick<ApprovalRow, 'kind'>>(
+  rows: readonly Row[],
+  amount: number | null,
+  gross: number | null,
+): Row | null {
+  const asked = rows.filter((row) => row.kind === SALES_APPROVAL_KIND.discount);
+  return (
+    asked.find((row) => row.status === 'approved' && covers(row, amount, gross)) ?? asked[0] ?? null
+  );
 }
 
 export function discountStatus(
   draft: DiscountDraft,
   gross: number | null,
   own: { readonly holds: boolean; readonly limit: number | null },
-  request: Pick<ApprovalRow, 'status' | 'input'> | null,
+  request: Asked | null,
   quoted: QuotedDiscount | null = null,
 ): DiscountStatus {
   if (draft.amount === null && draft.reason.trim() === '') return 'none';
@@ -96,12 +120,8 @@ export function discountStatus(
   if (quoted !== null && gross !== null && amount <= quoted.amount && gross >= quoted.gross) {
     return 'quoted';
   }
-  if (request === null) return 'ask';
-  // A request for less than is typed now covers none of it, nor one weighed against a bigger cart
-  // than this one now (goods taken off since): it is asked again.
-  const asked = Number(request.input['discount'] ?? 0);
-  const askedOn = Number(request.input['total'] ?? 0);
-  if (asked < amount || (gross !== null && askedOn > gross)) return 'ask';
+  // One that covers none of it is asked again.
+  if (request === null || !covers(request, amount, gross)) return 'ask';
   if (request.status === 'approved') return 'approved';
   if (request.status === 'waiting') return 'waiting';
   return request.status === 'rejected' ? 'rejected' : 'ask';
@@ -132,7 +152,11 @@ export function useSaleDiscount(options: {
         : (await rt.approvals.query('approvalRequests', { targetId: knownCartId })).rows,
     `saleDiscountAsks:${knownCartId ?? ''}`,
   );
-  const request = latestMine(requests.status === 'ready' ? requests.data : []);
+  const request = discountRequest(
+    requests.status === 'ready' ? requests.data : [],
+    draft.amount,
+    gross,
+  );
   const status = discountStatus(draft, gross, { holds, limit }, request, options.quoted ?? null);
   const applied =
     status === 'own' || status === 'approved' || status === 'quoted' ? (draft.amount ?? 0) : 0;
