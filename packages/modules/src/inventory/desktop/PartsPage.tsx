@@ -625,7 +625,7 @@ export function PartsPage({
                 more={
                   tabs.more.length === 0
                     ? undefined
-                    : { label: ti('inventory.list.more'), items: tabs.more }
+                    : { label: ti('inventory.list.moreViews'), items: tabs.more }
                 }
                 value={shownFilter.stock}
                 onChange={(stock) => update({ stock })}

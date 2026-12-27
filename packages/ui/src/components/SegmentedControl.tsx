@@ -26,6 +26,7 @@ import { useCallback, useEffect, useRef } from 'react';
 
 import { ChipRow, useRevealInRow } from './ChipRow.js';
 import { CountBadge } from './CountBadge.js';
+import { BleedProvider, useBleed } from '../layout.js';
 import { Icon } from './Icon.js';
 import { OptionGrid, type GridOption } from './OptionGrid.js';
 import { useCoachTarget } from '../coach.js';
@@ -54,7 +55,10 @@ export interface SegmentedControlProps<V extends string> {
    * the screen edges, so a pill cut off at the edge shows there are more to swipe to.
    */
   readonly bleed?: boolean | undefined;
-  /** `scroll` only: a last pill that opens the options seldom picked, in a `Sheet` of the screen's. */
+  /**
+   * `scroll` only: a button that stays at the row's end, whatever is swiped, and opens the options
+   * seldom picked in a `Sheet` of the screen's.
+   */
   readonly more?: { readonly label: string; readonly onPress: () => void } | undefined;
   readonly testID?: string | undefined;
 }
@@ -89,6 +93,8 @@ const styles = StyleSheet.create({
   inlineRow: { flexDirection: 'row', gap: touch.gap, flexShrink: 0 },
   inlineOption: { flexShrink: 0 },
   growRow: { flexGrow: 1 },
+  withMore: { flexDirection: 'row', alignItems: 'center', columnGap: space.sm },
+  beforeMore: { flex: 1, minWidth: 0 },
   growOption: { flexGrow: 1, flexShrink: 0 },
 });
 
@@ -132,12 +138,16 @@ function PillRow<V extends string>({
 }): React.JSX.Element {
   const compact = size === 'compact';
   const inline = layout === 'inline';
+  const gutter = useBleed();
+  // A picked pill that only now joins the row is one just picked: it comes into sight.
+  const opened = useRef(value);
   const items = options.map((option) => {
     const selected = option.value === value;
     return (
       <Option
         key={option.value}
         selected={selected}
+        justPicked={value !== opened.current}
         testID={`${testID}.${option.value}`}
         accessibilityRole="radio"
         accessibilityLabel={
@@ -181,7 +191,7 @@ function PillRow<V extends string>({
       </View>
     );
   }
-  return (
+  const row = (
     <ChipRow
       bleed={bleed}
       contentStyle={[styles.row, grow ? styles.growRow : null]}
@@ -189,8 +199,16 @@ function PillRow<V extends string>({
       testID={testID}
     >
       {items}
-      {more === undefined ? null : <MorePill {...more} testID={`${testID}.more`} />}
     </ChipRow>
+  );
+  if (more === undefined) return row;
+  return (
+    <View style={styles.withMore}>
+      <View style={styles.beforeMore}>
+        <BleedProvider value={{ left: gutter.left, right: 0 }}>{row}</BleedProvider>
+      </View>
+      <MorePill {...more} testID={`${testID}.more`} />
+    </View>
   );
 }
 
@@ -203,12 +221,7 @@ function MorePill({
   readonly onPress: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const reveal = useRevealInRow();
-  const box = useRef<{ x: number; width: number } | null>(null);
-  const revealAcross = useCallback(() => {
-    if (reveal !== null && box.current !== null) reveal(box.current.x, box.current.width, true);
-  }, [reveal]);
-  const coached = useCoachTarget(testID, { revealAcross });
+  const coached = useCoachTarget(testID);
   return (
     <Pressable
       ref={coached}
@@ -216,9 +229,6 @@ function MorePill({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      onLayout={({ nativeEvent: { layout } }) => {
-        box.current = { x: layout.x, width: layout.width };
-      }}
       hitSlop={{ top: COMPACT_SLOP, bottom: COMPACT_SLOP }}
       style={[styles.compactOption, { backgroundColor: color.surface, borderColor: color.border }]}
     >
@@ -234,8 +244,13 @@ function MorePill({
  */
 function Option({
   selected,
+  justPicked,
   ...props
-}: React.ComponentProps<typeof Pressable> & { readonly selected: boolean }): React.JSX.Element {
+}: React.ComponentProps<typeof Pressable> & {
+  readonly selected: boolean;
+  /** The row's choice has changed since it opened. */
+  readonly justPicked: boolean;
+}): React.JSX.Element {
   const reveal = useRevealInRow();
   const box = useRef<{ x: number; width: number } | null>(null);
   const revealAcross = useCallback(() => {
@@ -251,8 +266,9 @@ function Option({
       ? undefined
       : (event: LayoutChangeEvent) => {
           const { x, width } = event.nativeEvent.layout;
+          const joins = box.current === null;
           box.current = { x, width };
-          if (selected) reveal(x, width);
+          if (selected) reveal(x, width, joins && justPicked);
         };
   return <Pressable ref={coached} {...props} onLayout={onLayout} />;
 }

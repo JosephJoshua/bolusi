@@ -133,6 +133,7 @@
     "rusakToGudang": "Broken items can only go to a Gudang."
   },
   "list": {
+    "moreViews": "More lists",
     "requested": "{count} already requested",
     "title": "Items",
     "searchHint": "Search name, code, phone",

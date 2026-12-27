@@ -133,6 +133,7 @@
     "rusakToGudang": "Barang rusak hanya bisa dikirim ke Gudang."
   },
   "list": {
+    "moreViews": "Daftar lainnya",
     "requested": "{count} sudah diminta",
     "title": "Barang",
     "searchHint": "Cari nama, kode, HP",
@@ -167,8 +168,8 @@
   },
   "filter": {
     "hint": {
-      "unpriced": "Harga jualnya belum diisi",
-      "slow": "Lama tidak terjual atau terpakai",
+      "unpriced": "Harga jual belum diisi",
+      "slow": "Tidak terjual dan tidak terpakai",
       "notOrdered": "Tidak dibeli lagi dari supplier",
       "belowZero": "Catatan stok salah, perlu dihitung ulang",
       "archived": "Sudah tidak dijual"
