@@ -2088,6 +2088,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
         case 'sell':
           openCounter('start');
           return;
+        case 'arrived':
+          askNonce.current += 1;
+          setItemsOpen({ nonce: askNonce.current, target: { section: 'arrivals' } });
+          selectTab('items', 'start');
+          return;
         case 'closeKas':
           askNonce.current += 1;
           setKasOpen({ nonce: askNonce.current, target: { kind: 'count' } });

@@ -1400,6 +1400,8 @@ const LESSONS: Readonly<Record<StartTask, readonly Lesson[]>> = {
   receive: [receive],
   handover: [handover],
   sell: [sell],
+  // Its lessons stand with the rest of Barang, for whoever may do them (`MORE`).
+  arrived: [],
   closeKas: [closeKas],
 };
 

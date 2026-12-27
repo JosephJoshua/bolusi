@@ -146,12 +146,13 @@ import {
 import type { KasOpenTarget } from '@bolusi/modules/money';
 import {
   OrderDraftCard,
+  ArrivalsPage,
   OrdersPage,
   PurchasingRuntimeProvider,
   tp,
   type BelanjaTab,
 } from '@bolusi/modules/purchasing/desktop';
-import { buysParts, opensBills, type OrderDraft } from '@bolusi/modules/purchasing';
+import { EMPTY_ORDER, buysParts, opensBills, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   AttentionPage,
   StartPage,
@@ -274,6 +275,7 @@ import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstr
  */
 const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
   'start',
+  'arrivals',
   'intake',
   'check',
   'sell',
@@ -340,6 +342,8 @@ type Page =
       /** "Pesan semua" on Perlu dipesan, with when it was asked, so each opens afresh. */
       readonly restock?: number | undefined;
     }
+  /** Barang datang, from Mulai. */
+  | { readonly kind: 'arrivals' }
   | {
       readonly kind: 'transfers';
       /** A Kiriman opened beside the list (from an item's history). */
@@ -1348,6 +1352,9 @@ function CounterPages({
       case 'sell':
         go({ kind: 'sell' });
         return;
+      case 'arrived':
+        go({ kind: 'arrivals' });
+        return;
       case 'closeKas':
         go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'count' } } });
         return;
@@ -1839,7 +1846,7 @@ function CounterPages({
                     key: 'start',
                     label: tn('repair.start.title'),
                     icon: House,
-                    active: page.kind === 'start',
+                    active: page.kind === 'start' || page.kind === 'arrivals',
                     onSelect: () => go({ kind: 'start' }),
                   },
                 ]
@@ -2310,6 +2317,20 @@ function CounterPages({
               onFilterChange={setOrdersFilter}
               place={{ title: tp('purchasing.list.title'), trail: itemsTrail }}
               openRecord={records}
+            />
+          </PurchasingRuntimeProvider>
+        </InventoryRuntimeProvider>
+      ) : page.kind === 'arrivals' &&
+        showsPurchasing &&
+        inventory !== undefined &&
+        purchasing !== undefined ? (
+        <InventoryRuntimeProvider runtime={inventory}>
+          <PurchasingRuntimeProvider runtime={purchasing}>
+            <ArrivalsPage
+              onBack={() => setPage(home)}
+              onNewOrder={() =>
+                go({ kind: 'purchasing', newOrder: { nonce: Date.now(), draft: EMPTY_ORDER } })
+              }
             />
           </PurchasingRuntimeProvider>
         </InventoryRuntimeProvider>

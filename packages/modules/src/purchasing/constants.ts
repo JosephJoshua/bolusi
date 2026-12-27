@@ -282,3 +282,14 @@ export function buysParts(
 ): boolean {
   return purchasing?.hasPermission(PURCHASING_PERMISSION.buy) === true;
 }
+
+/** Who counts in what arrives, from suppliers and from other stores alike ("Barang datang"). */
+export function receivesGoods(
+  inventory: { hasPermission(permissionId: string): boolean } | undefined,
+  purchasing: { hasPermission(permissionId: string): boolean } | undefined,
+): boolean {
+  return (
+    opensPurchasing(inventory, purchasing) &&
+    inventory?.hasPermission(INVENTORY_PERMISSION.receive) === true
+  );
+}

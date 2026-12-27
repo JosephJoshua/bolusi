@@ -118,7 +118,7 @@ describe('placeMap', () => {
 
   test('a Kasir works the counter: Jual, Servisan, the drawer and Barang, nothing to decide', () => {
     expect(mapOf('cashier')).toEqual({
-      start: ['receive', 'handover', 'sell', 'closeKas'],
+      start: ['receive', 'handover', 'sell', 'arrived', 'closeKas'],
       sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
       repair: ['board', 'bookings', 'prices'],
       kas: ['kas'],

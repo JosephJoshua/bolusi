@@ -123,6 +123,16 @@
     "fixPrice": "Change price",
     "more": "More"
   },
+  "arrivals": {
+    "title": "Goods arrived",
+    "fromSupplier": "From suppliers",
+    "fromStore": "From other stores",
+    "empty": "No goods are expected.",
+    "orderedOn": "Ordered {date}",
+    "sentOn": "Sent {date}",
+    "newOrder": "Goods without an order",
+    "askOrder": "Not listed here? Ask the owner to make the order first."
+  },
   "list": {
     "title": "Purchasing",
     "open": "Open",

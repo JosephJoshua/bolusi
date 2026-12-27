@@ -151,6 +151,7 @@ import {
   receiptOrdersQuery,
   repricedDeliveriesQuery,
 } from './queries.js';
+import { incompleteDeliveriesQuery } from './incomplete.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
 
@@ -329,6 +330,7 @@ export const purchasingModuleManifest = {
     supplierWords: supplierWordsQuery,
     receiptOrders: receiptOrdersQuery,
     repricedDeliveries: repricedDeliveriesQuery,
+    incompleteDeliveries: incompleteDeliveriesQuery,
     nextOrderNumber: nextOrderNumberQuery,
     listBills: listBillsQuery,
     getBill: getBillQuery,

@@ -426,6 +426,7 @@ const WATCHED: Readonly<Record<string, Read>> = {
     query: 'repricedDeliveries',
     input: (_, s) => s['its delivery'] && { movementIds: [s['its delivery'].movementId] },
   },
+  incompleteDeliveries: { of, query: 'incompleteDeliveries', input: () => ({}) },
   orderItems: {
     of,
     query: 'orderItems',

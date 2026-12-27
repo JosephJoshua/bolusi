@@ -8,6 +8,7 @@ import {
   GraduationCap,
   Hand,
   ListChecks,
+  PackageOpen,
   ShoppingBag,
   TriangleAlert,
   UserRound,
@@ -24,6 +25,7 @@ import {
   startDevice,
   startGreeting,
   useCountedToday,
+  useExpectedArrivals,
   useReadyToCollect,
   useStartWork,
   type StartDue,
@@ -35,6 +37,7 @@ const JOB_ICON: Readonly<Record<StartJob, LucideIcon>> = {
   receive: ReceivePhone,
   handover: HandPhone,
   sell: ShoppingBag,
+  arrived: PackageOpen,
   closeKas: CashRegister,
 };
 
@@ -127,6 +130,12 @@ export function StartPage({
                     return (
                       <JobTile key={job} {...shared} job={job}>
                         <ReadyChip />
+                      </JobTile>
+                    );
+                  case 'arrived':
+                    return (
+                      <JobTile key={job} {...shared} job={job}>
+                        <ExpectedChip />
                       </JobTile>
                     );
                   case 'closeKas':
@@ -254,6 +263,14 @@ function ReadyChip(): React.JSX.Element | null {
   const ready = useReadyToCollect();
   return ready === null || ready === 0 ? null : (
     <Chip label={tn('repair.start.ready', { count: ready })} icon={CircleCheck} tone="success" />
+  );
+}
+
+/** How many deliveries are on their way. */
+function ExpectedChip(): React.JSX.Element | null {
+  const expected = useExpectedArrivals();
+  return expected === null || expected === 0 ? null : (
+    <Chip label={tn('repair.start.expected', { count: expected })} icon={Clock} tone="neutral" />
   );
 }
 
