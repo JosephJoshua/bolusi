@@ -20,11 +20,17 @@ import type { JournalBook } from '@bolusi/modules/screen-kit';
 
 import { aheadModel, type AheadModel } from '../models/assistant/ahead.js';
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
-import { overviewModel, type OverviewModel } from '../models/assistant/overview.js';
 import {
+  overviewModel,
+  type OverviewModel,
+  type OverviewOpen,
+} from '../models/assistant/overview.js';
+import {
+  recordsModel,
   reportModel,
   reportPeriodOf,
   reportRange,
+  type RecordsModel,
   type ReportModel,
 } from '../models/reports/model.js';
 import { openingView, type OpeningView } from '../models/assistant/opening.js';
@@ -63,6 +69,11 @@ export type ReportOutcome =
 
 export type OverviewOutcome =
   | { readonly kind: 'listed'; readonly overview: OverviewModel; readonly at: number }
+  | { readonly kind: ChartsFailure };
+
+/** The records behind a Beranda figure. */
+export type RecordsOutcome =
+  | { readonly kind: 'listed'; readonly overview: RecordsModel; readonly at: number }
   | { readonly kind: ChartsFailure };
 
 export type AheadOutcome =
@@ -208,6 +219,12 @@ export type ReportAsk = ReportOpen | 'journal';
 export interface OverviewControls {
   /** Beranda's built-in cards for a period, in one store or every one. Never rejects. */
   readonly overview: (period: OverviewPeriod, storeId: string | null) => Promise<OverviewOutcome>;
+  /** The records behind one figure of those cards, for the same period and store. Never rejects. */
+  readonly overviewRecords: (
+    period: OverviewPeriod,
+    storeId: string | null,
+    figure: OverviewOpen,
+  ) => Promise<RecordsOutcome>;
   /**
    * A Laporan report over store days (both ends included), in one store or every one. Never
    * rejects.
@@ -484,7 +501,7 @@ export async function readJournal(
 export function createOverviewControls(deps: {
   readonly charts: Pick<
     ChartsPort,
-    'overview' | 'report' | 'month' | 'tax' | 'ahead' | 'aheadSettings'
+    'overview' | 'overviewRecords' | 'report' | 'month' | 'tax' | 'ahead' | 'aheadSettings'
   >;
   readonly session: Pick<AppSessionController, 'staffContext'>;
 }): OverviewControls {
@@ -498,6 +515,23 @@ export function createOverviewControls(deps: {
       });
       return outcome.kind === 'listed'
         ? { kind: 'listed', overview: overviewModel(outcome.res, period), at: Date.now() }
+        : outcome;
+    },
+    overviewRecords: async (period, storeId, { card, figure, row }) => {
+      const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
+      if (actingUserId === null) return { kind: 'denied' };
+      const outcome = await deps.charts.overviewRecords({
+        actingUserId,
+        req: {
+          period,
+          ...(storeId === null ? {} : { storeId }),
+          card,
+          figure,
+          ...(row === null ? {} : { row }),
+        },
+      });
+      return outcome.kind === 'listed'
+        ? { kind: 'listed', overview: recordsModel(outcome.res), at: Date.now() }
         : outcome;
     },
     report: async (report, range, storeId, open) => {

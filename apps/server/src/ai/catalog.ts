@@ -56,6 +56,7 @@ import { sql, type RawBuilder } from 'kysely';
 
 import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
+import { groupBy } from '../group-by.js';
 import { customersInDebt } from '../reports/owing.js';
 import { linesWithPayInCosts } from '../reports/profit.js';
 import { storeProfits } from './profit.js';
@@ -157,8 +158,8 @@ export function dayOf(column: RawBuilder<unknown>): RawBuilder<string> {
   return sql<string>`to_char(to_timestamp((${column} + ${STORE_OFFSET_MS}) / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
 }
 
-/** The breakdown key of a row: '' for the total. */
-function keyOf(
+/** The breakdown key of a row: '' for the total. A card's records are kept to one row by it too. */
+export function keyOf(
   by: AiBreakdown,
   columns: {
     store: RawBuilder<unknown>;
@@ -229,24 +230,31 @@ export function lateAt(at: number): RawBuilder<boolean> {
     AND t.created_at < ${at}::bigint - COALESCE(l.days, ${DEFAULT_LATE_DAYS})::bigint * ${DAY_MS}::bigint)`;
 }
 
+/** Which servisan `t` a figure counts: those whose moment `at` falls in the days, or `open` at their end. */
+export function ticketsIn(
+  at: 'created_at' | 'returned_at' | 'cancelled_at' | 'open',
+  { fromMs, beforeMs }: Pick<MeasureArgs, 'fromMs' | 'beforeMs'>,
+): RawBuilder<boolean> {
+  if (at === 'open') return stillInShop(beforeMs);
+  const column = sql.ref(`t.${at}`);
+  return sql<boolean>`${column} >= ${fromMs} AND ${column} < ${beforeMs}`;
+}
+
+/** A servisan `t` handed back with its work done: not one called off. */
+export const HANDED_BACK = sql<boolean>`t.location = 'returned' AND t.cancelled_at IS NULL`;
+
 /** Servisan counted by the moment named by `at`, or `open` at the end of the last day. */
 function ticketCount(
   at: 'created_at' | 'returned_at' | 'cancelled_at' | 'open',
   where: RawBuilder<boolean>,
 ) {
   return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
-    const atColumn = sql.ref(`t.${at === 'open' ? 'created_at' : at}`);
     const key = keyOf(args.by, {
       store: sql.ref('t.store_id'),
-      at: atColumn,
+      at: sql.ref(`t.${at === 'open' ? 'created_at' : at}`),
       technician: sql.ref('t.technician_id'),
       brand: sql.ref('t.device_brand'),
     });
-    const before = args.beforeMs;
-    const window =
-      at === 'open'
-        ? stillInShop(before)
-        : sql<boolean>`${atColumn} >= ${args.fromMs} AND ${atColumn} < ${before}`;
     let query = db
       .selectFrom('repairTickets as t')
       .select([
@@ -256,7 +264,7 @@ function ticketCount(
         sql<string>`mode() WITHIN GROUP (ORDER BY btrim(t.device_brand))`.as('label'),
       ])
       .where('t.storeId', 'in', [...args.storeIds])
-      .where(window)
+      .where(ticketsIn(at, args))
       .where(where);
     for (const condition of ticketFilter(args.filter)) query = query.where(condition);
     const rows = await query.groupBy(sql`1`).execute();
@@ -281,28 +289,37 @@ const PAYMENT_ACCOUNT_REF_PREFIX = paymentAccountRef('');
  */
 export const MOVED_MONEY = sql<boolean>`COALESCE(e.account, '') NOT IN (${sql.join([...NO_MONEY_ACCOUNTS])})`;
 
-function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKind?: CategoryKind) {
+type EntryKind = 'payment_received' | 'refund_paid' | 'cash_moved';
+
+/** Which money entries `e` of a kind a figure counts over the days. */
+export async function entriesIn(
+  db: TenantDb,
+  args: Pick<MeasureArgs, 'storeIds' | 'fromMs' | 'beforeMs' | 'readable'>,
+  kind: EntryKind,
+  subKind?: CategoryKind,
+): Promise<RawBuilder<boolean>> {
+  // Paid from, or given back to, a customer's Titipan: that money came in when it was left with
+  // the store and has not gone out, as Kas counts it (modules money/kas.ts `moneyIn`).
+  const moves = kind === 'cash_moved' ? await cashMovesReadable(db, args.readable) : MOVED_MONEY;
+  return sql<boolean>`(e.store_id IN (${sql.join([...args.storeIds])})
+    AND e.kind = ${kind}
+    AND e.voided_at IS NULL
+    AND e.created_at >= ${args.fromMs} AND e.created_at < ${args.beforeMs}
+    AND ${subKind === undefined ? sql`TRUE` : sql`e.sub_kind = ${subKind}`}
+    AND ${moves})`;
+}
+
+function entrySum(kind: EntryKind, subKind?: CategoryKind) {
   return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
     const key = keyOf(args.by, {
       store: sql.ref('e.store_id'),
       at: sql.ref('e.created_at'),
       category: sql.ref('e.category'),
     });
-    let query = db
+    const query = db
       .selectFrom('moneyEntries as e')
       .select([key.as('key'), sql<string>`COALESCE(SUM(e.amount), 0)`.as('value')])
-      .where('e.storeId', 'in', [...args.storeIds])
-      .where('e.kind', '=', kind)
-      .where('e.voidedAt', 'is', null)
-      .where('e.createdAt', '>=', String(args.fromMs))
-      .where('e.createdAt', '<', String(args.beforeMs));
-    if (subKind !== undefined) query = query.where('e.subKind', '=', subKind);
-    // Paid from, or given back to, a customer's Titipan: that money came in when it was left with
-    // the store and has not gone out, as Kas counts it (modules money/kas.ts `moneyIn`).
-    if (kind !== 'cash_moved') query = query.where(MOVED_MONEY);
-    if (kind === 'cash_moved') {
-      query = query.where(await cashMovesReadable(db, args.readable));
-    }
+      .where(await entriesIn(db, args, kind, subKind));
     const rows = await query.groupBy(sql`1`).execute();
     return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
   };
@@ -355,6 +372,16 @@ export async function openDrawers(
     : sql<boolean>`(e.store_id, COALESCE(e.drawer, e.account, ${CASH_ACCOUNT})) NOT IN (${sql.join(closed)})`;
 }
 
+/** Which movements `m` count as parts used over the days: taken for a use, or put back from one. */
+export function usesIn(
+  args: Pick<MeasureArgs, 'storeIds' | 'fromMs' | 'beforeMs'>,
+): RawBuilder<boolean> {
+  return sql<boolean>`(m.store_id IN (${sql.join([...args.storeIds])})
+    AND m.kind IN ('taken', 'put_back')
+    AND m.use_kind IS NOT NULL
+    AND m.at >= ${args.fromMs} AND m.at < ${args.beforeMs})`;
+}
+
 /** Parts taken for servisan (and any other use) less those put back, counted in pieces. */
 async function partsUsed(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
   const key = keyOf(args.by, {
@@ -365,11 +392,7 @@ async function partsUsed(db: TenantDb, args: MeasureArgs): Promise<readonly RawR
   const rows = await db
     .selectFrom('inventoryMovements as m')
     .select([key.as('key'), sql<string>`COALESCE(-SUM(m.qty), 0)`.as('value')])
-    .where('m.storeId', 'in', [...args.storeIds])
-    .where('m.kind', 'in', ['taken', 'put_back'])
-    .where('m.useKind', 'is not', null)
-    .where('m.at', '>=', String(args.fromMs))
-    .where('m.at', '<', String(args.beforeMs))
+    .where(usesIn(args))
     .where(partFilter(args.filter))
     .groupBy(sql`1`)
     // A part taken and put back within the range was not used.
@@ -571,7 +594,17 @@ async function lateWork(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
  * a bank, QRIS or EDC account holds is in the owners' book and the bank's own app. A drawer kept to some roles counts only where the person manages
  * accounts, as Kas shows it only to them.
  */
-async function cashInDrawers(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+export async function drawersRead(
+  db: TenantDb,
+  args: Pick<MeasureArgs, 'storeIds' | 'readable'>,
+): Promise<{
+  /** Every drawer, as records name it. */
+  readonly refs: readonly string[];
+  /** `<store>|<ref>` of those kept to roles the person does not manage: not counted. */
+  readonly kept: ReadonlySet<string>;
+  /** The name each configured drawer was given, by `<store>|<ref>`. */
+  readonly named: ReadonlyMap<string, string>;
+}> {
   const drawers = await db
     .selectFrom('moneyAccounts')
     .select(['id', 'storeId', 'name', 'roleIdsJson'])
@@ -590,6 +623,11 @@ async function cashInDrawers(db: TenantDb, args: MeasureArgs): Promise<readonly 
       .map((d) => `${String(d.storeId)}|${refOf(d)}`),
   );
   const refs = [CASH_ACCOUNT, ...drawers.filter((d) => refOf(d) !== CASH_ACCOUNT).map(refOf)];
+  return { refs, kept, named };
+}
+
+async function cashInDrawers(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const { refs, kept, named } = await drawersRead(db, args);
   const rows = await db
     .selectFrom('moneyLines as l')
     .select([
@@ -598,7 +636,7 @@ async function cashInDrawers(db: TenantDb, args: MeasureArgs): Promise<readonly 
       sql<string>`COALESCE(SUM(l.debit - l.credit), 0)`.as('value'),
     ])
     .where('l.storeId', 'in', [...args.storeIds])
-    .where('l.account', 'in', refs)
+    .where('l.account', 'in', [...refs])
     .where('l.at', '<', String(args.beforeMs))
     .groupBy(['l.storeId', 'l.account'])
     .execute();
@@ -728,21 +766,27 @@ async function supplierBooksAt(
   return { standing, credit };
 }
 
+/** The bills a figure counts: every one owed on, or only those due before the last day began. */
+export async function billsIn(
+  db: TenantDb,
+  args: Pick<MeasureArgs, 'storeIds' | 'beforeMs'>,
+  overdue: boolean,
+  supplierWords?: string,
+): Promise<readonly StandingBill[]> {
+  const dueBefore = args.beforeMs - DAY_MS;
+  return (await standingBills(db, args.storeIds, args.beforeMs, supplierWords)).filter(
+    (bill) => !overdue || (bill.dueOn !== null && bill.dueOn < dueBefore),
+  );
+}
+
 /**
  * What the stores owed their suppliers at the end of the last day (`standingBills`); `overdue`
  * keeps only bills whose due date had passed before that day.
  */
 function owedToSuppliers(overdue: boolean) {
   return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
-    const dueBefore = args.beforeMs - DAY_MS;
     const sums = new Map<string, number>();
-    for (const bill of await standingBills(
-      db,
-      args.storeIds,
-      args.beforeMs,
-      args.filter.supplier,
-    )) {
-      if (overdue && (bill.dueOn === null || bill.dueOn >= dueBefore)) continue;
+    for (const bill of await billsIn(db, args, overdue, args.filter.supplier)) {
       const key =
         args.by === 'store' ? bill.storeId : args.by === 'supplier' ? bill.supplierId : '';
       sums.set(key, (sums.get(key) ?? 0) + bill.owed);
@@ -813,7 +857,7 @@ const REPAIR_FILTERS = ['brand', 'model', 'technician'] as const;
 const CASH_BREAKDOWNS = ['total', 'store', 'account'] as const;
 const LATE_BREAKDOWNS = ['total', 'store', 'technician'] as const;
 /** The business's Gudangs: the stores Kiriman are paid back to. */
-async function gudangIdsOf(db: TenantDb): Promise<readonly string[]> {
+export async function gudangIdsOf(db: TenantDb): Promise<readonly string[]> {
   return (
     await db
       .selectFrom('stores')
@@ -823,27 +867,32 @@ async function gudangIdsOf(db: TenantDb): Promise<readonly string[]> {
   ).map((row) => row.id);
 }
 
-/**
- * What each store owes Gudangs before `beforeMs`: the Kiriman from them it received, at the harga
- * kirim it took them in at (never the Gudang's own cost), less the parts it sent back to them (at
- * the cost frozen as they left) and what it paid them back (Bayar ke Gudang). Voided arrivals and cancelled payments count nothing; a part that came in with no price
- * yet adds nothing until the server prices it. Each Gudang's account stands alone (as Bayar ke
- * Gudang shows it): `owed` counts only the accounts a store owes on, since a Gudang paid ahead owes
- * the store goods, not less debt to another; `ahead` counts only what stores paid ahead, as a
- * positive figure; `net` nets them, so a store that paid ahead reads below zero. Only
- * the stores in `debtors` when given, only what is owed to `gudangs`; a store that owes nothing is
- * left out.
- */
-async function owedByStore(
+/** Which Gudang accounts are read: those of `debtors` (every store's when null) with `gudangs`. */
+interface GudangAccounts {
+  readonly debtors: readonly string[] | null;
+  readonly gudangs: readonly string[];
+  readonly beforeMs: number;
+  readonly side: 'owed' | 'ahead' | 'net';
+}
+
+/** One record on a store's account with a Gudang: goods that came or went back, or money paid. */
+export interface GudangMove {
+  readonly key: string;
+  readonly kind: 'came' | 'paid' | 'back';
+  readonly at: number;
+  readonly transfer: { readonly id: string; readonly number: string } | null;
+  readonly storeId: string;
+  readonly gudangId: string;
+  /** What it adds to the debt; below zero for what lowers it. */
+  readonly amount: number;
+}
+
+/** Every record on those accounts before `beforeMs`. */
+async function gudangMoves(
   db: TenantDb,
-  args: {
-    readonly debtors: readonly string[] | null;
-    readonly gudangs: readonly string[];
-    readonly beforeMs: number;
-    readonly side: 'owed' | 'ahead' | 'net';
-  },
-): Promise<ReadonlyMap<string, number>> {
-  if (args.gudangs.length === 0 || args.debtors?.length === 0) return new Map();
+  args: Omit<GudangAccounts, 'side'>,
+): Promise<readonly GudangMove[]> {
+  if (args.gudangs.length === 0 || args.debtors?.length === 0) return [];
   let came = db
     .selectFrom('inventoryTransferArrivals as a')
     .innerJoin('inventoryTransfers as t', 't.id', 'a.transferId')
@@ -856,6 +905,10 @@ async function owedByStore(
     )
     .innerJoin('inventoryCosts as c', 'c.movementId', 'm.id')
     .select([
+      'a.id',
+      'a.at',
+      'a.transferId',
+      't.transferNumber',
       'a.storeId',
       't.storeId as gudangId',
       sql<string>`COALESCE(SUM(m.qty * c.unit_cost), 0)`.as('amount'),
@@ -863,14 +916,13 @@ async function owedByStore(
     .where('a.voidedAt', 'is', null)
     .where('a.at', '<', String(args.beforeMs))
     .where('t.storeId', 'in', [...args.gudangs])
-    .groupBy(['a.storeId', 't.storeId']);
+    .groupBy(['a.id', 'a.at', 'a.transferId', 't.transferNumber', 'a.storeId', 't.storeId']);
   let paid = db
     .selectFrom('purchasingGudangPayments')
-    .select(['storeId', 'gudangId', sql<string>`COALESCE(SUM(amount), 0)`.as('amount')])
+    .select(['id', 'createdAt', 'storeId', 'gudangId', 'amount'])
     .where('gudangId', 'in', [...args.gudangs])
     .where('voidedAt', 'is', null)
-    .where('createdAt', '<', String(args.beforeMs))
-    .groupBy(['storeId', 'gudangId']);
+    .where('createdAt', '<', String(args.beforeMs));
   // Parts a store sent back to a Gudang lower what it owes it, at the cost frozen as they left, as
   // far as the Gudang took them in: pieces settled back, lost on the way or still travelling do not.
   let back = db
@@ -885,6 +937,8 @@ async function owedByStore(
     .innerJoin('inventoryCosts as c', 'c.movementId', 'm.id')
     .select([
       't.id as transferId',
+      't.transferNumber',
+      't.sentAt',
       't.storeId',
       't.toStoreId as gudangId',
       'm.itemId',
@@ -893,7 +947,7 @@ async function owedByStore(
     ])
     .where('t.sentAt', '<', String(args.beforeMs))
     .where('t.toStoreId', 'in', [...args.gudangs])
-    .groupBy(['t.id', 't.storeId', 't.toStoreId', 'm.itemId']);
+    .groupBy(['t.id', 't.transferNumber', 't.sentAt', 't.storeId', 't.toStoreId', 'm.itemId']);
   if (args.debtors !== null) {
     came = came.where('a.storeId', 'in', [...args.debtors]);
     paid = paid.where('storeId', 'in', [...args.debtors]);
@@ -913,30 +967,85 @@ async function owedByStore(
       .execute();
     for (const row of rows) taken.set(`${row.transferId} ${row.itemId}`, Number(row.qty));
   }
-  const accounts = new Map<string, { storeId: string; owed: number }>();
-  const add = (storeId: string, gudangId: string, value: number) => {
-    const key = `${storeId} ${gudangId}`;
-    const account = accounts.get(key) ?? { storeId, owed: 0 };
-    account.owed += value;
-    accounts.set(key, account);
-  };
-  for (const row of await came.execute()) add(row.storeId, row.gudangId, Number(row.amount));
-  for (const row of await paid.execute()) add(row.storeId, row.gudangId, -Number(row.amount));
+  const moves: GudangMove[] = [
+    ...(await came.execute()).map((row) => ({
+      key: row.id,
+      kind: 'came' as const,
+      at: Number(row.at),
+      transfer: { id: row.transferId, number: row.transferNumber },
+      storeId: row.storeId,
+      gudangId: row.gudangId,
+      amount: Number(row.amount),
+    })),
+    ...(await paid.execute()).map((row) => ({
+      key: row.id,
+      kind: 'paid' as const,
+      at: Number(row.createdAt),
+      transfer: null,
+      storeId: row.storeId,
+      gudangId: row.gudangId,
+      amount: -Number(row.amount),
+    })),
+  ];
   for (const row of backRows) {
     const pieces = Number(row.pieces);
     const value = Number(row.amount);
     const credited = Math.min(pieces, taken.get(`${row.transferId} ${row.itemId}`) ?? 0);
     if (pieces <= 0 || credited <= 0) continue;
-    add(
-      row.storeId,
-      row.gudangId,
-      -(credited === pieces ? value : Math.round((value * credited) / pieces)),
-    );
+    moves.push({
+      key: `${row.transferId}:${row.itemId}`,
+      kind: 'back',
+      at: Number(row.sentAt),
+      transfer: { id: row.transferId, number: row.transferNumber },
+      storeId: row.storeId,
+      gudangId: row.gudangId,
+      amount: -(credited === pieces ? value : Math.round((value * credited) / pieces)),
+    });
   }
+  return moves;
+}
+
+/** The accounts `args.side` counts, each with its records and what they come to. */
+export async function gudangAccounts(
+  db: TenantDb,
+  { side, ...args }: GudangAccounts,
+): Promise<
+  readonly {
+    readonly storeId: string;
+    readonly owed: number;
+    readonly moves: readonly GudangMove[];
+  }[]
+> {
+  const accounts = groupBy(
+    await gudangMoves(db, args),
+    ({ storeId, gudangId }) => `${storeId} ${gudangId}`,
+  );
+  return [...accounts.values()]
+    .map((moves) => ({
+      storeId: moves[0]!.storeId,
+      owed: moves.reduce((sum, move) => sum + move.amount, 0),
+      moves,
+    }))
+    .filter(({ owed }) => side === 'net' || (side === 'owed' ? owed > 0 : owed < 0));
+}
+
+/**
+ * What each store owes Gudangs before `beforeMs`: the Kiriman from them it received, at the harga
+ * kirim it took them in at (never the Gudang's own cost), less the parts it sent back to them (at
+ * the cost frozen as they left) and what it paid them back (Bayar ke Gudang). Voided arrivals and cancelled payments count nothing; a part that came in with no price
+ * yet adds nothing until the server prices it. Each Gudang's account stands alone (as Bayar ke
+ * Gudang shows it): `owed` counts only the accounts a store owes on, since a Gudang paid ahead owes
+ * the store goods, not less debt to another; `ahead` counts only what stores paid ahead, as a
+ * positive figure; `net` nets them, so a store that paid ahead reads below zero. Only
+ * the stores in `debtors` when given, only what is owed to `gudangs`; a store that owes nothing is
+ * left out.
+ */
+async function owedByStore(
+  db: TenantDb,
+  args: GudangAccounts,
+): Promise<ReadonlyMap<string, number>> {
   const owed = new Map<string, number>();
-  for (const { storeId, owed: value } of accounts.values()) {
-    if (args.side === 'owed' && value <= 0) continue;
-    if (args.side === 'ahead' && value >= 0) continue;
+  for (const { storeId, owed: value } of await gudangAccounts(db, args)) {
     const counted = args.side === 'ahead' ? -value : value;
     owed.set(storeId, (owed.get(storeId) ?? 0) + counted);
   }
@@ -1086,10 +1195,7 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     permission: REPAIR_PERMISSION.read,
     breakdowns: REPAIR_BREAKDOWNS,
     filters: REPAIR_FILTERS,
-    run: ticketCount(
-      'returned_at',
-      sql<boolean>`t.location = 'returned' AND t.cancelled_at IS NULL`,
-    ),
+    run: ticketCount('returned_at', HANDED_BACK),
   },
   // Called off, by the customer or the store. A phone that could not be repaired is closed the same
   // way, but is not a cancellation: it has a figure of its own.

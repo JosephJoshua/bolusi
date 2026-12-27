@@ -42,8 +42,8 @@ import {
 } from 'lucide-react';
 import { DocumentGlyph, HandRow } from './hand.js';
 
-const photoLabels = (): PhotoLabels => ({
-  unavailable: t('auth.chat.photo.unavailable'),
+const photoLabels = (lost = false, said = false): PhotoLabels => ({
+  unavailable: lost && said ? '' : t(lost ? 'auth.chat.photo.lost' : 'auth.chat.photo.unavailable'),
   mismatch: t('auth.chat.photo.mismatch'),
 });
 
@@ -56,14 +56,24 @@ export function PhotoOf({
   load,
   alt,
   arriving = false,
+  lost = false,
+  lostSaid = false,
 }: {
   readonly photo: ChatAttachment;
   readonly load: ThumbnailLoader;
   readonly alt: string;
   readonly arriving?: boolean;
+  /** It never will be there: the device that sent it stopped trying. */
+  readonly lost?: boolean;
+  /** The place it is in says itself that it is lost. */
+  readonly lostSaid?: boolean;
 }): React.JSX.Element {
   return (
-    <PhotoFace state={useStaffChatPhoto(load, photo, arriving)} labels={photoLabels()} alt={alt} />
+    <PhotoFace
+      state={useStaffChatPhoto(load, photo, arriving)}
+      labels={photoLabels(lost, lostSaid)}
+      alt={alt}
+    />
   );
 }
 
@@ -74,12 +84,15 @@ const PHOTOS_SHOWN = 4;
 export function MessagePhotos({
   photos,
   arriving,
+  lost,
   load,
   onOpen,
 }: {
   readonly photos: readonly ChatAttachment[];
   /** Those the device that sent them is still uploading. */
   readonly arriving: readonly string[];
+  /** Those of them that never will be there. */
+  readonly lost: readonly string[];
   readonly load: ThumbnailLoader;
   readonly onOpen: (index: number) => void;
 }): React.JSX.Element {
@@ -109,6 +122,8 @@ export function MessagePhotos({
               load={load}
               alt={position}
               arriving={arriving.includes(photo.mediaId)}
+              lost={lost.includes(photo.mediaId)}
+              lostSaid
             />
             {more > 0 && index === shown.length - 1 ? (
               <span className="absolute inset-0 flex items-center justify-center">
@@ -406,6 +421,7 @@ export function ChatFaceMark({
 const TICK_ICON: Record<ChatTick, LucideIcon> = {
   waiting: Clock,
   uploading: Clock,
+  lost: CircleAlert,
   sent: Check,
   read: CheckCheck,
   refused: CircleAlert,
@@ -420,7 +436,11 @@ export function Tick({ tick }: { readonly tick: ChatTick }): React.JSX.Element {
       aria-hidden
       className={clsx(
         'shrink-0',
-        tick === 'read' ? 'text-primary' : tick === 'refused' ? 'text-danger' : 'text-text-muted',
+        tick === 'read'
+          ? 'text-primary'
+          : tick === 'refused' || tick === 'lost'
+            ? 'text-danger'
+            : 'text-text-muted',
       )}
     />
   );

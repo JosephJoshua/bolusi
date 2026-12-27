@@ -6,9 +6,10 @@ import type { ListTicketsInput } from './queries.js';
 
 /**
  * - `work`: the servisan to repair now, and taking the next one.
- * - `receive`: Terima HP. `handover`: Serahkan HP. `sell`: Jual barang. `closeKas`: Tutup kas.
+ * - `receive`: Terima HP. `handover`: Serahkan HP. `sell`: Jual barang. `arrived`: Barang datang.
+ * - `closeKas`: Tutup kas.
  */
-export type StartTask = 'work' | 'receive' | 'handover' | 'sell' | 'closeKas';
+export type StartTask = 'work' | 'receive' | 'handover' | 'sell' | 'arrived' | 'closeKas';
 
 /** A job that is one press: everything but the technician's own work, which shows the servisan. */
 export type StartJob = Exclude<StartTask, 'work'>;
@@ -21,6 +22,7 @@ export function startTasks({
   hasPermission,
   servisan,
   sells,
+  receivesGoods,
   countsDrawer,
 }: {
   readonly hasPermission: (permissionId: string) => boolean;
@@ -28,6 +30,8 @@ export function startTasks({
   readonly servisan: boolean;
   /** Jual is open to them. */
   readonly sells: boolean;
+  /** They count in what suppliers and other stores send. */
+  readonly receivesGoods: boolean;
   /** They count the store's drawer. */
   readonly countsDrawer: boolean;
 }): readonly StartTask[] {
@@ -37,6 +41,7 @@ export function startTasks({
     ...(may(REPAIR_PERMISSION.intake) ? (['receive'] as const) : []),
     ...(may(REPAIR_PERMISSION.handover) ? (['handover'] as const) : []),
     ...(sells ? (['sell'] as const) : []),
+    ...(receivesGoods ? (['arrived'] as const) : []),
     ...(countsDrawer ? (['closeKas'] as const) : []),
   ];
   return tasks.includes('work') || tasks.length > 1 ? tasks : [];

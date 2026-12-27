@@ -14,6 +14,7 @@ import {
   storeDayOf,
 } from '@bolusi/schemas';
 import type {
+  OverviewRecordsRes,
   TaxPayment,
   TaxSettings,
   JournalEntry,
@@ -215,8 +216,12 @@ export interface ReportRowModel {
   readonly label: string;
   /** A record's where and who ("Toko Abepura · Maria"); null on a report's rows. */
   readonly detail: string | null;
+  /** "Terlambat 3 hari": a servisan or bill past its day; null for anything else. */
+  readonly late: string | null;
   /** Whether its figures open their records: not a row grouping others ("Barang lainnya"). */
   readonly opens: boolean;
+  /** What a record's row opens, where this device's store keeps it; null for anything else. */
+  readonly record: { readonly kind: string; readonly id: string; readonly at: number } | null;
   /** One per figure column. */
   readonly cells: readonly ReportCell[];
 }
@@ -379,7 +384,12 @@ function explainedOf(table: ReportRes['tables'][number]): string | null {
 }
 
 /** Rows with no records of their own to open. */
-const NOT_OPENED: ReadonlySet<string> = new Set(['others', 'otherCustomers', 'flow.correction']);
+const NOT_OPENED: ReadonlySet<string> = new Set([
+  'others',
+  'otherCustomers',
+  'flow.opening',
+  'flow.correction',
+]);
 
 /** Reports of what stood at the end of the period, not of what happened in it. */
 const POSITION_REPORTS: ReadonlySet<ReportId> = new Set(['balance']);
@@ -548,6 +558,8 @@ function rowModel(
     key: row.key,
     label: rowLabel(table, row),
     detail: table === 'records' ? recordDetail(row) : null,
+    late: row.lateDays === undefined ? null : t('auth.reports.late', { count: row.lateDays }),
+    record: row.record === undefined ? null : { ...row.record, at: row.values[0] ?? 0 },
     opens: opens && (row.term === undefined || !NOT_OPENED.has(row.term)),
     cells: figures.map((column, index) => {
       const value = row.values[index] ?? null;
@@ -574,7 +586,10 @@ function rowModel(
                 (value < 0 ? '\u2212' : '') + formatNumber(Math.abs(value))
               : OFF_COLUMNS.has(column.id) && value !== null
                 ? differenceText(value)
-                : reportValueText(column.unit, value),
+                : // Not a moment of its own: what a drawer already held, a part to order.
+                  column.unit === 'time' && value === null
+                  ? ''
+                  : reportValueText(column.unit, value),
         change: change?.full ?? null,
         changeShort: change?.short ?? null,
         fell: change !== null && (value ?? 0) < (before ?? 0),
@@ -609,6 +624,60 @@ function unpricedNote(table: ReportRes['tables'][number]): string | null {
   });
 }
 
+/** The records behind a figure, of a report or a Beranda card: one table, newest first. */
+export type RecordsModel = Pick<ReportModel, 'tables' | 'stores' | 'cut'>;
+
+/** What a list of records adds up to, a figure per column after the time; one record is its own total. */
+export const recordsTotal = (table: ReportTableModel): readonly ReportCell[] =>
+  (table.total ?? (table.rows.length === 1 ? table.rows[0]! : null))?.cells.slice(1) ?? [];
+
+/** The records behind a Beranda figure, drawn as Laporan draws a figure's. */
+export function recordsModel(res: OverviewRecordsRes): RecordsModel {
+  return {
+    tables: [tableModel(res.table, { to: res.to, standing: false, opens: false })],
+    stores: res.stores,
+    cut: res.cut,
+  };
+}
+
+/** One table in words. `standing` is a report of one day, whose header already names it. */
+function tableModel(
+  table: ReportRes['tables'][number],
+  report: { readonly to: string; readonly standing: boolean; readonly opens: boolean },
+  note: string | null = null,
+): ReportTableModel {
+  const [label, ...figures] = table.columns.map((column) => ({
+    key: column.month ?? column.id,
+    id: column.id,
+    header:
+      column.month === undefined
+        ? t(`auth.reports.column.${column.id}`)
+        : // One year: its months read by their names alone.
+          aiMonthName(column.month).replace(/ \d{4}$/, ''),
+    unit: column.unit,
+    opens: drillable(table.id, column.id),
+  }));
+  return {
+    id: table.id,
+    title: t(`auth.reports.table.${table.id}`),
+    asOf:
+      table.snapshot && !report.standing
+        ? t('auth.reports.asOf', { day: aiDayName(report.to) })
+        : null,
+    label: label!,
+    columns: figures,
+    rows: linesOf(table).map((row) => rowModel(table.id, row, table.columns, report.opens)),
+    total:
+      table.total === null ? null : rowModel(table.id, table.total, table.columns, report.opens),
+    note,
+    apart: APART_TABLES.has(table.id),
+    lead: leadOf(table.id, figures),
+    leadNamed: LEAD_NAMED.has(table.id),
+    noteFirst: LEAD_NAMED.has(table.id) || table.id === 'hours',
+    detailHeader: table.id === 'records' ? t('auth.reports.detail') : null,
+  };
+}
+
 export function reportModel(res: ReportRes): ReportModel {
   // Neraca is what stood on one day: its header says the day, and its tables need not repeat it.
   const standing = POSITION_REPORTS.has(res.report);
@@ -630,44 +699,20 @@ export function reportModel(res: ReportRes): ReportModel {
               : reportRangeText(res.beforeFrom, res.beforeTo),
           }),
     stores: res.stores,
-    tables: res.tables.map((table) => {
-      const [label, ...figures] = table.columns.map((column) => ({
-        key: column.month ?? column.id,
-        id: column.id,
-        header:
-          column.month === undefined
-            ? t(`auth.reports.column.${column.id}`)
-            : // One year: its months read by their names alone.
-              aiMonthName(column.month).replace(/ \d{4}$/, ''),
-        unit: column.unit,
-        opens: drillable(table.id, column.id),
-      }));
-      return {
-        id: table.id,
-        title: t(`auth.reports.table.${table.id}`),
-        asOf:
-          table.snapshot && !standing ? t('auth.reports.asOf', { day: aiDayName(res.to) }) : null,
-        label: label!,
-        columns: figures,
-        rows: linesOf(table).map((row) => rowModel(table.id, row, table.columns, res.opens)),
-        total:
-          table.total === null ? null : rowModel(table.id, table.total, table.columns, res.opens),
-        note:
-          [
-            unpricedNote(table),
-            table.id === 'tax' ? taxNote(res) : null,
-            table.id === 'hours' ? busiestNote(table) : null,
-            explainedOf(table),
-          ]
-            .filter((part) => part !== null)
-            .join(' ') || null,
-        apart: APART_TABLES.has(table.id),
-        lead: leadOf(table.id, figures),
-        leadNamed: LEAD_NAMED.has(table.id),
-        noteFirst: LEAD_NAMED.has(table.id) || table.id === 'hours',
-        detailHeader: table.id === 'records' ? t('auth.reports.detail') : null,
-      };
-    }),
+    tables: res.tables.map((table) =>
+      tableModel(
+        table,
+        { to: res.to, standing, opens: res.opens },
+        [
+          unpricedNote(table),
+          table.id === 'tax' ? taxNote(res) : null,
+          table.id === 'hours' ? busiestNote(table) : null,
+          explainedOf(table),
+        ]
+          .filter((part) => part !== null)
+          .join(' ') || null,
+      ),
+    ),
     cut: res.cut === true,
     headline: headlineOf(res),
     // A month before the business has nothing to close: no bar at all.
@@ -846,12 +891,20 @@ export function openableFigures(
 }
 
 /** The store a report's file is of: the one it counts, or "Semua toko". */
-export function reportStoreText(report: ReportModel): string {
+export function reportStoreText(report: Pick<ReportModel, 'stores'>): string {
   const [only, another] = report.stores;
   return only !== undefined && another === undefined ? only.name : t('auth.overview.allStores');
 }
 
 /** What the server is asked for a figure's records. */
+/** The figure as `openableFigures` offers it: one of two counted from the same records stands for both. */
+export function offeredFigure(figure: ReportFigure): ReportFigure {
+  const { table, row, column } = figure;
+  const list = drillList(table.id, column.id);
+  const offered = openableFigures(table, row).find((one) => drillList(table.id, one.id) === list);
+  return offered === undefined ? figure : { ...figure, column: offered };
+}
+
 export function reportOpenOf(figure: ReportFigure): {
   readonly table: ReportTableId;
   readonly column: ReportColumnId;
@@ -867,7 +920,7 @@ export function reportOpenOf(figure: ReportFigure): {
 /** "Uang masuk · Toko Abepura"; the total's is the figure's name alone. */
 export function reportFigureTitle(figure: ReportFigure): string {
   // Laba rugi's lines name their figure themselves ("Modal sparepart").
-  if (figure.table.id === 'profit') return figure.row.label;
+  if (figure.table.id === 'profit' || figure.table.id === 'cashflow') return figure.row.label;
   if (figure.table.id === 'costs') return figure.total ? figure.table.title : figure.row.label;
   return figure.total ? figure.column.header : `${figure.column.header} · ${figure.row.label}`;
 }

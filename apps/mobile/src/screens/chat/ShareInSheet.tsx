@@ -3,16 +3,14 @@
  * and why, the words with it, and up to five chats. Closing it lets all of it go.
  */
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
-import { faceOf, namesOf } from '@bolusi/device/models/chat/rules';
-import { conversationsOf } from '@bolusi/device/models/chat/view';
-import { chosenTitles, forwardTargets, voiceLength } from '@bolusi/device/models/chat/words';
+import { namesOf } from '@bolusi/device/models/chat/rules';
+import { chosenTitles, voiceLength } from '@bolusi/device/models/chat/words';
 import { t } from '@bolusi/i18n';
 import { useStaffChat, useStaffChatPicker } from '@bolusi/modules/screen-kit';
 import { CHAT_BODY_MAX, CHAT_FORWARD_MAX, documentKind } from '@bolusi/schemas';
 import {
   ChatComposer,
   Icon,
-  ListRow,
   SearchField,
   Sheet,
   Text,
@@ -35,8 +33,7 @@ import {
   type ShareKeeper,
 } from '../../share-in/share-in.js';
 import { DOCUMENT_ICON } from './file.js';
-import { ChosenChats } from './forward.js';
-import { ChatFaceView } from './parts.js';
+import { ChosenChats, TargetList } from './forward.js';
 
 export interface ShareInSheetProps {
   readonly share: SharedIn;
@@ -179,7 +176,6 @@ function Choosing({
   useEffect(() => {
     progress.chosen = chosen;
   }, [chosen, progress]);
-  const conversations = conversationsOf(state);
   const pieces = ready?.pieces ?? [];
   const summary = summaryOf(pieces);
   // Nothing came through and no words were shared: there is nothing to choose a chat for.
@@ -200,6 +196,10 @@ function Choosing({
       footer={
         ready === null || nothing ? undefined : (
           <View style={styles.foot}>
+            <ChosenChats
+              titles={chosenTitles(state, names, chosen, now())}
+              testID="share-in-chosen"
+            />
             {note === null ? null : (
               <Text
                 style={[styles.note, picker.peopleMissing ? styles.problem : null]}
@@ -262,34 +262,7 @@ function Choosing({
             clearLabel={t('core.action.clearSearch')}
             testID="share-in-search"
           />
-          <ChosenChats
-            titles={chosenTitles(state, names, chosen, now())}
-            testID="share-in-chosen"
-          />
-          <View style={styles.list}>
-            {forwardTargets(state, names, picker.query, now()).map((target) => {
-              const conversation = conversations.get(target.id);
-              return (
-                <ListRow
-                  key={target.id}
-                  primaryText={target.title}
-                  secondaryText={target.about ?? undefined}
-                  leading={
-                    <ChatFaceView
-                      face={
-                        conversation === undefined
-                          ? { kind: 'store' }
-                          : faceOf(conversation, state.userId, target.title)
-                      }
-                    />
-                  }
-                  checked={chosen.has(target.id)}
-                  onPress={() => picker.toggle(target.id)}
-                  testID={`share-in-${target.id}`}
-                />
-              );
-            })}
-          </View>
+          <TargetList state={state} names={names} now={now()} picker={picker} testID="share-in" />
         </>
       )}
     </Sheet>
@@ -302,7 +275,6 @@ const styles = StyleSheet.create({
   what: { gap: space.sm, paddingBottom: space.sm },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   lineText: { ...type.body, color: color.text, flex: 1 },
-  list: { marginHorizontal: -space.lg, paddingTop: space.sm },
   foot: { gap: space.sm },
   note: { ...type.bodySm, color: color.textMuted },
   problem: { ...type.bodySm, color: color.danger },

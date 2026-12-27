@@ -32,7 +32,14 @@ import { placesAt } from './places.js';
 const SECTION_SCREEN: {
   readonly [K in PlaceKey]: Readonly<Record<PlaceSections[K], AppScreen>>;
 } = {
-  start: { work: 'start', receive: 'start', handover: 'start', sell: 'start', closeKas: 'start' },
+  start: {
+    work: 'start',
+    receive: 'start',
+    handover: 'start',
+    sell: 'start',
+    arrived: 'start',
+    closeKas: 'start',
+  },
   beranda: { attention: 'attention', summary: 'summary', ahead: 'ahead', reports: 'reports' },
   attention: {},
   sell: {

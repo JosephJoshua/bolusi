@@ -15,7 +15,12 @@ export interface ChatMediaItem {
   readonly key: string;
   readonly messageId: string;
   readonly holds:
-    | { readonly kind: 'photo'; readonly photo: ChatPhoto; readonly arriving: boolean }
+    | {
+        readonly kind: 'photo';
+        readonly photo: ChatPhoto;
+        readonly arriving: boolean;
+        readonly lost: boolean;
+      }
     | { readonly kind: 'video'; readonly video: ChatVideo }
     | { readonly kind: 'file'; readonly file: ChatDocument }
     /** The address as it was written. */
@@ -45,7 +50,14 @@ function heldBy(message: ChatMessage, tab: ChatMediaTab): ChatMediaItem['holds']
   return message.media.flatMap((item): ChatMediaItem['holds'][] => {
     if (tab === 'file') return item.kind === 'file' ? [{ kind: 'file', file: item }] : [];
     if (item.kind === 'image') {
-      return [{ kind: 'photo', photo: item, arriving: message.arriving.includes(item.mediaId) }];
+      return [
+        {
+          kind: 'photo',
+          photo: item,
+          arriving: message.arriving.includes(item.mediaId),
+          lost: message.lost.includes(item.mediaId),
+        },
+      ];
     }
     return item.kind === 'video' ? [{ kind: 'video', video: item }] : [];
   });

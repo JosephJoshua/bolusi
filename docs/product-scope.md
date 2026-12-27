@@ -1756,6 +1756,10 @@ Agreed with the owner on 2026-12-16.
 Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, all counted on the
 server from what the stores already record, never kept on a device.
 
+- Every number opens the records behind it (Joseph 2026-12-27, "tap any number to see its records"):
+  Beranda's figures, and in Laporan also each store's income and profit and every line of Uang masuk &
+  keluar. Totals of what stood on a day (Neraca, neraca saldo), tax, stock value and percentages open
+  nothing: no list of records adds up to them.
 - Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
   and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts on bills and sales, voids, emptied carts, cancelled sales, returns, Kas
   differences, stock corrections per person); Stok (value, slow movers, losses, and Kartu stok: opening, in, out, count difference and
@@ -2024,6 +2028,20 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
 - Whoever may edit staff can press "Mulai ulang" there (owner, 2026-12-23: "get this up again for
   new employees"): the marks go in every store they work in, and Latihan is offered again at that person's next sign-in.
 
+## Barang datang on Mulai (2026-12-27)
+
+Agreed with the owner: staff take goods in from the start page, and he hears when something about
+them is missing.
+
+- **Barang datang** stands on Mulai for whoever may receive goods. It lists what the store waits
+  for, supplier orders and Kiriman from other stores together, the overdue first; a tap counts that
+  delivery in on the screen it always had, and the list comes back for the next box.
+- Goods nobody ordered: whoever buys writes the order there; anyone else is told to ask the owner
+  for one, so nothing enters stock without a record of where it came from.
+- **Goods without a buy price or a bill** stand in Perlu dicek for whoever keeps the suppliers'
+  bills, one row per order, until both are in or the goods went back. A missing price shows only to
+  someone who may read buy prices. Receiving is never held up by it.
+
 ## WhatsApp that sends itself (2026-12-22)
 
 Agreed with the owner as a trial in one store. The server sends; the partner is Dualhook for this
@@ -2107,6 +2125,8 @@ Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
   text of an edited one. It is only read there, never answered. The main owner
   reads all of them; a store's owner reads that store's chat and every chat one of
   its people is or was in (`platform.chat_read_all`, owners only, no role switch).
+  They search its words there, in deleted messages and earlier texts too, and "Pesan dihapus"
+  lists only the deleted ones (2026-12-27).
   Staff screens do not say that owners can read their chats (Joseph 2026-12-17).
 - **Nothing is lost:** a message can be edited for 15 minutes and deleted by its
   author. An edit shows "Diedit" and keeps every earlier text; a delete shows
@@ -2207,7 +2227,18 @@ emptied after asking.
 takes its words, files, place and card from the original, so nobody can put words in it; it is marked
 "Diteruskan", never says whose it was and cannot be edited. Only someone who may read the original now can send it
 on, not once it is deleted, and what was sent on before stays. A card still needs the sender's own
-permission to read the record. Answers, names, tasks and announcements do not go along.
+permission to read the record. Answers, names, tasks and announcements do not go along. A colleague
+never chatted with is listed under the chats ("Belum pernah chat"), here and when something is shared
+into Bolusi; their one-to-one chat opens with what is sent (2026-12-27).
+
+A message that waits to be sent can be changed however long it waits, and goes out once, with its
+last words and no "Diedit": nobody read the first ones. If it was on its way at that moment, it
+becomes an ordinary edit. A voice note, a message sent on and a refused message are not changed.
+
+When a photo, video, voice note or document will never reach the server (refused there, or spoiled
+on the device), its message says "Foto gagal dikirim." to everyone who reads it, and tells its writer
+to send it again as a new message. The device that took the file reports it, and the mark goes if
+the file arrives after all (2026-12-27).
 
 Anyone in a chat can pin a message for everyone there ("Sematkan") or take it off. A chat keeps 3,
 and one more takes the place of the oldest. The chat says who pinned; a deleted message leaves.

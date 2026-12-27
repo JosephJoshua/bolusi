@@ -2080,6 +2080,7 @@ test('a figure opens the records it counts, newest first, as the person may read
         technicians: 'none',
         owed: 'age.upTo30',
         profit: 'parts',
+        cashflow: 'flow.customers',
       };
       const where = shown.get(table);
       for (const row of ['', named[table as keyof typeof named] ?? storeA]) {
@@ -3636,6 +3637,27 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
   );
 });
 
+/** Every line of an Arus kas shown, and what was left, opens records that add up to it. */
+async function expectFlowsOpen(
+  report: (body: Record<string, unknown>) => Promise<{ status: number; body: ReportRes }>,
+  asked: Record<string, unknown>,
+): Promise<void> {
+  const [flows] = (await report(asked)).body.tables;
+  const lines = flows!.rows.filter(
+    (row) => row.term !== 'flow.opening' && row.term !== 'flow.correction',
+  );
+  for (const row of [...lines, flows!.total!]) {
+    const key = row === flows!.total ? '' : row.key;
+    const opened = await report({
+      ...asked,
+      open: { table: 'cashflow', column: 'amount', row: key },
+    });
+    expect(opened.status, key).toBe(200);
+    const sum = opened.body.tables[0]!.rows.reduce((all, one) => all + (one.values[1] ?? 0), 0);
+    expect(sum, key || 'left').toBe(row.values[0]);
+  }
+}
+
 test('Arus kas starts from the money there was, puts each record to its flow, and ends with what was left', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, report } = await setup();
@@ -3695,6 +3717,11 @@ test('Arus kas starts from the money there was, puts each record to its flow, an
     ['flow.suppliers', -70_000, 0],
   ]);
   expect(flows!.total).toMatchObject({ term: 'flow.closing', values: [300_000] });
+  await expectFlowsOpen((body) => report(p.ownerUserId, body), {
+    report: 'cashflow',
+    from: '2026-11-01',
+    to: '2026-11-30',
+  });
 });
 
 test('Tutup bulan keeps a month as it was closed, and the first open month shows what changed since', async () => {
@@ -4438,6 +4465,10 @@ test('Neraca and Arus kas stand beside the closed month as it closed', async () 
   expect(flows.rows.find((row) => row.term === 'flow.customers')!.before).toEqual([300_000]);
   const assets = (await report(p.ownerUserId, { report: 'balance', ...asked })).body.tables[0]!;
   expect(assets.total!.before).toEqual([300_000]);
+  // A closed month's lines open what they closed with, and what was left what it comes to.
+  for (const days of [asked, { ...asked, from: '2026-10-01', to: '2026-10-31' }]) {
+    await expectFlowsOpen((body) => report(p.ownerUserId, body), { report: 'cashflow', ...days });
+  }
 });
 
 test('a total stands beside everything the period before counted, gone from this one or not', async () => {
@@ -4736,6 +4767,8 @@ test('money a store paid its own Gudang is Ambilan pemilik once both are read to
   expect(all['flow.ownerOut']).toBe(-400_000);
   expect(all['flow.gudang'] ?? 0).toBe(0);
   expect((await flows({ ...asked, storeId: storeA }))['flow.gudang']).toBe(-400_000);
+  await expectFlowsOpen((body) => report(p.ownerUserId, body), asked);
+  await expectFlowsOpen((body) => report(p.ownerUserId, body), { ...asked, storeId: storeA });
 });
 
 test('cash that never reached the owner is a kasbon or a cost in Arus kas, not Ambilan pemilik', async () => {
@@ -4781,6 +4814,13 @@ test('cash that never reached the owner is a kasbon or a cost in Arus kas, not A
   expect(amountOf('flow.ownerOut').before).toEqual([-300_000]);
   expect(amountOf('flow.advances').values).toEqual([-300_000]);
   expect(later!.total!.values).toEqual([500_000]);
+  for (const month of ['2026-11-01', '2026-12-01']) {
+    await expectFlowsOpen((body) => report(p.ownerUserId, body), {
+      report: 'cashflow',
+      from: month,
+      to: month.replace(/01$/, '30'),
+    });
+  }
 });
 
 test('Kartu stok starts a part at its first count, and depreciation is dated in its own month', async () => {
@@ -4912,6 +4952,22 @@ test('Untung rugi lists store costs by category beside the month before, adding 
     [true, null],
     [false, -40_000],
   ]);
+  // Arus kas says the same: pay left the drawer inside Biaya toko, and its own line is refused.
+  const flow = (userId: string, row: string) =>
+    report(userId, {
+      report: 'cashflow',
+      ...november,
+      open: { table: 'cashflow', column: 'amount', row },
+    });
+  const flows = (await report(reader, { report: 'cashflow', ...november })).body.tables[0]!;
+  expect(flows.rows.find((row) => row.key === 'flow.costs')!.values).toEqual([-3_290_000]);
+  expect(
+    (await flow(reader, 'flow.costs')).body.tables[0]!.rows.map((row) => row.values[1]),
+  ).toEqual([null, -40_000, -250_000, -1_000_000]);
+  expect((await flow(reader, 'flow.salaries')).status).toBe(403);
+  expect(
+    (await flow(p.ownerUserId, 'flow.salaries')).body.tables[0]!.rows.map((row) => row.values[1]),
+  ).toEqual([-2_000_000]);
 });
 
 test('Untung per bulan sets each month as Laba rugi shows it, late records in the first open one', async () => {

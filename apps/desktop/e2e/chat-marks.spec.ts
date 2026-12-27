@@ -153,10 +153,13 @@ for (const [width, height] of [
     await nota.getByTestId('desktop.chat.more').click();
     await page.getByRole('menuitem', { name: 'Teruskan' }).click();
     await page.getByTestId('desktop.chat.forward.submit').click();
-    await expect(page.getByRole('dialog')).toContainText('Pilih minimal satu chat.');
+    await expect(page.getByRole('dialog')).toContainText('Pilih minimal satu tujuan.');
     const targets = page.getByRole('dialog').getByRole('checkbox');
     await targets.filter({ hasText: 'Ani Wijayanti' }).click();
     await targets.filter({ hasText: 'Joseph' }).click();
+    // A colleague never chatted with is listed under the chats.
+    await expect(page.getByRole('dialog')).toContainText('Belum pernah chat');
+    await targets.filter({ hasText: 'Fitri' }).click();
     await check(page, `forward-${size}`);
     await page.getByTestId('desktop.chat.forward.submit').click();
     await expect(page.getByText('Pesan diteruskan.')).toBeVisible();

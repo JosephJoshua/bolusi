@@ -47,6 +47,7 @@ import {
   SummaryReq,
   SummaryOpenReq,
   type SummaryRes,
+  OverviewRecordsReq,
   OverviewReq,
   MonthCloseReq,
   TaxSettingsReq,
@@ -77,7 +78,14 @@ import type { z } from 'zod';
 
 import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
-import { answerAs, askPerson, keeperOf, scopeOf, type AskingScope } from '../ai/asking.js';
+import {
+  answerAs,
+  askPerson,
+  keeperOf,
+  scopeOf,
+  withRoles,
+  type AskingScope,
+} from '../ai/asking.js';
 import {
   askedBytes,
   dropAsked,
@@ -101,6 +109,7 @@ import {
 } from '../ai/memories.js';
 import { mayCount, runMeasure } from '../ai/catalog.js';
 import { chartQuery } from '../ai/charts.js';
+import { overviewRecords } from '../ai/overview-records.js';
 import { overviewCards } from '../ai/overview.js';
 import { closeMonth, reopenMonth, runReport } from '../reports/reports.js';
 import {
@@ -705,6 +714,22 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
+      // The records one Beranda figure counts (ai/overview-records.ts), for the same days and stores.
+      .post('/overview/records', zJson(OverviewRecordsReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
+            const now = deps.now();
+            return c.json(
+              await overviewRecords(db, c.req.valid('json'), await withRoles(db, scope), {
+                today: storeDayOf(now),
+                now,
+                deviceStoreId: requireDevice(c).storeId,
+              }),
+            );
+          }),
+        ),
+      )
       // Laporan (reports/reports.ts): a fixed report for a period beside the one before, counted
       // now as the person, in the stores where they may open Beranda; each column read only where
       // they hold its own permission. The bookkeeping ones also open for whoever reads a store's books
@@ -728,6 +753,7 @@ export function createAiRouter(deps: ServerDeps) {
                 now,
                 storeDayOf(now),
                 asBooks ? await scope.readable(PLATFORM_PERMISSION.readBooks) : [],
+                requireDevice(c).storeId,
               ),
             );
           }),

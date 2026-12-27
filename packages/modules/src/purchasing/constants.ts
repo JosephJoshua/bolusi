@@ -294,3 +294,21 @@ export function buysParts(
 ): boolean {
   return purchasing?.hasPermission(PURCHASING_PERMISSION.buy) === true;
 }
+
+/** Who counts in what arrives, from suppliers and from other stores alike ("Barang datang"). */
+export function receivesGoods(
+  inventory: { hasPermission(permissionId: string): boolean } | undefined,
+  purchasing: { hasPermission(permissionId: string): boolean } | undefined,
+): boolean {
+  return (
+    opensPurchasing(inventory, purchasing) &&
+    inventory?.hasPermission(INVENTORY_PERMISSION.receive) === true
+  );
+}
+
+export const SUPPLIER_RECORD_KIND = 'purchasing.supplier' as const;
+
+export const ORDER_RECORD_KIND = 'purchasing.order' as const;
+
+/** A supplier's bill: opened on its page in Belanja. */
+export const BILL_RECORD_KIND = 'purchasing.bill' as const;

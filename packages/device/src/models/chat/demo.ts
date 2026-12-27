@@ -2,6 +2,7 @@
 // people, and a group, holding every kind of line a conversation can show (an answer, an edited
 // and a deleted message, a waiting and a refused one, lines the app wrote). Nothing here talks to
 // a server: what is done on screen joins the outbox and stays waiting.
+import { normalizeText } from '@bolusi/core';
 import {
   directConversationId,
   storeConversationId,
@@ -36,7 +37,7 @@ import {
   type ChatState,
 } from './state.js';
 import { heldFinds } from './search.js';
-import { conversationsOf } from './view.js';
+import { conversationsOf, opensOf } from './view.js';
 
 const id = (n: number): string => `018f0000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
@@ -231,6 +232,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       body,
       media: [],
       arriving: [],
+      lost: [],
       card: null,
       location: null,
       event: null,
@@ -263,6 +265,18 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   say(DEMO_CHAT_LEFT, DEMO_CHAT_ME, 54 * HOUR, '', {
     media: [demoChatPhoto(7)],
     arriving: [demoChatPhoto(7).mediaId],
+    lost: [],
+  });
+  // Two whose photo will never come: Gita's, and one of the person's own.
+  say(DEMO_CHAT_LEFT, GITA, 57 * HOUR, 'Ini foto lemarinya.', {
+    media: [demoChatPhoto(8)],
+    arriving: [demoChatPhoto(8).mediaId],
+    lost: [demoChatPhoto(8).mediaId],
+  });
+  say(DEMO_CHAT_LEFT, DEMO_CHAT_ME, 55 * HOUR, '', {
+    media: [demoChatPhoto(9)],
+    arriving: [demoChatPhoto(9).mediaId],
+    lost: [demoChatPhoto(9).mediaId],
   });
   say(DEMO_CHAT_GROUP, CITRA, 50 * HOUR, '', { event: { event: 'created' } });
   say(DEMO_CHAT_GROUP, CITRA, 50 * HOUR, '', {
@@ -611,6 +625,7 @@ export function demoOverseen(now: number): {
     body,
     media: [],
     arriving: [],
+    lost: [],
     card: null,
     location: null,
     event: null,
@@ -674,6 +689,18 @@ export function createDemoChatController(
     state = to;
     for (const listener of listeners) listener();
   };
+  /** A conversation as an owner reads it, oldest first. */
+  const overseen = (conversationId: string): readonly ChatOverseenMessage[] => {
+    const apart = demoOverseen(now());
+    return conversationId === apart.conversation.id
+      ? apart.messages
+      : (state.messages.get(conversationId) ?? []).map((message) => ({
+          ...message,
+          // What a deleted message said stays with the server; the demo stands in for it.
+          body: message.deletedAt === null ? message.body : 'Uang kas saya pinjam dulu, ya.',
+          versions: [],
+        }));
+  };
   return {
     fetched: () => true,
     state: () => state,
@@ -715,6 +742,7 @@ export function createDemoChatController(
     },
     send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
       const messageId = more.messageId ?? next();
+      set(opensOf(state, [conversationId], next).reduce(take, state));
       set(
         take(state, {
           changeId: next(),
@@ -736,7 +764,9 @@ export function createDemoChatController(
     },
     forward(messageIds, conversationIds) {
       const changes = forwardsOf(state, messageIds, conversationIds, next, now());
-      if (changes.length > 0) set(changes.reduce(take, state));
+      if (changes.length > 0) {
+        set([...opensOf(state, conversationIds, next), ...changes].reduce(take, state));
+      }
       return changes.map((change) => change.messageId);
     },
     pin: (messageId, pinned) =>
@@ -889,21 +919,29 @@ export function createDemoChatController(
         },
       });
     },
-    overseeHistory: (conversationId) => {
-      const apart = demoOverseen(now());
-      const messages =
-        conversationId === apart.conversation.id
-          ? apart.messages
-          : (state.messages.get(conversationId) ?? []).map((message) => ({
-              ...message,
-              // What a deleted message said stays with the server; the demo stands in for it.
-              body: message.deletedAt === null ? message.body : 'Uang kas saya pinjam dulu, ya.',
-              versions: [],
-            }));
-      return Promise.resolve({
+    overseeHistory: (conversationId) =>
+      Promise.resolve({
         ok: true,
-        value: { messages: [...messages].reverse(), hasMore: false },
-      });
+        value: { messages: [...overseen(conversationId)].reverse(), hasMore: false },
+      }),
+    overseeSearch: ({ text = '', deleted = false }) => {
+      const words = normalizeText(text)
+        .split(' ')
+        .filter((word) => word !== '');
+      const says = (message: ChatOverseenMessage, word: string): boolean =>
+        [message.body, ...message.versions.map((version) => version.body)].some((body) =>
+          normalizeText(body).includes(word),
+        );
+      const messages = [demoOverseen(now()).conversation.id, ...state.conversations.keys()]
+        .flatMap(overseen)
+        .filter(
+          (message) =>
+            message.event === null &&
+            (!deleted || message.deletedAt !== null) &&
+            words.every((word) => says(message, word)),
+        )
+        .sort((a, b) => b.sentAt - a.sentAt);
+      return Promise.resolve({ ok: true, value: { messages, hasMore: false } });
     },
   };
 }

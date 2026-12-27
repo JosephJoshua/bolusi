@@ -3,6 +3,7 @@
 // app wrote itself reads, and how a moment is told (a time today, "Kemarin", else the date).
 import { formatDate, formatDayTimeInText, formatNumber, formatTime, t } from '@bolusi/i18n';
 import {
+  directConversationId,
   storeDayBounds,
   storeDayOf,
   type ChatCard,
@@ -19,14 +20,18 @@ import { aiDayName } from '../ai-limits/model.js';
 import { linkParts } from './links.js';
 import { mentionParts, type ChatBodyPart, type ChatMentionPerson } from './mentions.js';
 import {
+  faceOf,
   forwardGone,
   lineAcks,
   memberRows,
   messageReaders,
   peerAbout,
   peerGone,
+  personFace,
+  pickPeople,
   titleMatches,
   writerName,
+  type ChatFace,
   type ChatLineAction,
 } from './rules.js';
 import { stagedIn, unsentWords, type ChatState } from './state.js';
@@ -34,7 +39,14 @@ import { taskMark, type ChatTaskMark } from './tasks.js';
 import { drawnText } from './text.js';
 
 export { drawnText };
-import { inboxOf, pinsOf, timelineOf, type ChatLine, type ChatTick } from './view.js';
+import {
+  conversationsOf,
+  inboxOf,
+  pinsOf,
+  timelineOf,
+  type ChatLine,
+  type ChatTick,
+} from './view.js';
 
 /** The names the words are made of, from the device's own directory. */
 export interface ChatNames {
@@ -137,6 +149,7 @@ function lineTime(line: ChatLine, now: number): string {
 
 /** How far one of the person's own messages got, in words: what is still being sent is named. */
 export function tickLabel(tick: ChatTick, line: ChatLine): string {
+  if (tick === 'lost') return t('auth.chat.lost.other', { what: lostWhat(line) });
   return t(`auth.chat.tick.${tick}`, {
     what: saidOf(
       '',
@@ -149,6 +162,28 @@ export function tickLabel(tick: ChatTick, line: ChatLine): string {
     ),
   });
 }
+
+/**
+ * What of a message will never be there, in words; null when nothing is lost. Its writer is told
+ * what to do about it, unless the chat takes no new message (`closed`).
+ */
+function lostText(line: ChatLine, closed: boolean): string | null {
+  if (line.lost.length === 0) return null;
+  return t(line.mine && !closed ? 'auth.chat.lost.mine' : 'auth.chat.lost.other', {
+    what: lostWhat(line),
+  });
+}
+
+const lostWhat = (line: ChatLine): string =>
+  saidOf(
+    '',
+    line.media.filter((photo) => line.lost.includes(photo.mediaId)).length,
+    line.voice !== null,
+    line.video !== null,
+    line.file === null ? null : t('auth.chat.file.name'),
+    null,
+    false,
+  );
 
 /** What sending a refused message again is called: without its answer when that is what failed. */
 export function retryLabel(line: ChatLine): string {
@@ -371,6 +406,8 @@ export type ChatEntry =
       readonly tickLabel: string | null;
       /** Why the server did not take it, in words. */
       readonly refusal: string | null;
+      /** "Foto gagal dikirim.": what of it will never be there; null when nothing is lost. */
+      readonly lost: string | null;
     };
 
 export interface ChatAnnouncement {
@@ -479,34 +516,56 @@ export function pinEntries(
   }));
 }
 
-/**
- * The conversations a message can be sent on to, as rows in the list's own order: every one the
- * person can still write in whose name has what was typed.
- */
+/** Where a message can be sent on to. */
+export interface ChatTarget {
+  /** The conversation; for a colleague never chatted with, the one that starts with the message. */
+  readonly id: string;
+  readonly title: string;
+  readonly about: string | null;
+  readonly face: ChatFace;
+}
+
+export interface ChatTargets {
+  /** Every chat the person can still write in, in the list's own order. */
+  readonly chats: readonly ChatTarget[];
+  /** The colleagues they have no chat with yet, by name. */
+  readonly people: readonly ChatTarget[];
+}
+
+/** The chats and colleagues a message can be sent on to whose name has what was typed. */
 export function forwardTargets(
   state: ChatState,
   names: ChatNames,
   query: string,
   now: number,
-): readonly ChatInboxEntry[] {
-  const closed = new Set(
-    [...state.conversations.values()].filter((one) => peerGone(state, one)).map(({ id }) => id),
-  );
-  return inboxEntries(state, names, now).filter(
-    (entry) =>
-      !closed.has(entry.id) &&
-      titleMatches(entry.about === null ? entry.title : `${entry.title} ${entry.about}`, query),
-  );
+): ChatTargets {
+  const conversations = conversationsOf(state);
+  const chats = inboxEntries(state, names, now).flatMap(({ id, title, about }) => {
+    const conversation = conversations.get(id);
+    return conversation === undefined ||
+      peerGone(state, conversation) ||
+      !titleMatches(about === null ? title : `${title} ${about}`, query)
+      ? []
+      : [{ id, title, about, face: faceOf(conversation, state.userId, title) }];
+  });
+  const people = pickPeople(state, query).flatMap(({ userId, name, stores, about }) => {
+    const id = directConversationId(state.userId, userId);
+    return conversations.has(id)
+      ? []
+      : [{ id, title: name, about: about ?? (stores || null), face: personFace(userId, name) }];
+  });
+  return { chats, people };
 }
 
-/** The titles of the chats chosen to send to, also of those a search has out of sight. */
+/** The names of the chats and colleagues chosen to send to, also of those a search has out of sight. */
 export function chosenTitles(
   state: ChatState,
   names: ChatNames,
   chosen: ReadonlySet<string>,
   now: number,
 ): string {
-  return forwardTargets(state, names, '', now)
+  const { chats, people } = forwardTargets(state, names, '', now);
+  return [...chats, ...people]
     .filter((target) => chosen.has(target.id))
     .map((target) => target.title)
     .join(', ');
@@ -580,6 +639,7 @@ export function conversationEntries(
 ): readonly ChatEntry[] {
   const conversation = state.conversations.get(conversationId);
   const named = conversation !== undefined && conversation.kind !== 'direct';
+  const closed = conversation !== undefined && peerGone(state, conversation);
   const writer = writerName(state);
   const entries: ChatEntry[] = [];
   let day = '';
@@ -680,6 +740,7 @@ export function conversationEntries(
           : forwardGone(line)
             ? t('auth.chat.refused.forwardGone')
             : refusalText(line.refused),
+      lost: lostText(line, closed),
     });
     previous = line;
   }

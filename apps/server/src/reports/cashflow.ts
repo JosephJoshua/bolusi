@@ -32,6 +32,8 @@ const FLOWS = [
 ] as const satisfies readonly ReportTerm[];
 type Flow = (typeof FLOWS)[number];
 
+export const isFlow = (term: string): boolean => (FLOWS as readonly string[]).includes(term);
+
 /** The flow a record's money went to, by the ledger account on its other side. */
 const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
   [SYSTEM_ACCOUNT.receivable]: 'flow.customers',
@@ -88,26 +90,32 @@ export interface DayFlow {
   readonly known: boolean;
 }
 
-/** Every flow of the stores' money over the days, by store day. */
-export async function dayFlows(
+/** The flow of a record by the account on its other side: `other` when none is named. */
+const flowOf = (other: string | null): Flow =>
+  (other === null ? undefined : FLOW_OF_ACCOUNT[other]) ?? 'flow.other';
+
+/** Every record that moved the stores' money over the days (`m`), with its other side (`c`). */
+const moneyRecords = (
   db: TenantDb,
   ids: readonly string[],
   period: Pick<Period, 'fromMs' | 'beforeMs'>,
-): Promise<DayFlow[]> {
-  const rows = await db
+) =>
+  db
     .with('m', (q) =>
       q
         .selectFrom(ledgerLines(db))
         .select([
           'entryId',
           sql<string>`SUM(debit - credit)`.as('amount'),
-          dayOf(sql`MIN(at)`).as('day'),
+          sql<string>`MIN(at)`.as('at'),
+          sql<string>`MIN(store_id::text)`.as('storeId'),
         ])
         .where('storeId', 'in', [...ids])
         .where(isMoney)
         .where('at', '>=', String(period.fromMs))
         .where('at', '<', String(period.beforeMs))
         .groupBy('entryId')
+        // A move between the stores' own drawers and accounts nets to nothing: no flow.
         .having(sql<boolean>`SUM(debit - credit) <> 0`),
     )
     .with('c', (q) =>
@@ -117,11 +125,19 @@ export async function dayFlows(
         .where(sql<boolean>`NOT ${isMoney}`)
         .where('entryId', 'in', (sub) => sub.selectFrom('m').select('entryId'))
         .groupBy('entryId'),
-    )
+    );
+
+/** Every flow of the stores' money over the days, by store day. */
+export async function dayFlows(
+  db: TenantDb,
+  ids: readonly string[],
+  period: Pick<Period, 'fromMs' | 'beforeMs'>,
+): Promise<DayFlow[]> {
+  const rows = await moneyRecords(db, ids, period)
     .selectFrom('m')
     .leftJoin('c', 'c.entryId', 'm.entryId')
     .select([
-      'm.day',
+      dayOf(sql.ref('m.at')).as('day'),
       'c.other',
       sql<boolean>`EXISTS (SELECT 1 FROM money_recurring_settled s WHERE s.entry_id = m.entry_id)
         OR EXISTS (SELECT 1 FROM money_entries e WHERE e.id = m.entry_id AND e.cost_months > 1)
@@ -136,14 +152,13 @@ export async function dayFlows(
             AND (s.to_store_id IS NULL OR s.to_store_id <> ALL(${[...ids]}::uuid[])))`.as('known'),
       sql<string>`SUM(m.amount)`.as('amount'),
     ])
-    .groupBy(['m.day', 'c.other', sql`3`])
+    .groupBy([sql`1`, 'c.other', sql`3`])
     .execute();
   return rows.map((row) => ({
     day: row.day,
-    // A move between the stores' own drawers and accounts nets to nothing, so it is no row here.
     // Money that changed with no other side named still flowed: it counts as other, so what was
     // left is always the money Neraca holds.
-    flow: (row.other === null ? undefined : FLOW_OF_ACCOUNT[row.other]) ?? 'flow.other',
+    flow: flowOf(row.other),
     amount: Number(row.amount),
     known: row.known,
   }));
@@ -175,11 +190,22 @@ async function neverReachedOwner(
   db: TenantDb,
   ids: readonly string[],
   period: Period,
-): Promise<{ readonly flow: Flow; readonly amount: number }[]> {
+): Promise<
+  {
+    readonly entryId: string;
+    readonly storeId: string;
+    readonly at: number;
+    readonly flow: Flow;
+    readonly amount: number;
+  }[]
+> {
   const owner = SYSTEM_ACCOUNT.ownerDraw;
   const rows = await db
     .selectFrom(ledgerLines(db))
     .select([
+      'entryId',
+      sql<string>`MIN(store_id::text)`.as('storeId'),
+      sql<string>`MIN(at)`.as('at'),
       sql<string>`SUM(credit - debit) FILTER (WHERE account = ${owner})`.as('amount'),
       sql<string>`MIN(account) FILTER (WHERE account <> ${owner})`.as('other'),
     ])
@@ -190,9 +216,49 @@ async function neverReachedOwner(
     .having(sql<boolean>`BOOL_OR(account = ${owner}) AND NOT BOOL_OR${isMoney}`)
     .execute();
   return rows.map((row) => ({
-    flow: FLOW_OF_ACCOUNT[row.other] ?? 'flow.other',
+    entryId: row.entryId,
+    storeId: row.storeId,
+    at: Number(row.at),
+    flow: flowOf(row.other),
     amount: Number(row.amount),
   }));
+}
+
+/** One record of the stores' money in a flow: money in above zero, out below. */
+export interface FlowRecord {
+  readonly entryId: string;
+  readonly storeId: string;
+  readonly at: number;
+  readonly flow: Flow;
+  readonly amount: number;
+}
+
+/** The records `flowsIn` adds up, each in the flow it is counted in. */
+export async function flowRecords(
+  db: TenantDb,
+  ids: readonly string[],
+  period: Period,
+): Promise<FlowRecord[]> {
+  const rows = await moneyRecords(db, ids, period)
+    .selectFrom('m')
+    .leftJoin('c', 'c.entryId', 'm.entryId')
+    .leftJoin('purchasingGudangPayments as p', (join) =>
+      join.onRef('p.id', '=', 'm.entryId').on('p.gudangId', 'in', [...ids]),
+    )
+    .select(['m.entryId', 'm.storeId', 'm.at', 'm.amount', 'c.other', 'p.id as within'])
+    .execute();
+  const moved = rows.map((row) => ({
+    entryId: row.entryId,
+    storeId: row.storeId,
+    at: Number(row.at),
+    flow: row.within === null ? flowOf(row.other) : ('flow.ownerOut' as const),
+    amount: Number(row.amount),
+  }));
+  const settled = (await neverReachedOwner(db, ids, period)).flatMap((one) => [
+    { ...one, flow: 'flow.ownerOut' as const },
+    { ...one, amount: -one.amount },
+  ]);
+  return [...moved, ...settled];
 }
 
 async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {

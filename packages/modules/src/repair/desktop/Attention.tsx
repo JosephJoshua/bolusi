@@ -382,6 +382,8 @@ export function AttentionPage({
       setDeciding(item.request);
     // A customer's bon is followed up on their page.
     else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
+    // The order takes the price and the bill.
+    else if (item.section === 'incomplete') onOpenOrder?.(item.delivery.id);
     // A THR is paid on the person's page in Gaji.
     else if (item.section === 'thr') onOpenPay?.(item.thr.userId);
     // A claim is sent from Belanja's "Siap diklaim"; a return is chased there.

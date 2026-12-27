@@ -1746,6 +1746,12 @@
       "dueToday": "Due today",
       "overLimit": "Above the bon limit of {limit}"
     },
+    "incomplete": {
+      "title": "Goods already here",
+      "both": "No buy price or bill yet",
+      "price": "No buy price yet",
+      "bill": "No bill yet"
+    },
     "recurring": {
       "title": "Regular costs to record"
     },
@@ -2257,6 +2263,9 @@
     "ready": "{count} ready",
     "sell": "Sell items",
     "sellHint": "Cases and chargers",
+    "arrived": "Goods arrived",
+    "arrivedHint": "From a supplier or another store",
+    "expected": "{count} expected",
     "closeKas": "Close the cash drawer",
     "closeKasHint": "Count the drawer",
     "counted": "Done at {time}",

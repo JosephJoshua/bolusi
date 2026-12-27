@@ -26,6 +26,7 @@ import {
   pinEntries,
   presenceText,
   readerNames,
+  chosenTitles,
 } from './words.js';
 
 const id = (n: number): string => `018f0000-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -51,6 +52,7 @@ const message = (
   body: `pesan ${String(seq)}`,
   media: [],
   arriving: [],
+  lost: [],
   card: null,
   location: null,
   event: null,
@@ -252,6 +254,17 @@ test('a sent photo is named as still being sent until its file is with the serve
     'uploading',
   ]);
   expect(shown(sent)).toEqual(['Dibaca', 'read']);
+  // The phone that took it stopped trying: its writer is told what to do, a reader only that.
+  const lost = { ...sent, arriving: [photo.mediaId], lost: [photo.mediaId] };
+  expect(shown(lost)).toEqual(['Foto gagal dikirim.', 'lost']);
+  const saidLost = (one: ChatMessage) => {
+    const state = stateOf([one]);
+    const [entry] = conversationEntries(state, LATE, namesOf(state), NOON).slice(-1);
+    return entry?.kind === 'message' ? entry.lost : undefined;
+  };
+  expect(saidLost(lost)).toBe('Foto gagal dikirim. Kirim lagi sebagai pesan baru.');
+  expect(saidLost({ ...lost, authorId: ANI })).toBe('Foto gagal dikirim.');
+  expect(saidLost(sent)).toBeNull();
 });
 
 test('a one-to-one chat with a closed account is known, and a group is not closed by it', () => {
@@ -372,16 +385,27 @@ test('a message sent on whose original is gone says so, and is not offered again
   });
 });
 
-test('what can be sent on to: every chat still written in whose name has what was typed', () => {
-  const state = named(stateOf([], false));
-  const found = (query: string) =>
-    forwardTargets(state, namesOf(state), query, NOON).map(({ title }) => title);
-  expect(found('')).toEqual(['Grup']);
-  expect(found('ani')).toEqual([]);
+test('what can be sent on to: every chat still written in, and every colleague without one', () => {
+  const found = (state: ChatState, query: string) => {
+    const { chats, people } = forwardTargets(state, namesOf(state), query, NOON);
+    return [chats, people].map((targets) => targets.map(({ title }) => title));
+  };
+  // Ani's account is closed: neither their chat nor their name is offered.
+  const closed = named(stateOf([], false));
+  expect(found(closed, '')[0]).toEqual(['Grup']);
+  expect(found(closed, 'ani')).toEqual([[], []]);
   const open = named(stateOf([]));
-  expect(forwardTargets(open, namesOf(open), 'ani', NOON).map(({ title }) => title)).toEqual([
-    'Ani',
-  ]);
+  expect(found(open, 'ani')).toEqual([['Ani'], []]);
+  // With no chat yet, the colleague is offered under the id their chat will have.
+  const ani = [...open.people.values()].find((person) => person.name === 'Ani')!;
+  const direct = directConversationId(open.userId, ani.userId);
+  const never = {
+    ...open,
+    conversations: new Map([...open.conversations].filter(([id]) => id !== direct)),
+  };
+  expect(found(never, 'ani')).toEqual([[], ['Ani']]);
+  expect(forwardTargets(never, namesOf(never), 'ani', NOON).people[0]?.id).toBe(direct);
+  expect(chosenTitles(never, namesOf(never), new Set([direct]), NOON)).toBe('Ani');
 });
 
 test('who is there is said in words, and nothing is said of someone never seen', () => {

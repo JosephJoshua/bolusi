@@ -4,6 +4,7 @@
  */
 import { axisTick, type AssistantFigure } from '@bolusi/device/models/assistant/figure';
 import { t } from '@bolusi/i18n';
+import type { OverviewFigure } from '@bolusi/schemas';
 import {
   CoachedView,
   Icon,
@@ -29,6 +30,7 @@ export function FigureCard({
   aside = null,
   asideAction = null,
   legend = null,
+  onOpen,
 }: {
   readonly figure: AssistantFigure;
   /** Beranda: the figure against the period before, in words. */
@@ -39,20 +41,53 @@ export function FigureCard({
   readonly asideAction?: React.ReactNode;
   /** Beranda: what the blue and the grey of a day chart are. */
   readonly legend?: { readonly value: string; readonly compare: string } | null;
+  /**
+   * Beranda: what a figure opens, the records it counts: the total or the second figure (`row` null),
+   * or a row under the total; undefined where it opens none.
+   */
+  readonly onOpen?:
+    ((figure: OverviewFigure, row: string | null) => (() => void) | undefined) | undefined;
   /** Under the figure: keeping it on Beranda, or taking it off. */
   readonly footer?: React.ReactNode;
 }): React.JSX.Element {
   // A month of days reads as columns; its rows wait behind "Rincian per hari".
   const [dayRows, setDayRows] = useState(false);
   const rows = figure.days === null || dayRows ? figure.rows : [];
+  const openTotal = onOpen?.('main', null);
+  const openAside = onOpen?.('aside', null);
+  const total = (
+    <>
+      <Text style={styles.figureName}>{figure.title}</Text>
+      <Text style={[styles.total, figure.totalDanger === true && styles.danger]}>
+        {figure.totalText}
+      </Text>
+    </>
+  );
+  const second =
+    aside === null ? null : (
+      <>
+        {aside.warning ? <Icon name="warning" size={size.iconChip} color={color.warning} /> : null}
+        <Text style={[styles.asideText, aside.warning && styles.asideWarning]}>{aside.text}</Text>
+      </>
+    );
   return (
     <View style={styles.figure} testID={`assistant-figure-${figure.key}`}>
       {/* The total on its own line under the title, the same on every card. */}
       <CoachedView testID={`assistant-total-${figure.key}`}>
-        <Text style={styles.figureName}>{figure.title}</Text>
-        <Text style={[styles.total, figure.totalDanger === true && styles.danger]}>
-          {figure.totalText}
-        </Text>
+        {openTotal === undefined ? (
+          total
+        ) : (
+          <Pressable
+            onPress={openTotal}
+            accessibilityRole="button"
+            accessibilityHint={t('auth.reports.openRecords')}
+            style={({ pressed }) => [styles.opens, pressed && styles.pressed]}
+            testID={`assistant-open-${figure.key}`}
+          >
+            <View style={styles.opensText}>{total}</View>
+            <Icon name="chevron" size={size.iconInline} color={color.primary} />
+          </Pressable>
+        )}
       </CoachedView>
       {/* The days it counts, right under the total they date: its own line, the full width. */}
       <Text style={styles.figureMeta}>{figure.meta}</Text>
@@ -61,13 +96,21 @@ export function FigureCard({
           {comparison}
         </Text>
       )}
-      {aside === null ? null : (
+      {second === null ? null : openAside === undefined ? (
         <View style={styles.aside} testID={`assistant-aside-${figure.key}`}>
-          {aside.warning ? (
-            <Icon name="warning" size={size.iconChip} color={color.warning} />
-          ) : null}
-          <Text style={[styles.asideText, aside.warning && styles.asideWarning]}>{aside.text}</Text>
+          {second}
         </View>
+      ) : (
+        <Pressable
+          onPress={openAside}
+          accessibilityRole="button"
+          accessibilityHint={t('auth.reports.openRecords')}
+          style={({ pressed }) => [styles.opens, pressed && styles.pressed]}
+          testID={`assistant-aside-${figure.key}`}
+        >
+          <View style={[styles.aside, styles.opensText]}>{second}</View>
+          <Icon name="chevron" size={size.iconInline} color={color.primary} />
+        </Pressable>
       )}
       {asideAction}
       {figure.filter === null ? null : <Text style={styles.filter}>{figure.filter}</Text>}
@@ -110,25 +153,43 @@ export function FigureCard({
             valueText: row.value,
             rest: row.quiet,
           }))}
+          onSelect={
+            openTotal === undefined ? undefined : (key: string) => onOpen?.('main', key)?.()
+          }
           testID={`assistant-rows-${figure.key}`}
         />
       ) : (
-        rows.map((row) => (
-          <View key={row.key} style={styles.row}>
-            <View style={styles.rowLine}>
-              <Text style={[styles.rowLabel, row.quiet && styles.rest]}>{row.label}</Text>
-              <Text
-                style={[
-                  styles.rowValue,
-                  row.quiet && styles.rest,
-                  row.danger === true && styles.danger,
-                ]}
-              >
-                {row.value}
-              </Text>
-            </View>
-          </View>
-        ))
+        rows.map((row) => {
+          const open = onOpen?.('main', row.key);
+          return (
+            <Pressable
+              key={row.key}
+              onPress={open}
+              disabled={open === undefined}
+              accessibilityRole={open === undefined ? undefined : 'button'}
+              style={({ pressed }) => [
+                styles.row,
+                open !== undefined && styles.rowOpens,
+                pressed && styles.pressed,
+              ]}
+              testID={`assistant-row-${figure.key}-${row.key}`}
+            >
+              <View style={styles.rowLine}>
+                <Text style={[styles.rowLabel, row.quiet && styles.rest]}>{row.label}</Text>
+                <Text
+                  style={[
+                    styles.rowValue,
+                    row.quiet && styles.rest,
+                    open !== undefined && styles.link,
+                    row.danger === true && styles.danger,
+                  ]}
+                >
+                  {row.value}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })
       )}
       {footer}
     </View>
@@ -148,6 +209,14 @@ const styles = StyleSheet.create({
   filter: { ...type.bodySm, color: color.text },
   total: { ...type.title, color: color.text, ...numeric },
   comparison: { ...type.bodySm, color: color.text },
+  // A figure that opens its records: its whole line is the target, a chevron at its end.
+  opens: {
+    minHeight: touch.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+  },
+  opensText: { flex: 1 },
   aside: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
   asideText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   asideWarning: { color: color.warning, fontWeight: '600' },
@@ -157,6 +226,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.border,
   },
+  rowOpens: { minHeight: touch.min, justifyContent: 'center' },
   // The label keeps a fair share of the row; an amount too long to sit beside it at a large font
   // drops under it, at the row's right edge, rather than running past the card.
   rowLabel: {
@@ -174,6 +244,7 @@ const styles = StyleSheet.create({
     ...numeric,
     marginLeft: 'auto',
   },
+  link: { color: color.primary },
   rest: { color: color.textMuted },
   danger: { color: color.danger },
   rowLine: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },

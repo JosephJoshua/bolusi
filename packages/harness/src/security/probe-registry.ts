@@ -1042,6 +1042,26 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/chat/all'),
   },
+  'POST /v1/chat/all/search': {
+    // Asked as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/all/search',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ text: 'nota' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'no scope parameter: the conversations an owner looks over follow where they hold the right',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/all/search'),
+  },
   'GET /v1/chat/all/:id/messages': {
     // Chat is read and written as the acting person; another business's person is not one of
     // this device's, so nothing of either business's talk is reached.
@@ -1327,6 +1347,26 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/overview'),
+  },
+  'POST /v1/ai/overview/records': {
+    // The records behind a Beranda figure are read as the acting person; another business's person
+    // is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/overview/records',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ period: 'today', card: 'payments', figure: 'main' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'the records cover only the stores the acting person may read, checked per store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/overview/records'),
   },
   'POST /v1/ai/reports': {
     // Laporan is counted as the acting person; another business's person is not one of this device's.
@@ -2380,6 +2420,18 @@ export const PROBE_REGISTRY: ProbeRegistry = {
   ),
   'GET /v1/media/:id/status': mediaProbes('GET', '/status'),
   'POST /v1/media/:id/complete': mediaProbes('POST', '/complete', () => '{}'),
+  // Marks under the bearer device's own id and says the same for any media id, held or not, so it
+  // tells nothing of another device's item (integration/chat.test.ts).
+  'POST /v1/media/:id/given-up': {
+    crossTenant: {
+      kind: 'dedicated',
+      assertion:
+        'media given-up: every id, foreign or unknown, is answered alike, and only the bearer device’s own messages say it',
+    },
+    unassignedStore: { kind: 'dedicated', assertion: 'same leg: bound to the bearer device' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', (ctx) => `/v1/media/${ctx.tenantBMediaId}/given-up`),
+  },
   'GET /v1/media/:id': mediaProbes('GET', ''),
 
   // ── push (the §2.2 documented exception 2) ────────────────────────────────────────────────────

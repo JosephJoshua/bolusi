@@ -22,7 +22,6 @@ import {
   findsOf,
   heldFinds,
   starredNow,
-  type ChatFind,
 } from '@bolusi/device/models/chat/search';
 import { dayLaterText } from '@bolusi/device/models/chat/day';
 import { chatNaming } from '@bolusi/device/models/chat/mentions';
@@ -107,7 +106,6 @@ import {
   CHAT_TOPS_MAX,
   type ChatReactionEmoji,
   type ChatSearchAsk,
-  type ChatSearchKind,
   type ChatPhoto as ChatAttachment,
 } from '@bolusi/schemas';
 import {
@@ -159,7 +157,6 @@ import {
   FileText,
   FileVideo,
   MapPin,
-  Mic,
   ImagePlus,
   Info,
   MessageSquarePlus,
@@ -205,7 +202,6 @@ import {
 } from './ChatDialogs.js';
 import { ChatMediaDialog } from './ChatMediaDialog.js';
 import {
-  CARD_ICON,
   ChatFaceMark,
   MessageCard,
   MessageFile,
@@ -216,6 +212,7 @@ import {
   StagedPhoto,
   Tick,
 } from './parts.js';
+import { FIND_ICON, FindRow } from './finds.js';
 import { HeldVoiceBar, MessageVoice } from './voice.js';
 
 /** What is always reached from above the list, in one low row. */
@@ -1199,79 +1196,6 @@ const TASK_ICON: Record<ChatTaskAction, LucideIcon> = {
   change: ClipboardPen,
   remove: ClipboardX,
 };
-
-const FIND_ICON: Record<ChatSearchKind, LucideIcon> = {
-  image: Camera,
-  video: Video,
-  audio: Mic,
-  file: FileText,
-  card: ClipboardList,
-};
-
-/** A found message in the list: where it is, who wrote it, what it says, and when. */
-function FindRow({
-  find,
-  face,
-  open,
-  scoped,
-  onOpen,
-}: {
-  readonly find: ChatFind;
-  readonly face: ChatFace;
-  readonly open: boolean;
-  /** Within one conversation: the row is headed by who wrote it, since where is known. */
-  readonly scoped: boolean;
-  readonly onOpen: () => void;
-}): React.JSX.Element {
-  const Glyph =
-    find.carries === null
-      ? null
-      : find.record === null
-        ? FIND_ICON[find.carries]
-        : CARD_ICON[find.record];
-  const author = scoped ? null : find.author;
-  const title = scoped ? (find.author ?? find.title) : find.title;
-  const line = author === null ? find.said : `${author}: ${find.said}`;
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onOpen}
-        className={clsx(
-          'flex w-full cursor-pointer items-center gap-3 rounded-sm px-2 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary',
-          open ? 'bg-info-bg' : 'hover:bg-surface-alt',
-        )}
-        data-testid={`${TEST_ID}.find`}
-      >
-        {scoped ? null : <ChatFaceMark face={face} name={find.title} />}
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex items-baseline gap-2">
-            <OverflowText
-              text={title}
-              className="min-w-0 flex-1 text-body font-semibold text-text"
-            />
-            <span className="shrink-0 text-small text-text-muted">{find.time}</span>
-          </span>
-          <span className="flex items-start gap-1.5 text-small text-text-muted">
-            {Glyph === null ? null : <Glyph size={14} aria-hidden className="mt-0.5 shrink-0" />}
-            <OverflowText text={line} lines={2} className="min-w-0 flex-1">
-              {author === null ? null : `${author}: `}
-              {find.parts.map((part, index) =>
-                part.hit ? (
-                  <strong key={index} className="font-bold text-text">
-                    {part.text}
-                  </strong>
-                ) : (
-                  part.text
-                ),
-              )}
-            </OverflowText>
-          </span>
-        </span>
-      </button>
-    </li>
-  );
-}
 
 function Room({
   controller,
@@ -2379,6 +2303,7 @@ function Bubble({
             <MessagePhotos
               photos={line.media}
               arriving={line.arriving}
+              lost={line.lost}
               load={loadPhoto}
               onOpen={(index) => onOpenPhoto(entry, index)}
             />
@@ -2657,6 +2582,15 @@ function Bubble({
             </Tooltip>
           ))}
         </div>
+      )}
+      {entry.lost === null ? null : (
+        <span
+          className="flex items-center gap-1.5 text-small text-danger"
+          data-testid={`${TEST_ID}.lost`}
+        >
+          <CircleAlert size={14} aria-hidden className="shrink-0" />
+          {entry.lost}
+        </span>
       )}
       {entry.refusal === null ? null : (
         <div
