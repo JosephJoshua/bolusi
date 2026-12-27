@@ -29,8 +29,11 @@ const DUMMY_VERIFIER = {
   hashB64: Buffer.alloc(32, 2).toString('base64'),
   asOf: { timestamp: 1, deviceId: '0e111111-1111-7111-8111-111111111111', seq: 1 },
 } as const;
-const { asOf: _asOf, ...NEW_PIN } = DUMMY_VERIFIER;
-const FORGOTTEN_PIN_BODY = JSON.stringify({ password: 'probe-password-1', verifier: NEW_PIN });
+// The server dates a new PIN itself, so none is sent.
+const FORGOTTEN_PIN_BODY = JSON.stringify({
+  password: 'probe-password-1',
+  verifier: { ...DUMMY_VERIFIER, asOf: undefined },
+});
 
 const NOT_FOUND = { status: 404, code: 'NOT_FOUND' } as const;
 const PERMISSION_DENIED = { status: 403, code: 'PERMISSION_DENIED' } as const;

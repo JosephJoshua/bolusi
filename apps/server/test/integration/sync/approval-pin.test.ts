@@ -484,7 +484,7 @@ describe('a main owner who forgot their PIN', () => {
     userId: string,
     password = 'rahasia-pemilik',
   ): Promise<Response> {
-    const { asOf: _asOf, ...verifier } = await buildPinVerifier(
+    const verifier = await buildPinVerifier(
       serverCryptoPort,
       utf8ToBytes(NEW_PIN),
       FLOOR_KDF_PARAMS,
@@ -494,7 +494,7 @@ describe('a main owner who forgot their PIN', () => {
     return h.app.request(`${URL}/v1/users/${userId}/forgotten-pin`, {
       method: 'POST',
       headers: actingHeaders(dev, userId, null),
-      body: JSON.stringify({ password, verifier }),
+      body: JSON.stringify({ password, verifier: { ...verifier, asOf: undefined } }),
     });
   }
 
