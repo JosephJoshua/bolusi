@@ -2,7 +2,7 @@
 // written, how a return reads in the list, and what settling some of it offers. The commands and
 // rules judge the result again; these only keep the screens from offering what they would refuse.
 // Platform-free and pure.
-import { formatDayTime, formatDayTimeInText } from '@bolusi/i18n';
+import { formatDayInText, formatDayTime, formatDayTimeInText } from '@bolusi/i18n';
 
 import type { StockPlace } from '../../inventory/constants.js';
 import { parseRupiah } from '../../shared/rupiah.js';
@@ -11,7 +11,8 @@ import {
   MAX_LINE_QTY,
   MAX_ORDER_LINES,
   MAX_PAYMENT,
-  RETURN_OUTCOMES,
+  RETURN_ANSWERS,
+  type ReturnAnswer,
   type ReturnOutcome,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
@@ -212,12 +213,15 @@ export const PLACE_LABEL: Readonly<Record<StockPlace, PurchasingKey>> = {
 
 // ── reading a return ───────────────────────────────────────────────────────────────────────────
 
-/** A return's chip: still with the supplier, or done. */
-export function returnChip(row: Pick<ReturnRow, 'open'>): {
+/** A return's chip: still with the supplier, done, or cancelled. */
+export function returnChip(row: Pick<ReturnRow, 'open' | 'cancelled'>): {
   readonly key: PurchasingKey;
-  readonly icon: 'pending' | 'check';
+  readonly icon: 'pending' | 'check' | 'remove';
   readonly tone: 'neutral' | 'success';
 } {
+  if (row.cancelled) {
+    return { key: 'purchasing.return.stage.cancelled', icon: 'remove', tone: 'neutral' };
+  }
   return returnStage(row) === 'out'
     ? { key: 'purchasing.return.stage.open', icon: 'pending', tone: 'neutral' }
     : { key: 'purchasing.return.stage.settled', icon: 'check', tone: 'success' };
@@ -235,6 +239,7 @@ export const OUTCOME_LABEL: Readonly<Record<ReturnOutcome, PurchasingKey>> = {
   refused: 'purchasing.return.outcome.refused',
   credited: 'purchasing.return.outcome.credited',
   unbilled: 'purchasing.return.outcome.unbilled',
+  cancelled: 'purchasing.return.outcome.cancelled',
 };
 
 /** What came of a returned part so far: "Diganti 1 · Ditolak 1"; empty while all of it is out. */
@@ -255,7 +260,7 @@ export function openReturnLines(row: ReturnDetailRow): readonly ReturnLineState[
 }
 
 export interface SettleReturnDraft {
-  readonly outcome: ReturnOutcome | null;
+  readonly outcome: ReturnAnswer | null;
   /** Pieces this outcome closes, per part. */
   readonly counts: Readonly<Record<string, number>>;
   readonly note: string;
@@ -292,7 +297,7 @@ export function returnOutcomes(
     /** Null while the order has no bill. */
     readonly billed: ReadonlyMap<string, number> | null;
   } | null,
-): readonly ReturnOutcome[] {
+): readonly ReturnAnswer[] {
   const goods = new Map(order?.goods.map((line) => [line.itemId, line]));
   const free = (itemId: string): number => {
     const line = goods.get(itemId);
@@ -303,11 +308,20 @@ export function returnOutcomes(
   };
   const answered = (line: ReturnLineState): number => line.open + line.unbilled;
   const unbilled = openReturnLines(row).every((line) => answered(line) <= free(line.itemId));
-  const offered = RETURN_OUTCOMES.filter(
+  const offered = RETURN_ANSWERS.filter(
     (outcome) => bringsStock(outcome) || (canCredit && (outcome === 'credited' || unbilled)),
   );
   // First when it can be the answer: a credit for goods no bill counts is money never owed.
   return [...offered].sort((a, b) => Number(b === 'unbilled') - Number(a === 'unbilled'));
+}
+
+/** What cancelling a return does, and when it is the right thing to do. */
+export function cancelReturnText(row: ReturnDetailRow, shippingPaid: boolean): string {
+  return [
+    tp('purchasing.return.cancelHint'),
+    backWhere(row.lines),
+    ...(shippingPaid ? [tp('purchasing.return.cancelShipping')] : []),
+  ].join(' ');
 }
 
 export type SettleReturnProblem = 'outcome' | 'nothing' | 'tooMany' | 'amount';
@@ -353,10 +367,15 @@ export function settleReturnInput(row: ReturnDetailRow, draft: SettleReturnDraft
 }
 
 /** What the chosen outcome does with the parts, said under the choice. */
-export function outcomeHint(outcome: ReturnOutcome, lines: readonly ReturnLineState[]): string {
+export function outcomeHint(outcome: ReturnAnswer, lines: readonly ReturnLineState[]): string {
   if (outcome === 'replaced') return tp('purchasing.return.settle.replacedHint');
   if (outcome === 'credited') return tp('purchasing.return.settle.creditedHint');
   if (outcome === 'unbilled') return tp('purchasing.return.settle.unbilledHint');
+  return backWhere(lines);
+}
+
+/** Where parts that come back unchanged go: "Barang kembali ke stok." */
+export function backWhere(lines: readonly Pick<ReturnLineState, 'place'>[]): string {
   return tp(
     lines.some((line) => line.place === 'rusak') && lines.some((line) => line.place === 'stock')
       ? 'purchasing.return.settle.refusedBothHint'
@@ -388,4 +407,11 @@ export function recordedAndUndone(
     who('purchasing.return.creditRecorded', recorded.name, recorded.at),
     who('purchasing.return.creditVoidedBy', undone.name, undone.at),
   ];
+}
+
+/** "Dikirim hari ini", or when it was recorded for a cancelled one, which never went anywhere. */
+export function returnWhen(row: Pick<ReturnRow, 'cancelled' | 'sentAt'>): string {
+  return tp(row.cancelled ? 'purchasing.return.recorded' : 'purchasing.return.sent', {
+    date: formatDayInText(row.sentAt),
+  });
 }

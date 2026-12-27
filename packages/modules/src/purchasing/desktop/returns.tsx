@@ -26,7 +26,8 @@ import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import {
   useSendReturn,
   useSettleReturn,
-  useUndoReturnAnswer,
+  useUndoReturn,
+  type ReturnUndo,
   useVoidSupplierCredit,
 } from '../actions.js';
 import {
@@ -38,12 +39,7 @@ import {
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
 import { wholeParts } from '../../shared/whole-parts.js';
-import type {
-  ReturnCreditRow,
-  ReturnDetailRow,
-  ReturnRow,
-  ReturnSettlementRow,
-} from '../returns/queries.js';
+import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from '../returns/queries.js';
 import {
   EMPTY_RETURN,
   OUTCOME_LABEL,
@@ -203,12 +199,18 @@ export function ReturnPane({
           onClose={close}
           onDone={() => finish('purchasing.return.done.creditVoided')}
         />
-      ) : task.kind === 'undoAnswer' ? (
-        <UndoAnswerDialog
+      ) : task.kind === 'undoAnswer' || task.kind === 'cancel' ? (
+        <UndoReturnDialog
           row={row}
-          answer={task.answer}
+          undo={task}
           onClose={close}
-          onDone={() => finish('purchasing.return.done.undone')}
+          onDone={() =>
+            finish(
+              task.kind === 'cancel'
+                ? 'purchasing.return.done.cancelled'
+                : 'purchasing.return.done.undone',
+            )
+          }
         />
       ) : task.kind === 'shipping' ? (
         <ShippingDialog
@@ -493,23 +495,23 @@ export function SettleReturnDialog({
   );
 }
 
-/** Batalkan hasil retur: an answer entered wrong, with why. It stays in the history. */
-function UndoAnswerDialog({
+/** Batalkan hasil retur, or the return itself: entered wrong, with why. It stays in the history. */
+function UndoReturnDialog({
   row,
-  answer,
+  undo,
   onClose,
   onDone,
 }: {
   readonly row: ReturnDetailRow;
-  readonly answer: ReturnSettlementRow;
+  readonly undo: ReturnUndo;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = useUndoReturnAnswer(row, answer, onDone);
-  const testId = 'purchasing.desk.undoAnswer';
+  const form = useUndoReturn(row, undo, onDone);
+  const testId = `purchasing.desk.${undo.kind}`;
   return (
     <TaskDialog
-      title={tp('purchasing.return.undo')}
+      title={form.action}
       description={wholeParts([row.supplierName, row.returnNumber])}
       runner={form.runner}
       dirty={form.reason.trim() !== ''}
@@ -517,7 +519,7 @@ function UndoAnswerDialog({
       onClose={onClose}
       // An answer that cannot be undone: there is nothing to press but the way back.
       nothingToKeep={form.blocked}
-      submitLabel={form.blocked ? t('core.action.back') : tp('purchasing.return.undo')}
+      submitLabel={form.blocked ? t('core.action.back') : form.action}
       destructive={!form.blocked}
       onSubmit={form.blocked ? onClose : form.save}
       submitDisabled={!form.blocked && !form.ready}

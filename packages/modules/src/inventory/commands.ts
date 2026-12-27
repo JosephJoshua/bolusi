@@ -191,6 +191,14 @@ export async function addItemHandler(
   };
 }
 
+/** What a new item sells for, by price category. */
+const zNewPrices = z
+  .array(z.object({ categoryId: z.string().min(1), price: zSellPrice }).strict())
+  .max(MAX_PRICES_PER_SAVE)
+  .default([]);
+/** The list new prices go on: the business's, or this store's own. */
+const zPriceList = z.enum(['list', 'store']).default('list');
+
 export const addItemsInput = z
   .object({
     items: z
@@ -199,10 +207,7 @@ export const addItemsInput = z
           .extend({
             counted: z.number().int().min(0).max(MAX_COUNTED_QTY).default(0),
             unitCost: z.number().int().min(0).max(MAX_UNIT_COST).nullable().default(null),
-            prices: z
-              .array(z.object({ categoryId: z.string().min(1), price: zSellPrice }).strict())
-              .max(MAX_PRICES_PER_SAVE)
-              .default([]),
+            prices: zNewPrices,
           })
           .strict()
           .refine((item) => item.unitCost === null || item.counted > 0, {
@@ -211,7 +216,7 @@ export const addItemsInput = z
       )
       .min(1)
       .max(MAX_ITEMS_PER_ADD),
-    priceList: z.enum(['list', 'store']).default('list'),
+    priceList: zPriceList,
   })
   .strict();
 
@@ -403,8 +408,14 @@ export const addOptionsInput = zPartDetails
       )
       .min(1)
       .max(MAX_ITEMS_PER_ADD),
+    /** What every option of a new product sells for; one that joins a product pays what it does. */
+    prices: zNewPrices,
+    priceList: zPriceList,
   })
-  .strict();
+  .strict()
+  .refine((input) => input.joinItemId === null || input.prices.length === 0, {
+    message: 'a joined option pays what its product does',
+  });
 
 /**
  * Add a product's options at once: one item per value of the category's stocked field, sharing a
@@ -416,7 +427,7 @@ export async function addOptionsHandler(
   input: z.output<typeof addOptionsInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ itemIds: readonly string[]; productId: string }>> {
-  const { joinItemId, options, ...details } = input;
+  const { joinItemId, options, prices, priceList, ...details } = input;
   const category = details.categoryId === null ? null : await loadCategory(ctx, details.categoryId);
   // Without a stocked field each option lands as its category says, and the rule refuses it.
   const field = category === null ? null : stockedField(category);
@@ -468,6 +479,13 @@ export async function addOptionsHandler(
       );
     }
   }
+  ops.push(
+    ...priceOps(
+      ctx,
+      prices.map((price) => ({ itemId: productId, ...price })),
+      priceList,
+    ),
+  );
   return { ops, result: { itemIds, productId } };
 }
 

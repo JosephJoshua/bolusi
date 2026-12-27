@@ -487,6 +487,7 @@ describe('average cost', () => {
                 'transfer_settlement',
                 'return_replacement',
                 'return_refused',
+                'return_cancelled',
               ].includes(m.useKind ?? ''),
           ).length,
         );

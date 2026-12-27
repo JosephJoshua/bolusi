@@ -10,7 +10,8 @@ import type { ReadCountSheetRes } from '@bolusi/schemas';
 
 import type { CategoryRow } from '../queries.js';
 import type { OpnameSheetLine } from './queries.js';
-import { countBlocked, sheetGroups } from './view.js';
+import { sheetCovers } from './state.js';
+import { sheetGroups } from './view.js';
 
 /**
  * Why a row read is not put on its part as it is:
@@ -19,7 +20,8 @@ import { countBlocked, sheetGroups } from './view.js';
  * - `repeated`: its row number was read twice on one photo, so which row it is, is a guess.
  * - `noPart`: neither its number nor its name is a part on this sheet.
  * - `twice`: two rows put different counts on one part.
- * - `blocked`: the part is waiting for someone else's recount.
+ * - `blocked`: the part waits to be counted again since this sheet was printed: on the shelf, never
+ *   off the old sheet.
  */
 export type SheetScanIssue = 'unclear' | 'name' | 'repeated' | 'noPart' | 'twice' | 'blocked';
 
@@ -55,14 +57,14 @@ export interface SheetScan {
 
 /**
  * The rows read from one photo per sheet page, put on the opname's parts. `lines` and `categories`
- * are what the sheet lists, the same rows `opnameSheetDocument` printed and numbered.
+ * are what the sheet lists, the same rows `opnameSheetDocument` printed and numbered at `printedAt`.
  */
 export function matchSheetScan(
   opname: { readonly opnameNumber: string },
   lines: readonly OpnameSheetLine[],
   categories: readonly Pick<CategoryRow, 'id' | 'name'>[],
   pages: readonly ReadCountSheetRes[],
-  userId: string,
+  printedAt: number,
 ): SheetScan {
   const numbered = sheetGroups(lines, categories).flatMap((group) => group.lines);
   const named = new Map<string, OpnameSheetLine[]>();
@@ -107,7 +109,7 @@ export function matchSheetScan(
         ? 'repeated'
         : part === null
           ? 'noPart'
-          : countBlocked(part.line, userId)
+          : !coversLine(part.line, printedAt)
             ? 'blocked'
             : !part.sure
               ? 'name'
@@ -158,6 +160,11 @@ export function matchSheetScan(
       .map((row) => (twice.has(row.key) && row.issue === null ? { ...row, issue: 'twice' } : row)),
     otherSheets,
   };
+}
+
+/** Whether a sheet printed at `printedAt` may give this part's counts: not once it was sent back. */
+function coversLine(line: OpnameSheetLine, printedAt: number): boolean {
+  return sheetCovers(printedAt, line.awaits.stock) && sheetCovers(printedAt, line.awaits.rusak);
 }
 
 const sameCounts = (a: SheetScanEdit, b: SheetScanEdit): boolean =>

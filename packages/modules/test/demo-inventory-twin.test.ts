@@ -668,6 +668,14 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     return told({ before, after: await unpriced() });
   },
   'options added to a product': then(over(addOptions), options),
+  'options added with a sell price': then(
+    over(addOptions, (w) => ({
+      joinItemId: null,
+      values: { m: ['Kawat'] },
+      prices: [{ categoryId: w.tenantId, price: 35_000 }],
+    })),
+    options,
+  ),
   'an option added that is already there': over(addOptions, { options: [{ value: 'HITAM' }] }),
   'one option added twice': over(addOptions, { options: [{ value: 'Biru' }, { value: 'biru' }] }),
   'options added to an item that had none': then(
@@ -1169,13 +1177,14 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     recount((w) => ({ itemIds: [w.first] })),
   ),
   'a recount asked once approved': onOpname(counted(), submit(), approve(), recount()),
-  'a recount by who counted it': onOpname(counted(), recount(), counted()),
+  'a recount by who counted it': onOpname(counted(), recount(), counted(), opnamed),
   'a recount by someone else': onOpname(counted(), recount(), counted({}, 'manager'), opnamed),
   'a second count after the recount by who counted first': onOpname(
     counted(),
     recount(),
     counted({}, 'manager'),
     counted(),
+    opnamed,
   ),
   'counting ended with a recount waiting': onOpname(counted(), recount(), submit()),
   'an opname approved with a recount waiting': onOpname(counted(), submit(), recount(), approve()),

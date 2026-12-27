@@ -3,6 +3,9 @@
 import { useDoneNote } from '../../screen-kit/index.js';
 import { ChipGrid, Switch, TextArea, TextField } from '@bolusi/ui-web';
 
+import { tsales } from '../../sales/i18n.js';
+import { MAX_TYPED_PRICE } from '../../sales/item-prices.js';
+import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
@@ -67,7 +70,14 @@ export function PartDialog({
   onDone,
   saveLabel,
 }: PartDialogProps): React.JSX.Element {
-  const form = useItemForm({ part, optionOf, categoryId, name, arriving });
+  const form = useItemForm({
+    part,
+    optionOf,
+    categoryId,
+    name,
+    arriving,
+    pricedNext: saveLabel !== undefined,
+  });
   const { optionField } = form;
   const catalog = useInventoryCatalog();
   const { draft, set, category, categories, fields, autoName, builtName, nameMissing } = form;
@@ -322,6 +332,17 @@ export function PartDialog({
           testId={`${testId}.stock`}
         />
       ) : null}
+      {form.price === null ? null : (
+        <MoneyField
+          label={ti('inventory.form.price')}
+          prefix={tsales('sales.amount.currency')}
+          max={MAX_TYPED_PRICE}
+          value={form.price.digits === '' ? null : Number(form.price.digits)}
+          error={form.price.problem ?? undefined}
+          onChange={(value) => form.price?.set(value === null ? '' : String(value))}
+          data-testid={`${testId}.price`}
+        />
+      )}
     </TaskDialog>
   );
 }
