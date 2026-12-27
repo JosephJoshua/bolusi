@@ -124,6 +124,9 @@ import {
   type VideoPlayback,
 } from '@bolusi/modules/screen-kit';
 import { PersonPhotoSheet } from './src/screens/PersonPhotoSheet.js';
+import { useBrowserHost } from './src/browser/host.js';
+import { RequestWaitingScreen } from './src/browser/RequestWaitingScreen.js';
+import { SignOutSheet } from './src/browser/SignOutSheet.js';
 import type { PersonPhotoPicker } from './src/media/person-photo-picker.js';
 import { leaveStep, Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { systemClock } from '@bolusi/device/ports/clock';
@@ -601,7 +604,9 @@ export interface AppProps {
   readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
   /** Chat: choosing a document or a saved video, and what the phone does with a sent file. */
   readonly chatFiles?:
-    (Pick<StaffChatFiles, 'pick' | 'pickVideo'> & { readonly hand: SentFilesPlatform }) | undefined;
+    | (Pick<StaffChatFiles, 'pick' | 'pickVideo'> &
+        ({ readonly hand: SentFilesPlatform } | Pick<StaffChatFiles, 'handoff'>))
+    | undefined;
   /** Chat: reads where the phone is, for "Kirim lokasi saya"; absent where it cannot. */
   readonly chatLocation?: LocationAccess | undefined;
   /** What another app shared in, waiting for the person signed in; null for nothing. */
@@ -724,9 +729,17 @@ function AppScreens(props: AppProps): React.JSX.Element {
   const [reenrolling, setReenrolling] = useState(false);
   /** True while a login or enroll request is in flight (see `runLogin`). */
   const enrollRequestRef = useRef(false);
+  const browser = useBrowserHost();
+  /** The wizard from its first step; a browser suggests its own name. */
+  const freshEnrollment = (revoked = false): EnrollmentState => ({
+    ...initialEnrollmentState(revoked),
+    deviceName: browser?.name ?? '',
+  });
   const [enrollment, setEnrollment] = useState<EnrollmentState>(() =>
-    initialEnrollmentState(props.device === 'revoked'),
+    freshEnrollment(props.device === 'revoked'),
   );
+  /** "Keluar" was tapped in a browser's account menu. */
+  const [signingOut, setSigningOut] = useState(false);
   const [discardPrompt, setDiscardPrompt] = useState(false);
   /**
    * Which rejected op has its §8.4-item-4 technical detail disclosed (task 130).
@@ -1327,7 +1340,13 @@ function AppScreens(props: AppProps): React.JSX.Element {
     setEnrollment((s) => ({ ...s, busy: true, failure: null }));
     props.enrollment
       .login({ loginIdentifier: enrollment.loginIdentifier.trim(), password: enrollment.password })
-      .then((login) => setEnrollment((s) => afterLogin(s, login)))
+      .then((login) =>
+        setEnrollment((s) => {
+          const next = afterLogin(s, login, { mayRequest: browser !== null });
+          // The password is not kept once it has done its job.
+          return next.step === 'confirm' ? { ...next, password: '' } : next;
+        }),
+      )
       .catch((error: unknown) =>
         setEnrollment((s) => ({ ...s, busy: false, failure: classifyFailure(error) })),
       )
@@ -1349,6 +1368,19 @@ function AppScreens(props: AppProps): React.JSX.Element {
     const personalUserId = chosenPersonalUserId(enrollment);
     enrollRequestRef.current = true;
     setEnrollment((s) => ({ ...s, busy: true, failure: null }));
+    if (enrollment.requesting && browser !== null) {
+      browser
+        .ask({ storeId, deviceName })
+        // The waiting page takes over once the core says the browser was asked for.
+        .then(() => setEnrollment(freshEnrollment()))
+        .catch((error: unknown) =>
+          setEnrollment((s) => ({ ...s, busy: false, failure: classifyFailure(error) })),
+        )
+        .finally(() => {
+          enrollRequestRef.current = false;
+        });
+      return;
+    }
     props.enrollment
       .enroll({ login, storeId, deviceName, personalUserId })
       // The done step names the store from `selectedStoreId`, so it is set to what was bound.
@@ -1553,7 +1585,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
         : {
             pick: chatFileParts.pick,
             pickVideo: chatFileParts.pickVideo,
-            handoff: phoneHandoff(chatPhotoSource.loadThumbnail, chatFileParts.hand),
+            handoff:
+              'hand' in chatFileParts
+                ? phoneHandoff(chatPhotoSource.loadThumbnail, chatFileParts.hand)
+                : chatFileParts.handoff,
           },
     [chatPhotoSource, chatFileParts],
   );
@@ -3098,45 +3133,52 @@ function AppScreens(props: AppProps): React.JSX.Element {
                   value={route === 'team' || route === 'ownPay' ? recordsFromPay : records}
                 >
                   {renderZone(zone, {
-                    enrollment: (revoked) => (
-                      <EnrollmentScreen
-                        state={{ ...enrollment, revoked }}
-                        onChange={(patch) =>
-                          setEnrollment((previous) => ({ ...previous, ...patch }))
-                        }
-                        onLogin={runLogin}
-                        onEnroll={runEnroll}
-                        // §8.5 step 3: the owner taps Continue on the success step. `finish` fires the deferred
-                        // `onEnrolled` (zone flip + loop/push start); resetting the wizard state is just hygiene for
-                        // a future re-enroll, since the zone has already handed off to the switcher (task 201).
-                        onFinish={() => {
-                          props.enrollment.finish();
-                          setEnrollment(initialEnrollmentState());
-                          // Same re-derivation hazard as the back path: the zone hands off to the switcher, and a
-                          // still-set `reenrolling` would immediately pull it back into the wizard (task 168).
-                          setReenrolling(false);
-                        }}
-                        // No arrow where nothing is behind it: a phone that must be registered starts
-                        // here, and a registered one goes on with Continue.
-                        onBack={
-                          enrollment.busy ||
-                          enrollment.step === 'done' ||
-                          (enrollment.step === 'credentials' &&
-                            !(zone.kind === 'enrollment' && zone.voluntary))
-                            ? undefined
-                            : goBack
-                        }
-                        discardPrompt={discardPrompt}
-                        onConfirmDiscard={() => {
-                          setDiscardPrompt(false);
-                          setEnrollment((previous) => ({
-                            ...initialEnrollmentState(revoked),
-                            phone: previous.phone,
-                          }));
-                        }}
-                        onCancelDiscard={() => setDiscardPrompt(false)}
-                      />
-                    ),
+                    enrollment: (revoked) =>
+                      browser !== null && browser.request !== null ? (
+                        <RequestWaitingScreen
+                          request={browser.request}
+                          onCheck={browser.checkRequest}
+                          onCancel={browser.cancelRequest}
+                        />
+                      ) : (
+                        <EnrollmentScreen
+                          state={{ ...enrollment, revoked }}
+                          onChange={(patch) =>
+                            setEnrollment((previous) => ({ ...previous, ...patch }))
+                          }
+                          onLogin={runLogin}
+                          onEnroll={runEnroll}
+                          // §8.5 step 3: the owner taps Continue on the success step. `finish` fires the deferred
+                          // `onEnrolled` (zone flip + loop/push start); resetting the wizard state is just hygiene for
+                          // a future re-enroll, since the zone has already handed off to the switcher (task 201).
+                          onFinish={() => {
+                            props.enrollment.finish();
+                            setEnrollment(freshEnrollment());
+                            // Same re-derivation hazard as the back path: the zone hands off to the switcher, and a
+                            // still-set `reenrolling` would immediately pull it back into the wizard (task 168).
+                            setReenrolling(false);
+                          }}
+                          // No arrow where nothing is behind it: a phone that must be registered starts
+                          // here, and a registered one goes on with Continue.
+                          onBack={
+                            enrollment.busy ||
+                            enrollment.step === 'done' ||
+                            (enrollment.step === 'credentials' &&
+                              !(zone.kind === 'enrollment' && zone.voluntary))
+                              ? undefined
+                              : goBack
+                          }
+                          discardPrompt={discardPrompt}
+                          onConfirmDiscard={() => {
+                            setDiscardPrompt(false);
+                            setEnrollment((previous) => ({
+                              ...freshEnrollment(revoked),
+                              phone: previous.phone,
+                            }));
+                          }}
+                          onCancelDiscard={() => setDiscardPrompt(false)}
+                        />
+                      ),
                     switcher: (switcherZone) => (
                       <SwitcherScreen
                         state={switcherState(props.users, props.usersError)}
@@ -3145,7 +3187,12 @@ function AppScreens(props: AppProps): React.JSX.Element {
                         removedName={props.removedName}
                         workDropped={props.lockDropped}
                         // §8.2: the LOCK has no back. `backTarget` is the single source of that rule.
-                        onBack={backTarget(switcherZone) === null ? null : goBack}
+                        // Before anyone signs in there is no page to go back to either.
+                        onBack={
+                          backTarget(switcherZone) === null || sessionUserId === null
+                            ? null
+                            : goBack
+                        }
                         onSelect={(user) => setPinFor(tapTarget(user).userId)}
                         // §8.2's empty-roster recovery, LIVE since task 168 / D27 (which amends D23 §3). D23 §3
                         // removed this control because nothing could service it: reaching Device Enrolment from
@@ -3281,7 +3328,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             onRetryMedia={props.onRetryMedia}
                             onMarkRejectedHandled={props.onMarkRejectedHandled}
                             onCheckForUpdate={props.onCheckForUpdate}
-                            onOpenSwitcher={() => leaveSyncStatusThen(() => setSwitching(true))}
+                            onOpenSwitcher={() =>
+                              browser === null
+                                ? leaveSyncStatusThen(() => setSwitching(true))
+                                : setAccountMenu(true)
+                            }
                             onReenroll={() => leaveSyncStatusThen(() => setReenrolling(true))}
                           />
                         ) : null;
@@ -3366,7 +3417,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             device={props.deviceInfo}
                             currentUser={currentUser}
                             onBack={() => backTo('home')}
-                            onOpenSwitcher={() => setSwitching(true)}
+                            // A browser is one person's: their menu, not the people list.
+                            onOpenSwitcher={() =>
+                              browser === null ? setSwitching(true) : setAccountMenu(true)
+                            }
                             onOpenChangePin={() => setRoute('changePin')}
                             onOpenApprovalPin={props.onOpenApprovalPin}
                             onOpenChangePassword={
@@ -4623,7 +4677,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
           testID="account-menu"
         >
           <Rows style={styles.menuRows}>
-            {props.practice !== undefined ? null : (
+            {props.practice !== undefined || browser !== null ? null : (
               <ListRow
                 leading={<Icon name="switchUser" size={size.iconInline} color={color.text} />}
                 primaryText={t('core.account.switchUser')}
@@ -4706,8 +4760,38 @@ function AppScreens(props: AppProps): React.JSX.Element {
                 testID="shell-open-settings"
               />
             )}
+            {browser === null || props.practice !== undefined || signInAgain === null ? null : (
+              <>
+                <ListRow
+                  leading={<Icon name="lock" size={size.iconInline} color={color.text} />}
+                  primaryText={t('auth.pc.lock')}
+                  onPress={() => {
+                    setAccountMenu(false);
+                    signInAgain.onPress();
+                  }}
+                  testID="account-menu-lock"
+                />
+                <ListRow
+                  leading={<Icon name="signOut" size={size.iconInline} color={color.danger} />}
+                  primaryText={t('auth.web.signOut')}
+                  danger
+                  onPress={() => {
+                    setAccountMenu(false);
+                    leaveHome(() => setSigningOut(true));
+                  }}
+                  testID="account-menu-sign-out"
+                />
+              </>
+            )}
           </Rows>
         </Sheet>
+      ) : null}
+      {signingOut && browser !== null && currentUser !== null && zone.kind === 'shell' ? (
+        <SignOutSheet
+          unsent={props.sync.pendingOperationCount + props.sync.pendingMediaCount}
+          onSignOut={browser.signOut}
+          onClose={() => setSigningOut(false)}
+        />
       ) : null}
       {sharedIn !== null && shareInParts !== undefined && currentUser !== null ? (
         <ShareInSheet

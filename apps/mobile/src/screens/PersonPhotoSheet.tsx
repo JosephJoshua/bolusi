@@ -22,6 +22,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useBrowserHost } from '../browser/host.js';
 import type { PersonPhotoPicker } from '../media/person-photo-picker.js';
 import { useSettingsVisit } from '../media/settings-visit.js';
 
@@ -45,6 +46,7 @@ export function PersonPhotoSheet({
   readonly onClose: () => void;
 }): React.JSX.Element | null {
   const edit = usePersonPhotoEdit(userId);
+  const inBrowser = useBrowserHost() !== null;
   const [cameraShut, setCameraShut] = useState(false);
   const takePhoto = (): Promise<boolean> =>
     edit === null
@@ -89,8 +91,14 @@ export function PersonPhotoSheet({
       </View>
       {edit.problem === null ? null : (
         <View style={styles.problem}>
-          <Banner variant="warning" message={edit.problem} testID="person-photo-problem" />
-          {cameraShut ? (
+          <Banner
+            variant="warning"
+            message={
+              cameraShut && inBrowser ? t('auth.profilePhoto.problem.cameraBrowser') : edit.problem
+            }
+            testID="person-photo-problem"
+          />
+          {cameraShut && !inBrowser ? (
             <Button
               label={t('auth.setup.openSettings')}
               onPress={() => openSettings()}

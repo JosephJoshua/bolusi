@@ -97,6 +97,7 @@ const source = {
         store: 'Toko',
         business: 'Usaha',
         you: 'Saya',
+        about: 'Tentang',
         thisDevice: 'Perangkat ini',
         storesAndDevices: 'Toko dan perangkat',
         printing: 'Printer dan kertas',
@@ -2350,7 +2351,10 @@ const source = {
           later: 'Nanti saja',
         },
         browserOn: '{browser} di {system}',
+        openFailed: 'Data di browser ini gagal dibuka',
+        openFailedHint: 'Muat ulang halaman. Jika masih gagal, hubungi pemilik.',
         enrollTitle: 'Masuk ke Bolusi',
+        credentialsTitle: 'Masuk dengan akun Anda',
         deviceNameField: 'Nama browser',
         deviceNamePlaceholder: 'Contoh: Chrome di laptop',
         nameDeviceFirst: 'Beri nama browser ini dulu.',
@@ -3011,6 +3015,7 @@ const source = {
           submit: 'Kirim lokasi',
           again: 'Cari ulang',
           denied: 'Izinkan lokasi untuk Bolusi di Pengaturan HP, lalu coba lagi.',
+          deniedBrowser: 'Izinkan lokasi lewat ikon di samping alamat situs, lalu coba lagi.',
           off: 'Lokasi di HP ini mati. Nyalakan, lalu coba lagi.',
           none: 'Lokasi tidak ditemukan. Coba lagi di luar ruangan.',
           open: 'Buka di Maps',
@@ -3113,6 +3118,8 @@ const source = {
         crop: {
           title: 'Atur foto',
           hint: 'Geser foto untuk memilih bagian yang tampak.',
+          smaller: 'Perkecil',
+          larger: 'Perbesar',
           zoom: 'Perbesar',
           save: 'Gunakan foto',
         },
@@ -3121,6 +3128,7 @@ const source = {
           refused: 'Anda tidak bisa mengubah foto ini.',
           failed: 'Foto belum berubah. Coba lagi.',
           camera: 'Kamera belum diizinkan. Buka pengaturan HP untuk mengizinkannya.',
+          cameraBrowser: 'Kamera belum diizinkan. Izinkan lewat ikon di samping alamat situs.',
           unreadable: 'Foto ini tidak bisa dibuka. Pilih foto lain.',
         },
       },
@@ -3241,8 +3249,11 @@ const source = {
       permission: {
         cameraDeniedTitle: 'Kamera belum diizinkan',
         cameraDeniedBody: 'Buka pengaturan aplikasi, lalu izinkan Kamera.',
+        cameraDeniedBrowser: 'Izinkan Kamera lewat ikon di samping alamat situs, lalu coba lagi.',
         videoDeniedTitle: 'Kamera atau mikrofon belum diizinkan',
         videoDeniedBody: 'Buka pengaturan aplikasi, lalu izinkan Kamera dan Mikrofon.',
+        videoDeniedBrowser:
+          'Izinkan Kamera dan Mikrofon lewat ikon di samping alamat situs, lalu coba lagi.',
       },
       storage: {
         lowWarning:
@@ -3534,6 +3545,7 @@ export const resources = {
           store: 'Store',
           business: 'Business',
           you: 'You',
+          about: 'About',
           thisDevice: 'This device',
           storesAndDevices: 'Stores and devices',
           printing: 'Printer and paper',
@@ -5826,7 +5838,10 @@ export const resources = {
             later: 'Not now',
           },
           browserOn: '{browser} on {system}',
+          openFailed: 'The data in this browser did not open',
+          openFailedHint: 'Reload the page. If it still fails, contact the owner.',
           enrollTitle: 'Sign in to Bolusi',
+          credentialsTitle: 'Sign in with your account',
           deviceNameField: 'Browser name',
           deviceNamePlaceholder: 'For example: Chrome on the laptop',
           nameDeviceFirst: 'Name this browser first.',
@@ -6476,6 +6491,8 @@ export const resources = {
             submit: 'Send location',
             again: 'Find again',
             denied: 'Allow location for Bolusi in the phone settings, then try again.',
+            deniedBrowser:
+              'Allow location from the icon beside the site’s address, then try again.',
             off: 'Location is off on this phone. Turn it on, then try again.',
             none: 'Your location was not found. Try again outdoors.',
             open: 'Open in Maps',
@@ -6578,6 +6595,8 @@ export const resources = {
           crop: {
             title: 'Adjust photo',
             hint: 'Drag the photo to choose the part that shows.',
+            smaller: 'Smaller',
+            larger: 'Larger',
             zoom: 'Zoom',
             save: 'Use photo',
           },
@@ -6586,6 +6605,8 @@ export const resources = {
             refused: 'You cannot change this photo.',
             failed: 'The photo has not changed. Try again.',
             camera: 'The camera is not allowed yet. Open the phone’s settings to allow it.',
+            cameraBrowser:
+              'The camera is not allowed. Allow it from the icon beside the site’s address.',
             unreadable: 'This photo cannot be opened. Choose another one.',
           },
         },
@@ -6716,8 +6737,12 @@ export const resources = {
         permission: {
           cameraDeniedTitle: 'Camera is not allowed',
           cameraDeniedBody: 'Open this app’s settings, then turn on the Camera permission.',
+          cameraDeniedBrowser:
+            'Allow the Camera from the icon beside the site’s address, then try again.',
           videoDeniedTitle: 'Camera or microphone not allowed',
           videoDeniedBody: 'Open this app’s settings, then turn on Camera and Microphone.',
+          videoDeniedBrowser:
+            'Allow the Camera and Microphone from the icon beside the site’s address, then try again.',
         },
         storage: {
           lowWarning:

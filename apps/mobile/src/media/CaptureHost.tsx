@@ -38,7 +38,8 @@ import type { CaptureRequest, CapturedMedia, PhotoCapture } from '@bolusi/module
 
 import type { CameraCapturePort, CaptureIdentity } from '@bolusi/device/media/capture';
 import type { CaptureScreenState } from './CaptureScreen.js';
-import type { MediaClient } from '@bolusi/device/media/client';
+import type { RenderableMediaRef } from '@bolusi/device/media/remote-cache';
+import type { MediaRef } from '@bolusi/schemas';
 import { usePendingCapture } from './pending-capture.js';
 
 /** The native seams this host needs, bound at `index.ts` (the one `expo-camera` site). */
@@ -93,9 +94,26 @@ export interface CaptureHost {
   readonly surface: CaptureSurface | null;
 }
 
+/** What this host asks of the device's media (`MediaClient`; the core, in a browser). */
+export interface CaptureMedia {
+  storageBand(): StorageBand | null;
+  capturePhoto(
+    identity: CaptureIdentity,
+    camera: CameraCapturePort,
+  ): Promise<
+    { readonly kind: 'captured'; readonly ref: MediaRef } | { readonly kind: 'refused_low_storage' }
+  >;
+  loadForRender(ref: RenderableMediaRef): Promise<Rendered>;
+}
+
+/** A kept photo or clip as a uri to show, or why there is none. */
+export type Rendered =
+  | { readonly kind: 'local' | 'cached'; readonly uri: string }
+  | { readonly kind: 'unavailable' | 'mismatch' };
+
 export interface CaptureHostDeps {
   /** `null` on a device with no media pipeline (never enrolled) — then `capturePhoto` rejects. */
-  readonly media: MediaClient | null;
+  readonly media: CaptureMedia | null;
   /** `null` under Node / a build with no camera binding — then `capturePhoto` rejects. */
   readonly platform: CapturePlatform | null;
   /**
@@ -121,7 +139,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
   const cameraRef = useRef<CameraCapturePort | null>(null);
   /** The preview reported that no camera opens; cleared when a capture opens again. */
   const noCameraRef = useRef(false);
-  const mediaRef = useRef<MediaClient | null>(deps.media);
+  const mediaRef = useRef<CaptureMedia | null>(deps.media);
   mediaRef.current = deps.media;
 
   /**
