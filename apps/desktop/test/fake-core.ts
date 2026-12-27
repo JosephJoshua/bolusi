@@ -37,7 +37,7 @@ export class FakeCore {
     'audit.read': () => ({ entries: [], next: null, stores: [], people: [] }),
     'staff.beforeLeaving': () => ({ devices: [], holds: [] }),
     'staff.workplaces': () => null,
-    'devices.list': () => ({ waiting: [], active: [], blocked: [] }),
+    'devices.list': () => ({ waiting: [], active: [], elsewhere: [], blocked: [] }),
     // The business's Gudangs, read where Belanja lists what the store owes them: none.
     'purchasing.gudangs': () => [],
     // No QRIS method through Xendit, as in a store that uses its own.

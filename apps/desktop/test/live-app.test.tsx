@@ -461,6 +461,7 @@ describe('the PC over the offline core', () => {
         { id: 'r-1', name: 'Chrome di Windows', detail: 'Diminta oleh Rina', userName: 'Rina' },
       ],
       active: [],
+      elsewhere: [],
       blocked: [],
     });
     renderApp();
@@ -475,7 +476,7 @@ describe('the PC over the offline core', () => {
     core = new FakeCore(
       ready({ session: session({ ...signedIn(OWNER, ALL), canBlockDevices: false }) }),
     );
-    core.answers['devices.list'] = () => ({ waiting: [], active: [], blocked: [] });
+    core.answers['devices.list'] = () => ({ waiting: [], active: [], elsewhere: [], blocked: [] });
     renderApp();
     await screen.findByTestId('repair.desk.attention');
     expect(core.methods()).not.toContain('devices.list');
