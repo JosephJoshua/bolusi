@@ -74,7 +74,10 @@ import {
   type RoleChange,
   type StaffControls,
 } from '@bolusi/device/bootstrap/staff';
-import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
+import {
+  createFetchElsewhereDays,
+  createFetchOwnPay,
+} from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchAssistant,
@@ -560,6 +563,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     personSession,
     ...fetchOptions,
   });
+  const elsewhereDaysFor = createFetchElsewhereDays({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
 
   let app: Bootstrapped | null = null;
   let chatCaches: ChatCache | null = null;
@@ -842,6 +851,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       },
       qris: qrisFor,
       ownPay: ownPayFor,
+      elsewhereDays: elsewhereDaysFor,
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,

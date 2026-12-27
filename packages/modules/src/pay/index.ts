@@ -83,7 +83,10 @@ export {
   lateText,
   leaveKindText,
   lateTallies,
+  elsewhereText,
   type AttendanceDay,
+  type ElsewhereDay,
+  type ElsewhereDays,
   type LateTally,
   type PersonDay,
 } from './attendance-days.js';

@@ -524,6 +524,8 @@
     "tallyLate": "Terlambat {count} kali, {duration}",
     "tallyAbsent": "Tidak masuk {count} hari",
     "tallyLeave": "{kind} {count} hari",
+    "elsewhere": "Masuk di {store}",
+    "elsewhereLeave": "{kind}, dicatat di {store}",
     "tallyPart": "Izin beberapa jam {count} kali",
     "absent": "Tidak masuk",
     "filterAway": "Tidak masuk",

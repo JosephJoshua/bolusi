@@ -25,7 +25,12 @@ import {
 import type { ClientDatabase } from '@bolusi/db-client';
 import { approvalsModule, moneyModule, payModule, salesModule } from '@bolusi/modules';
 import type { OrderReader } from '@bolusi/modules/sales';
-import { PAY_PERMISSION, PAY_TABLE, type OwnPayResult } from '@bolusi/modules/pay';
+import {
+  PAY_PERMISSION,
+  PAY_TABLE,
+  type ElsewhereDays,
+  type OwnPayResult,
+} from '@bolusi/modules/pay';
 import { PURCHASING_TABLE } from '@bolusi/modules/purchasing';
 import { SALES_TABLE } from '@bolusi/modules/sales';
 import { APPROVALS_TABLE } from '@bolusi/modules/approvals';
@@ -109,6 +114,8 @@ export interface RepairRuntimeDeps {
   readonly readOrder?: OrderReader | undefined;
   /** The signed-in person's own pay, from the server (`pay-transport.ts`). */
   readonly ownPay?: ((at: number) => Promise<OwnPayResult>) | undefined;
+  /** `PayPort.elsewhereDays`, from the server (`pay-transport.ts`). */
+  readonly elsewhereDays?: ((month: string) => Promise<ElsewhereDays | null>) | undefined;
   /** Where the device is, asked for at "Absen"; absent on a device with no location (a PC). */
   readonly location?: RepairRuntime['location'];
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
@@ -197,6 +204,7 @@ function payPort(deps: RepairRuntimeDeps) {
     formerStaff: async () =>
       deps.visiting === true ? visited('deactivated') : placed(await listDeactivatedUsers(deps.db)),
     ...(deps.ownPay === undefined ? {} : { own: deps.ownPay }),
+    ...(deps.elsewhereDays === undefined ? {} : { elsewhereDays: deps.elsewhereDays }),
   };
 }
 

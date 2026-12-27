@@ -36,7 +36,13 @@ import {
   parseStartTime,
   spotText,
 } from '../src/pay/attendance.js';
-import { attendanceDays, everExpected, lateTallies } from '../src/pay/attendance-days.js';
+import {
+  attendanceDays,
+  elsewhereText,
+  everExpected,
+  lateTallies,
+  type ElsewhereDays,
+} from '../src/pay/attendance-days.js';
 import {
   attendanceRows,
   attendanceSheet,
@@ -1192,6 +1198,53 @@ describe('what a day counts', () => {
     // A second store from the 11th on says nothing of the 10th.
     expect(missing({ excused: [{ from: at(8, 0) + DAY, to: null }] })).toEqual(['2026-12-10']);
     expect(missing({ away: [{ from: at(8, 0) - 5 * DAY, to: at(9, 0) }] })).toEqual(['2026-12-11']);
+  });
+
+  test('someone at two stores is judged by both, once the server says where they were', () => {
+    const read = readOf(
+      [0, 1, 2, 3].map((n) => row(`i${n}`, 'Ani', 'in', at(8, 0) + n * DAY)),
+      {
+        starts: [{ from: 0, startMinutes: 480, graceMinutes: 0 }],
+      },
+    );
+    const late = { ...read, clocks: [...read.clocks, row('b', 'Budi', 'in', at(13, 0) + 3 * DAY)] };
+    const there = { userId: 'Budi', store: 'Toko Wosi' };
+    const month = (elsewhere: ElsewhereDays | null) =>
+      attendanceDays(late, () => null, [], {
+        firstDay: '2026-12-01',
+        lastDay: '2026-12-31',
+        today: '2026-12-14',
+        staff: [{ id: 'Budi', name: 'Budi', excused: [{ from: 0, to: null }] }],
+        elsewhere,
+      }).flatMap((one) =>
+        one.people
+          .filter((person) => person.userId === 'Budi')
+          .map((person) => [
+            one.day,
+            person.absent,
+            person.elsewhere === null ? null : elsewhereText(person.elsewhere),
+            person.late,
+          ]),
+      );
+    // Unasked, nothing is said of the days they were not here.
+    expect(month(null)).toEqual([['2026-12-13', false, null, 300]]);
+    expect(
+      month({
+        userIds: ['Budi'],
+        days: [
+          { ...there, day: '2026-12-10', inAt: at(8, 0), leave: null },
+          { ...there, day: '2026-12-11', inAt: null, leave: 'sakit' },
+          { ...there, day: '2026-12-13', inAt: at(8, 0) + 3 * DAY, leave: null },
+        ],
+      }),
+    ).toEqual([
+      // Came on from the other store: that one judges when their day began.
+      ['2026-12-13', false, null, 0],
+      // At neither store.
+      ['2026-12-12', true, null, 0],
+      ['2026-12-11', false, 'Sakit, dicatat di Toko Wosi', 0],
+      ['2026-12-10', false, 'Masuk di Toko Wosi', 0],
+    ]);
   });
 
   test('who left is judged up to that day, and nothing of theirs counts after it', () => {

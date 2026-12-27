@@ -10,7 +10,7 @@ import {
   t,
 } from '@bolusi/i18n';
 import { STORE_UTC_OFFSET_MS, storeDayBounds, storeDayOf, storeMonth } from '@bolusi/schemas';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/index.js';
 import { listDownload, type ListDownload, type Sheet } from '../screen-kit/sheet.js';
@@ -40,9 +40,11 @@ import {
   everExpected,
   lateTallies,
   lateText,
+  elsewhereText,
   leaveKindText,
   startAfterLeave,
   type AttendanceDay,
+  type ElsewhereDays,
   type PersonDay,
 } from './attendance-days.js';
 import { setsAttendance } from './access.js';
@@ -511,6 +513,34 @@ export interface DayCheck {
   readonly check: (person: PersonDay, onDone: () => void) => (() => void) | null;
 }
 
+/**
+ * What other stores' Absensi has of this store's people in `month`, asked of the server when someone
+ * works at two (`shared`). Null until it answers, and without a connection.
+ */
+function useElsewhereDays(
+  runtime: PayRuntime,
+  month: string,
+  shared: boolean,
+  tries: number,
+): ElsewhereDays | null {
+  const [read, setRead] = useState<{
+    readonly month: string;
+    readonly days: ElsewhereDays | null;
+  } | null>(null);
+  const ask = shared ? runtime.elsewhereDays : undefined;
+  useEffect(() => {
+    if (ask === undefined) return undefined;
+    let current = true;
+    void ask(month).then((days) => {
+      if (current) setRead({ month, days });
+    });
+    return () => {
+      current = false;
+    };
+  }, [ask, month, tries]);
+  return shared && read?.month === month ? read.days : null;
+}
+
 /** A month of clocks for Gaji: the days, who came late how often, and the store's setting. */
 export function useAttendance(now: () => number) {
   const runtime = usePayRuntime();
@@ -541,6 +571,12 @@ export function useAttendance(now: () => number) {
         .then((page) => page.rows[0]?.toDay.slice(0, 7) ?? ''),
     `pay.attendance.leaveUntil.${storeDayOf(now())}`,
   );
+  const elsewhere = useElsewhereDays(
+    runtime,
+    month,
+    staff.status === 'ready' && staff.data.some((person) => person.excused !== undefined),
+    tries,
+  );
   const lastMonth =
     leaveUntil.status === 'ready' && leaveUntil.data > thisMonth ? leaveUntil.data : thisMonth;
   const today = storeDayOf(now());
@@ -558,6 +594,7 @@ export function useAttendance(now: () => number) {
               lastDay: storeDayOf(bounds.to - 1),
               today,
               ...(at === null ? {} : { now: at }),
+              elsewhere,
               staff: everExpected(
                 staff.status === 'ready' ? staff.data : [],
                 former.status === 'ready' ? former.data : [],
@@ -565,7 +602,7 @@ export function useAttendance(now: () => number) {
             },
           )
         : [],
-    [read, flags, runtime, staff, former, month, bounds.to, today, at],
+    [read, flags, runtime, staff, former, month, bounds.to, today, at, elsewhere],
   );
   const shownFilter: AttendanceFilter = filter === 'open' && !checks ? 'all' : filter;
   const shown = useMemo(
@@ -579,7 +616,9 @@ export function useAttendance(now: () => number) {
                 shownFilter === 'late'
                   ? person.late > 0
                   : shownFilter === 'away'
-                    ? person.absent || person.leave !== null
+                    ? person.absent ||
+                      person.leave !== null ||
+                      (person.elsewhere?.leave ?? null) !== null
                     : person.open.length > 0,
               ),
             }))
@@ -743,6 +782,7 @@ export function attendanceSheet(
           const notes = [
             ...(row.person.absent ? [tpay('pay.attendance.absent')] : []),
             ...(row.person.leave === null ? [] : [leaveText(row.person.leave)]),
+            ...(row.person.elsewhere === null ? [] : [elsewhereText(row.person.elsewhere)]),
             ...(row.person.dayOff ? [tpay('pay.schedule.dayOff')] : []),
             ...(row.person.unclosed ? [tpay('pay.attendance.unclosed')] : []),
             ...flagNotes(row.person),

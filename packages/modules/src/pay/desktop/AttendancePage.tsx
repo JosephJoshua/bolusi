@@ -52,6 +52,7 @@ import {
   clockTimes,
   durationText,
   lateText,
+  elsewhereText,
   leaveKindText,
   tallyLines,
 } from '../attendance-days.js';
@@ -656,6 +657,12 @@ function attendanceColumns(): Column[] {
               <CalendarOff size={14} aria-hidden className="shrink-0 text-text-muted" />
               <OverflowText text={leaveText(row.person.leave)} className="text-body text-text" />
             </span>
+          )}
+          {row.person.elsewhere === null ? null : (
+            <OverflowText
+              text={elsewhereText(row.person.elsewhere)}
+              className="text-body text-text-muted"
+            />
           )}
           {row.person.dayOff ? (
             <span className="text-body text-text-muted">{tpay('pay.schedule.dayOff')}</span>

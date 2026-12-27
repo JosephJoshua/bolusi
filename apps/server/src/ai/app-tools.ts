@@ -47,7 +47,6 @@ import { storeDayOf, type ChatCardRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import {
-  accountedFor,
   appReads,
   formerStaff,
   salariesAt,
@@ -83,6 +82,7 @@ import {
   type ToolOutcome,
   type ToolRun,
 } from './tool-kit.js';
+import { elsewhereDays } from '../identity/elsewhere-days.js';
 
 const DAY_MS = 86_400_000;
 /** The longest stretch of attendance read at once. */
@@ -496,11 +496,7 @@ async function attendanceRows(
   const staff = paidHere.map(placed);
   const left = former.map(placed);
   const names = new Map([...left, ...staff].map((one) => [one.id, one.name]));
-  const accounted = await accountedFor(
-    on.db,
-    staff.map((one) => one.id),
-    asked,
-  );
+  const elsewhere = await elsewhereDays(on.db, storeId, asked);
   const days = attendanceDays(
     night ? { ...page.rows[0]!, clocks: clocksNow(page.rows[0]!.clocks, on.now) } : page.rows[0]!,
     (id) => names.get(id) ?? null,
@@ -511,9 +507,13 @@ async function attendanceRows(
       today,
       now: on.now,
       staff: everExpected(staff, left),
+      elsewhere,
     },
   );
   if (asked.from === asked.to) {
+    const accounted = new Set(
+      elsewhere.days.filter((one) => one.day === asked.from).map((one) => one.userId),
+    );
     const evening = days
       .filter((of) => of.day !== asked.from)
       .flatMap((of) => of.people.filter((one) => one.clocks.length > 0));
@@ -521,14 +521,13 @@ async function attendanceRows(
     const people = [
       ...evening,
       ...(days.find((of) => of.day === asked.from)?.people ?? []).filter(
-        (one) => !onShift.has(one.userId),
+        (one) => !onShift.has(one.userId) && one.elsewhere === null,
       ),
     ];
     const here = new Set(people.map((one) => one.userId));
     const others = staff.filter((one) => !here.has(one.id));
     // Today is not over: whoever has not clocked in yet is not missing, only not here yet.
-    const expected =
-      asked.from === today ? others.filter((one) => !accounted(one.id, asked.from)) : [];
+    const expected = asked.from === today ? others.filter((one) => !accounted.has(one.id)) : [];
     const off = expected.filter((one) => isDayOff(schedules, one.id, asked.from));
     const working = expected.filter((one) => !off.includes(one));
     // Nobody is waited for on a day the store is closed.
@@ -581,7 +580,7 @@ async function attendanceRows(
         notInYet: waited.length,
       },
       elsewhere: others
-        .filter((one) => accounted(one.id, asked.from) && says(one.name, asked.name))
+        .filter((one) => accounted.has(one.id) && says(one.name, asked.name))
         .map((one) => one.name),
     };
   }

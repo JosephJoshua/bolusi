@@ -15,7 +15,7 @@ import MONEY_ID from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { registerNotesCatalog } from '@bolusi/modules/notes';
 import NOTES_EN from '@bolusi/modules/notes/i18n/en.json' with { type: 'json' };
 import NOTES_ID from '@bolusi/modules/notes/i18n/id.json' with { type: 'json' };
-import { PAY_PERMISSION, registerPayCatalog, shiftRange, withWorkDay } from '@bolusi/modules/pay';
+import { PAY_PERMISSION, registerPayCatalog } from '@bolusi/modules/pay';
 import PAY_EN from '@bolusi/modules/pay/i18n/en.json' with { type: 'json' };
 import PAY_ID from '@bolusi/modules/pay/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '@bolusi/modules/purchasing';
@@ -31,12 +31,9 @@ import { sql } from 'kysely';
 import type { z } from 'zod';
 
 import { SEES_DRAWER } from '../auth/permissions.js';
-import { dayStart } from './catalog.js';
 import { ToolRefusal, type AskRead, type ToolRun } from './tool-kit.js';
 import { movedAwayFrom } from '../identity/departures.js';
 import { serverWords } from '../words.js';
-
-const DAY_MS = 86_400_000;
 
 /**
  * Every word of the app. The modules word their own records. The server never switches language, so they come out in
@@ -191,57 +188,6 @@ export async function salariesAt(
     .orderBy('id', 'desc')
     .execute();
   return new Map(rows.map((row) => [row.userId, Number(row.salary)]));
-}
-
-/**
- * The days each person clocked in or had leave at any store of the business, so nobody at work in
- * one store is called missing in another. It says only that they were not missing.
- */
-export async function accountedFor(
-  db: TenantDb,
-  userIds: readonly string[],
-  during: { readonly from: string; readonly to: string },
-): Promise<(userId: string, day: string) => boolean> {
-  if (userIds.length === 0) return () => false;
-  // By working day, as Absensi counts them: going home after midnight is no next day at work.
-  const range = shiftRange({ from: dayStart(during.from), to: dayStart(during.to) + DAY_MS });
-  const clocks = await db
-    .selectFrom('payAttendance')
-    .select(['userId', 'kind', 'at'])
-    .where('userId', 'in', userIds)
-    .where('at', '>=', String(range.from))
-    .where('at', '<', String(range.to))
-    .execute();
-  const added = await db
-    .selectFrom('payClockCorrections')
-    .select(['userId', 'kind', 'at'])
-    .where('userId', 'in', userIds)
-    .where('voidedAt', 'is', null)
-    .where('at', '>=', String(range.from))
-    .where('at', '<', String(range.to))
-    .execute();
-  const leaves = await db
-    .selectFrom('payLeaves')
-    .select(['userId', 'fromDay', 'toDay'])
-    .where('userId', 'in', userIds)
-    .where('voidedAt', 'is', null)
-    // An izin of some hours leaves the rest of the day to come in.
-    .where('fromMinutes', 'is', null)
-    .where('fromDay', '<=', during.to)
-    .where('toDay', '>=', during.from)
-    .execute();
-  const clocked = new Set(
-    withWorkDay(
-      [...clocks, ...added].map((row) => ({
-        userId: row.userId,
-        kind: row.kind === 'out' ? ('out' as const) : ('in' as const),
-        at: Number(row.at),
-      })),
-    ).map(({ clock, day }) => `${clock.userId}|${day}`),
-  );
-  return (userId, day) =>
-    clocked.has(`${userId}|${day}`) ||
-    leaves.some((row) => row.userId === userId && row.fromDay <= day && row.toDay >= day);
 }
 
 /** Someone paid at a store. */

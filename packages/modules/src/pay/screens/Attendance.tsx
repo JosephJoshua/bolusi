@@ -64,6 +64,7 @@ import {
   type PersonDay,
   clockTimes,
   lateText,
+  elsewhereText,
   leaveKindText,
   tallyLines,
 } from '../attendance-days.js';
@@ -813,6 +814,7 @@ function DayRow({
         person.name,
         clockTimes(person),
         ...(person.leave === null ? [] : [leaveText(person.leave)]),
+        ...(person.elsewhere === null ? [] : [elsewhereText(person.elsewhere)]),
         ...(person.dayOff ? [tpay('pay.schedule.dayOff')] : []),
         ...notes,
       ]
@@ -833,6 +835,11 @@ function DayRow({
       {person.leave === null ? null : (
         <Text style={styles.leave} testID={`${testID}.leave`}>
           {leaveText(person.leave)}
+        </Text>
+      )}
+      {person.elsewhere === null ? null : (
+        <Text style={styles.muted} testID={`${testID}.elsewhere`}>
+          {elsewhereText(person.elsewhere)}
         </Text>
       )}
       {person.dayOff ? <Text style={styles.muted}>{tpay('pay.schedule.dayOff')}</Text> : null}
