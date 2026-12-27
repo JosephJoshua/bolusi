@@ -2560,6 +2560,7 @@ function CounterPages({
           onPositions={landsOnKas || page.positions !== undefined}
           beforeBolusiFirst={page.positions === 'beforeBolusi'}
           openDocument={records}
+          printer={documentPrinter}
         />
       ) : page.kind === 'pay' && showsPay && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>

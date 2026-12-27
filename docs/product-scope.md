@@ -2762,6 +2762,16 @@ owner opens a store and presses "Tutup toko".
 The main owner picks 1 to 30 minutes in Pengaturan, "Kunci layar otomatis", for the phones and PCs
 of every store. A browser keeps its own 15 minutes.
 
+## Two printed pages (2026-12-27)
+
+Chosen by the owner; the placement is ours, kept off the everyday screens.
+
+- **"Cetak ringkasan"** in Riwayat kas, on a day its drawer was counted: what came in by method, cash
+  put in and taken out, each count with what should have been there, and room to sign. Someone who
+  counts blind gets the counts alone.
+- **"Cetak tagihan"** on a customer's page once they owe for more than one thing: each with its date,
+  due date and what is left, the total and the store's accounts.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

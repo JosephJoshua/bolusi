@@ -346,6 +346,25 @@
     "confirm": "Leave",
     "keep": "Stay here"
   },
+  "daySummary": {
+    "job": "Cash summary {date}",
+    "title": "Cash summary",
+    "print": "Print summary",
+    "done": "Cash summary printed.",
+    "failed": "The cash summary did not print. Try again.",
+    "printed": "Printed {date}",
+    "printedBy": "Printed {date} by {name}",
+    "in": "Money in",
+    "moves": "Other money in and out",
+    "count": "Drawer count",
+    "counted": "Cash counted",
+    "expected": "Should be",
+    "difference": "Difference",
+    "exact": "Exact",
+    "countedBy": "Counted by",
+    "receivedBy": "Received by",
+    "note": "Note"
+  },
   "history": {
     "cashRecord": "Cash record",
     "openHint": "Money records by day",

@@ -346,6 +346,25 @@
     "confirm": "Keluar",
     "keep": "Tetap di sini"
   },
+  "daySummary": {
+    "job": "Ringkasan kas {date}",
+    "title": "Ringkasan kas",
+    "print": "Cetak ringkasan",
+    "done": "Ringkasan kas dicetak.",
+    "failed": "Ringkasan kas gagal dicetak. Coba lagi.",
+    "printed": "Dicetak {date}",
+    "printedBy": "Dicetak {date} oleh {name}",
+    "in": "Uang masuk",
+    "moves": "Uang lain masuk dan keluar",
+    "count": "Hitungan laci",
+    "counted": "Uang dihitung",
+    "expected": "Seharusnya",
+    "difference": "Selisih",
+    "exact": "Pas",
+    "countedBy": "Dihitung oleh",
+    "receivedBy": "Diterima oleh",
+    "note": "Catatan"
+  },
   "history": {
     "cashRecord": "Catatan kas",
     "openHint": "Catatan uang per hari",

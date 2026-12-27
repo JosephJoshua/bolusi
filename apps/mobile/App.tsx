@@ -4598,6 +4598,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                               open={kasOpen}
                                               onReturn={returnToOpener}
                                               openDocument={records}
+                                              documentPrinter={documentPrinter}
                                               onOpenBooks={
                                                 canKeepBooks && !visiting
                                                   ? () => setRoute('moneyBooks')

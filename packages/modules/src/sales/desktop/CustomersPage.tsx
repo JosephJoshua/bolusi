@@ -97,11 +97,14 @@ import {
   owedTotal,
   takesPayments,
   useCustomerMoneyRuntime,
+  useBillAccounts,
   useCustomerBill,
   owedBackLine,
   useCustomerBalances,
   type CustomerDebt,
 } from '../customer-owed.js';
+import { useBillPrint } from '../bill-document.js';
+import { deskDocumentPrinter } from '../../repair/document-printer.js';
 import { tm } from '../../money/i18n.js';
 import type { KasOpenTarget } from '../../money/kas.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
@@ -615,7 +618,11 @@ function CustomerPane({
   const repair = useRepairRuntime();
   const { hasPermission } = repair;
   const canTake = takesPayments(hasPermission);
-  const bill = useCustomerBill(query.status === 'ready' ? query.data : null, owedRows);
+  const found = query.status === 'ready' ? query.data : null;
+  const payTo = useBillAccounts();
+  const bill = useCustomerBill(found, owedRows, payTo);
+  const printer = useMemo(() => deskDocumentPrinter(repair), [repair]);
+  const paper = useBillPrint(printer, found, owedRows, payTo, Date.now);
   const now = Date.now();
   const owes = canTake && owedRows.length > 0;
   const money = useCustomerMoneyRuntime();
@@ -778,14 +785,28 @@ function CustomerPane({
                     <Section
                       title={tsales('sales.customerList.owed')}
                       action={
-                        bill === null ? undefined : (
-                          <Button
-                            label={tsales('sales.customerList.sendBill')}
-                            variant="text"
-                            edge="end"
-                            onClick={() => openLink(whatsAppUrl(bill.number, bill.text))}
-                            data-testid={`${pane}.sendBill`}
-                          />
+                        bill === null && paper === null ? undefined : (
+                          <span className="flex gap-4">
+                            {paper === null ? null : (
+                              <Button
+                                label={tsales('sales.bill.paper.print')}
+                                variant="text"
+                                edge="end"
+                                busy={paper.printing}
+                                onClick={paper.print}
+                                data-testid={`${pane}.printBill`}
+                              />
+                            )}
+                            {bill === null ? null : (
+                              <Button
+                                label={tsales('sales.customerList.sendBill')}
+                                variant="text"
+                                edge="end"
+                                onClick={() => openLink(whatsAppUrl(bill.number, bill.text))}
+                                data-testid={`${pane}.sendBill`}
+                              />
+                            )}
+                          </span>
                         )
                       }
                       testId={`${pane}.owed`}

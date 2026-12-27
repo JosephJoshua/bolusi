@@ -844,7 +844,20 @@
     "dueLine": "{what}: {amount}, jatuh tempo {date}",
     "total": "Total: {amount}",
     "payTo": "Transfer ke {account}",
-    "thanks": "Terima kasih."
+    "thanks": "Terima kasih.",
+    "paper": {
+      "job": "Tagihan {name}",
+      "title": "Tagihan",
+      "date": "Per tanggal {date}",
+      "what": "Tagihan",
+      "since": "Tanggal",
+      "due": "Jatuh tempo",
+      "left": "Sisa",
+      "total": "Total",
+      "print": "Cetak tagihan",
+      "done": "Tagihan dicetak.",
+      "failed": "Tagihan gagal dicetak. Coba lagi."
+    }
   },
   "approval": {
     "customer": "Pelanggan: {name}",

@@ -35,12 +35,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Inbox,
+  Printer,
   ReceiptText,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
-import { usePlaceOpen, type PlaceOpen } from '../../screen-kit/index.js';
+import { usePlaceOpen, type DocumentPrinter, type PlaceOpen } from '../../screen-kit/index.js';
 import { cardsButtonLabel, useCardMachines } from '../card-settlement-form.js';
 import { countsBlind, type CostPrefill } from '../cash-forms.js';
 import type { KasOpenTarget } from '../kas.js';
@@ -65,6 +66,7 @@ import {
   type CashOutRequest,
 } from '../cash-out.js';
 
+import { canPrintDay, useDayPrint } from '../day-summary.js';
 import { historyEmptyKey, shiftDay, useDayRecords, WHOLE_DAY } from '../day-records.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { drawerLabel } from '../drawers.js';
@@ -162,10 +164,13 @@ export interface KasPageProps {
   readonly beforeBolusi?: ReactNode;
   /** That part comes first there, for someone who came to fill it in ("Siapkan toko"). */
   readonly beforeBolusiFirst?: boolean | undefined;
+  /** Prints a counted day; null where this PC cannot print. */
+  readonly printer?: DocumentPrinter | null | undefined;
 }
 
 export function KasPage({
   now,
+  printer = null,
   open,
   visiting = false,
   onPositions = false,
@@ -341,6 +346,7 @@ export function KasPage({
           reading={reading}
           day={historyDay}
           onDay={setHistoryDay}
+          printer={printer}
           onVoid={(entry, accounts) => setTask({ kind: 'void', entry, accounts })}
           openDocument={openDocument}
         />
@@ -825,6 +831,7 @@ const HISTORY_SORTABLE = ['time', 'amount'] as const;
 
 function History({
   now,
+  printer,
   reading,
   day: chosen,
   onDay,
@@ -832,6 +839,7 @@ function History({
   openDocument,
 }: {
   readonly now: () => number;
+  readonly printer: DocumentPrinter | null;
   /** The record to pick out, alone under its amount as the search until that is cleared. */
   readonly reading: MoneyEntryRow | null;
   readonly day: number | null;
@@ -852,6 +860,7 @@ function History({
   const [selected, setSelected] = useState<string | null>(reading?.id ?? null);
   // The store cost whose receipt photo is open.
   const [receipt, setReceipt] = useState<MediaRef | null>(null);
+  const paper = useDayPrint(printer, now);
   const today = dayStart(now());
   const day = chosen ?? today;
   // The whole day is read at once (a store's day is hundreds of records at most), so the table
@@ -1145,6 +1154,17 @@ function History({
             size="sm"
             onClick={() => goTo(today)}
             data-testid={`${testId}.today`}
+          />
+        )}
+        {paper === null || loaded === null || !canPrintDay(loaded.rows) ? null : (
+          <Button
+            label={tm('money.daySummary.print')}
+            icon={Printer}
+            variant="text"
+            size="sm"
+            busy={paper.printing}
+            onClick={() => paper.print(day)}
+            data-testid={`${testId}.print`}
           />
         )}
         <SearchField

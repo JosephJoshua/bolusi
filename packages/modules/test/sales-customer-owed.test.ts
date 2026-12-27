@@ -15,6 +15,7 @@ import {
   theirDebts,
   type CustomerDebt,
 } from '../src/sales/customer-owed.js';
+import { billDocument } from '../src/sales/bill-document.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
@@ -171,4 +172,29 @@ describe('money the store owes a customer back', () => {
       owedBackLine(twice, may(MONEY_PERMISSION.receive, MONEY_PERMISSION.refund)).inKas,
     ).not.toBeNull();
   });
+});
+
+test('the printed bill lists every debt, the total and where to transfer it', () => {
+  const doc = billDocument(
+    { name: 'Konter Mandiri', phone: null },
+    [
+      debt({ documentId: 'a', balance: 50_000, dueOn: NOW - DAY }),
+      debt({ documentId: 'b', documentLabel: 'J-K7Q-0050', balance: 125_000 }),
+    ],
+    [{ bank: 'BCA', number: '1234567890', holder: 'Bolusi Cell' }],
+    NOW,
+    { name: 'Toko Sorong Kota', lines: [], logo: null },
+  );
+  const text = JSON.stringify(doc).replaceAll('\u00a0', ' ');
+  for (const said of [
+    'Konter Mandiri',
+    'J-K7Q-0042',
+    'J-K7Q-0050',
+    '13/12/2026',
+    '15/12/2026',
+    'Rp 175.000',
+    '1234567890',
+  ]) {
+    expect(text).toContain(said);
+  }
 });

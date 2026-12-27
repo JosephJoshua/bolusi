@@ -51,6 +51,8 @@ async function ticketIdsOf(rt: RepairRuntime, customerId: string): Promise<Set<s
   return ids;
 }
 
+const NO_ACCOUNTS: readonly BankAccount[] = [];
+
 /** One of a customer's debts. */
 export interface CustomerDebt extends NamedBalance {
   /** When it falls due (`CustomerBonRow.dueOn`); null for what has no day. */
@@ -285,8 +287,16 @@ export function customerBill(
 export function useCustomerBill(
   customer: { readonly name: string; readonly phone: string | null } | null,
   debts: readonly CustomerDebt[],
+  payTo: readonly BankAccount[] | null,
 ): { readonly number: string; readonly text: string } | null {
   const storeName = useStoreDisplayName();
+  return customer === null || payTo === null
+    ? null
+    : customerBill(customer, debts, storeName, payTo);
+}
+
+/** The accounts a bill says to transfer to, null until read; none where they cannot be read. */
+export function useBillAccounts(): readonly BankAccount[] | null {
   const accounts = useLiveQuery(
     useRepairRuntime(),
     (rt) =>
@@ -296,9 +306,8 @@ export function useCustomerBill(
       }),
     'billAccounts',
   );
-  // Until they are read, or where they cannot be, the bill goes without them.
-  if (customer === null || accounts.status === 'loading') return null;
-  return customerBill(customer, debts, storeName, accounts.status === 'ready' ? accounts.data : []);
+  if (accounts.status === 'loading') return null;
+  return accounts.status === 'ready' ? accounts.data : NO_ACCOUNTS;
 }
 
 /** How far their bon is over its limit, in words; null when within it. */

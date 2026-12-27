@@ -844,7 +844,20 @@
     "dueLine": "{what}: {amount}, due {date}",
     "total": "Total: {amount}",
     "payTo": "Transfer to {account}",
-    "thanks": "Thank you."
+    "thanks": "Thank you.",
+    "paper": {
+      "job": "Bill {name}",
+      "title": "Bill",
+      "date": "As of {date}",
+      "what": "Bill",
+      "since": "Date",
+      "due": "Due",
+      "left": "Left to pay",
+      "total": "Total",
+      "print": "Print bill",
+      "done": "Bill printed.",
+      "failed": "The bill did not print. Try again."
+    }
   },
   "approval": {
     "customer": "Customer: {name}",

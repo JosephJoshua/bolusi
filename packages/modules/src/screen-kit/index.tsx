@@ -88,6 +88,7 @@ export {
 } from './table-view.js';
 export { LeftAsProvider, useLeftAs, useScrollLeftAs, type KeptScroll } from './left-as.js';
 export { useTick } from './tick.js';
+export { usePagePrint, type PagePrint } from './page-print.js';
 export type { DocumentPrinter, PrintResult, ReceiptPrinter, ReceiptStore } from './print.js';
 export {
   refusedMessage,
