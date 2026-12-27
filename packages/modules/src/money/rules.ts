@@ -6,7 +6,8 @@
 //   - A charge must be exactly what the document's module says it costs (documents.ts).
 //   - A refund without an owner gives back no more than the customer paid beyond their charges,
 //     and only through the account that overpaid (`overpaidByAccount`: the bill is covered by the
-//     payments in the order they came in), so a made-up transfer cannot come back as cash.
+//     payments in the order they came in), so a made-up transfer cannot come back as cash. What was
+//     paid with a sale itself counts as one payment, so its cash may go back first, up to that cash.
 //   - Lowering a charge, voiding a payment and settling a cash difference are owners' permissions.
 //   - Nobody refunds more on a document than its customer paid in payments that still count.
 //

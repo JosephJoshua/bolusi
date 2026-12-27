@@ -79,6 +79,15 @@ export function withdrawCopy(
   const what = approvalKindKey(kind);
   const kasbon = what === 'approvals.kind.payAdvance';
   const amount = { amount: formatMoney(request.amount) };
+  if (what === 'approvals.kind.moneyVoidPayment') {
+    // Taking back an ask to cancel: said as what stays, not as one more cancel.
+    return {
+      title: ta('approvals.withdraw.titlePayment'),
+      message: ta('approvals.withdraw.messagePayment', amount),
+      confirm: ta('approvals.action.withdraw'),
+      done: ta('approvals.done.withdrawnPayment', amount),
+    };
+  }
   const named = request.amount > 0;
   const approvedMessage: ApprovalsKey =
     what === 'approvals.kind.moneyCashOut'

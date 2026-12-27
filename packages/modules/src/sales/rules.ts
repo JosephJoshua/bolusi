@@ -594,14 +594,25 @@ function requireCategoryIn(categories: readonly string[], categoryId: string): v
   });
 }
 
+/**
+ * Whether a sale or a quote already has this id. One id is one of the two, never both: a discount is
+ * approved for an id (`requireDiscountAllowed`), so it is given once.
+ */
+async function idTaken(db: Db, op: SignedOperation): Promise<boolean> {
+  for (const table of ['salesSales', 'salesQuotes'] as const) {
+    const row = await db
+      .selectFrom(table)
+      .select('id')
+      .where('id', '=', op.entityId)
+      .where('tenantId', '=', op.tenantId)
+      .executeTakeFirst();
+    if (row !== undefined) return true;
+  }
+  return false;
+}
+
 async function requireNotRecorded(db: Db, op: SignedOperation): Promise<void> {
-  const taken = await db
-    .selectFrom('salesSales')
-    .select('id')
-    .where('id', '=', op.entityId)
-    .where('tenantId', '=', op.tenantId)
-    .executeTakeFirst();
-  if (taken !== undefined) {
+  if (await idTaken(db, op)) {
     throw refuse('saleRecordedTwice', {
       code: 'VALIDATION_FAILED',
       details: { field: 'entityId', issue: 'already recorded' },
@@ -1089,13 +1100,7 @@ async function requireQuoteHead(
   since: number,
 ): Promise<void> {
   const { db } = ctx;
-  const written = await db
-    .selectFrom('salesQuotes')
-    .select('id')
-    .where('id', '=', op.entityId)
-    .where('tenantId', '=', op.tenantId)
-    .executeTakeFirst();
-  if (written !== undefined) {
+  if (await idTaken(db, op)) {
     throw refuse('quoteWrittenTwice', {
       code: 'VALIDATION_FAILED',
       details: { field: 'entityId', issue: 'already written' },

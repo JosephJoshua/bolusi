@@ -117,10 +117,10 @@ export const DEMO_QUOTE_TWICE_SALE_ID = '01920000-0000-7000-8000-00000000a7e2';
 export const DEMO_LATE_RETURN_ID = '01920000-0000-7000-8000-00000000a7e1';
 const HOUR = 60 * 60 * 1000;
 
-/** A recorded demo sale as Riwayat lists it. */
 /** A sale as it was rung up; its bon days are its category's as they are now. */
 type RecordedSale = Omit<SaleRow, 'bonDays'>;
 
+/** A recorded demo sale as Riwayat lists it. */
 function dayRow(sale: RecordedSale): DaySaleRow {
   return {
     id: sale.id,
@@ -423,8 +423,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       savedAt: 1,
     },
   ];
-  /** Every price category there ever was: a price left on one taken off can still be cleared. */
-  /** Every category there has been, with its bon days: one taken off the list keeps them. */
+  /**
+   * Every price category there ever was, with its bon days: one taken off the list keeps them, and a
+   * price left on it can still be cleared.
+   */
   const everListed = new Map(categories.map((row) => [row.id, row.bonDays]));
   const bonDaysOf = (categoryId: string): number => everListed.get(categoryId) ?? DEFAULT_BON_DAYS;
   let minted = 0;
@@ -1548,22 +1550,26 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         return Promise.resolve({ rows, nextCursor: null });
       }
       if (name === 'quotesSoldTwice') {
-        // Two of the demo's devices sold it offline; here only one of the two sales is held.
         const rows = (input['saleIds'] as readonly string[]).flatMap((id): QuoteSoldTwiceRow[] => {
           const sale = recorded.get(id);
-          if (sale === undefined || id !== DEMO_QUOTE_TWICE_SALE_ID) return [];
+          // Another device sold the made-up one too; its sale is not held here.
+          const twice = id === DEMO_QUOTE_TWICE_SALE_ID;
+          const quoteNumber = twice
+            ? 'P-DEMO-0018'
+            : [...quotes.values()].find((quote) => quote.saleId === id)?.quoteNumber;
+          if (sale === undefined || quoteNumber === undefined) return [];
           const other = { saleNumber: 'J-DEMO-C4', total: sale.total, byName: 'Rina Wonda' };
           return [
             {
               saleId: id,
               saleNumber: sale.saleNumber,
-              quoteNumber: 'P-DEMO-0018',
+              quoteNumber,
               customerName: sale.customerName,
               total: sale.total,
               soldAt: sale.soldAt,
               byName: sale.sellerName,
               cancelled: sale.cancelled !== null,
-              others: [{ ...other, soldAt: sale.soldAt - HOUR }],
+              others: twice ? [{ ...other, soldAt: sale.soldAt - HOUR }] : [],
             },
           ];
         });
@@ -2087,6 +2093,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             gross: totalOf() + discount,
           },
           Number(input['validUntil']),
+          quotes.has(id) || recorded.has(id),
         );
         quoteCount += 1;
         const quoteNumber = `P-DEMO-${String(quoteCount).padStart(4, '0')}`;

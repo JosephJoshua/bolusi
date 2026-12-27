@@ -5,6 +5,7 @@ import {
   SALES_CONFLICT_KEY,
   SALES_OP,
   claimArrivedLate,
+  quoteSellers,
   quoteSoldTwice,
   returnArrivedLate,
 } from '@bolusi/modules/sales';
@@ -41,4 +42,10 @@ export const SALES_QUOTE_SOLD_TWICE: InvariantCheck = {
   conflictKey: SALES_CONFLICT_KEY.quoteSoldTwice,
   severity: 'significant',
   fires: (db, op) => quoteSoldTwice(db as unknown as Parameters<typeof quoteSoldTwice>[0], op),
+  // Neither seller checks their own sale.
+  entity: async (db, op) => ({
+    entityType: op.entityType,
+    entityId: op.entityId,
+    authors: await quoteSellers(db as unknown as Parameters<typeof quoteSellers>[0], op),
+  }),
 };

@@ -306,15 +306,17 @@ export interface Sale {
   readonly resume: (key: string) => void;
   /**
    * "Penawaran": the quote the cart was made from, read; `holds` while its prices still count (not
-   * past its last day nor withdrawn). Null for a cart at the list.
+   * past its last day nor withdrawn). Null for a cart from no quote.
    */
   readonly quote: {
     readonly detail: QuoteDetail | null;
     readonly holds: boolean;
     /** An item the cart has more of than quoted, so at the list price now; null while none. */
     readonly over: { readonly name: string; readonly qty: number } | null;
-    /** Lets go of the quote: the cart is at the list again. */
-    readonly detach: () => void;
+    /** Let go for the usual prices; the sale closes it all the same. */
+    readonly usual: boolean;
+    /** Lets go of its prices: the cart is at the list again. Null once let go. */
+    readonly detach: (() => void) | null;
   } | null;
   /** "Tukar barang": the goods brought back that pay for this cart; null for an ordinary one. */
   readonly exchange: CartExchange | null;
@@ -1398,8 +1400,16 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     hold,
     resume,
     quote: quoteShown
-      ? { detail: quote, holds: quoteNow, over: overQuoted ?? null, detach: detachQuote }
-      : null,
+      ? {
+          detail: quote,
+          holds: quoteNow,
+          over: overQuoted ?? null,
+          usual: false,
+          detach: detachQuote,
+        }
+      : usualPrices && quoteSold
+        ? { detail: quote, holds: false, over: null, usual: true, detach: null }
+        : null,
     exchange:
       exchange === null
         ? null

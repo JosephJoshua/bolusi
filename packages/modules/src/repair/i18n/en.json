@@ -1529,9 +1529,9 @@
     "quoteSoldTwice": {
       "title": "Quote sold twice",
       "quote": "Quote {number}",
-      "note": "Also sold in {number} ({amount}, {name}, {time}). Check whether the customer really bought twice. If not, cancel one of the sales.",
+      "note": "Also sold in {number}. If the customer bought only once, cancel one of them.",
       "settled": "One of its sales is already cancelled.",
-      "other": "Other sale"
+      "sale": "Sale {number}"
     },
     "countRedone": {
       "title": "Cash difference shrank unsettled",

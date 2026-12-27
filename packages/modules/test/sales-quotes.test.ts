@@ -13,7 +13,7 @@ import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { quoteShort, quoteShortItems } from '../src/sales/quote-list.js';
-import { quoteSoldTwice } from '../src/sales/quote-sold-twice.js';
+import { quoteSellers, quoteSoldTwice } from '../src/sales/quote-sold-twice.js';
 import { quoteMessage } from '../src/sales/quote-document.js';
 import {
   quoteLeft,
@@ -588,7 +588,6 @@ describe('Penawaran', () => {
     const own = await sell(h, s, written.quoteId, 910_000);
     expect(await judged([first.saleId])).toBe('sales.refusal.wrongPrice');
     expect(await judged([first.saleId, own.saleId])).toBeNull();
-    expect(await quoteSoldTwice(h.db as never, second)).toBe(true);
   });
 
   test('the second sale of a quote is read with the first until that one is cancelled', async () => {
@@ -620,9 +619,38 @@ describe('Penawaran', () => {
       cancelled: false,
       others: [{ saleNumber: first.saleNumber, total: 850_000 }],
     });
+    expect(await quoteSoldTwice(h.db as never, second)).toBe(true);
+    // A flag names two people at most.
+    const third = { ...second, userId: ids() };
+    expect(await quoteSellers(h.db as never, third)).toEqual([third.userId, h.cashierId]);
     await h.sales('cancelSale', { saleId: first.saleId, reason: 'Tercatat dua kali' }, h.ownerId);
     expect(await read()).toMatchObject({ cancelled: false, others: [] });
     expect(await quoteSoldTwice(h.db as never, second)).toBe(false);
+  });
+
+  test('one id is a sale or a quote, never both, so an approved discount is given once', async () => {
+    const h = await harness(324);
+    const s = await shop(h);
+    const both = {
+      customerId: s.customerId,
+      lines: [
+        { itemId: s.lcd, qty: 2 },
+        { itemId: s.glass, qty: 10 },
+      ],
+    };
+    const sold = await sell(h, s, null, 850_000);
+    const quote = { ...both, validUntil: h.now() + DAY_MS };
+    await expectRefused(
+      h.sales('writeQuote', { ...quote, quoteId: sold.saleId }, h.cashierId),
+      'VALIDATION_FAILED',
+      'sales.refusal.quoteWrittenTwice',
+    );
+    const written = await writeQuote(h, s, h.cashierId);
+    await expectRefused(
+      h.sales('openCheckout', { ...both, checkoutId: written.quoteId }, h.cashierId),
+      'VALIDATION_FAILED',
+      'sales.refusal.saleRecordedTwice',
+    );
   });
 
   test('a withdrawn quote lends nothing, and is withdrawn once', async () => {

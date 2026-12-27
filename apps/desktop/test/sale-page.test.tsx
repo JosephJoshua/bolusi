@@ -690,7 +690,10 @@ describe('Jual: a cart from a penawaran with a DP', () => {
     const total = Number(text(`${CART}.total`).replace(/\D/g, ''));
     expect(Number(text(`${CART}.due`).replace(/\D/g, ''))).toBe(total - 50_000);
     press(`${CART}.quoteDetach`);
-    await waitFor(() => expect(screen.queryByTestId(`${CART}.quote`)).toBeNull());
+    await waitFor(() =>
+      expect(at(`${CART}.quote`).textContent).toMatch(/harga biasa.*selesai setelah penjualan/),
+    );
+    expect(screen.queryByTestId(`${CART}.quoteDetach`)).toBeNull();
     expect(text(`${CART}.fromDeposit`)).toBe('Titipan−Rp50.000');
     // Sold at the usual prices, the penawaran is done with too.
     await sellWithQuote();

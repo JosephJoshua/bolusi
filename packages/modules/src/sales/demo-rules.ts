@@ -102,7 +102,14 @@ export function judgeSale(
   if (sale.bon > buyer.bonLimit) throw refuse('bonOverLimit');
 }
 
-export function judgeQuote(book: DemoSalesBook, quote: DemoCart, validUntil: number): void {
+export function judgeQuote(
+  book: DemoSalesBook,
+  quote: DemoCart,
+  validUntil: number,
+  /** A sale or a quote already has its id. */
+  taken: boolean,
+): void {
+  if (taken) throw refuse('quoteWrittenTwice');
   judgeCart(book, quote);
   if (validUntil <= book.now || validUntil > book.now + MAX_QUOTE_DAYS * DAY_MS) {
     throw refuse('wrongValidUntil');

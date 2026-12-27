@@ -817,30 +817,20 @@ function quoteSoldTwiceRow(twice: QuoteSoldTwice, readAt: number): FlaggedRow {
           ? tn('repair.attention.quoteSoldTwice.settled')
           : tn('repair.attention.quoteSoldTwice.note', {
               number: keepCodeWhole(other.saleNumber),
-              amount: formatMoney(other.total),
-              name: other.byName ?? someone,
-              time: factDateTime(other.soldAt),
             }),
       ...(other === undefined ? {} : { noteWarns: true as const }),
       meta: metaLine(twice.byName, twice.soldAt, readAt),
       tone: 'text',
     },
-    facts: [
-      { label: tn('repair.attention.fact.recordedAt'), value: factDateTime(twice.soldAt) },
-      ...(twice.byName === null
-        ? []
-        : [{ label: tn('repair.attention.fact.by'), value: twice.byName }]),
-      // The first is said in the note above.
-      ...twice.others.slice(1).map((sale) => ({
-        label: tn('repair.attention.quoteSoldTwice.other'),
-        value: [
-          keepCodeWhole(sale.saleNumber),
-          formatMoney(sale.total),
-          sale.byName ?? someone,
-          factDateTime(sale.soldAt),
-        ].join(' · '),
-      })),
-    ],
+    // The sales side by side, said alike, so the one to cancel is plain.
+    facts: [twice, ...twice.others].map((sale) => ({
+      label: tn('repair.attention.quoteSoldTwice.sale', {
+        number: keepCodeWhole(sale.saleNumber),
+      }),
+      value: unbrokenParts(
+        [formatMoney(sale.total), sale.byName ?? someone, factDateTime(sale.soldAt)].join(' · '),
+      ),
+    })),
   };
 }
 

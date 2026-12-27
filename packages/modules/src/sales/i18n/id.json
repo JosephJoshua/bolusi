@@ -967,6 +967,7 @@
     "printFailed": "Penawaran gagal dicetak. Coba lagi.",
     "send": "Kirim ke WA",
     "new": "Penjualan baru",
+    "usual": "Menggunakan harga biasa. Penawaran {number} selesai setelah penjualan disimpan.",
     "holdsUntil": "Harga penawaran berlaku sampai {date}.",
     "overQuoted": "Harga penawaran untuk {count} {name}. Sisanya menggunakan harga sekarang.",
     "lapsed": "Penawaran kedaluwarsa. Harga kembali normal.",

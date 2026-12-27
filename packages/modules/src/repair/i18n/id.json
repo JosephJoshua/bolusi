@@ -1529,9 +1529,9 @@
     "quoteSoldTwice": {
       "title": "Penawaran terjual dua kali",
       "quote": "Penawaran {number}",
-      "note": "Juga terjual di {number} ({amount}, {name}, {time}). Cek apakah pelanggan benar membeli dua kali. Jika tidak, batalkan salah satu penjualan.",
+      "note": "Juga terjual di {number}. Jika pelanggan hanya membeli sekali, batalkan salah satu.",
       "settled": "Salah satu penjualannya sudah dibatalkan.",
-      "other": "Penjualan lain"
+      "sale": "Penjualan {number}"
     },
     "countRedone": {
       "title": "Selisih kas berkurang tanpa diselesaikan",
