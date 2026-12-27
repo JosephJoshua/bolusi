@@ -148,11 +148,13 @@ export function useOverview<O, P extends string, F extends string>(
   >,
   initial: P,
   page: string | null,
+  /** The store it opens on; null, every one. */
+  initialStore: string | null = null,
 ): Overview<O, P, F> {
   const [period, setPeriod] = useLeftAs<P>(page === null ? null : `${page}.period`, initial);
   const [storeId, setStoreId] = useLeftAs<string | null>(
     page === null ? null : `${page}.store`,
-    null,
+    initialStore,
   );
   const [state, setState] = useState<OverviewState<O, F>>({
     kind: 'loading',

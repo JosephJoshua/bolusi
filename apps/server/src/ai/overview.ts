@@ -13,7 +13,7 @@ import type {
 import type { TenantDb } from '@bolusi/db-server';
 
 import { ApiError } from '../errors.js';
-import { measurePermission, runMeasure } from './catalog.js';
+import { dayStart, measurePermission, measureRows, runMeasure } from './catalog.js';
 
 interface CardDef {
   readonly id: OverviewCardId;
@@ -162,6 +162,56 @@ export function monthDays(today: string): ReturnType<typeof overviewDays> {
   };
 }
 
+type Asked = { period: OverviewPeriod; storeId?: string | undefined; today: string };
+
+/** How a card splits its figure for what is asked, and the days it counts. */
+async function shapeOf(
+  card: CardDef,
+  input: Asked,
+  readable: (permission: string) => Promise<readonly string[]>,
+): Promise<{ readonly by: AiBreakdown; readonly days: ReturnType<typeof overviewDays> }> {
+  const oneStore =
+    card.oneStoreBy !== undefined &&
+    (input.storeId !== undefined || (await readable(measurePermission(card.measure))).length === 1);
+  return {
+    by: oneStore ? card.oneStoreBy! : card.by(input.period),
+    days: card.monthly === true ? monthDays(input.today) : overviewDays(input.period, input.today),
+  };
+}
+
+/** What one card counts for what is asked, to list the records behind it (overview-records.ts). */
+export async function overviewCard(
+  db: TenantDb,
+  input: Asked & { readonly card: OverviewCardId; readonly now: number },
+  readable: (permission: string) => Promise<readonly string[]>,
+): Promise<{
+  readonly measure: AiMeasure;
+  readonly aside: AiMeasure | undefined;
+  readonly by: AiBreakdown;
+  readonly from: string;
+  readonly to: string;
+}> {
+  const card = CARDS.find((one) => one.id === input.card)!;
+  const { by, days } = await shapeOf(card, input, readable);
+  let measure = card.measure;
+  if (card.otherwise !== undefined) {
+    // The card counts its other side where nothing is read, or owed, on its own.
+    const allowed = await readable(measurePermission(measure));
+    const storeIds =
+      input.storeId === undefined ? allowed : allowed.filter((id) => id === input.storeId);
+    const rows = await measureRows(db, measure, {
+      storeIds,
+      fromMs: dayStart(days.from),
+      beforeMs: dayStart(days.to) + DAY_MS,
+      by,
+      readable,
+      now: input.now,
+    });
+    if (rows.length === 0) measure = card.otherwise;
+  }
+  return { measure, aside: card.aside, by, from: days.from, to: days.to };
+}
+
 /** Every card the person may read for the period, in Beranda's order. */
 export async function overviewCards(
   db: TenantDb,
@@ -182,12 +232,7 @@ export async function overviewCards(
   };
   const cards: OverviewCard[] = [];
   for (const card of CARDS) {
-    const oneStore =
-      card.oneStoreBy !== undefined &&
-      (input.storeId !== undefined ||
-        (await readable(measurePermission(card.measure))).length === 1);
-    const by = oneStore ? card.oneStoreBy! : card.by(input.period);
-    const cardDays = card.monthly === true ? monthDays(input.today) : days;
+    const { by, days: cardDays } = await shapeOf(card, input, readable);
     const countFor = (measure: AiMeasure) =>
       count({ measure, by, from: cardDays.from, to: cardDays.to, ...stores });
     const empty = (result: MeasureRes | null) =>

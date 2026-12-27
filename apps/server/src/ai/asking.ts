@@ -66,6 +66,19 @@ export async function scopeOf(
   };
 }
 
+/** The person with the roles they hold in each store, for what Kas keeps to some roles. */
+export async function withRoles(
+  db: TenantDb,
+  scope: AskingScope,
+): Promise<Pick<AskPerson, 'readable' | 'rolesIn'>> {
+  const { userId, tenantId } = scope.actor;
+  const directory = await loadUserDirectory(db, tenantId, userId);
+  return {
+    readable: scope.readable,
+    rolesIn: (storeId) => rolesHeld(directory, { userId, tenantId, storeId }),
+  };
+}
+
 /** Whose notes the person keeps: their own, and an owner the business's. */
 export const keeperOf = async (db: TenantDb, userId: string): Promise<Keeper> => ({
   userId,
@@ -110,7 +123,7 @@ export async function askPerson(
             allowanceWithDirectory(directory, { userId, tenantId, storeId: at, permissionId }),
           )
         : 0,
-    rolesIn: (at) => rolesHeld(directory, { userId, tenantId, storeId: at }),
+    rolesIn: (await withRoles(db, scope)).rolesIn,
     reportStoreIds: await scope.readable(PLATFORM_PERMISSION.viewOverview),
     // The Kas and Belanja forms judge the rest when they are saved.
     costCategories: (await holds(MONEY_PERMISSION.moveCash)) ? await costCategories(db) : null,

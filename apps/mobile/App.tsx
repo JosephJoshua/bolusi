@@ -2886,7 +2886,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
           selectTab('kas', 'beranda');
           return;
         case 'board':
-        case 'late':
         case 'pickup':
           setRepairOpen({
             nonce,
@@ -4334,6 +4333,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                               onAsk={() => leaveHome(() => setRoute('assistant'))}
                                               onOpen={openFromBeranda}
                                               visit={storeSwitch}
+                                              onOpenProfit={
+                                                reports.includes('profit')
+                                                  ? () => setBerandaSection('profit')
+                                                  : undefined
+                                              }
                                               onOpenAhead={
                                                 showsAhead
                                                   ? () =>

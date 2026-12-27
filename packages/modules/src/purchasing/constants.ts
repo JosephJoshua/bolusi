@@ -293,3 +293,10 @@ export function receivesGoods(
     inventory?.hasPermission(INVENTORY_PERMISSION.receive) === true
   );
 }
+
+export const SUPPLIER_RECORD_KIND = 'purchasing.supplier' as const;
+
+export const ORDER_RECORD_KIND = 'purchasing.order' as const;
+
+/** A supplier's bill: opened on its page in Belanja. */
+export const BILL_RECORD_KIND = 'purchasing.bill' as const;

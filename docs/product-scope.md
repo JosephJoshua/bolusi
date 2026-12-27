@@ -1719,6 +1719,10 @@ Agreed with the owner on 2026-12-16.
 Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, all counted on the
 server from what the stores already record, never kept on a device.
 
+- Every number opens the records behind it (Joseph 2026-12-27, "tap any number to see its records"):
+  Beranda's figures, and in Laporan also each store's income and profit and every line of Uang masuk &
+  keluar. Totals of what stood on a day (Neraca, neraca saldo), tax, stock value and percentages open
+  nothing: no list of records adds up to them.
 - Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
   and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts on bills and sales, voids, emptied carts, cancelled sales, returns, Kas
   differences, stock corrections per person); Stok (value, slow movers, losses, and Kartu stok: opening, in, out, count difference and

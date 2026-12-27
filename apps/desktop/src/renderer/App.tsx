@@ -46,6 +46,7 @@ import type {
   LatestSummaryOutcome,
   AheadOutcome,
   OverviewOutcome,
+  RecordsOutcome,
   ReportOutcome,
   RemoveChartOutcome,
   SaveChartOutcome,
@@ -908,6 +909,10 @@ function LiveCounter({
               client
                 .call<OverviewOutcome>('assistant.overview', userId, period, storeId)
                 .catch((): OverviewOutcome => ({ kind: 'unavailable' })),
+            overviewRecords: (period, storeId, figure) =>
+              client
+                .call<RecordsOutcome>('assistant.overviewRecords', userId, period, storeId, figure)
+                .catch((): RecordsOutcome => ({ kind: 'unavailable' })),
             report: (report, range, storeId, open) =>
               client
                 .call<ReportOutcome>('assistant.report', userId, report, range, storeId, open)

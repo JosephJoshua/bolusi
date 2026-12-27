@@ -31,6 +31,8 @@ export function RankChart({
                 className={clsx(
                   'whitespace-nowrap tabular-nums',
                   row.rest === true ? 'text-text-muted' : 'font-semibold',
+                  opens &&
+                    'underline decoration-border underline-offset-4 group-hover:text-primary group-hover:decoration-primary',
                 )}
               >
                 {row.valueText}

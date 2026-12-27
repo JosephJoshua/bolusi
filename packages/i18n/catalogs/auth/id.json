@@ -1340,12 +1340,18 @@
     "refunded": "{amount} dikembalikan ke pelanggan",
     "late": "{count} terlambat",
     "low": "{count} perlu dipesan",
+    "aside": {
+      "refunded": "Uang dikembalikan ke pelanggan",
+      "late": "Servisan terlambat",
+      "returned": "Servisan sudah diambil",
+      "low": "Sparepart perlu dipesan",
+      "overdue": "Tagihan lewat jatuh tempo"
+    },
     "open": {
       "kas": "Buka Kas",
       "history": "Lihat kas per hari",
       "kasAt": "Buka Kas {store}",
       "board": "Buka Servisan",
-      "late": "Lihat yang terlambat",
       "parts": "Buka Barang",
       "low": "Lihat yang perlu dipesan",
       "bills": "Buka Tagihan supplier"
@@ -1871,7 +1877,10 @@
         "pay": "Gaji tidak ditampilkan",
         "sinceClose": "Perubahan setelah bulan ditutup",
         "nota": "Nota tanpa pesanan",
-        "gudangToOwner": "Pembayaran Gudang ke pemilik"
+        "gudangToOwner": "Pembayaran Gudang ke pemilik",
+        "before": "Uang di laci sebelumnya",
+        "keptDrawer": "Laci khusus, tidak dirinci",
+        "gudangPaid": "Bayar ke Gudang"
       },
       "automatic": "Otomatis oleh Bolusi",
       "otherCustomers": "Pelanggan lainnya",
@@ -1897,6 +1906,7 @@
     "times": "{count} kali",
     "returned": "{count} retur",
     "recordsCount": "{count} catatan",
+    "late": "Terlambat {count} hari",
     "recordsCut": "Hanya {count} catatan terbaru yang ditampilkan.",
     "recordsEmpty": "Tidak ada catatan.",
     "openRecords": "Lihat catatan",

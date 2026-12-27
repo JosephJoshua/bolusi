@@ -2178,6 +2178,11 @@ function CounterPages({
           onOpen={openFromBeranda}
           onOpenSummary={(day) => go({ kind: 'assistant', summaryDay: day })}
           onOpenAhead={showsAhead ? () => go({ kind: 'ahead' }) : undefined}
+          onOpenProfit={
+            readableReports(repair, otherStores).includes('profit')
+              ? () => jump(() => go({ kind: 'reports', report: 'profit' }))
+              : undefined
+          }
         />
       ) : page.kind === 'ahead' && showsAhead && overview !== undefined ? (
         <AheadPage
