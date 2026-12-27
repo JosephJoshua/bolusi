@@ -105,6 +105,7 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
     case 'reopenCancelled':
     case 'changeReadyBy':
     case 'agreeRisks':
+    case 'shopDamage':
     case 'addNote':
     case 'logCall':
     case 'correctDetails':

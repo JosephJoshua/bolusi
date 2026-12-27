@@ -234,7 +234,9 @@ import {
 } from './TicketSteps.js';
 import { agreedRisks, risksLines, risksMeta } from '../agreed-risks.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
+import { damageCostText, damageMeta, shopDamage } from '../shop-damage.js';
 import { AgreeRisksStep } from './AgreedRisks.js';
+import { ShopDamageStep } from './ShopDamage.js';
 import { RecordName } from '../../screen-kit/screens/record-name.js';
 
 /** The open step, if any. A proposal keeps the line as it was opened, for when no fresher read is at hand. */
@@ -614,6 +616,18 @@ export function TicketDetail({
             closeStep();
             if (tell) sendMessage('readyBy', moved);
             setDone(readyByDone(moved, now()));
+          }}
+        />
+      );
+    case 'shopDamage':
+      if (ticket === undefined) break;
+      return (
+        <ShopDamageStep
+          {...stepProps}
+          ticket={ticket}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.shopDamage'));
           }}
         />
       );
@@ -1407,7 +1421,8 @@ export function TicketDetail({
                 ? tn('repair.cancelFee.short')
                 : action === 'correctDetails' ||
                     action === 'changeReadyBy' ||
-                    action === 'agreeRisks'
+                    action === 'agreeRisks' ||
+                    action === 'shopDamage'
                   ? t('core.action.edit')
                   : label(action)
           }
@@ -1422,6 +1437,7 @@ export function TicketDetail({
     const taker = collectedBy(row);
     const notes = ticketNotes(row);
     const risks = agreedRisks(row);
+    const damage = shopDamage(row);
     const other = otherPhone(row);
     const rang = lastCall(row);
     const called = (phone: string) =>
@@ -1689,6 +1705,18 @@ export function TicketDetail({
                       </InlineAction>
                     </Fact>
                   ))}
+                  {damage === null ? null : (
+                    <Fact
+                      label={tn('repair.damage.title')}
+                      value={damage.what}
+                      action={contextual('shopDamage')}
+                      testID={`${testID}.shopDamage`}
+                      wide
+                    >
+                      <Text style={repairStyles.body}>{damageCostText(damage)}</Text>
+                      <Text style={repairStyles.muted}>{damageMeta(damage)}</Text>
+                    </Fact>
+                  )}
                   {risks === null ? null : (
                     <Fact
                       label={tn('repair.risks.agreed')}

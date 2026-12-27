@@ -84,7 +84,8 @@
     "noteAdded": "Note",
     "customerCalled": "Customer called",
     "risksAgreed": "Customer’s agreement",
-    "otherPhoneSet": "Other number changed"
+    "otherPhoneSet": "Other number changed",
+    "shopDamageSet": "Broken by the store"
   },
   "action": {
     "assign": "Assign technician",
@@ -135,7 +136,8 @@
     "changeReadyBy": "Change ready date",
     "addNote": "Write a note",
     "logCall": "Record a call",
-    "giveToShop": "Customer gives us the phone"
+    "giveToShop": "Customer gives us the phone",
+    "shopDamage": "Record what we broke"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -632,7 +634,8 @@
     "readyByChanged": "Ready: {date}.",
     "readyByUnknown": "Ready: not sure yet.",
     "noteAdded": "Note saved.",
-    "callLogged": "Call recorded."
+    "callLogged": "Call recorded.",
+    "shopDamage": "Damage saved."
   },
   "passcode": {
     "show": "Show",
@@ -3549,5 +3552,18 @@
     "last": "Last called: {call}",
     "lastLabel": "Last called",
     "phone": "Number called"
+  },
+  "damage": {
+    "title": "Broken by the store",
+    "what": "What broke?",
+    "whatHint": "For example: screen cable tore while opening the phone",
+    "cost": "Cost to the store (optional)",
+    "explain": "The owner will see this note. The customer will not.",
+    "emptyRemoves": "Clear this to remove the note.",
+    "hintWhat": "Write what broke.",
+    "hintSame": "Nothing changed yet.",
+    "costIs": "Cost to the store {amount}",
+    "costUnknown": "Cost not filled in",
+    "takenAway": "The note was removed"
   }
 }

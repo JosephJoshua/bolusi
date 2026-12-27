@@ -30,6 +30,7 @@ import {
   customerCalledApplier,
   otherPhoneSetApplier,
   risksAgreedApplier,
+  shopDamageSetApplier,
   readyByChangedApplier,
   messageFailedApplier,
   messagesAgreedSetApplier,
@@ -96,6 +97,7 @@ import {
   unrepairableMarkedApplier,
 } from './applier.js';
 import { zAgreedRisks } from './agreed-risks.js';
+import { zShopDamage } from './shop-damage.js';
 import {
   CHECKLIST_STATES,
   HANDOVER_CHECK_KINDS,
@@ -184,6 +186,7 @@ import {
   noteAddedRule,
   otherPhoneSetRule,
   risksAgreedRule,
+  shopDamageSetRule,
   readyByChangedRule,
   messageFailedRule,
   messagesAgreedSetRule,
@@ -669,6 +672,9 @@ export const customerCalledPayload = z
 export const otherPhoneSetPayload = z
   .object({ phone: z.string().trim().min(1).max(40).nullable() })
   .strict();
+
+/** What the shop broke while repairing it; null takes what was recorded away. */
+export const shopDamageSetPayload = z.object({ damage: zShopDamage.nullable() }).strict();
 
 /** What the customer agrees to now, all of it; empty takes the last answer away. */
 export const risksAgreedPayload = z.object({ agreed: zAgreedRisks }).strict();
@@ -2019,6 +2025,17 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     reversal: 'Not reversed: the call was made; a note says what was wrong about it.',
     apply: customerCalledApplier,
     rule: noteAddedRule,
+    permission: REPAIR_PERMISSION.read,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.shopDamageSet]: {
+    schemaVersion: 1,
+    payload: shopDamageSetPayload,
+    reversal: 'Reversed by another repair.shop_damage_set with what stood before, or nothing.',
+    apply: shopDamageSetApplier,
+    rule: shopDamageSetRule,
+    // The counter's and the technicians' both: the rule asks for either.
     permission: REPAIR_PERMISSION.read,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,

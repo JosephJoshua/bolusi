@@ -146,6 +146,8 @@ import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { AccessoryChips, CustomerFields, DeviceFields } from './Intake.js';
 import { useAddNote, useChangeReadyBy, useLogCall } from '../ready-by-and-notes.js';
 import { useAgreeRisks } from '../agree-risks.js';
+import { MAX_SHOP_DAMAGE } from '../shop-damage.js';
+import { useShopDamage } from '../shop-damage-form.js';
 import { AgreedRisksFields } from './AgreedRisks.js';
 import {
   MoneyField,
@@ -1113,6 +1115,65 @@ export function LogCallDialog({
           onChange={(event) => form.setNote(event.target.value)}
           data-testid="repair.desk.logCall.note"
         />
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+/** What the shop broke while repairing the phone, and what it costs the shop. */
+export function ShopDamageDialog({
+  ticket,
+  stale,
+  onDone,
+  onClose,
+}: Omit<StepDialogProps, 'ticketId'> & {
+  readonly ticket: TicketDetailRow;
+}): React.JSX.Element {
+  const form = useShopDamage(ticket, onDone);
+  const leave = useLeaveGuard(stale === null && form.dirty, onClose);
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.damage.title')}
+        description={form.explain}
+        runner={form.runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId="repair.desk.shopDamage"
+        note={form.hint}
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={t('core.action.save')}
+              variant="primary"
+              onClick={form.submit}
+              busy={form.runner.busy}
+              disabled={!form.changed || stale !== null}
+              data-testid="repair.desk.shopDamage.submit"
+            />
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <TextArea
+            label={tn('repair.damage.what')}
+            placeholder={tn('repair.damage.whatHint')}
+            value={form.what}
+            onChange={(event) => form.setWhat(event.target.value)}
+            maxLength={MAX_SHOP_DAMAGE}
+            autoFocus
+            data-testid="repair.desk.shopDamage.what"
+          />
+          <MoneyField
+            label={tn('repair.damage.cost')}
+            value={form.cost}
+            onChange={form.setCost}
+            data-testid="repair.desk.shopDamage.cost"
+          />
+        </div>
       </StepDialog>
       {leave.confirm}
     </>

@@ -84,7 +84,8 @@
     "noteAdded": "Catatan",
     "customerCalled": "Pelanggan ditelepon",
     "risksAgreed": "Persetujuan pelanggan",
-    "otherPhoneSet": "Nomor lain diubah"
+    "otherPhoneSet": "Nomor lain diubah",
+    "shopDamageSet": "Rusak oleh toko"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -135,7 +136,8 @@
     "changeReadyBy": "Ubah estimasi selesai",
     "addNote": "Tulis catatan",
     "logCall": "Catat telepon",
-    "giveToShop": "HP diberikan ke toko"
+    "giveToShop": "HP diberikan ke toko",
+    "shopDamage": "Catat rusak oleh toko"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -632,7 +634,8 @@
     "readyByChanged": "Estimasi selesai: {date}.",
     "readyByUnknown": "Estimasi selesai: belum pasti.",
     "noteAdded": "Catatan disimpan.",
-    "callLogged": "Telepon dicatat."
+    "callLogged": "Telepon dicatat.",
+    "shopDamage": "Kerusakan disimpan."
   },
   "passcode": {
     "show": "Tampilkan",
@@ -3549,5 +3552,18 @@
     "last": "Terakhir ditelepon: {call}",
     "lastLabel": "Terakhir ditelepon",
     "phone": "Nomor yang ditelepon"
+  },
+  "damage": {
+    "title": "Rusak oleh toko",
+    "what": "Apa yang rusak?",
+    "whatHint": "Contoh: kabel layar putus saat HP dibuka",
+    "cost": "Biaya untuk toko (opsional)",
+    "explain": "Pemilik akan melihat catatan ini. Pelanggan tidak.",
+    "emptyRemoves": "Kosongkan untuk menghapus catatan ini.",
+    "hintWhat": "Tulis apa yang rusak.",
+    "hintSame": "Belum ada yang diubah.",
+    "costIs": "Biaya untuk toko {amount}",
+    "costUnknown": "Biaya belum diisi",
+    "takenAway": "Catatan sudah dihapus"
   }
 }

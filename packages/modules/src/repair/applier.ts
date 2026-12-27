@@ -25,6 +25,7 @@ import {
   type ProjectionTableManifest,
 } from '@bolusi/core';
 import type { AgreedRisks } from './agreed-risks.js';
+import type { ShopDamage } from './shop-damage.js';
 import type { AnyMediaRef, ClosedDays, MediaRef, VideoRef } from '@bolusi/schemas';
 
 import {
@@ -2671,6 +2672,12 @@ export const customerCalledApplier: ProjectionApplier<RepairDatabase> = async (d
 export const otherPhoneSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { phone } = payloadOf<{ phone: string | null }>(op);
   await recordEvent(db, op, { otherPhone: phone });
+};
+
+/** What the shop broke: history alone, the latest standing (`shopDamage`). */
+export const shopDamageSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { damage } = payloadOf<{ damage: ShopDamage | null }>(op);
+  await recordEvent(db, op, { shopDamage: damage === null ? null : { ...damage } });
 };
 
 /** What the customer agreed to: history alone, the latest standing (`agreedRisks`). */

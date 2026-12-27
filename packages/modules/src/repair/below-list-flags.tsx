@@ -4,6 +4,7 @@
 // taken off intake's list; "Biaya pembatalan lebih rendah", a cancel charging less than the
 // servisan should have cost while its record does not show it. The owner looks at each and marks it
 // checked; and a servisan two devices changed without knowing of each other. Shared by Perlu dicek on the phone and the PC.
+import { shopDamage, type ShopDamage } from './shop-damage.js';
 import {
   PLATFORM_PERMISSION,
   mayCheckConflict,
@@ -356,6 +357,39 @@ export async function readCancelFeesLow(
         base: cancelBase({ standard, finished, quoteTotal: ticket.quoteTotal }),
         finished,
         reason: detail?.outcomeNote ?? null,
+        by: event?.actorName ?? null,
+        at: event?.at ?? conflict.detectedAt,
+      };
+    }),
+  );
+}
+
+/** A phone the shop damaged while repairing it, for an owner to look at (`repair:shop_damage`). */
+export interface ShopDamageFlag {
+  readonly conflictId: string;
+  readonly ticket: TicketSummaryRow;
+  /** As it stands now; null once it was taken away again. */
+  readonly damage: ShopDamage | null;
+  /** Who wrote it down first, and when. */
+  readonly by: string | null;
+  readonly at: number;
+}
+
+/** What the shop broke that no owner has checked yet. */
+export async function readShopDamage(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly ShopDamageFlag[] | null> {
+  const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.shopDamage);
+  if (flagged === null) return null;
+  return Promise.all(
+    flagged.map(async ({ conflict, ticket }) => {
+      const events = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0]?.events ?? [];
+      const event = events.find((row) => row.id === conflict.opAId);
+      return {
+        conflictId: conflict.id,
+        ticket,
+        damage: shopDamage({ events }),
         by: event?.actorName ?? null,
         at: event?.at ?? conflict.detectedAt,
       };

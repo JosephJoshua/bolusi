@@ -126,6 +126,7 @@ import {
 } from '../ticket-view.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
 import { agreedRisks, risksLines, risksMeta } from '../agreed-risks.js';
+import { damageCostText, damageMeta, shopDamage } from '../shop-damage.js';
 import { tn, type RepairKey } from '../i18n.js';
 import { ApprovalDialog, ApprovalSection } from '../../approvals/desktop/ApprovalViews.js';
 import { ta } from '../../approvals/i18n.js';
@@ -218,6 +219,7 @@ import {
   WorkPhotosDialog,
   AddNoteDialog,
   AgreeRisksDialog,
+  ShopDamageDialog,
   LogCallDialog,
   ChangeReadyByDialog,
 } from './steps.js';
@@ -426,7 +428,7 @@ export function TicketPane({
                 )
               : action === 'changeCancelFee'
                 ? tn('repair.cancelFee.short')
-                : action === 'changeReadyBy' || action === 'agreeRisks'
+                : action === 'changeReadyBy' || action === 'agreeRisks' || action === 'shopDamage'
                   ? t('core.action.edit')
                   : label(action)
           }
@@ -861,6 +863,7 @@ export function TicketPane({
     const outside = outsideFact(row, now());
     const theirs = forStoreFact(row);
     const risks = agreedRisks(row);
+    const damage = shopDamage(row);
     return (
       <>
         {closedThere === null ? null : (
@@ -1014,6 +1017,23 @@ export function TicketPane({
         {/* Why it ended comes first: it is what the customer asks at pickup. */}
         {row.outcome === 'cancelled' ? renderOutcomeNote(row) : null}
         <FactGrid>
+          {damage === null ? null : (
+            <Fact
+              label={tn('repair.damage.title')}
+              value={
+                <>
+                  <span className="block">{damage.what}</span>
+                  <span className="block font-normal">{damageCostText(damage)}</span>
+                  <span className="block text-small font-normal text-text-muted">
+                    {damageMeta(damage)}
+                  </span>
+                </>
+              }
+              action={contextual('shopDamage', row)}
+              wide
+              testId="repair.desk.ticket.shopDamage"
+            />
+          )}
           {risks === null ? null : (
             <Fact
               label={tn('repair.risks.agreed')}
@@ -1738,6 +1758,15 @@ export function TicketPane({
               if (tell) sendMessage('readyBy', moved);
               setDone(readyByDone(moved, now()));
             }}
+          />
+        );
+      case 'shopDamage':
+        return (
+          <ShopDamageDialog
+            stale={stale}
+            onClose={closeStep}
+            ticket={row}
+            onDone={() => finishStep('repair.done.shopDamage')}
           />
         );
       case 'agreeRisks':

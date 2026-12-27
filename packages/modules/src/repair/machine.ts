@@ -48,6 +48,8 @@ export interface TicketStepFacts {
   readonly risks: TicketStanding;
   /** Tulis catatan, for whoever has the phone next. */
   readonly note: TicketStanding;
+  /** Rusak oleh toko: until the phone is out of the store's hands. */
+  readonly shopDamage: TicketStanding;
   /** Ambil: take it to work on. */
   readonly claim: TicketStanding;
   /** Ganti teknisi. */
@@ -210,6 +212,7 @@ const GUARDS: {
   readyBy: (t) => openIn(t, IN_PROGRESS_OUTCOMES),
   risks: (t) => openIn(t, IN_PROGRESS_OUTCOMES),
   note: inStore,
+  shopDamage: inStore,
   claim: (t) => open(t) ?? atHand(t),
   assign: open,
   start: (t) => openIn(t, STARTABLE) ?? atHand(t),

@@ -1836,6 +1836,7 @@ function journey(world: ChainWorld): OpSpec[] {
       note: 'Telepon lagi sore',
     }),
     onTicket('repair.other_phone_set', { phone: '081233334444' }),
+    onTicket('repair.shop_damage_set', { damage: { what: 'Kabel layar putus', cost: 150_000 } }),
     onTicket('repair.risks_agreed', {
       agreed: { risks: ['dead'], other: '', dataErase: false },
     }),

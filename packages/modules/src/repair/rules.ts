@@ -1744,6 +1744,13 @@ export const noteAddedRule: Rule = async (op, { db, holdsPermission }) => {
   await requireCounterOrBench(op.userId, holdsPermission);
 };
 
+/** What the shop broke, said by whoever was there, while the phone is the store's to answer for. */
+export const shopDamageSetRule: Rule = async (op, { db, holdsPermission }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'shopDamage', ticket, op.type);
+  await requireCounterOrBench(op.userId, holdsPermission);
+};
+
 /** The risks the customer agreed to, written down by whoever told them, before the work is done. */
 export const risksAgreedRule: Rule = async (op, { db, holdsPermission }) => {
   const ticket = await loadTicket(db, op);

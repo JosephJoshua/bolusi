@@ -41,6 +41,7 @@ import type { MoneyTarget } from '../money/kas.js';
 import type { VideoMediaRef } from '../screen-kit/media.js';
 import type { CorrectTicketDetailsInput, OpenTicketInput } from './commands.js';
 import { agreedRisks, zAgreedRisks } from './agreed-risks.js';
+import { shopDamage } from './shop-damage.js';
 import { imeiInvalid, phoneInvalid } from './contact.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import { tn, type RepairKey } from './i18n.js';
@@ -851,6 +852,7 @@ export type TicketAction =
   | 'reopenCancelled'
   | 'changeReadyBy'
   | 'agreeRisks'
+  | 'shopDamage'
   | 'addNote'
   | 'logCall'
   | 'cancel';
@@ -924,6 +926,7 @@ export function ticketActions(
   if (can.intake && stepAllowed('correct', ticket)) actions.push('correctDetails');
   if (can.intake && stepAllowed('readyBy', ticket)) actions.push('changeReadyBy');
   if ((can.intake || can.work) && stepAllowed('risks', ticket)) actions.push('agreeRisks');
+  if ((can.intake || can.work) && stepAllowed('shopDamage', ticket)) actions.push('shopDamage');
   if ((can.intake || can.work) && stepAllowed('note', ticket)) actions.push('logCall', 'addNote');
   // The counter, who cannot cancel, asks an owner to (an approval request).
   if ((can.cancel || can.intake) && stepAllowed('cancel', ticket)) actions.push('cancel');
@@ -1075,6 +1078,7 @@ export function besideFact(
 ): boolean {
   // Beside what was agreed; under "Lainnya" while nothing is.
   if (action === 'agreeRisks') return agreedRisks({ events: ticket.events ?? [] }) !== null;
+  if (action === 'shopDamage') return shopDamage({ events: ticket.events ?? [] }) !== null;
   if (action === 'correctDetails' && ticket.outcome === 'cancelled') return false;
   return CONTEXTUAL_ACTIONS.has(action);
 }
@@ -1862,6 +1866,7 @@ export type TicketStep =
         | 'reopenCancelled'
         | 'changeReadyBy'
         | 'agreeRisks'
+        | 'shopDamage'
         | 'addNote'
         | 'logCall'
         /** Two or three prices for the customer to pick from. */
@@ -1906,6 +1911,7 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   reopenCancelled: ['reopenCancelled'],
   changeReadyBy: ['changeReadyBy'],
   agreeRisks: ['agreeRisks'],
+  shopDamage: ['shopDamage'],
   addNote: ['addNote'],
   logCall: ['logCall'],
   proposal: ['decidePrice'],

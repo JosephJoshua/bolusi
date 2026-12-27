@@ -59,6 +59,7 @@ import {
 import { permissionsFor, PRESET_ROLE_ABILITIES, ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
 import { demoClock } from '../shared/demo-clock.js';
 import { releasableFrom } from './machine.js';
+import { sameDamage, shopDamage, type ShopDamage } from './shop-damage.js';
 import { judgedPort, type DemoCommands } from '../shared/demo-judge.js';
 import { demoRefill } from './demo-refused.js';
 import { repairModule } from './manifest.js';
@@ -564,6 +565,7 @@ const HISTORY_ONLY: ReadonlySet<string> = new Set([
   REPAIR_OP.customerCalled,
   REPAIR_OP.otherPhoneSet,
   REPAIR_OP.risksAgreed,
+  REPAIR_OP.shopDamageSet,
   REPAIR_OP.messagesAgreedSet,
   REPAIR_OP.quoteChangeProposed,
   REPAIR_OP.priceChoicesOffered,
@@ -3133,6 +3135,27 @@ export function demoRepairRuntime(
       if (t.estimatedReadyAt === estimatedReadyAt)
         throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
       return update(t.id, REPAIR_OP.readyByChanged, { estimatedReadyAt }, { estimatedReadyAt });
+    },
+    setShopDamage: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('shopDamage', t);
+      const damage = (input['damage'] ?? null) as ShopDamage | null;
+      const was = shopDamage(t);
+      if (sameDamage(damage, was)) throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
+      const done = update(t.id, REPAIR_OP.shopDamageSet, {}, { shopDamage: damage });
+      // The server flags it for the owner, one flag a servisan.
+      if (was === null) {
+        conflicts.raise({
+          entryId: t.id,
+          opAId: find(t.id).events.at(-1)!.id,
+          detectedAt: clock.now(),
+          conflictKey: REPAIR_CONFLICT_KEY.shopDamage,
+          entityType: REPAIR_TICKET_ENTITY,
+          authors: [actor.userId],
+        });
+        notify();
+      }
+      return done;
     },
     agreeRisks: (input) => {
       const t = find(String(input['ticketId']));

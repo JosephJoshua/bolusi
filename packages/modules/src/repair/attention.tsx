@@ -134,6 +134,7 @@ import {
   readPartsAfterCancel,
   readTakenBackStoreJobs,
   readUnrepairable,
+  readShopDamage,
   type ClaimPartMissing,
   type AccessoryRemoval,
   type TakenBackStoreJob,
@@ -144,6 +145,7 @@ import {
   type TwoDeviceChange,
   type PartAfterCancel,
   type UnrepairableFlag,
+  type ShopDamageFlag,
 } from './below-list-flags.js';
 import { marginDetail, marginPart, readMarginFlags, type MarginFlag } from './price-margins.js';
 import { tn, type RepairKey } from './i18n.js';
@@ -483,6 +485,7 @@ export const FLAGGED_KINDS = [
   'accessory',
   'storeJobBack',
   'unrepairable',
+  'shopDamage',
   'handoverPhoto',
   'order',
   'billPrice',
@@ -1430,6 +1433,31 @@ function unrepairableRow(flag: UnrepairableFlag, readAt: number): FlaggedRow {
   };
 }
 
+/** A phone the shop damaged while repairing it: what broke, its cost, the servisan, who and when. */
+function shopDamageRow(flag: ShopDamageFlag, readAt: number): FlaggedRow {
+  const { conflictId, ticket, damage, by, at } = flag;
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at,
+    stake: damage?.cost ?? null,
+    ticketId: ticket.id,
+    line: {
+      what: damage === null ? tn('repair.damage.takenAway') : damage.what,
+      value: damage === null || damage.cost === null ? null : formatMoney(damage.cost),
+      on: ticketLine(ticket),
+      note: damage !== null && damage.cost === null ? tn('repair.damage.costUnknown') : null,
+      meta: metaLine(by, at, readAt),
+      tone: 'text',
+    },
+    facts: by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }],
+  };
+}
+
 /**
  * A part taken for a servisan after another device cancelled it: the parts still out on it, the
  * servisan, what to do (warning-coloured), then who took it and when.
@@ -2248,6 +2276,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     accessory,
     storeJobBack,
     unrepairable,
+    damaged,
     handoverPhoto,
     order,
     billPrice,
@@ -2289,6 +2318,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readAccessoryRemovals(rt, rt.conflicts),
     readTakenBackStoreJobs(rt, rt.conflicts),
     readUnrepairable(rt, rt.conflicts, now),
+    readShopDamage(rt, rt.conflicts),
     readHandoverPhotoFlags(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readOverDeliveries(rt.purchasing, rt.conflicts)
@@ -2429,6 +2459,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'unrepairable',
       rows: byTime((unrepairable ?? []).map((flag) => unrepairableRow(flag, now))),
+    },
+    {
+      kind: 'shopDamage',
+      rows: byTime((damaged ?? []).map((flag) => shopDamageRow(flag, now))),
     },
     {
       kind: 'handoverPhoto',
@@ -3187,6 +3221,7 @@ export const ATTENTION_SECTIONS = [
   'accessory',
   'storeJobBack',
   'unrepairable',
+  'shopDamage',
   'handoverPhoto',
   'order',
   'incomplete',
@@ -3253,6 +3288,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
   storeJobBack: { title: 'repair.attention.storeJobBack.title', id: 'storeJobBack' },
   unrepairable: { title: 'repair.attention.unrepairable.title', id: 'unrepairable' },
+  shopDamage: { title: 'repair.damage.title', id: 'shopDamage' },
   handoverPhoto: { title: 'repair.attention.handoverPhoto.title', id: 'handoverPhoto' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },

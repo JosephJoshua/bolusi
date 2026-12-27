@@ -207,6 +207,8 @@ export const REPAIR_OP = {
   otherPhoneSet: 'repair.other_phone_set',
   /** The risks the customer agreed to, and whether the phone's data may be erased. */
   risksAgreed: 'repair.risks_agreed',
+  /** What the shop broke while repairing it, and what that costs the shop. */
+  shopDamageSet: 'repair.shop_damage_set',
   /** The store's automatic WhatsApp turned on or off, and what it may cost a month. */
   storeMessagesChanged: 'repair.store_messages_changed',
   /** The customer agreed to automatic WhatsApp messages about this servisan, or no longer does. */
@@ -552,6 +554,8 @@ export const REPAIR_CONFLICT_KEY = {
   claimArrivedLate: 'repair_ticket.claim_arrived_late',
   /** Not two devices: a claim blamed on a failed part that nobody put into Rusak. */
   claimPartMissing: 'repair_ticket.claim_part_missing',
+  /** Not two devices: every phone the shop damaged waits for an owner. */
+  shopDamage: 'repair_ticket.shop_damage',
   /** Not two devices: a part taken offline for a servisan another device had cancelled meanwhile. */
   partAfterCancel: 'repair_ticket.part_after_cancel',
   /** Another store's phone taken in offline after that store recorded it back or lost: its refusal's key. */

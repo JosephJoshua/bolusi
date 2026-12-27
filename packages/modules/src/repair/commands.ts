@@ -44,6 +44,7 @@ import {
   sortedRisks,
   zAgreedRisks,
 } from './agreed-risks.js';
+import { sameDamage, shopDamage, zShopDamage } from './shop-damage.js';
 import { otherPhone } from './flows.js';
 import { findDeviceModelQuery } from './device-models.js';
 import { sameReminderSettings, type ReminderSettings } from './reminders.js';
@@ -1505,6 +1506,23 @@ export async function addNoteHandler(
   const ticket = await loadTicket(ctx, input.ticketId);
   return {
     ops: [ticketOp(ctx, ticket.id, REPAIR_OP.noteAdded, { note: input.note })],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const setShopDamageInput = z
+  .object({ ticketId: z.string().min(1), damage: zShopDamage.nullable() })
+  .strict();
+
+/** What the shop broke, in place of what stood; null takes it away. */
+export async function setShopDamageHandler(
+  input: z.output<typeof setShopDamageInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  if (sameDamage(input.damage, shopDamage(ticket))) throw nothingChanged('damage');
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.shopDamageSet, { damage: input.damage })],
     result: { ticketId: ticket.id },
   };
 }

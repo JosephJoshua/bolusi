@@ -232,6 +232,9 @@ const call = does('logCall', 'technician', () => ({
   phone: '081244556677',
   answered: false,
 }));
+const broke = does('setShopDamage', 'technician', () => ({
+  damage: { what: 'Kabel layar putus', cost: null },
+}));
 const agree = does('agreeRisks', 'counter', () => ({
   agreed: { risks: ['dead', 'screen'], other: '', dataErase: false },
 }));
@@ -1047,6 +1050,15 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a note on one already home': async (w) => (await collected(w), await note(w)),
   'a call nobody answered': (w) => call(w),
   'a call about one already home': async (w) => (await collected(w), await call(w)),
+  'something the shop broke': (w) => broke(w),
+  'something the shop broke, by an accountant': (w) => broke(w, {}, 'accountant'),
+  'the same thing broken twice': (w) => twice(() => broke(w)),
+  'its cost filled in': async (w) => (
+    await broke(w),
+    await broke(w, { damage: { what: 'Kabel layar putus', cost: 150_000 } }, 'counter')
+  ),
+  'what the shop broke taken away': async (w) => (await broke(w), await broke(w, { damage: null })),
+  'something the shop broke on one already home': async (w) => (await collected(w), await broke(w)),
   'risks agreed': (w) => agree(w),
   'risks agreed with a technician': (w) => agree(w, {}, 'technician'),
   'the same risks agreed again': (w) => twice(() => agree(w)),
