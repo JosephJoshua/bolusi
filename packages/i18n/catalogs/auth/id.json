@@ -335,7 +335,17 @@
       "micDenied": "Izin mikrofon belum aktif. Buka Pengaturan Windows › Privasi › Mikrofon.",
       "micFailed": "Mikrofon gagal menyala. Tutup aplikasi lain yang menggunakannya."
     },
-    "idleLocked": "Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan."
+    "idleLocked": "Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan.",
+    "shortcuts": {
+      "title": "Tombol pintas",
+      "everywhere": "Cari di semua halaman",
+      "search": "Cari di halaman ini",
+      "create": "Tambah baru",
+      "count": "Tutup kas (di Kas)",
+      "places": "Buka menu ke-1 sampai ke-9",
+      "sidebar": "Kecilkan atau besarkan menu",
+      "scan": "Scan barang, slip servisan, atau struk untuk langsung membukanya."
+    }
   },
   "limits": {
     "loadFailed": "Batas wewenang gagal dimuat.",

@@ -2778,6 +2778,19 @@ Chosen by the owner; the placement is ours, kept off the everyday screens.
 - **"Cetak tagihan"** on a customer's page once they owe for more than one thing: each with its date,
   due date and what is left, the total and the store's accounts.
 
+## Quicker work on the PC (2026-12-27)
+
+Chosen by the owner. Nothing is added to the everyday screens but the key's name on a button.
+
+- **"Tombol pintas"** in Pengaturan > Komputer ini lists every key.
+- **Ctrl+L** locks at once in the installed app, asking first about unsaved changes, as "Kunci
+  layar" does. A browser keeps the key for its address bar.
+- **A scan on any page** opens the one item, servisan (its slip's QR code) or sale (its struk) the
+  code names; anything else is searched in "Cari". Pages that take scans themselves keep them, and a
+  field being typed in keeps its keys.
+- **Right click** offers Potong, Salin and Tempel in the installed app.
+- **Kas**: F2 for "Uang keluar/masuk", F3 for "Tutup kas".
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

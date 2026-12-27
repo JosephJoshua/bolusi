@@ -85,6 +85,7 @@ import { IdleLockPanel } from './IdleLockPanel.js';
 import { LimitsPanel } from './LimitsPanel.js';
 import { DEVICE_WORDS, RenameDeviceDialog, type DeviceWords } from './RenameDevice.js';
 import { RolesPanel } from './RolesPanel.js';
+import { ShortcutsCard } from './ShortcutsCard.js';
 import { StoresPanel } from './StoresPanel.js';
 import { StaffPanel } from './StaffPanel.js';
 import { StaffPinsPanel } from './StaffPinsPanel.js';
@@ -626,6 +627,7 @@ function ComputerPanel({
       <ReceiptPrintSettings />
       <MediaSettings />
       <StartWithWindows />
+      <ShortcutsCard inBrowser={words === DEVICE_WORDS.browser} />
       {onChooseLocale === undefined ? null : <LanguageSettings onChoose={onChooseLocale} />}
       <Card testId="desktop.settings.device">
         <FactGrid>

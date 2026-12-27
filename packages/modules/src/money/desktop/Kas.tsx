@@ -40,7 +40,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, overlayOpen, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { usePlaceOpen, type DocumentPrinter, type PlaceOpen } from '../../screen-kit/index.js';
 import { cardsButtonLabel, useCardMachines } from '../card-settlement-form.js';
 import { countsBlind, type CostPrefill } from '../cash-forms.js';
@@ -231,6 +231,20 @@ export function KasPage({
   // A visit has no day of a drawer: it opens on the statement check, or where the money sits (with
   // the drawers' differences to settle). Its records stay, where a cash move is cancelled.
   const tab: KasTab = visiting && picked === 'today' ? (mayCheck ? 'checks' : 'positions') : picked;
+  const atDrawer = !visiting && tab !== 'positions' && tab !== 'checks';
+  const moves = may.move && atDrawer;
+  const counts = may.count && atDrawer;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      const kind =
+        event.key === 'F2' && moves ? 'move' : event.key === 'F3' && counts ? 'count' : null;
+      if (kind === null || overlayOpen()) return;
+      event.preventDefault();
+      setTask({ kind });
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [moves, counts]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="money.desk.kas">
@@ -241,10 +255,11 @@ export function KasPage({
           <>
             {/* Once today's count is in, the count is a recount and nothing on the page leads. */}
             {/* Posisi kas spans every drawer, and Cocokkan mutasi is the statement: one drawer's actions stay on its own tabs. */}
-            {may.move && !visiting && tab !== 'positions' && tab !== 'checks' ? (
+            {moves ? (
               <Button
                 label={tm('money.kas.move')}
                 icon={ArrowDownUp}
+                shortcut="F2"
                 onClick={() => setTask({ kind: 'move' })}
                 data-testid="money.desk.kas.move"
               />
@@ -257,10 +272,11 @@ export function KasPage({
                 data-testid="money.desk.kas.cards"
               />
             ) : null}
-            {may.count && !visiting && tab !== 'positions' && tab !== 'checks' ? (
+            {counts ? (
               <Button
                 label={tm(day.counted === null ? 'money.kas.count' : 'money.count.recount')}
                 variant={day.counted === null ? 'primary' : 'secondary'}
+                shortcut="F3"
                 onClick={() => setTask({ kind: 'count' })}
                 data-testid="money.desk.kas.count"
               />

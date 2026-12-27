@@ -26,7 +26,15 @@ export interface Scanner {
    */
   readonly mark?: (() => () => void) | undefined;
   readonly onScan: (code: string) => void;
+  /**
+   * The window's own, for a scan on a page that takes none: it waits while any page listens, and
+   * leaves every field to what is typed in it.
+   */
+  readonly fallback?: boolean | undefined;
 }
+
+/** How many pages on screen take scans themselves. */
+let pagesListening = 0;
 
 interface Burst {
   code: string;
@@ -38,6 +46,14 @@ interface Burst {
 export function useScanner(scanner: Scanner): void {
   const latest = useRef(scanner);
   latest.current = scanner;
+  const fallback = scanner.fallback === true;
+  useEffect(() => {
+    if (fallback) return undefined;
+    pagesListening += 1;
+    return () => {
+      pagesListening -= 1;
+    };
+  }, [fallback]);
   useEffect(() => {
     let burst: Burst | null = null;
     // What the search took without a pause: all of a code, however its keys stalled on their way.
@@ -46,7 +62,7 @@ export function useScanner(scanner: Scanner): void {
     const start = (event: KeyboardEvent): Burst | null => {
       const { page, search, mark } = latest.current;
       const field = typingInField(event.target);
-      if (overlayOpen()) return null;
+      if (overlayOpen() || (fallback && pagesListening > 0)) return null;
       if (field && page.current?.contains(event.target as Node) !== true) return null;
       return {
         code: event.key,
@@ -96,5 +112,5 @@ export function useScanner(scanner: Scanner): void {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
+  }, [fallback]);
 }

@@ -675,6 +675,22 @@ describe('the PC over the offline core', () => {
     expect(core.methods()).not.toContain('session.lock');
   });
 
+  it('Ctrl+L locks at once, and asks about unsaved changes first', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await screen.findByTestId('desktop.shell');
+    fireEvent.keyDown(window, { key: 'l', ctrlKey: true });
+    await waitFor(() => expect(core.methods()).toContain('session.lock'));
+    cleanup();
+
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await typeCancelFee();
+    fireEvent.keyDown(window, { key: 'l', ctrlKey: true });
+    await screen.findByTestId('desktop.settings.discard');
+    expect(core.methods()).not.toContain('session.lock');
+  });
+
   it('switches person from the menu and goes back without a PIN', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     renderApp();

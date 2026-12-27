@@ -129,6 +129,18 @@ describe('Kas on the PC', () => {
     expect(screen.queryByRole('button', { name: 'Kas' })).toBeNull();
   });
 
+  it('F2 opens cash in or out and F3 the count, never over an open dialog', async () => {
+    await openKas();
+    fireEvent.keyDown(window, { key: 'F3' });
+    await screen.findByTestId('money.desk.count');
+    fireEvent.keyDown(window, { key: 'F2' });
+    expect(screen.queryByTestId('money.desk.move')).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('money.desk.count')).toBeNull());
+    fireEvent.keyDown(window, { key: 'F2' });
+    await screen.findByTestId('money.desk.move');
+  });
+
   it('the counter counts blind, checks it, may count once more, then saves', async () => {
     await openKas();
     // What should be in the drawer is not shown to the counter, here or in the count.

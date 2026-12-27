@@ -266,6 +266,7 @@ const SCREEN_FILES = {
     ],
     [
       `${PC}/settings/SettingsPage.tsx#ComputerPanel`,
+      `${PC}/settings/ShortcutsCard.tsx`,
       `${PC}/setup/DeviceSetupPage.tsx`,
       `${PC}/SyncStatus.tsx`,
       `${PC}/browser-push.tsx`,

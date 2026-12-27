@@ -90,6 +90,7 @@ export { registerRepairCatalog } from '../i18n.js';
 export { tn } from '../i18n.js';
 export type { BoardView, IntakeDraft } from '../flows.js';
 export { EverywhereDialog } from '../../screen-kit/desktop/everywhere.js';
+export { useScanner } from '../../screen-kit/desktop/scanner.js';
 export { overlayOpen } from '../../screen-kit/desktop/index.js';
 export {
   BOOKING_RECORD_KIND,

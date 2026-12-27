@@ -725,6 +725,16 @@ const source = {
         },
         idleLocked:
           'Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan.',
+        shortcuts: {
+          title: 'Tombol pintas',
+          everywhere: 'Cari di semua halaman',
+          search: 'Cari di halaman ini',
+          create: 'Tambah baru',
+          count: 'Tutup kas (di Kas)',
+          places: 'Buka menu ke-1 sampai ke-9',
+          sidebar: 'Kecilkan atau besarkan menu',
+          scan: 'Scan barang, slip servisan, atau struk untuk langsung membukanya.',
+        },
       },
       limits: {
         loadFailed: 'Batas wewenang gagal dimuat.',
@@ -4317,6 +4327,16 @@ export const resources = {
           },
           idleLocked:
             'Locked after a while unused. If the same person signs in again, their work continues.',
+          shortcuts: {
+            title: 'Keyboard shortcuts',
+            everywhere: 'Search every page',
+            search: 'Search this page',
+            create: 'Add new',
+            count: 'Close the drawer (in Cash)',
+            places: 'Open menu 1 to 9',
+            sidebar: 'Shrink or widen the menu',
+            scan: 'Scan an item, repair slip or receipt to open it.',
+          },
         },
         limits: {
           loadFailed: 'The limits could not be loaded.',

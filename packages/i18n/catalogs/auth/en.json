@@ -335,7 +335,17 @@
       "micDenied": "The microphone isn’t allowed yet. Allow it in Windows Settings › Privacy › Microphone.",
       "micFailed": "The microphone won’t start. Close other apps that use it."
     },
-    "idleLocked": "Locked after a while unused. If the same person signs in again, their work continues."
+    "idleLocked": "Locked after a while unused. If the same person signs in again, their work continues.",
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "everywhere": "Search every page",
+      "search": "Search this page",
+      "create": "Add new",
+      "count": "Close the drawer (in Cash)",
+      "places": "Open menu 1 to 9",
+      "sidebar": "Shrink or widen the menu",
+      "scan": "Scan an item, repair slip or receipt to open it."
+    }
   },
   "limits": {
     "loadFailed": "The limits could not be loaded.",

@@ -19,6 +19,7 @@ export { RecordOpenerProvider, useRecordPress, type NamedRecordRef } from './rec
 export { opensRecord, PERSON_RECORD_KIND, type RecordOpener } from './record-opener.js';
 export {
   EVERYWHERE_MIN,
+  hitByCode,
   useEverywhereSearch,
   type EverywhereState,
   type SearchGroup,

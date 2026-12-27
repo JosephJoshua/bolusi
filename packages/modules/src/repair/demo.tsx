@@ -233,7 +233,7 @@ import { claimProblem, missingPhotos, REPAIR_REFUSALS, requireProposal } from '.
 import type { DemoPayment } from '../money/demo-rules.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import type { DocumentSettlement } from '../money/settlements.js';
-import { statusCodeFor } from './status-link.js';
+import { statusCodeFor, statusCodeInLink } from './status-link.js';
 import {
   DEFAULT_REMINDER_SETTINGS,
   pickupReminderDue,
@@ -2323,12 +2323,17 @@ export function demoRepairRuntime(
       return page([...loads].map(([technicianId, load]) => ({ technicianId, load })));
     },
     // The same shared fuzzy search the device runs, so typos and spelling variants behave alike.
-    searchTickets: (input) =>
-      page(
+    searchTickets: (input) => {
+      const linked = statusCodeInLink(String(input['text']));
+      if (linked !== null) {
+        return page(tickets.filter((one) => one.statusCode === linked).map(summary));
+      }
+      return page(
         ticketSearch()
           .search(String(input['text']), Number(input['limit'] ?? 20), demoSynonyms())
           .map((hit) => summary(find(hit.id))),
-      ),
+      );
+    },
     searchDeviceModels: (input) =>
       page(demoSearchDeviceModels(String(input['text']), Number(input['limit'] ?? 6))),
     findDeviceModel: (input) =>

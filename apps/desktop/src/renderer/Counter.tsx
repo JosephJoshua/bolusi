@@ -249,6 +249,7 @@ import { PrinterReminder } from './setup/PrinterReminder.js';
 import { PrintersDialog } from './PrintersDialog.js';
 import { StoreBanner, StoreMenu } from './StoreMenu.js';
 import { BAR_CONTROL, TitleBar } from './TitleBar.js';
+import { useLockKey } from './lock-key.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
@@ -1218,6 +1219,8 @@ function CounterPages({
     onPractice === undefined ? null : (
       <PracticeOffer key={person.userId} start={practiceStart} onPractice={openPractice} />
     );
+  const lockItem = inBrowser ? undefined : menuItems.find((item) => item.key === 'lock');
+  useLockKey(lockItem === undefined ? null : leaving(lockItem).onSelect);
   const personMenu: readonly MenuItem[] = [
     ...menuItems.filter((item) => item.tone !== 'danger').map(leaving),
     ...(photoCapture === undefined
