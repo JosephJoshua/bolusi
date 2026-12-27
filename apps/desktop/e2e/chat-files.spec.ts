@@ -82,7 +82,7 @@ for (const [width, height] of [
     await sheet.getByRole('button', { name: 'Simpan' }).click();
     await expect(sheet.getByText('File disimpan.')).toBeVisible();
     const place = room.getByTestId('desktop.chat.message').filter({ hasText: 'dijemput di sini' });
-    await expect(place).toContainText('Selisih sekitar 14 meter');
+    await expect(place).toContainText('Bisa meleset sekitar 14 meter');
     await expect(place.locator('img')).toHaveCount(0);
     await place.getByRole('button', { name: 'Buka di Maps' }).scrollIntoViewIfNeeded();
     await check(page, `place-${size}`);

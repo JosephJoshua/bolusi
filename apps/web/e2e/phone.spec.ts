@@ -72,6 +72,12 @@ test('Back closes what is open, then goes up a page', async () => {
   await expect(page.getByText('Simpan sebagai PDF')).toBeVisible();
   await page.goBack();
   await expect(on(page, 'settings-print-paper')).toBeVisible();
+  // A folded section is a page of its own: Back returns to Settings, not out of it.
+  await shot(page, 'phone-9-settings');
+  await on(page, 'settings-section-repair').click();
+  await expect(page.getByTestId('settings-print-paper').filter({ visible: true })).toHaveCount(0);
+  await page.goBack();
+  await expect(on(page, 'settings-print-paper')).toBeVisible();
   await on(page, 'ui.avatarButton').click();
   await on(page, 'account-menu-sign-out').click();
   await expect(on(page, 'web-sign-out-confirm')).toBeVisible();

@@ -198,7 +198,7 @@ export type StaffChatPlace =
   /** No leave to read it, location switched off, or no place came in time. */
   | { readonly kind: 'denied' | 'off' | 'none' };
 
-/** How sure a place is, in words: "Selisih sekitar 12 meter". */
+/** How sure a place is, in words: "Bisa meleset sekitar 12 meter". */
 export function accuracyText(accuracyMeters: number): string {
   const metres = Math.max(1, Math.round(accuracyMeters));
   return metres < 1000

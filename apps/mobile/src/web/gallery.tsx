@@ -276,9 +276,12 @@ function PinInteractive(): React.JSX.Element {
 function SettingsInteractive(): React.JSX.Element {
   const [, force] = useReducer((n: number) => n + 1, 0);
   const locale: Locale = getLocale();
+  const [section, setSection] = useState<string | null>(null);
   const [tone, setTone] = useState<ChatTone>('ting');
   return (
     <SettingsScreen
+      section={section}
+      onSection={setSection}
       locale={locale}
       chatTone={{ tone, choose: setTone, done: noop }}
       onSelectLocale={(next) => {
@@ -296,6 +299,7 @@ function SettingsInteractive(): React.JSX.Element {
         {
           section: 'Servisan',
           testID: 'settings-section-repair',
+          icon: 'repair',
           rows: [
             {
               icon: 'list',
@@ -316,6 +320,7 @@ function SettingsInteractive(): React.JSX.Element {
         {
           section: 'Kas',
           testID: 'settings-section-money',
+          icon: 'money',
           rows: [
             {
               icon: 'paymentMethods',

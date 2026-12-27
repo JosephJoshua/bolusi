@@ -114,6 +114,8 @@ describe('Pengaturan', () => {
     render(
       <BrowserHostProvider value={host}>
         <SettingsScreen
+          section={null}
+          onSection={vi.fn()}
           locale="id"
           onSelectLocale={vi.fn()}
           onOpenNotificationSettings={vi.fn()}
@@ -147,10 +149,10 @@ describe('Pengaturan', () => {
   test("a browser's own notifications turn on and off here, never the phone's settings page", () => {
     const off = alerts('off');
     const screen = settings(browser({ alerts: off }));
-    expect(screen.query('settings-notifications-open')).toBeNull();
+    expect(screen.query('settings-notifications')).toBeNull();
     fire(screen.get('settings-browser-notifications'), 'onPress');
     expect(off.turnOn).toHaveBeenCalledTimes(1);
-    expect(settings(null).query('settings-notifications-open')).not.toBeNull();
+    expect(settings(null).query('settings-notifications')).not.toBeNull();
   });
 
   test('blocked in the browser, it says how to allow them instead of a switch that does nothing', () => {

@@ -187,7 +187,9 @@ import type { ChatVoices } from './src/screens/chat/voice.js';
 import { AheadScreen } from './src/screens/assistant/AheadScreen.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import {
+  BerandaReportsSheet,
   BerandaSections,
+  type BerandaSectionsProps,
   ReportsScreen,
   type BerandaSection,
 } from './src/screens/assistant/ReportsScreen.js';
@@ -303,6 +305,8 @@ import {
   type RepairRuntime,
   type StoreSetup,
   type StoreSetupStep,
+  type LearnPage,
+  LearnHereProvider,
   PracticeOffer,
   PracticeProgress,
   RepairRuntimeProvider,
@@ -378,6 +382,9 @@ import { formatRelative, t, type Locale } from '@bolusi/i18n';
 export interface AppProps {
   /** Opens Latihan from Mulai; absent while practising. */
   readonly onPractice?: ((start: PracticeStart) => void) | undefined;
+  /** The page a lesson just left was opened from: shown again, then `onLearnedOn`. */
+  readonly learnedOn?: LearnPage | null | undefined;
+  readonly onLearnedOn?: (() => void) | undefined;
   /** Whether this is the person's own phone, not one of the store's; null until that is known. */
   readonly ownPhone?: boolean | null | undefined;
   /**
@@ -1016,6 +1023,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
     readonly storeId: string | undefined;
   } | null>(null);
   // Where Perangkat's back arrow returns: Settings, or Perlu dicek and a tapped notification.
+  // The section of Pengaturan open on its own page, so back from a setting returns to it.
+  const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
   // A page opened from elsewhere than its menu (a step of "Siapkan toko" on Perlu dicek, an answer
   // of Tanya AI): its back returns there.
@@ -1938,24 +1947,25 @@ function AppScreens(props: AppProps): React.JSX.Element {
       ),
     [selectTab, attentionInBeranda, berandaOnAttention],
   );
-  const berandaSections = (
-    <BerandaSections
-      value={tab === 'attention' ? 'attention' : berandaSection}
-      attentionLabel={attentionInBeranda ? tn('repair.attention.title') : undefined}
-      summary={showsSummary}
-      ahead={showsAhead}
-      reports={reports}
-      onChange={(next) => {
-        if (next === 'attention') {
-          selectTab('attention');
-          return;
-        }
-        setReportLead(undefined);
-        setBerandaSection(next);
-        selectTab('beranda');
-      }}
-    />
-  );
+  const [picksReport, setPicksReport] = useState(false);
+  const openBerandaSection = (next: BerandaSection): void => {
+    if (next === 'attention') {
+      selectTab('attention');
+      return;
+    }
+    setReportLead(undefined);
+    setBerandaSection(next);
+    selectTab('beranda');
+  };
+  const berandaRow: BerandaSectionsProps = {
+    value: tab === 'attention' ? 'attention' : berandaSection,
+    attentionLabel: attentionInBeranda ? tn('repair.attention.title') : undefined,
+    summary: showsSummary,
+    ahead: showsAhead,
+    reports,
+    onChange: openBerandaSection,
+  };
+  const berandaSections = <BerandaSections {...berandaRow} onMore={() => setPicksReport(true)} />;
   // A tapped approval notification shows Perlu dicek, which opens the request; someone who
   // cannot answer requests here stays where their day starts.
   useEffect(() => {
@@ -2016,6 +2026,25 @@ function AppScreens(props: AppProps): React.JSX.Element {
   useEffect(() => {
     if (teamOpen !== null) setTeamOpen(null);
   }, [teamOpen]);
+  // Left from a lesson, the page it was opened from shows again, to do the work for real.
+  const { learnedOn, onLearnedOn } = props;
+  useEffect(() => {
+    if (learnedOn === null || learnedOn === undefined || currentUser === null) return;
+    onLearnedOn?.();
+    if (learnedOn === 'attendance' || learnedOn === 'pay' || learnedOn === 'staff') {
+      setTeamOpen({ section: learnedOn });
+      setRoute('team');
+      return;
+    }
+    if (!homeTabs.includes('items')) return;
+    askNonce.current += 1;
+    setItemsOpen({
+      nonce: askNonce.current,
+      target:
+        learnedOn === 'orders' ? { section: 'orders', orders: 'open' } : { section: learnedOn },
+    });
+    selectTab('items');
+  }, [learnedOn, onLearnedOn, currentUser, homeTabs, selectTab]);
   // A tapped link-order notification shows Jual, opened on the order in Pesanan.
   const [quoteOpen, setQuoteOpen] = useState<{
     readonly nonce: number;
@@ -2109,6 +2138,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
     onPractice === undefined || practiceStart === undefined
       ? undefined
       : (): void => onPractice(practiceStart);
+  const openLesson =
+    onPractice === undefined
+      ? undefined
+      : (start: PracticeStart): void => leaveHome(() => onPractice(start));
   const practiceOffer =
     openPractice === undefined ||
     practiceStart === undefined ||
@@ -2541,6 +2574,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
         return;
       case 'account':
       case 'device':
+        setSettingsSection(null);
         page('settings');
         return;
       case 'uncollected':
@@ -3141,1542 +3175,1567 @@ function AppScreens(props: AppProps): React.JSX.Element {
           place={route === 'home' ? tab : route}
         >
           <ToastHost signInAgain={signInAgain} pullSync={props.onPullSync}>
-            {zone.kind === 'shell' && currentUser !== null && props.repair !== undefined ? (
-              <AnsweredRequests
-                runtime={props.repair}
-                userId={currentUser.id}
-                opener={answerOpener}
-                tapped={answerTap}
-                onTapped={() => setAnswerTap(null)}
-              />
-            ) : null}
-            {/* "Unduh Excel" on every list, for whoever may download (the owners). */}
-            <DownloadProvider
-              save={
-                props.repair === undefined
-                  ? null
-                  : downloadsFor(props.repair.saveFile, (id) => props.repair!.hasPermission(id))
-              }
+            <LearnHereProvider
+              start={practiceStart}
+              port={props.repair?.conflicts}
+              onPractice={openLesson}
             >
-              <RecordHistoryProvider open={readsHistory ? setHistory : null}>
-                <RecordOpenerProvider
-                  value={route === 'team' || route === 'ownPay' ? recordsFromPay : records}
-                >
-                  {renderZone(zone, {
-                    enrollment: (revoked) =>
-                      browser !== null && browser.request !== null ? (
-                        <RequestWaitingScreen
-                          request={browser.request}
-                          onCheck={browser.checkRequest}
-                          onCancel={browser.cancelRequest}
-                        />
-                      ) : (
-                        <EnrollmentScreen
-                          state={{ ...enrollment, revoked }}
-                          onChange={(patch) =>
-                            setEnrollment((previous) => ({ ...previous, ...patch }))
-                          }
-                          onLogin={runLogin}
-                          onEnroll={runEnroll}
-                          // §8.5 step 3: the owner taps Continue on the success step. `finish` fires the deferred
-                          // `onEnrolled` (zone flip + loop/push start); resetting the wizard state is just hygiene for
-                          // a future re-enroll, since the zone has already handed off to the switcher (task 201).
-                          onFinish={() => {
-                            props.enrollment.finish();
-                            setEnrollment(freshEnrollment());
-                            // Same re-derivation hazard as the back path: the zone hands off to the switcher, and a
-                            // still-set `reenrolling` would immediately pull it back into the wizard (task 168).
-                            setReenrolling(false);
-                          }}
-                          // No arrow where nothing is behind it: a phone that must be registered starts
-                          // here, and a registered one goes on with Continue.
+              {zone.kind === 'shell' && currentUser !== null && props.repair !== undefined ? (
+                <AnsweredRequests
+                  runtime={props.repair}
+                  userId={currentUser.id}
+                  opener={answerOpener}
+                  tapped={answerTap}
+                  onTapped={() => setAnswerTap(null)}
+                />
+              ) : null}
+              {/* "Unduh Excel" on every list, for whoever may download (the owners). */}
+              <DownloadProvider
+                save={
+                  props.repair === undefined
+                    ? null
+                    : downloadsFor(props.repair.saveFile, (id) => props.repair!.hasPermission(id))
+                }
+              >
+                <RecordHistoryProvider open={readsHistory ? setHistory : null}>
+                  <RecordOpenerProvider
+                    value={route === 'team' || route === 'ownPay' ? recordsFromPay : records}
+                  >
+                    {renderZone(zone, {
+                      enrollment: (revoked) =>
+                        browser !== null && browser.request !== null ? (
+                          <RequestWaitingScreen
+                            request={browser.request}
+                            onCheck={browser.checkRequest}
+                            onCancel={browser.cancelRequest}
+                          />
+                        ) : (
+                          <EnrollmentScreen
+                            state={{ ...enrollment, revoked }}
+                            onChange={(patch) =>
+                              setEnrollment((previous) => ({ ...previous, ...patch }))
+                            }
+                            onLogin={runLogin}
+                            onEnroll={runEnroll}
+                            // §8.5 step 3: the owner taps Continue on the success step. `finish` fires the deferred
+                            // `onEnrolled` (zone flip + loop/push start); resetting the wizard state is just hygiene for
+                            // a future re-enroll, since the zone has already handed off to the switcher (task 201).
+                            onFinish={() => {
+                              props.enrollment.finish();
+                              setEnrollment(freshEnrollment());
+                              // Same re-derivation hazard as the back path: the zone hands off to the switcher, and a
+                              // still-set `reenrolling` would immediately pull it back into the wizard (task 168).
+                              setReenrolling(false);
+                            }}
+                            // No arrow where nothing is behind it: a phone that must be registered starts
+                            // here, and a registered one goes on with Continue.
+                            onBack={
+                              enrollment.busy ||
+                              enrollment.step === 'done' ||
+                              (enrollment.step === 'credentials' &&
+                                !(zone.kind === 'enrollment' && zone.voluntary))
+                                ? undefined
+                                : goBack
+                            }
+                            discardPrompt={discardPrompt}
+                            onConfirmDiscard={() => {
+                              setDiscardPrompt(false);
+                              setEnrollment((previous) => ({
+                                ...freshEnrollment(revoked),
+                                phone: previous.phone,
+                              }));
+                            }}
+                            onCancelDiscard={() => setDiscardPrompt(false)}
+                          />
+                        ),
+                      switcher: (switcherZone) => (
+                        <SwitcherScreen
+                          state={switcherState(props.users, props.usersError)}
+                          mode={switcherZone.mode}
+                          lockReason={props.lockReason}
+                          removedName={props.removedName}
+                          workDropped={props.lockDropped}
+                          // §8.2: the LOCK has no back. `backTarget` is the single source of that rule.
+                          // Before anyone signs in there is no page to go back to either.
                           onBack={
-                            enrollment.busy ||
-                            enrollment.step === 'done' ||
-                            (enrollment.step === 'credentials' &&
-                              !(zone.kind === 'enrollment' && zone.voluntary))
-                              ? undefined
+                            backTarget(switcherZone) === null || sessionUserId === null
+                              ? null
                               : goBack
                           }
-                          discardPrompt={discardPrompt}
-                          onConfirmDiscard={() => {
-                            setDiscardPrompt(false);
-                            setEnrollment((previous) => ({
-                              ...freshEnrollment(revoked),
-                              phone: previous.phone,
-                            }));
-                          }}
-                          onCancelDiscard={() => setDiscardPrompt(false)}
-                        />
-                      ),
-                    switcher: (switcherZone) => (
-                      <SwitcherScreen
-                        state={switcherState(props.users, props.usersError)}
-                        mode={switcherZone.mode}
-                        lockReason={props.lockReason}
-                        removedName={props.removedName}
-                        workDropped={props.lockDropped}
-                        // §8.2: the LOCK has no back. `backTarget` is the single source of that rule.
-                        // Before anyone signs in there is no page to go back to either.
-                        onBack={
-                          backTarget(switcherZone) === null || sessionUserId === null
-                            ? null
-                            : goBack
-                        }
-                        onSelect={(user) => setPinFor(tapTarget(user).userId)}
-                        // §8.2's empty-roster recovery, LIVE since task 168 / D27 (which amends D23 §3). D23 §3
-                        // removed this control because nothing could service it: reaching Device Enrolment from
-                        // an `active` device needed a new input on `resolveZone`, and completing it left the old
-                        // registration `active` server-side. Both are now built — `reenrolling` feeds the gate
-                        // (device status, lock and pending PIN all still beat it), and the enrol request carries
-                        // `replacesDeviceId` so the server revokes the outgoing device in the same transaction.
-                        //
-                        // Still not a stub: the handler is REAL, and `EmptyState` renders the CTA only because
-                        // one exists. §5's "a control that cannot work must not render" is satisfied by the
-                        // control now working, not by hiding it.
-                        onReenroll={() => setReenrolling(true)}
-                        //
-                        // §5's Error retry — the real producer (`AppSessionController.refresh`), reached through
-                        // Root. This is the read that FAILED; running it again is the only thing that can clear
-                        // the state, and until now it was `noop`, so the retry button on a directory failure
-                        // left the user with a permanently broken switcher and no way back.
-                        onRetry={props.onRetryUsers}
-                        // A DIFFERENT function from `onRetry`, which is the point (see SwitcherScreen's prop
-                        // doc). Back from the unauthorized state is the shell's ONE back — the same `goBack`
-                        // hardware back and the header run, so §8.2's "the lock has no back" holds here too:
-                        // `backTarget` returns null for the lock and `goBack` consumes the press rather than
-                        // walking into the previous user's session.
-                        onUnauthorizedBack={goBack}
-                        syncChip={chip}
-                        pendingCount={props.sync.pendingOperationCount}
-                        currentUserId={switcherZone.mode === 'lock' ? null : sessionUserId}
-                        lockedUserIds={lockedUserIds(props.users, props.pinRow, props.now)}
-                      />
-                    ),
-                    pin: (pinZone) => {
-                      const again = (checked: boolean): void =>
-                        setWrongPins((prior) => ({
-                          userId: pinZone.userId,
-                          count: prior.userId === pinZone.userId ? prior.count + 1 : 1,
-                          checked,
-                        }));
-                      const signIn = (pin: string): void => {
-                        // Clear the pending PIN target only on a CONFIRMED unlock. On a wrong PIN the pad
-                        // stays exactly where it is (its own `state` renders the failure), which is why this
-                        // waits for the result rather than clearing optimistically — an optimistic clear
-                        // would drop a failed attempt straight into the shell.
-                        const submitted = props.onSubmitPin(pinZone.userId, pin);
-                        if (submitted !== undefined) {
-                          void submitted.then(
-                            (opened) => {
-                              if (!opened) again(true);
-                              if (opened) {
-                                // Absen masuk is asked of whoever opens the app with their PIN.
-                                noteSignIn(pinZone.userId);
-                                // The switch completed (§6.3's ops are appended inside `onSubmitPin`). Retire both
-                                // the pending target AND the switch intent, so the gate lands on the incoming
-                                // user's shell rather than re-rendering the roster over their session (task 143).
-                                setPinFor(null);
-                                setSwitching(false);
-                                setReenrolling(false);
-                              }
-                            },
-                            () => again(false),
-                          );
-                        }
-                      };
-                      const user = userOf(props.users, pinZone.userId);
-                      const tap = user === undefined ? null : tapTarget(user);
-                      // §6.6: the enrolling owner with no PIN yet makes one, then is signed in with it. Anyone
-                      // else with no PIN is told to ask an owner (PinScreen's `needsFirstPin` state).
-                      if (
-                        tap?.kind === 'firstPinSetup' &&
-                        user !== undefined &&
-                        props.onSetFirstPin !== undefined
-                      ) {
-                        return (
-                          <PinSetupScreen
-                            userId={pinZone.userId}
-                            userName={user.name}
-                            roleKeys={user.roleKeys}
-                            onSetFirstPin={props.onSetFirstPin}
-                            onSignIn={signIn}
-                            onBack={() => setPinFor(null)}
-                            syncChip={chip}
-                            pendingCount={props.sync.pendingOperationCount}
-                          />
-                        );
-                      }
-                      const wrong = wrongPins.userId === pinZone.userId ? wrongPins.count : 0;
-                      return (
-                        <PinScreen
-                          key={`${pinZone.userId}:${wrong}`}
-                          userId={pinZone.userId}
-                          userName={nameOf(props.users, pinZone.userId)}
-                          roleKeys={user?.roleKeys}
-                          needsFirstPin={tap?.kind === 'askOwnerForPin'}
-                          row={props.pinRow(pinZone.userId)}
-                          now={props.now}
-                          lastAttempt={wrong > 0 && wrongPins.checked ? 'wrong' : 'none'}
-                          notChecked={wrong > 0 && !wrongPins.checked}
-                          onSubmit={signIn}
-                          onSwitchUser={() => setPinFor(null)}
+                          onSelect={(user) => setPinFor(tapTarget(user).userId)}
+                          // §8.2's empty-roster recovery, LIVE since task 168 / D27 (which amends D23 §3). D23 §3
+                          // removed this control because nothing could service it: reaching Device Enrolment from
+                          // an `active` device needed a new input on `resolveZone`, and completing it left the old
+                          // registration `active` server-side. Both are now built — `reenrolling` feeds the gate
+                          // (device status, lock and pending PIN all still beat it), and the enrol request carries
+                          // `replacesDeviceId` so the server revokes the outgoing device in the same transaction.
+                          //
+                          // Still not a stub: the handler is REAL, and `EmptyState` renders the CTA only because
+                          // one exists. §5's "a control that cannot work must not render" is satisfied by the
+                          // control now working, not by hiding it.
+                          onReenroll={() => setReenrolling(true)}
+                          //
+                          // §5's Error retry — the real producer (`AppSessionController.refresh`), reached through
+                          // Root. This is the read that FAILED; running it again is the only thing that can clear
+                          // the state, and until now it was `noop`, so the retry button on a directory failure
+                          // left the user with a permanently broken switcher and no way back.
+                          onRetry={props.onRetryUsers}
+                          // A DIFFERENT function from `onRetry`, which is the point (see SwitcherScreen's prop
+                          // doc). Back from the unauthorized state is the shell's ONE back — the same `goBack`
+                          // hardware back and the header run, so §8.2's "the lock has no back" holds here too:
+                          // `backTarget` returns null for the lock and `goBack` consumes the press rather than
+                          // walking into the previous user's session.
+                          onUnauthorizedBack={goBack}
                           syncChip={chip}
                           pendingCount={props.sync.pendingOperationCount}
+                          currentUserId={switcherZone.mode === 'lock' ? null : sessionUserId}
+                          lockedUserIds={lockedUserIds(props.users, props.pinRow, props.now)}
                         />
-                      );
-                    },
-                    shell: (shellZone) => {
-                      // Switching user, or re-enrolling (which ends the session), unmounts the home surface
-                      // kept under Sync Status, so go back to it first and let its discard question run where
-                      // the person can see it.
-                      const leaveSyncStatusThen = homeUnder
-                        ? leaveUncovered
-                        : (proceed: () => void): void => proceed();
-                      const syncStatus =
-                        shellZone.route === 'syncStatus' ? (
-                          <SyncStatusScreen
-                            input={props.sync}
-                            currentUser={currentUser}
-                            onBack={() => setRoute(syncReturn)}
-                            onSyncNow={props.onSyncNow}
-                            // 05 §2.3 / 06 §8: "rejections must be surfaced, never silent". The row already
-                            // carries the code's explanation; the tap discloses the server's own words under
-                            // `sync.rejected.technicalDetails` (a catalog key that shipped with no consumer).
-                            // Tapping the open row closes it — see `rejectedDetailFor`.
-                            onOpenRejected={(row) =>
-                              setRejectedDetailFor((current) =>
-                                current === row.opId ? null : row.opId,
-                              )
-                            }
-                            expandedRejectedOpId={rejectedDetailFor}
-                            // 06 §5.2 (e). The row-level chip is per item and the producer is loop-level
-                            // (`requestManual` coalesces into one immediate drain pass), which is the honest
-                            // shape: the drain is single-flight and processes oldest-evidence-first (§5.1), so
-                            // there is no per-item retry to call and pretending otherwise would be a control
-                            // that looks more precise than the engine underneath it.
-                            onRetryMedia={props.onRetryMedia}
-                            onMarkRejectedHandled={props.onMarkRejectedHandled}
-                            onCheckForUpdate={props.onCheckForUpdate}
-                            onOpenSwitcher={() =>
-                              browser === null
-                                ? leaveSyncStatusThen(() => setSwitching(true))
-                                : setAccountMenu(true)
-                            }
-                            onReenroll={() => leaveSyncStatusThen(() => setReenrolling(true))}
-                          />
-                        ) : null;
-                      // The chip on a settings page or the parts list: tapping it leaves through the page's guard.
-                      const routeSyncChip =
-                        props.practice !== undefined ? null : (
-                          <SyncChip
-                            state={chip}
-                            pendingCount={props.sync.pendingOperationCount}
-                            accessibilityLabels={syncChipAccessibilityLabels({
-                              pendingCount: props.sync.pendingOperationCount,
-                            })}
-                            onPress={() => leaveHome(() => setRoute('syncStatus'))}
-                          />
-                        );
-                      // Absen, or Sync Status: each may cover the home surface.
-                      const cover =
-                        shellZone.route === 'clock' && payRuntime !== null ? (
-                          <PayRuntimeProvider runtime={payRuntime}>
-                            <ClockRoute
-                              chrome={{ syncChip: routeSyncChip, avatar: null }}
-                              now={props.clock ?? systemClock.now}
-                              onClose={backToHome}
-                              onRegisterSurfaceNav={registerSurfaceNav}
+                      ),
+                      pin: (pinZone) => {
+                        const again = (checked: boolean): void =>
+                          setWrongPins((prior) => ({
+                            userId: pinZone.userId,
+                            count: prior.userId === pinZone.userId ? prior.count + 1 : 1,
+                            checked,
+                          }));
+                        const signIn = (pin: string): void => {
+                          // Clear the pending PIN target only on a CONFIRMED unlock. On a wrong PIN the pad
+                          // stays exactly where it is (its own `state` renders the failure), which is why this
+                          // waits for the result rather than clearing optimistically — an optimistic clear
+                          // would drop a failed attempt straight into the shell.
+                          const submitted = props.onSubmitPin(pinZone.userId, pin);
+                          if (submitted !== undefined) {
+                            void submitted.then(
+                              (opened) => {
+                                if (!opened) again(true);
+                                if (opened) {
+                                  // Absen masuk is asked of whoever opens the app with their PIN.
+                                  noteSignIn(pinZone.userId);
+                                  // The switch completed (§6.3's ops are appended inside `onSubmitPin`). Retire both
+                                  // the pending target AND the switch intent, so the gate lands on the incoming
+                                  // user's shell rather than re-rendering the roster over their session (task 143).
+                                  setPinFor(null);
+                                  setSwitching(false);
+                                  setReenrolling(false);
+                                }
+                              },
+                              () => again(false),
+                            );
+                          }
+                        };
+                        const user = userOf(props.users, pinZone.userId);
+                        const tap = user === undefined ? null : tapTarget(user);
+                        // §6.6: the enrolling owner with no PIN yet makes one, then is signed in with it. Anyone
+                        // else with no PIN is told to ask an owner (PinScreen's `needsFirstPin` state).
+                        if (
+                          tap?.kind === 'firstPinSetup' &&
+                          user !== undefined &&
+                          props.onSetFirstPin !== undefined
+                        ) {
+                          return (
+                            <PinSetupScreen
+                              userId={pinZone.userId}
+                              userName={user.name}
+                              roleKeys={user.roleKeys}
+                              onSetFirstPin={props.onSetFirstPin}
+                              onSignIn={signIn}
+                              onBack={() => setPinFor(null)}
+                              syncChip={chip}
+                              pendingCount={props.sync.pendingOperationCount}
                             />
-                          </PayRuntimeProvider>
-                        ) : (
-                          syncStatus
-                        );
-                      if (cover !== null && !homeUnder) return cover;
-                      if (shellZone.route === 'settings' && currentUser !== null) {
+                          );
+                        }
+                        const wrong = wrongPins.userId === pinZone.userId ? wrongPins.count : 0;
                         return (
-                          <SettingsScreen
-                            locale={props.locale}
-                            onSelectLocale={props.onSelectLocale}
-                            chatTone={props.chatTone}
-                            onOpenNotificationSettings={(category: MutablePushCategory | null) =>
-                              category === null
-                                ? openAppNotificationSettings()
-                                : openNotificationSettings(
-                                    phoneChannelId(category, props.chatTone?.tone ?? DEFAULT_TONE),
-                                  )
-                            }
-                            // Data that needs an owner's decision is for whoever can decide it, and
-                            // requests are for whoever asks or decides them; the evening summary is told to owners who
-                            // ask Tanya AI.
-                            notificationCategories={MUTABLE_PUSH_CATEGORIES.filter((category) =>
-                              category === 'conflict'
-                                ? props.canDecideConflicts === true
-                                : category === 'approval'
-                                  ? props.repair?.approvals.hasPermission(
-                                      APPROVAL_PERMISSION.use,
-                                    ) === true
-                                  : category === 'ahead'
-                                    ? // Told to whoever keeps the books.
-                                      showsAhead
-                                    : category === 'reorder'
-                                      ? // Told to whoever buys for the store.
-                                        props.repair?.purchasing !== undefined &&
-                                        buysParts(props.repair.purchasing)
-                                      : category === 'messages'
-                                        ? // Told to whoever sets the store's WhatsApp limit.
-                                          repairSettings.messages
-                                        : category === 'work'
-                                          ? // Told to whoever repairs, takes phones in, or sends or counts in goods.
-                                            showsRepair || shows(placesShown, 'items')
-                                          : category === 'part' || category === 'price'
-                                            ? // Told to whoever works on servisan: a part came in, or a
-                                              // customer answered a price change.
-                                              props.repair !== undefined &&
-                                              repairAbilities(props.repair.hasPermission).work
-                                            : category === 'booking'
-                                              ? // Told to whoever takes phones in, who answers it in Janji servis.
-                                                props.repair !== undefined &&
-                                                repairAbilities(props.repair.hasPermission).intake
-                                              : category === 'order'
-                                                ? // Told to whoever sells, who takes the order up in Pesanan.
-                                                  salesRuntime !== null &&
-                                                  salesRuntime.hasPermission(SALES_PERMISSION.sell)
-                                                : category !== 'summary' ||
-                                                  (props.assistant !== undefined &&
-                                                    props.repair !== undefined &&
-                                                    landsOnBeranda(props.repair)),
-                            )}
-                            device={props.deviceInfo}
-                            currentUser={currentUser}
-                            onBack={() => backTo('home')}
-                            // A browser is one person's: their menu, not the people list.
-                            onOpenSwitcher={() =>
-                              browser === null ? setSwitching(true) : setAccountMenu(true)
-                            }
-                            onOpenChangePin={() => setRoute('changePin')}
-                            onOpenApprovalPin={props.onOpenApprovalPin}
-                            onOpenChangePassword={
-                              props.onChangePassword === undefined
-                                ? undefined
-                                : () => setRoute('changePassword')
-                            }
-                            onRenameDevice={
-                              props.onRenameDevice === undefined
-                                ? undefined
-                                : () => setRoute('renameDevice')
-                            }
-                            onOpenSetup={() => {
-                              setSetupReturn('settings');
-                              setRoute('deviceSetup');
-                            }}
-                            onOpenStores={
-                              props.staff?.tenantAdmin === true
-                                ? () => setRoute('stores')
-                                : undefined
-                            }
-                            onOpenDevices={
-                              props.devices === undefined
-                                ? undefined
-                                : () => {
-                                    setDevicesBack('settings');
-                                    setRoute('devices');
-                                  }
-                            }
-                            // Each row for whoever may change it here: the store's settings for owners, the
-                            // phone's paper for anyone who prints.
-                            modules={[
-                              {
-                                section: tpay('pay.place.title'),
-                                testID: 'settings-section-pay',
-                                // One's own pay is one's own, not the business's setup.
-                                part: 'you',
-                                rows: showsOwnPay
-                                  ? [
-                                      {
-                                        icon: 'money' as const,
-                                        title: tpay('pay.own.title'),
-                                        summary: tpay('pay.own.summary'),
-                                        onOpen: () => setRoute('ownPay'),
-                                        testID: 'settings-own-pay',
-                                      },
-                                    ]
-                                  : [],
-                              },
-                              {
-                                section: tn('repair.board.title'),
-                                testID: 'settings-section-repair',
-                                rows: [
-                                  ...(repairSettings.storeHours
-                                    ? [
-                                        {
-                                          icon: 'calendar' as const,
-                                          title: tn('repair.storeHours.title'),
-                                          summary: tn('repair.storeHours.summary'),
-                                          onOpen: () => setRoute('storeHours'),
-                                          testID: 'settings-store-hours',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(repairSettings.intakeOptions
-                                    ? [
-                                        {
-                                          icon: 'list' as const,
-                                          title: tn('repair.options.title'),
-                                          summary: tn('repair.options.summary'),
-                                          onOpen: () => setRoute('intakeOptions'),
-                                          testID: 'settings-intake-options',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(repairSettings.cancelFees
-                                    ? [
-                                        {
-                                          icon: 'money' as const,
-                                          title: tn('repair.fees.title'),
-                                          summary: tn('repair.fees.summary'),
-                                          onOpen: () => setRoute('cancelFees'),
-                                          testID: 'settings-cancel-fees',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(repairSettings.uncollected
-                                    ? [
-                                        {
-                                          icon: 'clock' as const,
-                                          title: tn('repair.uncollected.title'),
-                                          summary: tn('repair.uncollected.summary'),
-                                          onOpen: () => setRoute('uncollectedDays'),
-                                          testID: 'settings-uncollected-days',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(repairSettings.messages
-                                    ? [
-                                        {
-                                          icon: 'chat' as const,
-                                          title: tn('repair.messages.title'),
-                                          summary: tn('repair.messages.summary'),
-                                          onOpen: () => setRoute('automaticMessages'),
-                                          testID: 'settings-automatic-messages',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(repairSettings.whatsAppNumber
-                                    ? [
-                                        {
-                                          icon: 'phone' as const,
-                                          title: tn('repair.number.title'),
-                                          summary: tn('repair.number.summary'),
-                                          onOpen: () => setRoute('whatsAppNumber'),
-                                          testID: 'settings-whatsapp-number',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(repairSettings.skills
-                                    ? [
-                                        {
-                                          icon: 'staff' as const,
-                                          title: tn('repair.skills.title'),
-                                          summary: tn('repair.skills.summary'),
-                                          onOpen: () => setRoute('technicianSkills'),
-                                          testID: 'settings-technician-skills',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(repairSettings.printSettings
-                                    ? [
-                                        {
-                                          icon: 'print' as const,
-                                          title: tn('repair.printSettings.title'),
-                                          summary: tn('repair.printSettings.summary'),
-                                          onOpen: () => setRoute('printSettings'),
-                                          testID: 'settings-print-settings',
-                                        },
-                                      ]
-                                    : []),
-                                ],
-                              },
-                              {
-                                section: t('core.settings.printing'),
-                                testID: 'settings-section-printing',
-                                // This phone's paper and printer, for anyone who prints here.
-                                part: 'device',
-                                rows: [
-                                  ...(props.repair?.printing !== undefined
-                                    ? [
-                                        {
-                                          icon: 'paper' as const,
-                                          title: tn('repair.paper.title'),
-                                          summary: tn('repair.paper.phoneSummary'),
-                                          onOpen: () => setRoute('printPaper'),
-                                          testID: 'settings-print-paper',
-                                        },
-                                      ]
-                                    : []),
-                                  // The phone's Bluetooth receipt printer, where the build has one.
-                                  ...(props.repair?.printing?.receipt?.printers !== undefined
-                                    ? [
-                                        {
-                                          icon: 'print' as const,
-                                          title: tsales('sales.receipt.printer'),
-                                          summary: tsales('sales.receipt.printerSummary'),
-                                          onOpen: () => setRoute('receiptPrinter'),
-                                          testID: 'settings-receipt-printer',
-                                        },
-                                      ]
-                                    : []),
-                                ],
-                              },
-                              {
-                                section: tm('money.kas.title'),
-                                testID: 'settings-section-money',
-                                rows: [
-                                  ...(canManageAccounts
-                                    ? [
-                                        {
-                                          icon: 'paymentMethods' as const,
-                                          title: tm('money.methods.title'),
-                                          summary: tm('money.methods.summary'),
-                                          onOpen: () => setRoute('paymentMethods'),
-                                          testID: 'settings-payment-methods',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(canManageCategories
-                                    ? [
-                                        {
-                                          icon: 'list' as const,
-                                          title: tm('money.categories.title'),
-                                          summary: tm('money.categories.summary'),
-                                          onOpen: () => setRoute('moneyCategories'),
-                                          testID: 'settings-money-categories',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(canManageAccounts
-                                    ? [
-                                        {
-                                          icon: 'calendar' as const,
-                                          title: tm('money.recurring.title'),
-                                          summary: tm('money.recurring.summary'),
-                                          onOpen: () => setRoute('moneyRecurring'),
-                                          testID: 'settings-money-recurring',
-                                        },
-                                      ]
-                                    : []),
-                                ],
-                              },
-                              {
-                                section: tsales('sales.settings.section'),
-                                testID: 'settings-section-sales',
-                                rows: [
-                                  ...(canManagePriceCategories
-                                    ? [
-                                        {
-                                          icon: 'list' as const,
-                                          title: tsales('sales.categories.title'),
-                                          summary: tsales('sales.categories.summary'),
-                                          onOpen: () => setRoute('priceCategories'),
-                                          testID: 'settings-price-categories',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(canManageWarranties
-                                    ? [
-                                        {
-                                          icon: 'list' as const,
-                                          title: tsales('sales.warranty.title'),
-                                          summary: tsales('sales.warranty.summary'),
-                                          onOpen: () => setRoute('warranties'),
-                                          testID: 'settings-warranties',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(canManagePakets && props.repair?.inventory !== undefined
-                                    ? [
-                                        {
-                                          icon: 'paket' as const,
-                                          title: tsales('sales.pakets.title'),
-                                          summary: tsales('sales.pakets.summary'),
-                                          onOpen: () => setRoute('pakets'),
-                                          testID: 'settings-pakets',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(canManageCashRounding
-                                    ? [
-                                        {
-                                          icon: 'list' as const,
-                                          title: tsales('sales.rounding.title'),
-                                          summary: tsales('sales.rounding.summary'),
-                                          onOpen: () => setRoute('cashRounding'),
-                                          testID: 'settings-cash-rounding',
-                                        },
-                                      ]
-                                    : []),
-                                ],
-                              },
-                              {
-                                section: t('core.settings.other'),
-                                testID: 'settings-section-other',
-                                rows: [
-                                  ...(props.repair !== undefined &&
-                                  managesSearchWords(props.repair.searchWords)
-                                    ? [
-                                        {
-                                          icon: 'search' as const,
-                                          title: t('platform.searchWords.title'),
-                                          summary: t('platform.searchWords.summary'),
-                                          onOpen: () => setRoute('searchWords'),
-                                          testID: 'settings-search-words',
-                                        },
-                                      ]
-                                    : []),
-                                  ...(props.aiLimits === undefined
-                                    ? []
-                                    : [
-                                        {
-                                          icon: 'money' as const,
-                                          title: t('auth.aiLimits.title'),
-                                          summary: t('auth.aiLimits.settingsSummary'),
-                                          onOpen: () => setRoute('aiLimits'),
-                                          testID: 'settings-ai-limits',
-                                        },
-                                      ]),
-                                ],
-                              },
-                            ]}
+                          <PinScreen
+                            key={`${pinZone.userId}:${wrong}`}
+                            userId={pinZone.userId}
+                            userName={nameOf(props.users, pinZone.userId)}
+                            roleKeys={user?.roleKeys}
+                            needsFirstPin={tap?.kind === 'askOwnerForPin'}
+                            row={props.pinRow(pinZone.userId)}
+                            now={props.now}
+                            lastAttempt={wrong > 0 && wrongPins.checked ? 'wrong' : 'none'}
+                            notChecked={wrong > 0 && !wrongPins.checked}
+                            onSubmit={signIn}
+                            onSwitchUser={() => setPinFor(null)}
                             syncChip={chip}
                             pendingCount={props.sync.pendingOperationCount}
-                            onOpenSync={openSyncStatus}
                           />
                         );
-                      }
-                      if (
-                        (shellZone.route === 'intakeOptions' ||
-                          shellZone.route === 'cancelFees' ||
-                          shellZone.route === 'uncollectedDays' ||
-                          shellZone.route === 'storeHours' ||
-                          shellZone.route === 'automaticMessages' ||
-                          shellZone.route === 'whatsAppNumber' ||
-                          shellZone.route === 'technicianSkills' ||
-                          shellZone.route === 'printSettings' ||
-                          shellZone.route === 'printPaper' ||
-                          shellZone.route === 'receiptPrinter' ||
-                          shellZone.route === 'searchWords' ||
-                          shellZone.route === 'openingKit') &&
-                        props.repair !== undefined
-                      ) {
-                        return (
-                          <RepairSettingsRoute
-                            page={shellZone.route}
-                            runtime={props.repair}
-                            syncChip={routeSyncChip}
-                            // "Mulai pakai Bolusi" opens from Kas, so it closes back there.
-                            onClose={
-                              shellZone.route === 'openingKit'
-                                ? () => setRoute('home')
-                                : backToSettings
-                            }
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'team' && currentUser !== null) {
-                        return (
-                          <TeamHome
-                            sections={teamSections}
-                            opensOn={teamOpen?.section}
-                            payOf={teamOpen?.payOf}
-                            onPayPerson={onPayPerson}
-                            pay={payRuntime}
-                            now={props.clock ?? systemClock.now}
-                            syncChip={routeSyncChip}
-                            onBack={() => backTo('home')}
-                            onOpenSyncStatus={() => leaveHome(() => setRoute('syncStatus'))}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                            audit={props.staff?.auditLog}
-                            staff={{
-                              onOpenStaff:
-                                props.staff === undefined ? undefined : () => setRoute('staff'),
-                              // Only for whoever may unlock or reset a colleague's PIN.
-                              onOpenStaffPins:
-                                props.canUnlock || props.canReset
-                                  ? () => setRoute('staffPins')
-                                  : undefined,
-                              // The role editor is the main owner's alone.
-                              onOpenRoles:
-                                props.staff?.tenantAdmin === true
-                                  ? () => setRoute('roles')
-                                  : undefined,
-                              onOpenLimits:
-                                props.staff?.canSetLimits === true
-                                  ? () => setRoute('limits')
-                                  : undefined,
-                              lockedStaffCount: [
-                                ...lockedUserIds(props.users, props.pinRow, props.now),
-                              ].filter((id) => id !== currentUser.id).length,
-                            }}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'ownPay' && payRuntime !== null) {
-                        return (
-                          <PayRuntimeProvider runtime={payRuntime}>
-                            <OwnPay
-                              chrome={{ syncChip: routeSyncChip, avatar: null }}
-                              now={props.clock ?? systemClock.now}
-                              onBack={backToSettings}
+                      },
+                      shell: (shellZone) => {
+                        // Switching user, or re-enrolling (which ends the session), unmounts the home surface
+                        // kept under Sync Status, so go back to it first and let its discard question run where
+                        // the person can see it.
+                        const leaveSyncStatusThen = homeUnder
+                          ? leaveUncovered
+                          : (proceed: () => void): void => proceed();
+                        const syncStatus =
+                          shellZone.route === 'syncStatus' ? (
+                            <SyncStatusScreen
+                              input={props.sync}
+                              currentUser={currentUser}
+                              onBack={() => setRoute(syncReturn)}
+                              onSyncNow={props.onSyncNow}
+                              // 05 §2.3 / 06 §8: "rejections must be surfaced, never silent". The row already
+                              // carries the code's explanation; the tap discloses the server's own words under
+                              // `sync.rejected.technicalDetails` (a catalog key that shipped with no consumer).
+                              // Tapping the open row closes it — see `rejectedDetailFor`.
+                              onOpenRejected={(row) =>
+                                setRejectedDetailFor((current) =>
+                                  current === row.opId ? null : row.opId,
+                                )
+                              }
+                              expandedRejectedOpId={rejectedDetailFor}
+                              // 06 §5.2 (e). The row-level chip is per item and the producer is loop-level
+                              // (`requestManual` coalesces into one immediate drain pass), which is the honest
+                              // shape: the drain is single-flight and processes oldest-evidence-first (§5.1), so
+                              // there is no per-item retry to call and pretending otherwise would be a control
+                              // that looks more precise than the engine underneath it.
+                              onRetryMedia={props.onRetryMedia}
+                              onMarkRejectedHandled={props.onMarkRejectedHandled}
+                              onCheckForUpdate={props.onCheckForUpdate}
+                              onOpenSwitcher={() =>
+                                browser === null
+                                  ? leaveSyncStatusThen(() => setSwitching(true))
+                                  : setAccountMenu(true)
+                              }
+                              onReenroll={() => leaveSyncStatusThen(() => setReenrolling(true))}
                             />
-                          </PayRuntimeProvider>
-                        );
-                      }
-                      if (
-                        (shellZone.route === 'paymentMethods' ||
-                          shellZone.route === 'moneyCategories' ||
-                          shellZone.route === 'moneyRecurring' ||
-                          shellZone.route === 'moneyBooks') &&
-                        moneyRuntime !== null
-                      ) {
-                        return (
-                          <PaymentMethodsRoute
-                            page={shellZone.route}
-                            tax={taxOpen}
-                            runtime={moneyRuntime}
-                            now={props.clock ?? systemClock.now}
-                            syncChip={routeSyncChip}
-                            // Peralatan dan pinjaman opens from Kas, and a PPh payment from Pajak: each
-                            // closes back there.
-                            onClose={shellZone.route === 'moneyBooks' ? closeBooks : backToSettings}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (
-                        shellZone.route === 'pakets' &&
-                        salesRuntime !== null &&
-                        props.repair?.inventory !== undefined
-                      ) {
-                        return (
-                          <PaketsRoute
-                            runtime={salesRuntime}
-                            inventory={props.repair.inventory}
-                            syncChip={routeSyncChip}
-                            onClose={backToSettings}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'cashRounding' && salesRuntime !== null) {
-                        return (
-                          <CashRoundingRoute
-                            runtime={salesRuntime}
-                            syncChip={routeSyncChip}
-                            onClose={backToSettings}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'warranties' && salesRuntime !== null) {
-                        return (
-                          <WarrantiesRoute
-                            runtime={salesRuntime}
-                            syncChip={routeSyncChip}
-                            onClose={backToSettings}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'priceCategories' && salesRuntime !== null) {
-                        return (
-                          <PriceCategoriesRoute
-                            runtime={salesRuntime}
-                            syncChip={routeSyncChip}
-                            onClose={backToSettings}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'deviceSetup') {
-                        return (
-                          <DeviceSetupRoute
-                            repair={props.repair}
-                            syncChip={routeSyncChip}
-                            camera={props.cameraPermission}
-                            notifications={props.notificationPermission}
-                            onOpenSystemSettings={() => void Linking.openSettings()}
-                            onOpenSetting={setRoute}
-                            onDone={() => {
-                              setRoute(setupReturn);
-                              setSetupReturn('home');
-                            }}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'assistant' && props.assistant !== undefined) {
-                        // "Tanya AI": a question about the figures, answered on the server.
-                        return (
-                          <AssistantScreen
-                            key={`open-${String(assistantOpen?.tap ?? 0)}`}
-                            controls={props.assistant}
-                            useVoiceRecorder={props.useVoiceRecorder}
-                            photoParts={askPhotos}
-                            summaryDay={assistantOpen?.summaryDay}
-                            toldIn={assistantOpen?.toldIn}
-                            offline={props.sync.isOffline}
-                            records={answerRecords}
-                            left={leftAssistant}
-                            screenOpener={
-                              props.repair === undefined
-                                ? undefined
-                                : screenOpener(
-                                    {
-                                      hasPermission: props.repair.hasPermission,
-                                      storeKind,
-                                      visiting,
-                                    },
-                                    openScreen,
-                                  )
-                            }
-                            onClose={() => setRoute('home')}
-                            draftCards={draftCards}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'aiLimits' && props.aiLimits !== undefined) {
-                        // The owner's "Batas biaya AI": this month's AI cost and its limits, online.
-                        return (
-                          <AiLimitsScreen
-                            controls={props.aiLimits}
-                            onClose={backToSettings}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'devices' && props.devices !== undefined) {
-                        // The owner's "Perangkat": the store's devices, and blocking a lost one, online.
-                        return (
-                          <DevicesScreen
-                            load={props.devices.load}
-                            onBlock={props.devices.block}
-                            onDecide={props.devices.decide}
-                            onClose={() => backTo(devicesBack)}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (
-                        shellZone.route === 'renameDevice' &&
-                        props.onRenameDevice !== undefined
-                      ) {
-                        return (
-                          <RenameDeviceScreen
-                            current={props.deviceInfo.deviceName}
-                            onRename={props.onRenameDevice}
-                            onClose={backToSettings}
-                          />
-                        );
-                      }
-                      if (
-                        shellZone.route === 'changePassword' &&
-                        props.onChangePassword !== undefined
-                      ) {
-                        return (
-                          <ChangePasswordScreen
-                            onChange={props.onChangePassword}
-                            onClose={backToSettings}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'changePin') {
-                        // Reached from Settings (task 186a). `onChangePin` runs the real `auth.changePin` flow
-                        // through the session controller and REJECTS with its DomainError; the screen maps it.
-                        // Back / done returns to Settings — the surface it was opened from (see `backTarget`).
-                        return (
-                          <ChangePinScreen
-                            person={currentUser ?? undefined}
-                            onChangePin={props.onChangePin}
-                            onClose={backToSettings}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'staffPins') {
-                        // The owner's "PIN karyawan": unlock a locked PIN or have a colleague make a new one, each
-                        // offered only with its permission (core enforces both, plus the §6.6 privileged-target
-                        // rule). The list is loaded on entry (the effect above); back returns to Settings.
-                        return (
-                          <StaffPinScreen
-                            canUnlock={props.canUnlock}
-                            canReset={props.canReset}
-                            loading={pinTargets.loading}
-                            error={pinTargets.error}
-                            users={pinTargets.users}
-                            actorUserId={sessionUserId ?? ''}
-                            onClearLockout={clearLockout}
-                            onResetPin={resetPin}
-                            onReload={loadPinTargets}
-                            startWith={staffPinFor}
-                            onClose={() => {
-                              if (staffPinFor === null) backToTeam();
-                              else setRoute('staff');
-                              setStaffPinFor(null);
-                            }}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (
-                        shellZone.route === 'staff' &&
-                        props.staff !== undefined &&
-                        currentUser !== null
-                      ) {
-                        // The owner's "Karyawan": add, change and deactivate staff, online. A new person's first
-                        // PIN is made in "PIN karyawan", opened at their hand-over and returning here.
-                        const staff = props.staff;
-                        return (
-                          <StaffScreen
-                            actor={{ userId: currentUser.id, tenantAdmin: staff.tenantAdmin }}
-                            load={staff.load}
-                            onCreate={staff.onCreate}
-                            onUpdate={staff.onUpdate}
-                            onSetActive={staff.onSetActive}
-                            beforeLeaving={staff.beforeLeaving}
-                            workplaces={staff.workplaces}
-                            holds={
-                              props.repair === undefined
-                                ? undefined
-                                : (member) => leaverHolds(props.repair!, member)
-                            }
-                            onMakePin={
-                              props.canReset
-                                ? (userId) => {
-                                    setStaffPinFor(userId);
-                                    setRoute('staffPins');
-                                  }
-                                : undefined
-                            }
-                            webLogin={props.canReset ? staff.webLogin : undefined}
-                            practiceOf={practiceOf}
-                            onClose={backToTeam}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (
-                        shellZone.route === 'limits' &&
-                        props.staff !== undefined &&
-                        currentUser !== null
-                      ) {
-                        // The store owner's "Batas wewenang": a limited role's amounts here, online.
-                        const staff = props.staff;
-                        return (
-                          <LimitsScreen
-                            actor={{ userId: currentUser.id, tenantAdmin: staff.tenantAdmin }}
-                            load={staff.load}
-                            onSave={staff.onSetLimits}
-                            onClose={backToTeam}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'roles' && props.staff?.tenantAdmin === true) {
-                        // The main owner's "Tugas karyawan": the store roles and their switches, online.
-                        const staff = props.staff;
-                        return (
-                          <RolesScreen
-                            load={staff.load}
-                            onCreate={staff.onCreateRole}
-                            onUpdate={staff.onUpdateRole}
-                            onDelete={staff.onDeleteRole}
-                            onClose={backToTeam}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      if (shellZone.route === 'stores' && props.staff?.tenantAdmin === true) {
-                        // The main owner's "Toko & Gudang": the business's stores, added and renamed online.
-                        const staff = props.staff;
-                        return (
-                          <StoresScreen
-                            load={staff.loadStores}
-                            onAdd={staff.onAddStore}
-                            onRename={staff.onRenameStore}
-                            onClose={backToSettings}
-                            onRegisterSurfaceNav={registerSurfaceNav}
-                          />
-                        );
-                      }
-                      const homeSurface = (): React.JSX.Element => {
-                        // `home` is the module surface (task 96): the notes screens, when a live `NotesRuntime` is
-                        // available. The session IS wired now (task 119); `props.notes` is `undefined` only when there
-                        // is no runtime at all — an unenrolled device, or the Node/test harness with no media pipeline
-                        // (`CaptureHost`: "null on a device with no media pipeline (never enrolled)"). In that case it
-                        // stays the empty shell rather than a placeholder string — a hardcoded "coming soon" is exactly
-                        // the copy the label catalog exists to prevent (07-i18n).
-                        if (props.notes === undefined && props.repair === undefined) {
-                          return <View testID="shell-home" style={FILL} />;
-                        }
-                        // The header chrome every home surface shares (§8.1).
-                        const homeSyncChip =
+                          ) : null;
+                        // The chip on a settings page or the parts list: tapping it leaves through the page's guard.
+                        const routeSyncChip =
                           props.practice !== undefined ? null : (
                             <SyncChip
                               state={chip}
                               pendingCount={props.sync.pendingOperationCount}
-                              progressPercent={setupPercent}
                               accessibilityLabels={syncChipAccessibilityLabels({
-                                relative:
-                                  props.sync.state.lastSuccessfulSyncAt === null
-                                    ? t('core.status.empty')
-                                    : formatRelative(
-                                        props.now - props.sync.state.lastSuccessfulSyncAt,
-                                      ),
                                 pendingCount: props.sync.pendingOperationCount,
-                                firstSyncPercent: setupPercent,
                               })}
-                              // No leave guard: Sync Status keeps the surface mounted, so nothing is lost.
-                              onPress={openSyncStatus}
+                              onPress={() => leaveHome(() => setRoute('syncStatus'))}
                             />
                           );
-                        const homeAvatar =
-                          currentUser === null ||
-                          (props.practice !== undefined &&
-                            !showsClock &&
-                            teamSections.length === 0) ? (
-                            <View testID="notes-no-avatar" />
+                        // Absen, or Sync Status: each may cover the home surface.
+                        const cover =
+                          shellZone.route === 'clock' && payRuntime !== null ? (
+                            <PayRuntimeProvider runtime={payRuntime}>
+                              <ClockRoute
+                                chrome={{ syncChip: routeSyncChip, avatar: null }}
+                                now={props.clock ?? systemClock.now}
+                                onClose={backToHome}
+                                onRegisterSurfaceNav={registerSurfaceNav}
+                              />
+                            </PayRuntimeProvider>
                           ) : (
-                            // THE HEADER CHROME (§8.1): the avatar, which opens the account menu: switch user
-                            // (the User Switcher) and Settings. It is the ONLY producer of `route: 'settings'`.
-                            //
-                            // Settings holds the language toggle, the owner's intake lists, the PIN and
-                            // notification rows and the device readout. On an Indonesian-first product the
-                            // language rows are the ONLY way out of a wrong locale (07-i18n §1.2), so both menu
-                            // rows carry an icon that reads by shape: a cog and a person swap.
-                            //
-                            // THE AVATAR → SWITCHER HOP §8.1 DESCRIBES (task 143) now goes through the menu.
-                            // `setSwitching(true)` produces the switcher zone from a live session, and
-                            // `backTarget` returns to `home` (this surface's route) when the switch is abandoned.
-                            // Both rows go through `leaveHome` (task 145), so an open editor's discard gate runs
-                            // before either leaves the surface.
-                            <AvatarButton
-                              userId={currentUser.id}
-                              initials={currentUser.initials}
-                              accessibilityLabel={t('core.account.menu')}
-                              onPress={() => setAccountMenu(true)}
-                            />
+                            syncStatus
                           );
-                        // Perlu dicek and Kas carry the store switch beside the avatar, for whoever has
-                        // another store to open, and say so while one is.
-                        const stores = props.stores;
-                        const switchesStore = stores !== undefined && (otherStores || visiting);
-                        const storeAvatar = switchesStore ? (
-                          <>
-                            <StoreSwitchButton onPress={() => setPickingStore(true)} />
-                            {homeAvatar}
-                          </>
-                        ) : (
-                          homeAvatar
-                        );
-                        const visitBanner =
-                          stores === undefined || !visiting ? undefined : (
-                            <VisitBanner visits={stores} />
-                          );
-                        // On a visit every place says whose it is and keeps the way back.
-                        const placeAvatar = visiting ? storeAvatar : homeAvatar;
-                        const storeSheet =
-                          pickingStore && stores !== undefined ? (
-                            <StoreSwitchSheet
-                              visits={stores}
-                              onClose={() => setPickingStore(false)}
-                            />
-                          ) : null;
-                        // Repair is the slice-1 home; notes stays the home on a build without it.
-                        if (props.repair !== undefined) {
-                          const repairHome = (
-                            <RepairHome
-                              runtime={props.repair}
-                              // The clock itself, not this render's reading: an intake can sit open for hours.
-                              now={props.clock ?? systemClock.now}
-                              onRegisterSurfaceNav={registerRepairNav}
-                              // A visit starts no intake: a half-done one stays with the home store.
-                              restoredDraft={visiting ? null : restoredRepairDraft}
-                              waitingIntake={visiting ? null : deviceIntake}
-                              intakeStartedBy={visiting ? null : intakeStartedBy}
-                              onDraftChange={visiting ? undefined : publishRepairDraft}
-                              onOpenSyncStatus={openSyncStatus}
-                              syncChip={homeSyncChip}
-                              avatar={placeAvatar}
-                              open={repairOpen}
-                              onReturn={returnToOpener}
-                              onOpenPart={homeTabs.includes('items') ? openPart : undefined}
-                              onRecordCost={
-                                visiting ||
-                                !homeTabs.includes('kas') ||
-                                !recordsCosts(props.repair.money)
-                                  ? undefined
-                                  : recordRepairCost
+                        if (cover !== null && !homeUnder) return cover;
+                        if (shellZone.route === 'settings' && currentUser !== null) {
+                          return (
+                            <SettingsScreen
+                              section={settingsSection}
+                              onSection={setSettingsSection}
+                              locale={props.locale}
+                              onSelectLocale={props.onSelectLocale}
+                              chatTone={props.chatTone}
+                              onOpenNotificationSettings={(category: MutablePushCategory | null) =>
+                                category === null
+                                  ? openAppNotificationSettings()
+                                  : openNotificationSettings(
+                                      phoneChannelId(
+                                        category,
+                                        props.chatTone?.tone ?? DEFAULT_TONE,
+                                      ),
+                                    )
                               }
+                              // Data that needs an owner's decision is for whoever can decide it, and
+                              // requests are for whoever asks or decides them; the evening summary is told to owners who
+                              // ask Tanya AI.
+                              notificationCategories={MUTABLE_PUSH_CATEGORIES.filter((category) =>
+                                category === 'conflict'
+                                  ? props.canDecideConflicts === true
+                                  : category === 'approval'
+                                    ? props.repair?.approvals.hasPermission(
+                                        APPROVAL_PERMISSION.use,
+                                      ) === true
+                                    : category === 'ahead'
+                                      ? // Told to whoever keeps the books.
+                                        showsAhead
+                                      : category === 'reorder'
+                                        ? // Told to whoever buys for the store.
+                                          props.repair?.purchasing !== undefined &&
+                                          buysParts(props.repair.purchasing)
+                                        : category === 'messages'
+                                          ? // Told to whoever sets the store's WhatsApp limit.
+                                            repairSettings.messages
+                                          : category === 'work'
+                                            ? // Told to whoever repairs, takes phones in, or sends or counts in goods.
+                                              showsRepair || shows(placesShown, 'items')
+                                            : category === 'part' || category === 'price'
+                                              ? // Told to whoever works on servisan: a part came in, or a
+                                                // customer answered a price change.
+                                                props.repair !== undefined &&
+                                                repairAbilities(props.repair.hasPermission).work
+                                              : category === 'booking'
+                                                ? // Told to whoever takes phones in, who answers it in Janji servis.
+                                                  props.repair !== undefined &&
+                                                  repairAbilities(props.repair.hasPermission).intake
+                                                : category === 'order'
+                                                  ? // Told to whoever sells, who takes the order up in Pesanan.
+                                                    salesRuntime !== null &&
+                                                    salesRuntime.hasPermission(
+                                                      SALES_PERMISSION.sell,
+                                                    )
+                                                  : category !== 'summary' ||
+                                                    (props.assistant !== undefined &&
+                                                      props.repair !== undefined &&
+                                                      landsOnBeranda(props.repair)),
+                              )}
+                              device={props.deviceInfo}
+                              currentUser={currentUser}
+                              onBack={() => backTo('home')}
+                              // A browser is one person's: their menu, not the people list.
+                              onOpenSwitcher={() =>
+                                browser === null ? setSwitching(true) : setAccountMenu(true)
+                              }
+                              onOpenChangePin={() => setRoute('changePin')}
+                              onOpenApprovalPin={props.onOpenApprovalPin}
+                              onOpenChangePassword={
+                                props.onChangePassword === undefined
+                                  ? undefined
+                                  : () => setRoute('changePassword')
+                              }
+                              onRenameDevice={
+                                props.onRenameDevice === undefined
+                                  ? undefined
+                                  : () => setRoute('renameDevice')
+                              }
+                              onOpenSetup={() => {
+                                setSetupReturn('settings');
+                                setRoute('deviceSetup');
+                              }}
+                              onOpenStores={
+                                props.staff?.tenantAdmin === true
+                                  ? () => setRoute('stores')
+                                  : undefined
+                              }
+                              onOpenDevices={
+                                props.devices === undefined
+                                  ? undefined
+                                  : () => {
+                                      setDevicesBack('settings');
+                                      setRoute('devices');
+                                    }
+                              }
+                              // Each row for whoever may change it here: the store's settings for owners, the
+                              // phone's paper for anyone who prints.
+                              modules={[
+                                {
+                                  section: tpay('pay.place.title'),
+                                  icon: 'money',
+                                  testID: 'settings-section-pay',
+                                  // One's own pay is one's own, not the business's setup.
+                                  part: 'you',
+                                  rows: showsOwnPay
+                                    ? [
+                                        {
+                                          icon: 'money' as const,
+                                          title: tpay('pay.own.title'),
+                                          summary: tpay('pay.own.summary'),
+                                          onOpen: () => setRoute('ownPay'),
+                                          testID: 'settings-own-pay',
+                                        },
+                                      ]
+                                    : [],
+                                },
+                                {
+                                  section: tn('repair.board.title'),
+                                  icon: 'repair',
+                                  testID: 'settings-section-repair',
+                                  rows: [
+                                    ...(repairSettings.storeHours
+                                      ? [
+                                          {
+                                            icon: 'calendar' as const,
+                                            title: tn('repair.storeHours.title'),
+                                            summary: tn('repair.storeHours.summary'),
+                                            onOpen: () => setRoute('storeHours'),
+                                            testID: 'settings-store-hours',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(repairSettings.intakeOptions
+                                      ? [
+                                          {
+                                            icon: 'list' as const,
+                                            title: tn('repair.options.title'),
+                                            summary: tn('repair.options.summary'),
+                                            onOpen: () => setRoute('intakeOptions'),
+                                            testID: 'settings-intake-options',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(repairSettings.cancelFees
+                                      ? [
+                                          {
+                                            icon: 'money' as const,
+                                            title: tn('repair.fees.title'),
+                                            summary: tn('repair.fees.summary'),
+                                            onOpen: () => setRoute('cancelFees'),
+                                            testID: 'settings-cancel-fees',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(repairSettings.uncollected
+                                      ? [
+                                          {
+                                            icon: 'clock' as const,
+                                            title: tn('repair.uncollected.title'),
+                                            summary: tn('repair.uncollected.summary'),
+                                            onOpen: () => setRoute('uncollectedDays'),
+                                            testID: 'settings-uncollected-days',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(repairSettings.messages
+                                      ? [
+                                          {
+                                            icon: 'chat' as const,
+                                            title: tn('repair.messages.title'),
+                                            summary: tn('repair.messages.summary'),
+                                            onOpen: () => setRoute('automaticMessages'),
+                                            testID: 'settings-automatic-messages',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(repairSettings.whatsAppNumber
+                                      ? [
+                                          {
+                                            icon: 'phone' as const,
+                                            title: tn('repair.number.title'),
+                                            summary: tn('repair.number.summary'),
+                                            onOpen: () => setRoute('whatsAppNumber'),
+                                            testID: 'settings-whatsapp-number',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(repairSettings.skills
+                                      ? [
+                                          {
+                                            icon: 'staff' as const,
+                                            title: tn('repair.skills.title'),
+                                            summary: tn('repair.skills.summary'),
+                                            onOpen: () => setRoute('technicianSkills'),
+                                            testID: 'settings-technician-skills',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(repairSettings.printSettings
+                                      ? [
+                                          {
+                                            icon: 'print' as const,
+                                            title: tn('repair.printSettings.title'),
+                                            summary: tn('repair.printSettings.summary'),
+                                            onOpen: () => setRoute('printSettings'),
+                                            testID: 'settings-print-settings',
+                                          },
+                                        ]
+                                      : []),
+                                  ],
+                                },
+                                {
+                                  section: t('core.settings.printing'),
+                                  icon: 'print',
+                                  testID: 'settings-section-printing',
+                                  // This phone's paper and printer, for anyone who prints here.
+                                  part: 'device',
+                                  rows: [
+                                    ...(props.repair?.printing !== undefined
+                                      ? [
+                                          {
+                                            icon: 'paper' as const,
+                                            title: tn('repair.paper.title'),
+                                            summary: tn('repair.paper.phoneSummary'),
+                                            onOpen: () => setRoute('printPaper'),
+                                            testID: 'settings-print-paper',
+                                          },
+                                        ]
+                                      : []),
+                                    // The phone's Bluetooth receipt printer, where the build has one.
+                                    ...(props.repair?.printing?.receipt?.printers !== undefined
+                                      ? [
+                                          {
+                                            icon: 'print' as const,
+                                            title: tsales('sales.receipt.printer'),
+                                            summary: tsales('sales.receipt.printerSummary'),
+                                            onOpen: () => setRoute('receiptPrinter'),
+                                            testID: 'settings-receipt-printer',
+                                          },
+                                        ]
+                                      : []),
+                                  ],
+                                },
+                                {
+                                  section: tm('money.kas.title'),
+                                  icon: 'money',
+                                  testID: 'settings-section-money',
+                                  rows: [
+                                    ...(canManageAccounts
+                                      ? [
+                                          {
+                                            icon: 'paymentMethods' as const,
+                                            title: tm('money.methods.title'),
+                                            summary: tm('money.methods.summary'),
+                                            onOpen: () => setRoute('paymentMethods'),
+                                            testID: 'settings-payment-methods',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(canManageCategories
+                                      ? [
+                                          {
+                                            icon: 'list' as const,
+                                            title: tm('money.categories.title'),
+                                            summary: tm('money.categories.summary'),
+                                            onOpen: () => setRoute('moneyCategories'),
+                                            testID: 'settings-money-categories',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(canManageAccounts
+                                      ? [
+                                          {
+                                            icon: 'calendar' as const,
+                                            title: tm('money.recurring.title'),
+                                            summary: tm('money.recurring.summary'),
+                                            onOpen: () => setRoute('moneyRecurring'),
+                                            testID: 'settings-money-recurring',
+                                          },
+                                        ]
+                                      : []),
+                                  ],
+                                },
+                                {
+                                  section: tsales('sales.settings.section'),
+                                  icon: 'sell',
+                                  testID: 'settings-section-sales',
+                                  rows: [
+                                    ...(canManagePriceCategories
+                                      ? [
+                                          {
+                                            icon: 'list' as const,
+                                            title: tsales('sales.categories.title'),
+                                            summary: tsales('sales.categories.summary'),
+                                            onOpen: () => setRoute('priceCategories'),
+                                            testID: 'settings-price-categories',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(canManageWarranties
+                                      ? [
+                                          {
+                                            icon: 'list' as const,
+                                            title: tsales('sales.warranty.title'),
+                                            summary: tsales('sales.warranty.summary'),
+                                            onOpen: () => setRoute('warranties'),
+                                            testID: 'settings-warranties',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(canManagePakets && props.repair?.inventory !== undefined
+                                      ? [
+                                          {
+                                            icon: 'paket' as const,
+                                            title: tsales('sales.pakets.title'),
+                                            summary: tsales('sales.pakets.summary'),
+                                            onOpen: () => setRoute('pakets'),
+                                            testID: 'settings-pakets',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(canManageCashRounding
+                                      ? [
+                                          {
+                                            icon: 'list' as const,
+                                            title: tsales('sales.rounding.title'),
+                                            summary: tsales('sales.rounding.summary'),
+                                            onOpen: () => setRoute('cashRounding'),
+                                            testID: 'settings-cash-rounding',
+                                          },
+                                        ]
+                                      : []),
+                                  ],
+                                },
+                                {
+                                  section: t('core.settings.other'),
+                                  icon: 'settings',
+                                  testID: 'settings-section-other',
+                                  rows: [
+                                    ...(props.repair !== undefined &&
+                                    managesSearchWords(props.repair.searchWords)
+                                      ? [
+                                          {
+                                            icon: 'search' as const,
+                                            title: t('platform.searchWords.title'),
+                                            summary: t('platform.searchWords.summary'),
+                                            onOpen: () => setRoute('searchWords'),
+                                            testID: 'settings-search-words',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(props.aiLimits === undefined
+                                      ? []
+                                      : [
+                                          {
+                                            icon: 'money' as const,
+                                            title: t('auth.aiLimits.title'),
+                                            summary: t('auth.aiLimits.settingsSummary'),
+                                            onOpen: () => setRoute('aiLimits'),
+                                            testID: 'settings-ai-limits',
+                                          },
+                                        ]),
+                                  ],
+                                },
+                              ]}
+                              syncChip={chip}
+                              pendingCount={props.sync.pendingOperationCount}
+                              onOpenSync={openSyncStatus}
                             />
                           );
-                          if (homeTabs.length === 1 && showsRepair) return repairHome;
-                          // Someone a Gudang offers no place to (no Barang, Kas or Perlu dicek here).
-                          if (homeTabs.length === 0) {
-                            return (
-                              <NothingHere
-                                storeName={props.deviceInfo.storeName}
-                                syncChip={homeSyncChip}
-                                avatar={homeAvatar}
+                        }
+                        if (
+                          (shellZone.route === 'intakeOptions' ||
+                            shellZone.route === 'cancelFees' ||
+                            shellZone.route === 'uncollectedDays' ||
+                            shellZone.route === 'storeHours' ||
+                            shellZone.route === 'automaticMessages' ||
+                            shellZone.route === 'whatsAppNumber' ||
+                            shellZone.route === 'technicianSkills' ||
+                            shellZone.route === 'printSettings' ||
+                            shellZone.route === 'printPaper' ||
+                            shellZone.route === 'receiptPrinter' ||
+                            shellZone.route === 'searchWords' ||
+                            shellZone.route === 'openingKit') &&
+                          props.repair !== undefined
+                        ) {
+                          return (
+                            <RepairSettingsRoute
+                              page={shellZone.route}
+                              runtime={props.repair}
+                              syncChip={routeSyncChip}
+                              // "Mulai pakai Bolusi" opens from Kas, so it closes back there.
+                              onClose={
+                                shellZone.route === 'openingKit'
+                                  ? () => setRoute('home')
+                                  : backToSettings
+                              }
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'team' && currentUser !== null) {
+                          return (
+                            <TeamHome
+                              sections={teamSections}
+                              opensOn={teamOpen?.section}
+                              payOf={teamOpen?.payOf}
+                              onPayPerson={onPayPerson}
+                              pay={payRuntime}
+                              now={props.clock ?? systemClock.now}
+                              syncChip={routeSyncChip}
+                              onBack={() => backTo('home')}
+                              onOpenSyncStatus={() => leaveHome(() => setRoute('syncStatus'))}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                              audit={props.staff?.auditLog}
+                              staff={{
+                                onOpenStaff:
+                                  props.staff === undefined ? undefined : () => setRoute('staff'),
+                                // Only for whoever may unlock or reset a colleague's PIN.
+                                onOpenStaffPins:
+                                  props.canUnlock || props.canReset
+                                    ? () => setRoute('staffPins')
+                                    : undefined,
+                                // The role editor is the main owner's alone.
+                                onOpenRoles:
+                                  props.staff?.tenantAdmin === true
+                                    ? () => setRoute('roles')
+                                    : undefined,
+                                onOpenLimits:
+                                  props.staff?.canSetLimits === true
+                                    ? () => setRoute('limits')
+                                    : undefined,
+                                lockedStaffCount: [
+                                  ...lockedUserIds(props.users, props.pinRow, props.now),
+                                ].filter((id) => id !== currentUser.id).length,
+                              }}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'ownPay' && payRuntime !== null) {
+                          return (
+                            <PayRuntimeProvider runtime={payRuntime}>
+                              <OwnPay
+                                chrome={{ syncChip: routeSyncChip, avatar: null }}
+                                now={props.clock ?? systemClock.now}
+                                onBack={backToSettings}
+                              />
+                            </PayRuntimeProvider>
+                          );
+                        }
+                        if (
+                          (shellZone.route === 'paymentMethods' ||
+                            shellZone.route === 'moneyCategories' ||
+                            shellZone.route === 'moneyRecurring' ||
+                            shellZone.route === 'moneyBooks') &&
+                          moneyRuntime !== null
+                        ) {
+                          return (
+                            <PaymentMethodsRoute
+                              page={shellZone.route}
+                              tax={taxOpen}
+                              runtime={moneyRuntime}
+                              now={props.clock ?? systemClock.now}
+                              syncChip={routeSyncChip}
+                              // Peralatan dan pinjaman opens from Kas, and a PPh payment from Pajak: each
+                              // closes back there.
+                              onClose={
+                                shellZone.route === 'moneyBooks' ? closeBooks : backToSettings
+                              }
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (
+                          shellZone.route === 'pakets' &&
+                          salesRuntime !== null &&
+                          props.repair?.inventory !== undefined
+                        ) {
+                          return (
+                            <PaketsRoute
+                              runtime={salesRuntime}
+                              inventory={props.repair.inventory}
+                              syncChip={routeSyncChip}
+                              onClose={backToSettings}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'cashRounding' && salesRuntime !== null) {
+                          return (
+                            <CashRoundingRoute
+                              runtime={salesRuntime}
+                              syncChip={routeSyncChip}
+                              onClose={backToSettings}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'warranties' && salesRuntime !== null) {
+                          return (
+                            <WarrantiesRoute
+                              runtime={salesRuntime}
+                              syncChip={routeSyncChip}
+                              onClose={backToSettings}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'priceCategories' && salesRuntime !== null) {
+                          return (
+                            <PriceCategoriesRoute
+                              runtime={salesRuntime}
+                              syncChip={routeSyncChip}
+                              onClose={backToSettings}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'deviceSetup') {
+                          return (
+                            <DeviceSetupRoute
+                              repair={props.repair}
+                              syncChip={routeSyncChip}
+                              camera={props.cameraPermission}
+                              notifications={props.notificationPermission}
+                              onOpenSystemSettings={() => void Linking.openSettings()}
+                              onOpenSetting={setRoute}
+                              onDone={() => {
+                                setRoute(setupReturn);
+                                setSetupReturn('home');
+                              }}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'assistant' && props.assistant !== undefined) {
+                          // "Tanya AI": a question about the figures, answered on the server.
+                          return (
+                            <AssistantScreen
+                              key={`open-${String(assistantOpen?.tap ?? 0)}`}
+                              controls={props.assistant}
+                              useVoiceRecorder={props.useVoiceRecorder}
+                              photoParts={askPhotos}
+                              summaryDay={assistantOpen?.summaryDay}
+                              toldIn={assistantOpen?.toldIn}
+                              offline={props.sync.isOffline}
+                              records={answerRecords}
+                              left={leftAssistant}
+                              screenOpener={
+                                props.repair === undefined
+                                  ? undefined
+                                  : screenOpener(
+                                      {
+                                        hasPermission: props.repair.hasPermission,
+                                        storeKind,
+                                        visiting,
+                                      },
+                                      openScreen,
+                                    )
+                              }
+                              onClose={() => setRoute('home')}
+                              draftCards={draftCards}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'aiLimits' && props.aiLimits !== undefined) {
+                          // The owner's "Batas biaya AI": this month's AI cost and its limits, online.
+                          return (
+                            <AiLimitsScreen
+                              controls={props.aiLimits}
+                              onClose={backToSettings}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'devices' && props.devices !== undefined) {
+                          // The owner's "Perangkat": the store's devices, and blocking a lost one, online.
+                          return (
+                            <DevicesScreen
+                              load={props.devices.load}
+                              onBlock={props.devices.block}
+                              onDecide={props.devices.decide}
+                              onClose={() => backTo(devicesBack)}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (
+                          shellZone.route === 'renameDevice' &&
+                          props.onRenameDevice !== undefined
+                        ) {
+                          return (
+                            <RenameDeviceScreen
+                              current={props.deviceInfo.deviceName}
+                              onRename={props.onRenameDevice}
+                              onClose={backToSettings}
+                            />
+                          );
+                        }
+                        if (
+                          shellZone.route === 'changePassword' &&
+                          props.onChangePassword !== undefined
+                        ) {
+                          return (
+                            <ChangePasswordScreen
+                              onChange={props.onChangePassword}
+                              onClose={backToSettings}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'changePin') {
+                          // Reached from Settings (task 186a). `onChangePin` runs the real `auth.changePin` flow
+                          // through the session controller and REJECTS with its DomainError; the screen maps it.
+                          // Back / done returns to Settings — the surface it was opened from (see `backTarget`).
+                          return (
+                            <ChangePinScreen
+                              person={currentUser ?? undefined}
+                              onChangePin={props.onChangePin}
+                              onClose={backToSettings}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'staffPins') {
+                          // The owner's "PIN karyawan": unlock a locked PIN or have a colleague make a new one, each
+                          // offered only with its permission (core enforces both, plus the §6.6 privileged-target
+                          // rule). The list is loaded on entry (the effect above); back returns to Settings.
+                          return (
+                            <StaffPinScreen
+                              canUnlock={props.canUnlock}
+                              canReset={props.canReset}
+                              loading={pinTargets.loading}
+                              error={pinTargets.error}
+                              users={pinTargets.users}
+                              actorUserId={sessionUserId ?? ''}
+                              onClearLockout={clearLockout}
+                              onResetPin={resetPin}
+                              onReload={loadPinTargets}
+                              startWith={staffPinFor}
+                              onClose={() => {
+                                if (staffPinFor === null) backToTeam();
+                                else setRoute('staff');
+                                setStaffPinFor(null);
+                              }}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (
+                          shellZone.route === 'staff' &&
+                          props.staff !== undefined &&
+                          currentUser !== null
+                        ) {
+                          // The owner's "Karyawan": add, change and deactivate staff, online. A new person's first
+                          // PIN is made in "PIN karyawan", opened at their hand-over and returning here.
+                          const staff = props.staff;
+                          return (
+                            <StaffScreen
+                              actor={{ userId: currentUser.id, tenantAdmin: staff.tenantAdmin }}
+                              load={staff.load}
+                              onCreate={staff.onCreate}
+                              onUpdate={staff.onUpdate}
+                              onSetActive={staff.onSetActive}
+                              beforeLeaving={staff.beforeLeaving}
+                              workplaces={staff.workplaces}
+                              holds={
+                                props.repair === undefined
+                                  ? undefined
+                                  : (member) => leaverHolds(props.repair!, member)
+                              }
+                              onMakePin={
+                                props.canReset
+                                  ? (userId) => {
+                                      setStaffPinFor(userId);
+                                      setRoute('staffPins');
+                                    }
+                                  : undefined
+                              }
+                              webLogin={props.canReset ? staff.webLogin : undefined}
+                              practiceOf={practiceOf}
+                              onClose={backToTeam}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (
+                          shellZone.route === 'limits' &&
+                          props.staff !== undefined &&
+                          currentUser !== null
+                        ) {
+                          // The store owner's "Batas wewenang": a limited role's amounts here, online.
+                          const staff = props.staff;
+                          return (
+                            <LimitsScreen
+                              actor={{ userId: currentUser.id, tenantAdmin: staff.tenantAdmin }}
+                              load={staff.load}
+                              onSave={staff.onSetLimits}
+                              onClose={backToTeam}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'roles' && props.staff?.tenantAdmin === true) {
+                          // The main owner's "Tugas karyawan": the store roles and their switches, online.
+                          const staff = props.staff;
+                          return (
+                            <RolesScreen
+                              load={staff.load}
+                              onCreate={staff.onCreateRole}
+                              onUpdate={staff.onUpdateRole}
+                              onDelete={staff.onDeleteRole}
+                              onClose={backToTeam}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'stores' && props.staff?.tenantAdmin === true) {
+                          // The main owner's "Toko & Gudang": the business's stores, added and renamed online.
+                          const staff = props.staff;
+                          return (
+                            <StoresScreen
+                              load={staff.loadStores}
+                              onAdd={staff.onAddStore}
+                              onRename={staff.onRenameStore}
+                              onClose={backToSettings}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        const homeSurface = (): React.JSX.Element => {
+                          // `home` is the module surface (task 96): the notes screens, when a live `NotesRuntime` is
+                          // available. The session IS wired now (task 119); `props.notes` is `undefined` only when there
+                          // is no runtime at all — an unenrolled device, or the Node/test harness with no media pipeline
+                          // (`CaptureHost`: "null on a device with no media pipeline (never enrolled)"). In that case it
+                          // stays the empty shell rather than a placeholder string — a hardcoded "coming soon" is exactly
+                          // the copy the label catalog exists to prevent (07-i18n).
+                          if (props.notes === undefined && props.repair === undefined) {
+                            return <View testID="shell-home" style={FILL} />;
+                          }
+                          // The header chrome every home surface shares (§8.1).
+                          const homeSyncChip =
+                            props.practice !== undefined ? null : (
+                              <SyncChip
+                                state={chip}
+                                pendingCount={props.sync.pendingOperationCount}
+                                progressPercent={setupPercent}
+                                accessibilityLabels={syncChipAccessibilityLabels({
+                                  relative:
+                                    props.sync.state.lastSuccessfulSyncAt === null
+                                      ? t('core.status.empty')
+                                      : formatRelative(
+                                          props.now - props.sync.state.lastSuccessfulSyncAt,
+                                        ),
+                                  pendingCount: props.sync.pendingOperationCount,
+                                  firstSyncPercent: setupPercent,
+                                })}
+                                // No leave guard: Sync Status keeps the surface mounted, so nothing is lost.
+                                onPress={openSyncStatus}
                               />
                             );
-                          }
-                          // Servisan stays mounted behind the other places, so a half-done intake survives a
-                          // look at the drawer. Barang stays mounted once opened, so its filter and a
-                          // half-written order survive too. Kas holds nothing worth keeping.
-                          const tabsShow =
-                            tab === 'start' || tab === 'attention' || tab === 'beranda'
-                              ? true
-                              : tab === 'repair'
-                                ? repairTabs
-                                : tab === 'kas'
-                                  ? kasTabs
-                                  : tab === 'sell'
-                                    ? sellTabs
-                                    : tab === 'chat'
-                                      ? chatTabs
-                                      : itemsTabs;
-                          const tabs =
-                            tabsShow && barTabs.length > 1 ? (
-                              <TabBar
-                                tabs={barTabs.map((key) =>
-                                  homeTabItem(key, showsDrawer, {
-                                    unreadChats,
-                                    ordersWaiting,
-                                    requestsWaiting,
-                                    bookingsWaiting,
-                                    requestsAsked,
-                                  }),
-                                )}
-                                selected={
-                                  tab === 'attention' && attentionInBeranda ? 'beranda' : tab
-                                }
-                                onSelect={selectBarTab}
-                                variant={tabsAsRail ? 'rail' : 'bar'}
-                                testID="shell-tabs"
+                          const homeAvatar =
+                            currentUser === null ||
+                            (props.practice !== undefined &&
+                              !showsClock &&
+                              teamSections.length === 0) ? (
+                              <View testID="notes-no-avatar" />
+                            ) : (
+                              // THE HEADER CHROME (§8.1): the avatar, which opens the account menu: switch user
+                              // (the User Switcher) and Settings. It is the ONLY producer of `route: 'settings'`.
+                              //
+                              // Settings holds the language toggle, the owner's intake lists, the PIN and
+                              // notification rows and the device readout. On an Indonesian-first product the
+                              // language rows are the ONLY way out of a wrong locale (07-i18n §1.2), so both menu
+                              // rows carry an icon that reads by shape: a cog and a person swap.
+                              //
+                              // THE AVATAR → SWITCHER HOP §8.1 DESCRIBES (task 143) now goes through the menu.
+                              // `setSwitching(true)` produces the switcher zone from a live session, and
+                              // `backTarget` returns to `home` (this surface's route) when the switch is abandoned.
+                              // Both rows go through `leaveHome` (task 145), so an open editor's discard gate runs
+                              // before either leaves the surface.
+                              <AvatarButton
+                                userId={currentUser.id}
+                                initials={currentUser.initials}
+                                accessibilityLabel={t('core.account.menu')}
+                                onPress={() => setAccountMenu(true)}
+                              />
+                            );
+                          // Perlu dicek and Kas carry the store switch beside the avatar, for whoever has
+                          // another store to open, and say so while one is.
+                          const stores = props.stores;
+                          const switchesStore = stores !== undefined && (otherStores || visiting);
+                          const storeAvatar = switchesStore ? (
+                            <>
+                              <StoreSwitchButton onPress={() => setPickingStore(true)} />
+                              {homeAvatar}
+                            </>
+                          ) : (
+                            homeAvatar
+                          );
+                          const visitBanner =
+                            stores === undefined || !visiting ? undefined : (
+                              <VisitBanner visits={stores} />
+                            );
+                          // On a visit every place says whose it is and keeps the way back.
+                          const placeAvatar = visiting ? storeAvatar : homeAvatar;
+                          const storeSheet =
+                            pickingStore && stores !== undefined ? (
+                              <StoreSwitchSheet
+                                visits={stores}
+                                onClose={() => setPickingStore(false)}
                               />
                             ) : null;
-                          // Along the bottom, the tabs go into the showing screen's own shell (one dock with
-                          // its action, under its sheets); only the place in front gets them.
-                          const bottomTabs = (place: HomeTab): React.ReactNode =>
-                            !tabsAsRail && tab === place ? tabs : null;
-                          // Perlu dicek inside Beranda carries Beranda's name and sections.
-                          const attentionPlace = attentionInBeranda
-                            ? { title: t('auth.charts.title'), sections: berandaSections }
-                            : undefined;
-                          const staff = props.staff;
-                          const storeSetup: StoreSetup = {
-                            port: {
-                              places: placesAt(storeKind),
-                              staff:
-                                staff === undefined || currentUser === null
-                                  ? undefined
-                                  : {
-                                      actor: {
-                                        userId: currentUser.id,
-                                        tenantAdmin: staff.tenantAdmin,
-                                      },
-                                      canSetLimits: staff.canSetLimits,
-                                      load: staff.load,
-                                    },
-                            },
-                            onOpen: openSetupStep,
-                          };
-                          return (
-                            <View style={FILL}>
-                              {searching ? (
-                                <View style={FILL}>
-                                  <EverywhereSearch
-                                    chrome={{ syncChip: homeSyncChip, avatar: homeAvatar }}
-                                    sources={searchSources}
-                                    onOpen={(hit) => {
-                                      setSearching(false);
-                                      openHit(hit);
-                                    }}
-                                    onBack={closeSearch}
-                                    initialText={
-                                      searched.current.userId === currentUser?.id
-                                        ? searched.current.text
-                                        : ''
-                                    }
-                                    onText={(text) => {
-                                      searched.current = { userId: currentUser?.id ?? '', text };
-                                    }}
-                                  />
-                                </View>
-                              ) : null}
-                              <Shown when={!searching}>
-                                <ShellSearchProvider
-                                  search={
-                                    searchSources.length === 0 ? null : (
-                                      <EverywhereButton onPress={() => setSearching(true)} />
-                                    )
+                          // Repair is the slice-1 home; notes stays the home on a build without it.
+                          if (props.repair !== undefined) {
+                            const repairHome = (
+                              <RepairHome
+                                runtime={props.repair}
+                                // The clock itself, not this render's reading: an intake can sit open for hours.
+                                now={props.clock ?? systemClock.now}
+                                onRegisterSurfaceNav={registerRepairNav}
+                                // A visit starts no intake: a half-done one stays with the home store.
+                                restoredDraft={visiting ? null : restoredRepairDraft}
+                                waitingIntake={visiting ? null : deviceIntake}
+                                intakeStartedBy={visiting ? null : intakeStartedBy}
+                                onDraftChange={visiting ? undefined : publishRepairDraft}
+                                onOpenSyncStatus={openSyncStatus}
+                                syncChip={homeSyncChip}
+                                avatar={placeAvatar}
+                                open={repairOpen}
+                                onReturn={returnToOpener}
+                                onOpenPart={homeTabs.includes('items') ? openPart : undefined}
+                                onRecordCost={
+                                  visiting ||
+                                  !homeTabs.includes('kas') ||
+                                  !recordsCosts(props.repair.money)
+                                    ? undefined
+                                    : recordRepairCost
+                                }
+                              />
+                            );
+                            if (homeTabs.length === 1 && showsRepair) return repairHome;
+                            // Someone a Gudang offers no place to (no Barang, Kas or Perlu dicek here).
+                            if (homeTabs.length === 0) {
+                              return (
+                                <NothingHere
+                                  storeName={props.deviceInfo.storeName}
+                                  syncChip={homeSyncChip}
+                                  avatar={homeAvatar}
+                                />
+                              );
+                            }
+                            // Servisan stays mounted behind the other places, so a half-done intake survives a
+                            // look at the drawer. Barang stays mounted once opened, so its filter and a
+                            // half-written order survive too. Kas holds nothing worth keeping.
+                            const tabsShow =
+                              tab === 'start' || tab === 'attention' || tab === 'beranda'
+                                ? true
+                                : tab === 'repair'
+                                  ? repairTabs
+                                  : tab === 'kas'
+                                    ? kasTabs
+                                    : tab === 'sell'
+                                      ? sellTabs
+                                      : tab === 'chat'
+                                        ? chatTabs
+                                        : itemsTabs;
+                            const tabs =
+                              tabsShow && barTabs.length > 1 ? (
+                                <TabBar
+                                  tabs={barTabs.map((key) =>
+                                    homeTabItem(key, showsDrawer, {
+                                      unreadChats,
+                                      ordersWaiting,
+                                      requestsWaiting,
+                                      bookingsWaiting,
+                                      requestsAsked,
+                                    }),
+                                  )}
+                                  selected={
+                                    tab === 'attention' && attentionInBeranda ? 'beranda' : tab
                                   }
-                                >
-                                  <ShellBannerProvider banner={visitBanner}>
-                                    <RailFrame
-                                      // Another store's places are other records: nothing open carries over.
-                                      key={shownStoreId ?? 'home'}
-                                      rail={tabsAsRail ? tabs : null}
-                                    >
-                                      {tab === 'start' &&
-                                      props.repair !== undefined &&
-                                      moneyRuntime !== null &&
-                                      currentUser !== null ? (
-                                        <View style={FILL}>
-                                          <ShellTabsProvider tabs={bottomTabs('start')}>
-                                            <StartScreen
-                                              runtime={props.repair}
-                                              money={moneyRuntime}
-                                              tasks={sectionsOf(placesShown, 'start')}
-                                              name={currentUser.name}
-                                              now={props.clock ?? systemClock.now}
-                                              syncChip={homeSyncChip}
-                                              avatar={placeAvatar}
-                                              intakeWaiting={restoredRepairDraft?.kind === 'intake'}
-                                              onJob={openStartJob}
-                                              onOpenTicket={openStartTicket}
-                                              onMine={() => openStartList('mine')}
-                                              onPractice={openPractice}
-                                            />
-                                          </ShellTabsProvider>
-                                        </View>
-                                      ) : null}
-                                      {tab === 'beranda' &&
-                                      props.overview !== undefined &&
-                                      berandaSection === 'ahead' ? (
-                                        <View style={FILL}>
-                                          <ShellTabsProvider tabs={bottomTabs('beranda')}>
-                                            <AheadScreen
-                                              controls={props.overview}
-                                              live={{
-                                                changes: props.repair,
-                                                offline: props.sync.isOffline,
-                                              }}
-                                              syncChip={homeSyncChip}
-                                              avatar={homeAvatar}
-                                              sections={berandaSections}
-                                              onOpen={(place) => openFromBeranda(place, null, null)}
-                                            />
-                                          </ShellTabsProvider>
-                                        </View>
-                                      ) : null}
-                                      {tab === 'beranda' &&
-                                      props.overview !== undefined &&
-                                      berandaSection !== 'ahead' &&
-                                      berandaSection !== 'summary' ? (
-                                        <View style={FILL}>
-                                          <ShellTabsProvider tabs={bottomTabs('beranda')}>
-                                            {withMoney(
-                                              <ReportsScreen
+                                  onSelect={selectBarTab}
+                                  variant={tabsAsRail ? 'rail' : 'bar'}
+                                  testID="shell-tabs"
+                                />
+                              ) : null;
+                            // Along the bottom, the tabs go into the showing screen's own shell (one dock with
+                            // its action, under its sheets); only the place in front gets them.
+                            const bottomTabs = (place: HomeTab): React.ReactNode =>
+                              !tabsAsRail && tab === place ? tabs : null;
+                            // Perlu dicek inside Beranda carries Beranda's name and sections.
+                            const attentionPlace = attentionInBeranda
+                              ? { title: t('auth.charts.title'), sections: berandaSections }
+                              : undefined;
+                            const staff = props.staff;
+                            const storeSetup: StoreSetup = {
+                              port: {
+                                places: placesAt(storeKind),
+                                staff:
+                                  staff === undefined || currentUser === null
+                                    ? undefined
+                                    : {
+                                        actor: {
+                                          userId: currentUser.id,
+                                          tenantAdmin: staff.tenantAdmin,
+                                        },
+                                        canSetLimits: staff.canSetLimits,
+                                        load: staff.load,
+                                      },
+                              },
+                              onOpen: openSetupStep,
+                            };
+                            return (
+                              <View style={FILL}>
+                                {searching ? (
+                                  <View style={FILL}>
+                                    <EverywhereSearch
+                                      chrome={{ syncChip: homeSyncChip, avatar: homeAvatar }}
+                                      sources={searchSources}
+                                      onOpen={(hit) => {
+                                        setSearching(false);
+                                        openHit(hit);
+                                      }}
+                                      onBack={closeSearch}
+                                      initialText={
+                                        searched.current.userId === currentUser?.id
+                                          ? searched.current.text
+                                          : ''
+                                      }
+                                      onText={(text) => {
+                                        searched.current = { userId: currentUser?.id ?? '', text };
+                                      }}
+                                    />
+                                  </View>
+                                ) : null}
+                                <Shown when={!searching}>
+                                  <ShellSearchProvider
+                                    search={
+                                      searchSources.length === 0 ? null : (
+                                        <EverywhereButton onPress={() => setSearching(true)} />
+                                      )
+                                    }
+                                  >
+                                    <ShellBannerProvider banner={visitBanner}>
+                                      <RailFrame
+                                        // Another store's places are other records: nothing open carries over.
+                                        key={shownStoreId ?? 'home'}
+                                        rail={tabsAsRail ? tabs : null}
+                                      >
+                                        {tab === 'start' &&
+                                        props.repair !== undefined &&
+                                        moneyRuntime !== null &&
+                                        currentUser !== null ? (
+                                          <View style={FILL}>
+                                            <ShellTabsProvider tabs={bottomTabs('start')}>
+                                              <StartScreen
+                                                runtime={props.repair}
+                                                money={moneyRuntime}
+                                                tasks={sectionsOf(placesShown, 'start')}
+                                                name={currentUser.name}
+                                                now={props.clock ?? systemClock.now}
+                                                syncChip={homeSyncChip}
+                                                avatar={placeAvatar}
+                                                intakeWaiting={
+                                                  restoredRepairDraft?.kind === 'intake'
+                                                }
+                                                onJob={openStartJob}
+                                                onOpenTicket={openStartTicket}
+                                                onMine={() => openStartList('mine')}
+                                                onPractice={openPractice}
+                                              />
+                                            </ShellTabsProvider>
+                                          </View>
+                                        ) : null}
+                                        {tab === 'beranda' &&
+                                        props.overview !== undefined &&
+                                        berandaSection === 'ahead' ? (
+                                          <View style={FILL}>
+                                            <ShellTabsProvider tabs={bottomTabs('beranda')}>
+                                              <AheadScreen
                                                 controls={props.overview}
+                                                live={{
+                                                  changes: props.repair,
+                                                  offline: props.sync.isOffline,
+                                                }}
                                                 syncChip={homeSyncChip}
                                                 avatar={homeAvatar}
                                                 sections={berandaSections}
-                                                report={berandaSection}
-                                                lead={reportLead}
-                                                saveFile={props.repair?.saveFile}
-                                                hasPermission={(id) =>
-                                                  props.repair?.hasPermission(id) === true
+                                                onOpen={(place) =>
+                                                  openFromBeranda(place, null, null)
                                                 }
-                                                onTaxPayment={
-                                                  canKeepBooks && !visiting
-                                                    ? openTaxPayment
+                                              />
+                                            </ShellTabsProvider>
+                                          </View>
+                                        ) : null}
+                                        {tab === 'beranda' &&
+                                        props.overview !== undefined &&
+                                        berandaSection !== 'ahead' &&
+                                        berandaSection !== 'summary' ? (
+                                          <View style={FILL}>
+                                            <ShellTabsProvider tabs={bottomTabs('beranda')}>
+                                              {withMoney(
+                                                <ReportsScreen
+                                                  controls={props.overview}
+                                                  syncChip={homeSyncChip}
+                                                  avatar={homeAvatar}
+                                                  sections={berandaSections}
+                                                  report={berandaSection}
+                                                  lead={reportLead}
+                                                  saveFile={props.repair?.saveFile}
+                                                  hasPermission={(id) =>
+                                                    props.repair?.hasPermission(id) === true
+                                                  }
+                                                  onTaxPayment={
+                                                    canKeepBooks && !visiting
+                                                      ? openTaxPayment
+                                                      : undefined
+                                                  }
+                                                />,
+                                              )}
+                                            </ShellTabsProvider>
+                                          </View>
+                                        ) : null}
+                                        {tab === 'beranda' &&
+                                        props.overview !== undefined &&
+                                        berandaSection === 'summary' ? (
+                                          <View style={FILL}>
+                                            <ShellTabsProvider tabs={bottomTabs('beranda')}>
+                                              <BerandaScreen
+                                                sections={berandaSections}
+                                                controls={props.overview}
+                                                live={{
+                                                  changes: props.repair,
+                                                  offline: props.sync.isOffline,
+                                                }}
+                                                assistant={props.assistant}
+                                                syncChip={homeSyncChip}
+                                                avatar={homeAvatar}
+                                                onAsk={() => leaveHome(() => setRoute('assistant'))}
+                                                onOpen={openFromBeranda}
+                                                visit={storeSwitch}
+                                                onOpenProfit={
+                                                  reports.includes('profit')
+                                                    ? () => setBerandaSection('profit')
                                                     : undefined
                                                 }
-                                              />,
-                                            )}
-                                          </ShellTabsProvider>
-                                        </View>
-                                      ) : null}
-                                      {tab === 'beranda' &&
-                                      props.overview !== undefined &&
-                                      berandaSection === 'summary' ? (
-                                        <View style={FILL}>
-                                          <ShellTabsProvider tabs={bottomTabs('beranda')}>
-                                            <BerandaScreen
-                                              sections={berandaSections}
-                                              controls={props.overview}
-                                              live={{
-                                                changes: props.repair,
-                                                offline: props.sync.isOffline,
-                                              }}
-                                              assistant={props.assistant}
-                                              syncChip={homeSyncChip}
-                                              avatar={homeAvatar}
-                                              onAsk={() => leaveHome(() => setRoute('assistant'))}
-                                              onOpen={openFromBeranda}
-                                              visit={storeSwitch}
-                                              onOpenProfit={
-                                                reports.includes('profit')
-                                                  ? () => setBerandaSection('profit')
-                                                  : undefined
-                                              }
-                                              onOpenAhead={
-                                                showsAhead
-                                                  ? () =>
-                                                      setPicked({
-                                                        section: 'ahead',
-                                                        fromSummary: true,
-                                                      })
-                                                  : undefined
-                                              }
-                                              onOpenSummary={(day) =>
-                                                leaveHome(() => {
-                                                  assistantTaps.current += 1;
-                                                  setAssistantOpen({
-                                                    summaryDay: day,
-                                                    tap: assistantTaps.current,
-                                                  });
-                                                  setRoute('assistant');
-                                                })
-                                              }
-                                            />
-                                          </ShellTabsProvider>
-                                        </View>
-                                      ) : null}
-                                      {tab === 'attention' ? (
-                                        <View style={FILL}>
-                                          <ShellTabsProvider tabs={bottomTabs('attention')}>
-                                            <AttentionHome
-                                              runtime={props.repair}
-                                              now={props.clock ?? systemClock.now}
-                                              refused={props.sync.rejected.length}
-                                              syncChip={homeSyncChip}
-                                              avatar={storeAvatar}
-                                              visiting={visiting}
-                                              opensPay={(
-                                                teamSections as readonly string[]
-                                              ).includes('pay')}
-                                              banner={visitBanner}
-                                              onOpen={openFromAttention}
-                                              opensReports={showsBeranda}
-                                              onOpenSyncStatus={openSyncStatus}
-                                              openRequestId={
-                                                approvalHere ? approvalOpen.requestId : undefined
-                                              }
-                                              onOpenedRequest={() => setApprovalOpen(null)}
-                                              heldWork={props.staff?.heldWork}
-                                              browsers={
-                                                props.devices === undefined
-                                                  ? undefined
-                                                  : {
-                                                      load: props.devices.load,
-                                                      onOpen: () =>
-                                                        leaveHome(() => {
-                                                          setDevicesBack('home');
-                                                          setRoute('devices');
-                                                        }),
-                                                    }
-                                              }
-                                              setup={storeSetup}
-                                              place={attentionPlace}
-                                            />
-                                          </ShellTabsProvider>
-                                        </View>
-                                      ) : null}
-                                      {shows(placesShown, 'sell') &&
-                                      sellOpened &&
-                                      props.repair !== undefined &&
-                                      salesRuntime !== null &&
-                                      itemsRuntime !== undefined &&
-                                      moneyRuntime !== null ? (
-                                        <Shown when={tab === 'sell'}>
-                                          <ShellTabsProvider tabs={bottomTabs('sell')}>
-                                            <SellHome
-                                              sales={salesRuntime}
-                                              inventory={itemsRuntime}
-                                              money={moneyRuntime}
-                                              now={props.clock ?? systemClock.now}
-                                              repair={props.repair}
-                                              onOpenTicket={openTicketFromSell}
-                                              onNewServisan={newServisanFor}
-                                              onOpenKas={openKasFor}
-                                              openSale={saleOpen}
-                                              openCustomer={customerOpen}
-                                              onReturn={returnToOpener}
-                                              openQuote={quoteOpen}
-                                              openSection={sellOpen}
-                                              ordersWaiting={ordersWaiting}
-                                              syncChip={homeSyncChip}
-                                              avatar={placeAvatar}
-                                              onOpenSyncStatus={openSyncStatus}
-                                              onRegisterSurfaceNav={registerSellNav}
-                                              keeping={salesKeeping}
-                                              receiptPrinter={saleReceipts}
-                                              documentPrinter={documentPrinter}
-                                              sections={sectionsOf(placesShown, 'sell')}
-                                            />
-                                          </ShellTabsProvider>
-                                        </Shown>
-                                      ) : null}
-                                      {showsRepair ? (
-                                        <Shown when={tab === 'repair'}>
-                                          <ShellTabsProvider tabs={bottomTabs('repair')}>
-                                            {repairHome}
-                                          </ShellTabsProvider>
-                                        </Shown>
-                                      ) : null}
-                                      {tab === 'kas' && moneyRuntime !== null ? (
-                                        <View style={FILL}>
-                                          <ShellTabsProvider tabs={bottomTabs('kas')}>
-                                            <KasHome
-                                              runtime={moneyRuntime}
-                                              now={props.clock ?? systemClock.now}
-                                              cartsLeft={cartsLeft(parseSalesDraft(deviceSales))}
-                                              onOpenSell={() => openCounter()}
-                                              syncChip={homeSyncChip}
-                                              avatar={storeAvatar}
-                                              visiting={visiting}
-                                              banner={visitBanner}
-                                              onRegisterSurfaceNav={registerKasNav}
-                                              open={kasOpen}
-                                              onReturn={returnToOpener}
-                                              openDocument={records}
-                                              onOpenBooks={
-                                                canKeepBooks && !visiting
-                                                  ? () => setRoute('moneyBooks')
-                                                  : undefined
-                                              }
-                                              beforeBolusi={
-                                                canOpeningKit && !visiting
-                                                  ? {
-                                                      label: tn('repair.opening.title'),
-                                                      caption: tn('repair.opening.link'),
-                                                      onPress: () => setRoute('openingKit'),
-                                                    }
-                                                  : undefined
-                                              }
-                                            />
-                                          </ShellTabsProvider>
-                                        </View>
-                                      ) : null}
-                                      {tab === 'chat' && props.chat !== undefined ? (
-                                        <View style={FILL}>
-                                          <ShellTabsProvider tabs={bottomTabs('chat')}>
-                                            <ChatHome
-                                              controller={props.chat}
-                                              copyText={copyText}
-                                              now={props.clock ?? systemClock.now}
-                                              offline={props.sync.isOffline}
-                                              syncChip={homeSyncChip}
-                                              avatar={homeAvatar}
-                                              onRegisterSurfaceNav={registerChatNav}
-                                              open={chatOpen}
-                                              onOpened={chatOpened}
-                                              onReturn={returnToOpener}
-                                              photos={chatPhotos}
-                                              voices={chatVoices}
-                                              videos={chatVideos}
-                                              files={chatFiles}
-                                              location={props.chatLocation}
-                                              cards={chatCards}
-                                              canAnnounce={
-                                                props.practice === undefined &&
-                                                props.repair.hasPermission(
-                                                  PLATFORM_PERMISSION.chatAnnounce,
-                                                )
-                                              }
-                                              canOversee={
-                                                props.practice === undefined &&
-                                                props.repair.hasPermission(
-                                                  PLATFORM_PERMISSION.chatReadAll,
-                                                )
-                                              }
-                                            />
-                                          </ShellTabsProvider>
-                                        </View>
-                                      ) : null}
-                                      {showsItems && itemsRuntime !== undefined && itemsOpened ? (
-                                        <Shown when={tab === 'items'}>
-                                          <ShellTabsProvider tabs={bottomTabs('items')}>
-                                            <ItemsHome
-                                              inventory={itemsRuntime}
-                                              openRecord={records}
-                                              purchasing={props.repair.purchasing}
-                                              sales={salesRuntime}
-                                              printer={documentPrinter}
-                                              syncChip={homeSyncChip}
-                                              avatar={placeAvatar}
-                                              onOpenSyncStatus={openSyncStatus}
-                                              onRegisterSurfaceNav={registerItemsNav}
-                                              open={itemsOpen}
-                                              requestsAsked={requestsAsked}
-                                              onReturn={returnToOpener}
-                                              sections={sectionsOf(placesShown, 'items')}
-                                            />
-                                          </ShellTabsProvider>
-                                        </Shown>
-                                      ) : null}
-                                    </RailFrame>
-                                  </ShellBannerProvider>
-                                </ShellSearchProvider>
-                              </Shown>
-                              {storeSheet}
-                            </View>
+                                                onOpenAhead={
+                                                  showsAhead
+                                                    ? () =>
+                                                        setPicked({
+                                                          section: 'ahead',
+                                                          fromSummary: true,
+                                                        })
+                                                    : undefined
+                                                }
+                                                onOpenSummary={(day) =>
+                                                  leaveHome(() => {
+                                                    assistantTaps.current += 1;
+                                                    setAssistantOpen({
+                                                      summaryDay: day,
+                                                      tap: assistantTaps.current,
+                                                    });
+                                                    setRoute('assistant');
+                                                  })
+                                                }
+                                              />
+                                            </ShellTabsProvider>
+                                          </View>
+                                        ) : null}
+                                        {tab === 'attention' ? (
+                                          <View style={FILL}>
+                                            <ShellTabsProvider tabs={bottomTabs('attention')}>
+                                              <AttentionHome
+                                                runtime={props.repair}
+                                                now={props.clock ?? systemClock.now}
+                                                refused={props.sync.rejected.length}
+                                                syncChip={homeSyncChip}
+                                                avatar={storeAvatar}
+                                                visiting={visiting}
+                                                opensPay={(
+                                                  teamSections as readonly string[]
+                                                ).includes('pay')}
+                                                banner={visitBanner}
+                                                onOpen={openFromAttention}
+                                                opensReports={showsBeranda}
+                                                onOpenSyncStatus={openSyncStatus}
+                                                openRequestId={
+                                                  approvalHere ? approvalOpen.requestId : undefined
+                                                }
+                                                onOpenedRequest={() => setApprovalOpen(null)}
+                                                heldWork={props.staff?.heldWork}
+                                                browsers={
+                                                  props.devices === undefined
+                                                    ? undefined
+                                                    : {
+                                                        load: props.devices.load,
+                                                        onOpen: () =>
+                                                          leaveHome(() => {
+                                                            setDevicesBack('home');
+                                                            setRoute('devices');
+                                                          }),
+                                                      }
+                                                }
+                                                setup={storeSetup}
+                                                place={attentionPlace}
+                                              />
+                                            </ShellTabsProvider>
+                                          </View>
+                                        ) : null}
+                                        {shows(placesShown, 'sell') &&
+                                        sellOpened &&
+                                        props.repair !== undefined &&
+                                        salesRuntime !== null &&
+                                        itemsRuntime !== undefined &&
+                                        moneyRuntime !== null ? (
+                                          <Shown when={tab === 'sell'}>
+                                            <ShellTabsProvider tabs={bottomTabs('sell')}>
+                                              <SellHome
+                                                sales={salesRuntime}
+                                                inventory={itemsRuntime}
+                                                money={moneyRuntime}
+                                                now={props.clock ?? systemClock.now}
+                                                repair={props.repair}
+                                                onOpenTicket={openTicketFromSell}
+                                                onNewServisan={newServisanFor}
+                                                onOpenKas={openKasFor}
+                                                openSale={saleOpen}
+                                                openCustomer={customerOpen}
+                                                onReturn={returnToOpener}
+                                                openQuote={quoteOpen}
+                                                openSection={sellOpen}
+                                                ordersWaiting={ordersWaiting}
+                                                syncChip={homeSyncChip}
+                                                avatar={placeAvatar}
+                                                onOpenSyncStatus={openSyncStatus}
+                                                onRegisterSurfaceNav={registerSellNav}
+                                                keeping={salesKeeping}
+                                                receiptPrinter={saleReceipts}
+                                                documentPrinter={documentPrinter}
+                                                sections={sectionsOf(placesShown, 'sell')}
+                                              />
+                                            </ShellTabsProvider>
+                                          </Shown>
+                                        ) : null}
+                                        {showsRepair ? (
+                                          <Shown when={tab === 'repair'}>
+                                            <ShellTabsProvider tabs={bottomTabs('repair')}>
+                                              {repairHome}
+                                            </ShellTabsProvider>
+                                          </Shown>
+                                        ) : null}
+                                        {tab === 'kas' && moneyRuntime !== null ? (
+                                          <View style={FILL}>
+                                            <ShellTabsProvider tabs={bottomTabs('kas')}>
+                                              <KasHome
+                                                runtime={moneyRuntime}
+                                                now={props.clock ?? systemClock.now}
+                                                cartsLeft={cartsLeft(parseSalesDraft(deviceSales))}
+                                                onOpenSell={() => openCounter()}
+                                                syncChip={homeSyncChip}
+                                                avatar={storeAvatar}
+                                                visiting={visiting}
+                                                banner={visitBanner}
+                                                onRegisterSurfaceNav={registerKasNav}
+                                                open={kasOpen}
+                                                onReturn={returnToOpener}
+                                                openDocument={records}
+                                                onOpenBooks={
+                                                  canKeepBooks && !visiting
+                                                    ? () => setRoute('moneyBooks')
+                                                    : undefined
+                                                }
+                                                beforeBolusi={
+                                                  canOpeningKit && !visiting
+                                                    ? {
+                                                        label: tn('repair.opening.title'),
+                                                        caption: tn('repair.opening.link'),
+                                                        onPress: () => setRoute('openingKit'),
+                                                      }
+                                                    : undefined
+                                                }
+                                              />
+                                            </ShellTabsProvider>
+                                          </View>
+                                        ) : null}
+                                        {tab === 'chat' && props.chat !== undefined ? (
+                                          <View style={FILL}>
+                                            <ShellTabsProvider tabs={bottomTabs('chat')}>
+                                              <ChatHome
+                                                controller={props.chat}
+                                                copyText={copyText}
+                                                now={props.clock ?? systemClock.now}
+                                                offline={props.sync.isOffline}
+                                                syncChip={homeSyncChip}
+                                                avatar={homeAvatar}
+                                                onRegisterSurfaceNav={registerChatNav}
+                                                open={chatOpen}
+                                                onOpened={chatOpened}
+                                                onReturn={returnToOpener}
+                                                photos={chatPhotos}
+                                                voices={chatVoices}
+                                                videos={chatVideos}
+                                                files={chatFiles}
+                                                location={props.chatLocation}
+                                                cards={chatCards}
+                                                canAnnounce={
+                                                  props.practice === undefined &&
+                                                  props.repair.hasPermission(
+                                                    PLATFORM_PERMISSION.chatAnnounce,
+                                                  )
+                                                }
+                                                canOversee={
+                                                  props.practice === undefined &&
+                                                  props.repair.hasPermission(
+                                                    PLATFORM_PERMISSION.chatReadAll,
+                                                  )
+                                                }
+                                              />
+                                            </ShellTabsProvider>
+                                          </View>
+                                        ) : null}
+                                        {showsItems && itemsRuntime !== undefined && itemsOpened ? (
+                                          <Shown when={tab === 'items'}>
+                                            <ShellTabsProvider tabs={bottomTabs('items')}>
+                                              <ItemsHome
+                                                inventory={itemsRuntime}
+                                                openRecord={records}
+                                                purchasing={props.repair.purchasing}
+                                                sales={salesRuntime}
+                                                printer={documentPrinter}
+                                                syncChip={homeSyncChip}
+                                                avatar={placeAvatar}
+                                                onOpenSyncStatus={openSyncStatus}
+                                                onRegisterSurfaceNav={registerItemsNav}
+                                                open={itemsOpen}
+                                                requestsAsked={requestsAsked}
+                                                onReturn={returnToOpener}
+                                                sections={sectionsOf(placesShown, 'items')}
+                                              />
+                                            </ShellTabsProvider>
+                                          </Shown>
+                                        ) : null}
+                                      </RailFrame>
+                                    </ShellBannerProvider>
+                                  </ShellSearchProvider>
+                                </Shown>
+                                {storeSheet}
+                              </View>
+                            );
+                          }
+                          if (props.notes === undefined)
+                            return <View testID="shell-home" style={FILL} />;
+                          return (
+                            <NotesHome
+                              runtime={props.notes}
+                              now={props.now}
+                              // The surface publishes its internal back/leave here (task 145) — see `leaveHome`/`goBack`.
+                              onRegisterSurfaceNav={registerHomeNav}
+                              // SEC-AUTH-08 retention (task 155): the draft this user had in flight when they last
+                              // locked (owner-checked above, so it is theirs), and the write-back that keeps it
+                              // current. On a clean editor `restoredNotesDraft` is null and nothing is restored.
+                              restoredDraft={restoredNotesDraft}
+                              onDraftChange={publishNotesDraft}
+                              onOpenSyncStatus={openSyncStatus}
+                              syncChip={homeSyncChip}
+                              avatar={homeAvatar}
+                            />
                           );
-                        }
-                        if (props.notes === undefined)
-                          return <View testID="shell-home" style={FILL} />;
+                        };
+                        // Sync Status and Absen opened from home sit OVER the home surface instead of replacing it:
+                        // the surface keeps its own state (the open servisan, its step, anything typed), so Back
+                        // lands exactly where the person was. Same element shape on each route, so React keeps it
+                        // mounted.
                         return (
-                          <NotesHome
-                            runtime={props.notes}
-                            now={props.now}
-                            // The surface publishes its internal back/leave here (task 145) — see `leaveHome`/`goBack`.
-                            onRegisterSurfaceNav={registerHomeNav}
-                            // SEC-AUTH-08 retention (task 155): the draft this user had in flight when they last
-                            // locked (owner-checked above, so it is theirs), and the write-back that keeps it
-                            // current. On a clean editor `restoredNotesDraft` is null and nothing is restored.
-                            restoredDraft={restoredNotesDraft}
-                            onDraftChange={publishNotesDraft}
-                            onOpenSyncStatus={openSyncStatus}
-                            syncChip={homeSyncChip}
-                            avatar={homeAvatar}
-                          />
+                          <>
+                            <Shown key="home" testID="shell-home-surface" when={cover === null}>
+                              {homeSurface()}
+                            </Shown>
+                            {cover}
+                          </>
                         );
-                      };
-                      // Sync Status and Absen opened from home sit OVER the home surface instead of replacing it:
-                      // the surface keeps its own state (the open servisan, its step, anything typed), so Back
-                      // lands exactly where the person was. Same element shape on each route, so React keeps it
-                      // mounted.
-                      return (
-                        <>
-                          <Shown key="home" testID="shell-home-surface" when={cover === null}>
-                            {homeSurface()}
-                          </Shown>
-                          {cover}
-                        </>
-                      );
-                    },
-                  })}
-                  {history === null || props.staff === undefined || !readsHistory ? null : (
-                    <View style={[StyleSheet.absoluteFill, shellStyle]}>
-                      <OverlayBack
-                        onBack={() => (historyFilterClose.current ?? (() => setHistory(null)))()}
-                      />
-                      <AuditLogScreen
-                        chrome={{ syncChip: null, avatar: null }}
-                        place={{ title: t('auth.audit.title'), onBack: () => setHistory(null) }}
-                        read={props.staff.auditLog}
-                        now={props.clock ?? systemClock.now}
-                        record={history}
-                        onFilterStep={onHistoryFilter}
-                        testID="record-history"
-                      />
-                    </View>
-                  )}
-                </RecordOpenerProvider>
-              </RecordHistoryProvider>
-            </DownloadProvider>
+                      },
+                    })}
+                    {history === null || props.staff === undefined || !readsHistory ? null : (
+                      <View style={[StyleSheet.absoluteFill, shellStyle]}>
+                        <OverlayBack
+                          onBack={() => (historyFilterClose.current ?? (() => setHistory(null)))()}
+                        />
+                        <AuditLogScreen
+                          chrome={{ syncChip: null, avatar: null }}
+                          place={{ title: t('auth.audit.title'), onBack: () => setHistory(null) }}
+                          read={props.staff.auditLog}
+                          now={props.clock ?? systemClock.now}
+                          record={history}
+                          onFilterStep={onHistoryFilter}
+                          testID="record-history"
+                        />
+                      </View>
+                    )}
+                  </RecordOpenerProvider>
+                </RecordHistoryProvider>
+              </DownloadProvider>
+            </LearnHereProvider>
           </ToastHost>
         </ToastProvider>
       </OutOfSight>
@@ -4698,6 +4757,9 @@ function AppScreens(props: AppProps): React.JSX.Element {
       ) : (
         practiceOffer
       )}
+      {picksReport && zone.kind === 'shell' && zone.route === 'home' ? (
+        <BerandaReportsSheet {...berandaRow} onClose={() => setPicksReport(false)} />
+      ) : null}
       {accountMenu && currentUser !== null && zone.kind === 'shell' ? (
         <Sheet
           title={currentUser.name}
@@ -4793,7 +4855,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
                 primaryText={t('core.settings.title')}
                 onPress={() => {
                   setAccountMenu(false);
-                  leaveHome(() => setRoute('settings'));
+                  leaveHome(() => {
+                    setSettingsSection(null);
+                    setRoute('settings');
+                  });
                 }}
                 testID="shell-open-settings"
               />

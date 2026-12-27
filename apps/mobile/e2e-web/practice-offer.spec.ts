@@ -55,3 +55,37 @@ test('on their own phone it is offered too, and starts with what they do there',
   expect(await top('repair.lessons.receive')).toBeGreaterThan(heading);
   await shoot(page, 'practice-offer', 'own-lessons');
 });
+
+test('a page few open often offers its own lesson, and leaving it comes back there', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner&newcomer=1');
+  await page.getByTestId('repair.practice.offer.cancel').click();
+  await page.getByTestId('shell-tabs.items').click();
+  const strip = page.getByTestId('repair.learnHere').filter({ visible: true });
+  await expect(page.getByTestId('items.sections').first()).toBeVisible();
+  await expect(strip).toHaveCount(0);
+
+  await page.getByTestId('items.sections.opname').filter({ visible: true }).click();
+  await expect(strip).toContainText('Belajar: Hitung stok');
+  await shoot(page, 'practice-offer', 'learn-here');
+  await strip.getByTestId('repair.learnHere.open').click();
+  await expect(page.getByTestId('repair.lessons.begin')).toBeVisible();
+  await page.getByTestId('repair.practice.leave').click();
+  await expect(strip).toContainText('Hitung stok');
+
+  await strip.getByTestId('repair.learnHere.close').click();
+  await expect(strip).toHaveCount(0);
+  await page.getByTestId('items.sections.transfers').filter({ visible: true }).click();
+  await expect(strip).toContainText('Terima kiriman');
+
+  // Tim too, which has no tab of its own on the phone.
+  await page.getByTestId('ui.avatarButton').filter({ visible: true }).first().click();
+  await page.getByTestId('account-menu-team').click();
+  await page.getByTestId('team.sections.pay').filter({ visible: true }).click();
+  await expect(strip).toContainText('Bayar gaji');
+  await shoot(page, 'practice-offer', 'learn-here-pay');
+  await strip.getByTestId('repair.learnHere.open').click();
+  await page.getByTestId('repair.practice.leave').click();
+  await expect(strip).toContainText('Bayar gaji');
+});

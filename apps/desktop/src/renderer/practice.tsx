@@ -13,13 +13,14 @@ import {
   useLessonOutcome,
   useLessonPages,
   type IntakeDraft,
+  type LearnPage,
   type Lesson,
   type LessonPages,
   type PracticePort,
   type PracticeStart,
 } from '@bolusi/modules/repair/desktop';
 import { parseSalesDraft, type SaleDraftKeeping } from '@bolusi/modules/sales/desktop';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react';
 
 import { Counter, type CounterPerson } from './Counter.js';
 import { TitleBar } from './TitleBar.js';
@@ -47,6 +48,26 @@ export function useWindowDrafts(): {
     [salesDraft],
   );
   return { restoredDraft, onDraftChange, salesKeeping };
+}
+
+/** Whether this window practises, and the page a lesson was opened from, to go back to once. */
+export function usePractising(): {
+  readonly practising: PracticeStart | null;
+  readonly leave: () => void;
+} & Pick<ComponentProps<typeof Counter>, 'onPractice' | 'learnedOn' | 'onLearnedOn'> {
+  const [practising, setPractising] = useState<PracticeStart | null>(null);
+  const [learnedOn, setLearnedOn] = useState<LearnPage | null>(null);
+  const onLearnedOn = useCallback(() => setLearnedOn(null), []);
+  return {
+    practising,
+    leave: () => {
+      setLearnedOn(practising?.from?.page ?? null);
+      setPractising(null);
+    },
+    onPractice: setPractising,
+    learnedOn,
+    onLearnedOn,
+  };
 }
 
 interface PractisingProps {

@@ -372,7 +372,8 @@ Agreed with the owner after reviewing what the repair release still lacks.
 - **Phones not collected:** a repaired or cancelled phone still in the store is
   flagged once it has waited the store's number of days (30 until its owner sets
   another, 1 to 365; Joseph 2026-12-27). The app's intake terms print that same number,
-  also inside terms the store edited; a sentence the store wrote itself stays as it is. The counter and owners see it on the board ("Belum diambil",
+  also inside terms the store edited; a sentence the store wrote itself stays as it is.
+  The counter and owners see it on the board ("Lama belum diambil",
   longest waiting first) and on the servisan. The flag itself changes nothing. The
   days count from when it was last marked repaired, or cancelled. Once flagged, an
   owner may let the phone go ("Lepas HP", Joseph 2026-12-01): a reason and a photo,
@@ -415,7 +416,7 @@ for it ("WhatsApp that sends itself").
 
 - **Pickup reminders:** a finished or cancelled phone still in the store is due
   a reminder at 3, 14 and 30 days after it was ready (the owner can change the
-  days), then falls to the "Belum diambil" flag. The board lists the phones due
+  days), then falls to the "Lama belum diambil" flag. The board lists the phones due
   ("Perlu dikabari").
 - **A tap records the reminder:** pressing the WhatsApp button records who
   reminded and when, with no extra step. It cannot know whether send was

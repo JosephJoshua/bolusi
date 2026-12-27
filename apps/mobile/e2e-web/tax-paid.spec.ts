@@ -5,13 +5,14 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
+import { openReport } from './shell.js';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const shoot = (page: Page, name: string) => check(page, 'tax-paid', name);
 
 test('an owner records a month’s PPh final as paid, and takes it back', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner-ai');
-  await tap(page, 'beranda-sections.tax');
+  await openReport(page, 'tax');
   await tap(page, 'reports-tax-on');
   await tap(page, 'reports-tax-form-personalPt');
   await tap(page, 'reports-tax-save');

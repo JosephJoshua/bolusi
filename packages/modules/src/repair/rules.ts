@@ -2443,14 +2443,14 @@ async function freeHandoverPermitted(
 
 /**
  * Lepas HP (owner decision 2026-12-01): an owner lets go of a finished phone nobody collected, once
- * it has waited the store's days (the "Belum diambil" flag). The time is the earlier of the signing
+ * it has waited the store's days (the "Lama belum diambil" flag). The time is the earlier of the signing
  * phone's clock and the server's, so a clock set forward cannot make a phone wait long enough.
  */
 export const deviceReleasedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
   const at = Math.min(op.timestamp, ctx.receivedAt ?? op.timestamp);
   const days = await storeUncollectedDays(ctx.db, { tenantId: op.tenantId, storeId: storeOf(op) });
-  // The same line the board's "Belum diambil" draws (flows.ts `uncollectedDays`).
+  // The same line the board's "Lama belum diambil" draws (flows.ts `uncollectedDays`).
   const forStore = await storeJobHere(ctx.db, {
     tenantId: op.tenantId,
     storeId: storeOf(op),

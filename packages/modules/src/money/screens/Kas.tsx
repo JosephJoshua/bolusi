@@ -453,8 +453,6 @@ export function KasBoard({
               onMove={may.move ? onMove : undefined}
               onHistory={mayRead ? onHistory : undefined}
               onPositions={mayRead ? onPositions : undefined}
-              onBooks={onBooks}
-              beforeBolusi={beforeBolusi}
               checks={onChecks === undefined ? null : toCheck}
               onChecks={onChecks}
               blind={!may.seeExpected}
@@ -564,6 +562,8 @@ export function KasBoard({
           )
         }
       />
+      {/* What is set up once or looked at now and then comes last, clear of the day's own work. */}
+      <KasLinks onBooks={onBooks} beforeBolusi={beforeBolusi} testID={testID} />
     </AppShell>
   );
 }
@@ -590,8 +590,8 @@ const styles = StyleSheet.create({
 });
 
 /**
- * The board's rows that open something: moving cash first, then Cocokkan mutasi, Riwayat, Posisi kas, and
- * Peralatan dan pinjaman.
+ * The board's rows that open something: moving cash first, then Cocokkan mutasi, Riwayat and Posisi
+ * kas; Peralatan dan pinjaman and starting with Bolusi stand apart, at the end of the page.
  */
 function KasLinks({
   onCards,
@@ -601,7 +601,7 @@ function KasLinks({
   onPositions,
   onBooks,
   beforeBolusi,
-  checks,
+  checks = null,
   onChecks,
   leading = false,
   blind = false,
@@ -610,14 +610,14 @@ function KasLinks({
   readonly onCards?: (() => void) | undefined;
   /** What waits for Settlement EDC, under its name. */
   readonly cards?: string | undefined;
-  readonly onMove: (() => void) | undefined;
-  readonly onHistory: (() => void) | undefined;
-  readonly onPositions: (() => void) | undefined;
+  readonly onMove?: (() => void) | undefined;
+  readonly onHistory?: (() => void) | undefined;
+  readonly onPositions?: (() => void) | undefined;
   readonly onBooks?: (() => void) | undefined;
   readonly beforeBolusi?: KasLink | undefined;
   /** Payments an owner still has to find on the statement; null for whoever does not check them. */
-  readonly checks: PaymentChecksCount | null;
-  readonly onChecks: (() => void) | undefined;
+  readonly checks?: PaymentChecksCount | null;
+  readonly onChecks?: (() => void) | undefined;
   /** First on the screen, right under the header: no gap above. */
   readonly leading?: boolean | undefined;
   /** Counts the drawer blind: Posisi kas names no drawer. */

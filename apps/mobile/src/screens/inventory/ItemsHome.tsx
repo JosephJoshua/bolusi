@@ -17,6 +17,7 @@ import {
   type OpnameShow,
 } from '@bolusi/modules/inventory/screens';
 import type { PlaceSections } from '@bolusi/modules/repair';
+import { LearnHere } from '@bolusi/modules/repair/screens';
 import {
   ArrivalsScreen,
   PurchasingRuntimeProvider,
@@ -352,12 +353,11 @@ export function ItemsHome({
           options={options}
           value={section}
           onChange={setPicked}
-          // Up to three share the width; a fourth would stack them a row each, so they scroll in
-          // one row instead.
-          layout={options.length > 3 ? 'scroll' : 'sections'}
-          bleed={options.length > 3}
+          layout="sections"
+          bleed
           testID="items.sections"
         />
+        {section === 'stock' || section === 'arrivals' ? null : <LearnHere page={section} />}
       </View>
     ) : undefined;
   const title = ti('inventory.list.title');

@@ -102,6 +102,10 @@ import {
   customerCardHit,
   customerSearchSources,
   openLink,
+  LEARN_PAGES,
+  LearnHere,
+  LearnHereProvider,
+  type LearnPage,
   PracticeOffer,
   type PracticeStart,
   repairSearchSources,
@@ -270,6 +274,16 @@ import { BerandaPage } from './assistant/BerandaPage.js';
 import type { AheadPlace } from '@bolusi/device/models/assistant/ahead';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
+
+/** The page each of the lessons offered on a page is on. */
+const LEARN_PAGE_KIND = {
+  orders: 'purchasing',
+  transfers: 'transfers',
+  opname: 'opname',
+  attendance: 'attendance',
+  pay: 'pay',
+  staff: 'team',
+} as const satisfies Readonly<Record<LearnPage, Page['kind']>>;
 
 /**
  * The pages a store visit never shows: they work the store's own counter (an intake, a sale, the
@@ -522,6 +536,9 @@ interface CounterProps {
   readonly onPushOpened?: (() => void) | undefined;
   /** Opens Latihan from Mulai; absent while practising. */
   readonly onPractice?: ((start: PracticeStart) => void) | undefined;
+  /** The page a lesson just left was opened from: shown first, then `onLearnedOn`. */
+  readonly learnedOn?: LearnPage | null | undefined;
+  readonly onLearnedOn?: (() => void) | undefined;
   /**
    * The strip over every page while practising. With it the PC offers only the jobs: nothing about
    * the person, this PC or its settings, which are real.
@@ -597,6 +614,8 @@ function CounterPages({
   chatAnnounces,
   chatOversees,
   onPractice,
+  learnedOn,
+  onLearnedOn,
   practiceBar,
 }: CounterProps): React.JSX.Element {
   // Another store open: every place of it to read, and only the decisions made from afar to make
@@ -818,15 +837,17 @@ function CounterPages({
   const cartOpen = showsSale && (salesKeeping?.restored?.current?.lines.length ?? 0) > 0;
   // A visit opens where it was asked to, whatever waits unfinished at this PC's own counter.
   const [chosen, setPage] = useState<Page>(() =>
-    visiting
-      ? home
-      : setupPending
-        ? { kind: 'setup' }
-        : ownDraft && showsRepair
-          ? { kind: 'intake' }
-          : cartOpen
-            ? { kind: 'sell' }
-            : home,
+    learnedOn !== null && learnedOn !== undefined
+      ? { kind: LEARN_PAGE_KIND[learnedOn] }
+      : visiting
+        ? home
+        : setupPending
+          ? { kind: 'setup' }
+          : ownDraft && showsRepair
+            ? { kind: 'intake' }
+            : cartOpen
+              ? { kind: 'sell' }
+              : home,
   );
   // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
   const page: Page =
@@ -1149,6 +1170,14 @@ function CounterPages({
     ownPhone: false,
   };
   const openPractice = (): void => onPractice?.(practiceStart);
+  // Tim's jabatan and limits are pages of their own, taught by neither lesson of Karyawan's list.
+  const learnPage =
+    page.kind === 'team' && page.page !== undefined && page.page !== 'staff'
+      ? undefined
+      : LEARN_PAGES.find((one) => LEARN_PAGE_KIND[one] === page.kind);
+  useEffect(() => {
+    if (learnedOn !== null && learnedOn !== undefined) onLearnedOn?.();
+  }, [learnedOn, onLearnedOn]);
   const practiceOffer =
     onPractice === undefined ? null : (
       <PracticeOffer key={person.userId} start={practiceStart} onPractice={openPractice} />
@@ -2147,6 +2176,7 @@ function CounterPages({
       }
     >
       {stores === undefined ? null : <StoreBanner stores={storeSwitch} />}
+      {learnPage === undefined ? null : <LearnHere page={learnPage} />}
       {page.kind === 'setup' ? (
         <DeviceSetupPage
           onDone={finishSetup}
@@ -2685,7 +2715,15 @@ function CounterPages({
                 setAnswers(({ count }) => ({ count: count + 1, latest: { requestId } }))
               }
             />
-            {shell}
+            <LearnHereProvider
+              start={practiceStart}
+              port={repair.conflicts}
+              onPractice={
+                onPractice === undefined ? undefined : (start) => leave(() => onPractice(start))
+              }
+            >
+              {shell}
+            </LearnHereProvider>
             {asks}
           </ToastHost>
         </RecordOpenerProvider>

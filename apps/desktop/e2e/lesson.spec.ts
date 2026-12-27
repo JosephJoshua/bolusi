@@ -286,6 +286,7 @@ const LESSONS: readonly {
     id: 'check',
     steps: [
       ['Tekan Servisan.', 'nav.repair'],
+      ['Tekan Lainnya.', 'repair.desk.board.views.more'],
       ['Pilih Di toko.', 'repair.desk.board.views.inStore'],
       ['Tekan Cek HP.', 'repair.desk.board.check.start'],
       ...['t-12', 't-11', 't-7', 't-5', 't-4', 't-3', 't-2', 't-1', 't-13'].map((id): Do => [

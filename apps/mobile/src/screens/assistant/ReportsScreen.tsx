@@ -61,7 +61,9 @@ import {
   useHandOver,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/screens/day-field';
-import { TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { MoreSheet } from '@bolusi/modules/screen-kit/screens/views';
+import { splitViews } from '@bolusi/modules/shared/split-views';
+import { REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   ActionChip,
   AmountRow,
@@ -984,18 +986,10 @@ function ShortRow({
  */
 export type BerandaSection = 'attention' | 'summary' | 'ahead' | ReportId;
 
-/**
- * Beranda's one row of tabs: Perlu dicek for whoever answers requests, Ringkasan, Perkiraan uang for
- * whoever keeps the books, then each report by its short name. Past three it scrolls sideways rather than squeezing each tab's words.
- */
-export function BerandaSections({
-  value,
-  onChange,
-  attentionLabel,
-  summary = true,
-  ahead = false,
-  reports,
-}: {
+/** What waits under "Laporan" while it is not open: only Perlu dicek and Ringkasan are read daily. */
+const RARE_SECTIONS: ReadonlySet<BerandaSection> = new Set<BerandaSection>(['ahead', ...REPORTS]);
+
+export interface BerandaSectionsProps {
   readonly value: BerandaSection;
   readonly onChange: (section: BerandaSection) => void;
   /** Perlu dicek's name, where it is Beranda's first section. */
@@ -1006,23 +1000,67 @@ export function BerandaSections({
   readonly ahead?: boolean;
   /** The reports this person reads (`readableReports`). */
   readonly reports: readonly ReportId[];
-}): React.JSX.Element {
-  const options = [
+}
+
+function berandaViews({
+  value,
+  attentionLabel,
+  summary = true,
+  ahead = false,
+  reports,
+}: Omit<BerandaSectionsProps, 'onChange'>) {
+  const views: readonly { readonly value: BerandaSection; readonly label: string }[] = [
     ...(attentionLabel === undefined
       ? []
-      : [{ value: 'attention' as BerandaSection, label: attentionLabel }]),
-    ...(summary ? [{ value: 'summary' as BerandaSection, label: t('auth.reports.summary') }] : []),
-    ...(ahead ? [{ value: 'ahead' as BerandaSection, label: t('auth.ahead.tab') }] : []),
-    ...reports.map((id) => ({ value: id as BerandaSection, label: t(`auth.reports.tab.${id}`) })),
+      : [{ value: 'attention' as const, label: attentionLabel }]),
+    ...(summary ? [{ value: 'summary' as const, label: t('auth.reports.summary') }] : []),
+    ...(ahead ? [{ value: 'ahead' as const, label: t('auth.ahead.tab') }] : []),
+    ...reports.map((id) => ({ value: id, label: t(`auth.reports.tab.${id}`) })),
   ];
+  return splitViews(views, RARE_SECTIONS, value);
+}
+
+/**
+ * Beranda's one row of tabs: Perlu dicek for whoever answers requests, Ringkasan, and "Laporan",
+ * which opens the rest in a sheet of names read down rather than a dozen swiped past. The one open
+ * joins the row.
+ */
+export function BerandaSections({
+  onMore,
+  ...props
+}: BerandaSectionsProps & {
+  /** Opens the sheet of the sections that are not in the row (`BerandaReportsSheet`). */
+  readonly onMore: () => void;
+}): React.JSX.Element {
+  const { shown, more } = berandaViews(props);
   return (
     <SegmentedControl<BerandaSection>
-      options={options}
-      value={value}
-      onChange={onChange}
-      layout={options.length > 3 ? 'scroll' : 'fill'}
-      size={options.length > 3 ? 'compact' : 'regular'}
+      options={shown}
+      value={props.value}
+      onChange={props.onChange}
+      layout="sections"
+      bleed
+      more={more.length === 0 ? undefined : { label: t('auth.reports.title'), onPress: onMore }}
       testID="beranda-sections"
+    />
+  );
+}
+
+/** What waits under "Laporan". */
+export function BerandaReportsSheet({
+  onClose,
+  ...props
+}: BerandaSectionsProps & { readonly onClose: () => void }): React.JSX.Element {
+  return (
+    <MoreSheet
+      title={t('auth.reports.title')}
+      moves={berandaViews(props).more.map(({ value, label }) => ({
+        key: value,
+        label,
+        onPress: () => props.onChange(value),
+      }))}
+      onClose={onClose}
+      testID="beranda-reports"
     />
   );
 }

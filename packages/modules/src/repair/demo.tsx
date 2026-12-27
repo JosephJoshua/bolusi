@@ -125,6 +125,7 @@ import { demoApprovalKinds } from './demo-approval-kinds.js';
 import { demoStoreHours } from './store-hours-demo.js';
 import { demoBookings } from './booking-demo.js';
 import { demoPrices } from './price-demo.js';
+import { LEARN_PAGES, putAwayMark } from './learn-pages.js';
 import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
 import { priceGaps } from './price-gaps.queries.js';
 import type { PriceRow } from './price-rows.js';
@@ -1687,6 +1688,7 @@ function demoPractised(now: number): readonly PracticeMarkRow[] {
     ...(Object.keys(DEMO_REPAIR_ROLES) as DemoRepairRole[]).flatMap((role) => [
       mark(role, PRACTICE_LATER),
       mark(role, PRACTICE_LATER_OWN_PHONE),
+      ...LEARN_PAGES.map((page) => mark(role, putAwayMark(page))),
     ]),
     mark('technician', 'take'),
     mark('manager', 'decide'),

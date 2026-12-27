@@ -15,6 +15,7 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-money');
   await tap(page, 'settings-payment-methods');
   const rows = page.getByTestId('money.methods.methods');
   await rows.scrollIntoViewIfNeeded();
@@ -74,6 +75,7 @@ test('a new QRIS says its fee is not set yet', async ({ page }) => {
   await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-money');
   await tap(page, 'settings-payment-methods');
   await tap(page, 'money.methods.add');
   await tap(page, 'money.methodForm.kind.qris');
@@ -89,6 +91,7 @@ test('a transfer keeps the bank account customers pay into', async ({ page }) =>
   await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-money');
   await tap(page, 'settings-payment-methods');
   const rows = page.getByTestId('money.methods.methods');
   await expect(rows).toContainText('BRI 003201009876543 a.n. Bolusi Cell');
