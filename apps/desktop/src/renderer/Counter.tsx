@@ -1102,7 +1102,6 @@ function CounterPages({
         go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'history' } } });
         return;
       case 'board':
-      case 'late':
       case 'pickup':
         openBoardOn(place === 'board' ? 'inStore' : place);
         return;
