@@ -95,7 +95,7 @@ jobs:
   # files run side by side on one runner; the three layout walks, each minutes long, share another.
   desktop-e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
