@@ -10,6 +10,7 @@ import type { QueryContext, QueryPage } from '@bolusi/core';
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
 import {
+  INVENTORY_OP,
   INVENTORY_PERMISSION,
   OPNAME_USE_KIND,
   type OpnameStage,
@@ -17,6 +18,7 @@ import {
 } from '../constants.js';
 import type { InventoryDatabase } from '../schema.js';
 import { loadTransferStates } from '../transfers/state.js';
+import { highestRefusedCounter } from '../../shared/refused-numbers.js';
 import {
   adjustmentOf,
   averageCosts,
@@ -714,7 +716,13 @@ export async function nextOpnameNumberHandler(
     .where('storeId', '=', storeOf(qctx))
     .where(sql<string>`substr(opname_number, 1, 7)`, '=', prefix)
     .executeTakeFirst();
-  const highest = Number(row?.counter ?? 0);
+  const refused = await highestRefusedCounter(
+    qctx.db,
+    [INVENTORY_OP.opnameStarted],
+    'opnameNumber',
+    prefix,
+  );
+  const highest = Math.max(Number(row?.counter ?? 0), refused);
   return {
     rows: [{ opnameNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,

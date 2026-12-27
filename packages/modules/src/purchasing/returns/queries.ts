@@ -18,8 +18,14 @@ import { deviceCode } from '../../shared/device-code.js';
 import { isReversible } from '../../inventory/rules.js';
 import type { InventoryDatabase } from '../../inventory/schema.js';
 import { userNames } from '../../shared/user-names.js';
-import { bringsStock, PURCHASING_PERMISSION, type ReturnOutcome } from '../constants.js';
+import {
+  bringsStock,
+  PURCHASING_OP,
+  PURCHASING_PERMISSION,
+  type ReturnOutcome,
+} from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
+import { highestRefusedCounter } from '../../shared/refused-numbers.js';
 import { answerStock, loadReturnState, type ReturnLineState } from './state.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
@@ -441,7 +447,13 @@ export async function nextReturnNumberHandler(
     .where('storeId', '=', qctx.storeId)
     .where(sql<string>`substr(return_number, 1, 7)`, '=', prefix)
     .executeTakeFirst();
-  const highest = Number(row?.counter ?? 0);
+  const refused = await highestRefusedCounter(
+    qctx.db,
+    [PURCHASING_OP.returnSent],
+    'returnNumber',
+    prefix,
+  );
+  const highest = Math.max(Number(row?.counter ?? 0), refused);
   return {
     rows: [{ returnNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,
