@@ -26,6 +26,10 @@ import {
   storeLateDaysChangedApplier,
   storeSkillsChangedApplier,
   customerWaitingSetApplier,
+  noteAddedApplier,
+  customerCalledApplier,
+  otherPhoneSetApplier,
+  readyByChangedApplier,
   messageFailedApplier,
   messagesAgreedSetApplier,
   priceChangeAskedApplier,
@@ -54,6 +58,7 @@ import {
   customerDetailsCorrectedApplier,
   customerJoinedApplier,
   customerRegisteredApplier,
+  customerNotedApplier,
   customerSeparatedApplier,
   deviceReturnedApplier,
   cancelFeeChangedApplier,
@@ -105,6 +110,7 @@ import {
   MAX_UNCOLLECTED_DAYS,
   MIN_UNCOLLECTED_DAYS,
   QUOTE_LINE_KINDS,
+  CUSTOMER_NOTE_MAX,
   REPAIR_CONFLICT_KEY,
   REPAIR_CUSTOMER_ENTITY,
   REPAIR_INTAKE_OPTIONS_ENTITY,
@@ -151,6 +157,7 @@ import {
   customerEditedRule,
   customerJoinedRule,
   customerRegisteredRule,
+  customerNotedRule,
   customerSeparatedRule,
   deviceReturnedRule,
   cancelFeeChangedRule,
@@ -169,6 +176,9 @@ import {
   markedRepairedRule,
   ownStoreSettingRule,
   customerWaitingSetRule,
+  noteAddedRule,
+  otherPhoneSetRule,
+  readyByChangedRule,
   messageFailedRule,
   messagesAgreedSetRule,
   priceChangeAskedRule,
@@ -358,6 +368,10 @@ export const customerDetailsCorrectedPayload = customerRegisteredPayload
 /** The customer is the one recorded twice; `into` is their record that is kept. */
 export const customerJoinedPayload = z.object({ into: zUuid }).strict();
 export const customerSeparatedPayload = z.object({}).strict();
+/** The whole note on a customer as it reads from now on; empty takes it away. */
+export const customerNotedPayload = z
+  .object({ note: z.string().trim().max(CUSTOMER_NOTE_MAX) })
+  .strict();
 
 /** `repair.ticket_opened` v1, before intake lists were editable: six fixed photos, keys only. */
 export const ticketOpenedPayloadV1 = z
@@ -629,6 +643,26 @@ export const storeSkillsChangedPayload = z
 /** Whether the customer waits in the store for the phone. */
 export const customerWaitingSetPayload = z.object({ waiting: z.boolean() }).strict();
 
+/** When the phone is promised now, by the store's clock; null when nobody can say yet. */
+export const readyByChangedPayload = z.object({ estimatedReadyAt: zMsEpoch.nullable() }).strict();
+
+/** What the next person should know about a servisan. Staff alone read it. */
+export const noteAddedPayload = z.object({ note: z.string().trim().min(1).max(MAX_TEXT) }).strict();
+
+/** A call to the customer: on which number, whether they answered, and a note ('' for none). */
+export const customerCalledPayload = z
+  .object({
+    phone: z.string().trim().min(1).max(40),
+    answered: z.boolean(),
+    note: z.string().trim().max(MAX_TEXT),
+  })
+  .strict();
+
+/** A second number for the customer; null takes it away. */
+export const otherPhoneSetPayload = z
+  .object({ phone: z.string().trim().min(1).max(40).nullable() })
+  .strict();
+
 /** A store's automatic WhatsApp: on or off, and its limit in rupiah a month. */
 export const storeMessagesChangedPayload = z
   .object({
@@ -792,8 +826,13 @@ export const zHandoverCheck = zRecordedOption
   .strict();
 
 /** v3: the handover checklist, every line ticked or not (`note` then says why). */
-export const deviceReturnedPayload = deviceReturnedPayloadV2
+export const deviceReturnedPayloadV3 = deviceReturnedPayloadV2
   .extend({ checklist: z.array(zHandoverCheck).max(MAX_OPTIONS + 50) })
+  .strict();
+
+/** v4: who took the phone when it was not its customer; null when it was. */
+export const deviceReturnedPayload = deviceReturnedPayloadV3
+  .extend({ collectedBy: z.string().trim().min(1).max(200).nullable() })
   .strict();
 
 /** Why an owner took a handover back, said in their words. */
@@ -1142,6 +1181,17 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     places: CUSTOMER_PLACES,
     entityType: REPAIR_CUSTOMER_ENTITY,
   },
+  [REPAIR_OP.customerNoted]: {
+    schemaVersion: 1,
+    payload: customerNotedPayload,
+    reversal: 'Reversed by another repair.customer_noted with the previous note.',
+    apply: customerNotedApplier,
+    rule: customerNotedRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    places: CUSTOMER_PLACES,
+    entityType: REPAIR_CUSTOMER_ENTITY,
+  },
   [REPAIR_OP.customerSeparated]: {
     schemaVersion: 1,
     payload: customerSeparatedPayload,
@@ -1347,9 +1397,13 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.repairTypes, severity: 'minor' },
   },
   [REPAIR_OP.deviceReturned]: {
-    schemaVersion: 3,
+    schemaVersion: 4,
     payload: deviceReturnedPayload,
-    payloadByVersion: { 1: deviceReturnedPayloadV1, 2: deviceReturnedPayloadV2 },
+    payloadByVersion: {
+      1: deviceReturnedPayloadV1,
+      2: deviceReturnedPayloadV2,
+      3: deviceReturnedPayloadV3,
+    },
     // Before v3 the rule skips the handover checklist.
     minPushVersion: 3,
     reversal:
@@ -1873,6 +1927,56 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     reversal: 'Reversed by repair.customer_waiting_set with the other answer.',
     apply: customerWaitingSetApplier,
     rule: customerWaitingSetRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.readyByChanged]: {
+    schemaVersion: 1,
+    payload: readyByChangedPayload,
+    reversal: 'Reversed by another repair.ready_by_changed with the day it was.',
+    apply: readyByChangedApplier,
+    rule: readyByChangedRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+    audit: {
+      fields: [
+        {
+          field: 'readyBy',
+          after: 'estimatedReadyAt',
+          before: { previous: [REPAIR_OP.ticketOpened, REPAIR_OP.readyByChanged] },
+        },
+      ],
+    },
+  },
+  [REPAIR_OP.noteAdded]: {
+    schemaVersion: 1,
+    payload: noteAddedPayload,
+    reversal: 'Not reversed: another note puts it right.',
+    apply: noteAddedApplier,
+    rule: noteAddedRule,
+    // The counter's and the technicians' both: the rule asks for either.
+    permission: REPAIR_PERMISSION.read,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.customerCalled]: {
+    schemaVersion: 1,
+    payload: customerCalledPayload,
+    reversal: 'Not reversed: the call was made; a note says what was wrong about it.',
+    apply: customerCalledApplier,
+    rule: noteAddedRule,
+    permission: REPAIR_PERMISSION.read,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.otherPhoneSet]: {
+    schemaVersion: 1,
+    payload: otherPhoneSetPayload,
+    reversal: 'Reversed by another repair.other_phone_set with the number it was, or null.',
+    apply: otherPhoneSetApplier,
+    rule: otherPhoneSetRule,
     permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,

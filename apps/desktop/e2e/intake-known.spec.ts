@@ -99,6 +99,10 @@ for (const [width, height] of [
     await field('repairTypes').getByText('Ganti layar', { exact: true }).click();
     await field('name').fill('Yohanis Wenda');
     await field('phone').fill('');
+    await field('imei').fill('356789100700077');
+    await expect(field('stillHere')).toContainText('HP ini pernah masuk toko');
+    await field('stillHere').scrollIntoViewIfNeeded();
+    await check(`${size}-been-here`);
     await field('imei').fill('356789100700127');
     await expect(field('stillHere')).toContainText('HP ini masih di toko');
     await field('stillHere').scrollIntoViewIfNeeded();

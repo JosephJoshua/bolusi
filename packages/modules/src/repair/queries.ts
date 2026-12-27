@@ -257,6 +257,7 @@ export interface TicketRefund {
 export interface TicketDetailRow extends TicketSummaryRow {
   /** The record its customer is kept under: `customerId` itself unless it was joined into another. */
   readonly keptCustomerId: string;
+  /** Its screen lock while the phone is the store's to test; null once it went home. */
   readonly devicePasscode: string | null;
   readonly intakeNotes: string;
   readonly checklist: readonly (RecordedOption & { state: ChecklistState; note: string })[];
@@ -1456,7 +1457,8 @@ export async function getTicketHandler(
       {
         ...row,
         keptCustomerId: contact.keptId,
-        devicePasscode: detail.devicePasscode,
+        // Read only while the store has the phone to test: nobody sees it once it went home.
+        devicePasscode: summary.location === 'in_store' ? detail.devicePasscode : null,
         intakeNotes: detail.intakeNotes,
         checklist: parseJson<{ state: ChecklistState; note: string }[]>(
           detail.checklistJson,

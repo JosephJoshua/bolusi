@@ -27,6 +27,7 @@ import {
   repairNotCharged,
   ticketBalance,
   ticketStatus,
+  collectedBy,
 } from './flows.js';
 import { tn } from './i18n.js';
 import {
@@ -469,7 +470,8 @@ export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext):
       slots: [
         {
           role: tn('repair.slip.sign.customerPickup'),
-          name: ticket.customerName,
+          // Whoever signed for it, when that was not the customer.
+          name: collectedBy(ticket) ?? ticket.customerName,
           image: ctx.signature,
         },
         { role: tn('repair.slip.sign.staff'), name: ctx.handedOverByName, image: null },

@@ -42,6 +42,10 @@ interface HandedOver {
 export interface TicketStepFacts {
   /** Ditunggu di toko: the customer waits for the phone while it is worked on. */
   readonly waiting: TicketStanding;
+  /** Ubah estimasi: the day it was promised for, until it is finished. */
+  readonly readyBy: TicketStanding;
+  /** Tulis catatan, for whoever has the phone next. */
+  readonly note: TicketStanding;
   /** Ambil: take it to work on. */
   readonly claim: TicketStanding;
   /** Ganti teknisi. */
@@ -198,6 +202,8 @@ const GUARDS: {
 } = {
   // A finished phone waits for its customer by the not-collected clock, not the queue.
   waiting: (t) => openIn(t, IN_PROGRESS_OUTCOMES),
+  readyBy: (t) => openIn(t, IN_PROGRESS_OUTCOMES),
+  note: inStore,
   claim: (t) => open(t) ?? atHand(t),
   assign: open,
   start: (t) => openIn(t, STARTABLE) ?? atHand(t),

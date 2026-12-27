@@ -8,6 +8,7 @@ import { DEFAULT_STORE_WEEK, storeDayBounds, storeDayOf } from '@bolusi/schemas'
 import { expect, test } from 'vitest';
 
 import type { DemoRepairRole } from '../src/repair/demo.js';
+import { collectedBy, otherPhone } from '../src/repair/flows.js';
 import { repairModule } from '../src/repair/index.js';
 import type { StoreHoursRecord } from '../src/repair/store-hours.js';
 import {
@@ -104,6 +105,12 @@ async function read(w: World) {
     with: String(ticket.outTo ?? '').length,
     withPhone: Number(ticket.outPhone ?? 0),
     waiting: ticket.waiting ? 1 : 0,
+    promised: ticket.estimatedReadyAt === null ? 0 : 1,
+    notes: ticket.events.filter((e: { kind: string }) => e.kind === 'repair.note_added').length,
+    calls: ticket.events.filter((e: { kind: string }) => e.kind === 'repair.customer_called')
+      .length,
+    other: Number(otherPhone(ticket) ?? 0),
+    taker: String(collectedBy(ticket) ?? '').length,
     customer: ticket.customerId === w.customerId ? 1 : 0,
     named: String(ticket.customerName).length,
     phone: Number(ticket.customerPhone),
@@ -180,6 +187,13 @@ const types = does('setRepairTypes', 'counter', () => ({
   grades: { battery: 'original' },
 }));
 const waits = does('setCustomerWaiting', 'counter', () => ({ waiting: true }));
+const moveReady = does('changeReadyBy', 'counter', () => ({ estimatedReadyAt: null }));
+const note = does('addNote', 'technician', () => ({ note: 'Baut hilang' }));
+const call = does('logCall', 'technician', () => ({
+  phone: '081244556677',
+  answered: false,
+}));
+const other = does('correctTicketDetails', 'counter', () => ({ otherPhone: '+62 812 3333 4444' }));
 const downPayment = does('recordDownPayment', 'counter', () => ({ amount: 100_000 }));
 const correctDownPayment = does('correctDownPayment', 'owner', () => ({
   amount: 60_000,
@@ -934,6 +948,29 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'moved to a customer who is not there': (w) => correct(w, { customer: { customerId: NOBODY } }),
 
   // ── around it ──
+  'the promised day unknown': async (w) => (
+    await moveReady(w, { estimatedReadyAt: 1_900_000_000_000 }),
+    await moveReady(w)
+  ),
+  'the promised day moved twice to the same': (w) =>
+    twice(() => moveReady(w, { estimatedReadyAt: 1_900_000_000_000 })),
+  'the promised day moved by a technician': (w) =>
+    moveReady(w, { estimatedReadyAt: 1_900_000_000_000 }, 'technician'),
+  'the promised day of a finished one': async (w) => (
+    await repaired(w),
+    await moveReady(w, { estimatedReadyAt: 1_900_000_000_000 })
+  ),
+  'a note': (w) => note(w),
+  'a note by the counter': (w) => note(w, {}, 'counter'),
+  'a note on one already home': async (w) => (await collected(w), await note(w)),
+  'a call nobody answered': (w) => call(w),
+  'a call about one already home': async (w) => (await collected(w), await call(w)),
+  'another number': (w) => other(w),
+  'the same other number again': (w) => twice(() => other(w)),
+  'handed over to someone else': async (w) => (
+    await repaired(w),
+    await give(w, { collectedBy: 'Maria' })
+  ),
   'the customer waits': (w) => waits(w),
   'the customer waits twice': (w) => twice(() => waits(w)),
   'the customer waits for one already finished': async (w) => (await repaired(w), waits(w)),
@@ -1054,6 +1091,18 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     w.repair('owner').run('joinCustomers', { customerId: w.customerId, into: NOBODY }),
   'a customer never joined separated': (w) =>
     w.repair('owner').run('separateCustomer', { customerId: w.customerId }),
+
+  'a customer noted by a technician': (w) =>
+    w.repair('technician').run('noteCustomer', { customerId: w.customerId, note: 'Suka menawar' }),
+  'a customer noted': (w) =>
+    w.repair('counter').run('noteCustomer', { customerId: w.customerId, note: 'Suka menawar' }),
+  'a customer noted the same twice': async (w) => {
+    const input = { customerId: w.customerId, note: 'Suka menawar' };
+    await w.repair('counter').run('noteCustomer', input);
+    return w.repair('counter').run('noteCustomer', input);
+  },
+  'nobody noted': (w) =>
+    w.repair('counter').run('noteCustomer', { customerId: NOBODY, note: 'Suka menawar' }),
 
   // ── the price list ──
   'a price saved': async (w) => (await priced(w), pricesNow(w)),

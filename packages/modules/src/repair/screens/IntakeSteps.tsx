@@ -2,13 +2,13 @@
  * The six intake steps the wizard walks through (IntakeWizard.tsx): each edits its part of the one
  * draft through `update` and shows the problems the wizard hands it.
  */
+import { CustomerNoteLine } from './CustomerNote.js';
 import type { PaymentDeposit } from '../../money/payment-entry.js';
 import {
   amountDigits,
   formatMoney,
   formatNumber,
   formatPhone,
-  keepCodeWhole,
   keepNumbersWhole,
   t,
 } from '@bolusi/i18n';
@@ -63,8 +63,6 @@ import {
   asksDownPayment,
   asksMessages,
   intakeBalance,
-  lockFilledFrom,
-  withLock,
   type IntakeProblem,
   INTAKE_STEPS,
   capturedThumbnailRef,
@@ -96,7 +94,7 @@ import type { IntakeHintsView } from '../intake-hints-view.js';
 import {
   useOfferedCustomers,
   type KnownBooking,
-  type PhoneStillHere,
+  type KnownPhone,
   type SameCustomerAsk,
 } from '../intake-known.js';
 import type { ReadyChoices } from '../ready-choices.js';
@@ -167,6 +165,7 @@ export function CustomerStep({
   update,
   nameError,
   phoneError,
+  other,
   currentCustomerId,
   messages,
   same,
@@ -176,6 +175,8 @@ export function CustomerStep({
 }: StepProps & {
   readonly nameError: string | undefined;
   readonly phoneError: string | undefined;
+  /** Offers a second number, as an intake and its correction do; absent on a booking. */
+  readonly other?: { readonly error: string | undefined } | undefined;
   /** The customer a correction starts from, never offered as a match for itself. */
   readonly currentCustomerId?: string | undefined;
   /** Asking about automatic WhatsApp messages; absent where it is not asked (a correction). */
@@ -228,6 +229,34 @@ export function CustomerStep({
       </View>
     );
 
+  // Their phone stays in the store, so another number may be the only way to reach them.
+  const otherPhone =
+    other === undefined ? null : draft.otherPhone === null ? (
+      <View style={styles.otherPhone}>
+        <TextButton
+          label={tn('repair.customer.addOther')}
+          icon="add"
+          onPress={() => update({ otherPhone: '' })}
+          testID={`${testID}.addOther`}
+        />
+      </View>
+    ) : (
+      <View style={repairStyles.gap}>
+        <RefusedField problems={['otherPhone']}>
+          <TextInput
+            label={tn('repair.customer.otherPhone')}
+            placeholder={tn('repair.customer.phoneHint')}
+            value={draft.otherPhone}
+            onChangeText={(typed) => update({ otherPhone: phoneText(typed) })}
+            keyboardType="phone-pad"
+            errorMessage={other.error}
+            autoFocus={draft.otherPhone === ''}
+            testID={`${testID}.otherPhone`}
+          />
+        </RefusedField>
+      </View>
+    );
+
   if (customer.kind === 'existing') {
     return (
       <View>
@@ -241,7 +270,11 @@ export function CustomerStep({
                   label={tn('repair.customer.changeShort')}
                   accessibilityLabel={tn('repair.customer.change')}
                   onPress={() =>
-                    update({ customer: { kind: 'new', name: '', phone: '' }, messagesAgreed: null })
+                    update({
+                      customer: { kind: 'new', name: '', phone: '' },
+                      otherPhone: null,
+                      messagesAgreed: null,
+                    })
                   }
                   testID={`${testID}.change`}
                 />
@@ -255,7 +288,9 @@ export function CustomerStep({
               </Text>
             )}
           </InlineAction>
+          <CustomerNoteLine customerId={customer.customerId} testID={`${testID}.note`} />
         </Card>
+        {otherPhone}
         {booked}
         {question}
       </View>
@@ -358,6 +393,7 @@ export function CustomerStep({
         </RefusedField>
       </View>
       {typedIn === 'phone' ? matches : null}
+      {otherPhone}
       {booked}
       {question}
     </View>
@@ -415,7 +451,7 @@ export function DeviceStep({
   imeiError,
   lockError,
   brief = false,
-  stillHere = null,
+  knownPhone = null,
   onOpenTicket,
   testID,
 }: StepProps & {
@@ -425,8 +461,8 @@ export function DeviceStep({
   readonly lockError?: string | undefined;
   /** A booking: which phone it is, without what only the phone in hand can tell. */
   readonly brief?: boolean | undefined;
-  /** The phone is in the store already, under a servisan that can be opened from here. */
-  readonly stillHere?: PhoneStillHere | null | undefined;
+  /** The phone is in the store already or was before, under a servisan opened from here. */
+  readonly knownPhone?: KnownPhone | null | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
 }): React.JSX.Element {
   const device = draft.device;
@@ -601,16 +637,16 @@ export function DeviceStep({
                 />
               </View>
             ) : null}
-            {stillHere === null ? null : (
+            {knownPhone === null ? null : (
               <View style={repairStyles.gap}>
                 <Banner
-                  variant="warning"
-                  message={stillHere.message}
+                  variant={knownPhone.tone}
+                  message={knownPhone.message}
                   {...(onOpenTicket === undefined
                     ? {}
                     : {
                         actionLabel: tn('repair.device.openStillHere'),
-                        onAction: () => onOpenTicket(stillHere.ticketId),
+                        onAction: () => onOpenTicket(knownPhone.ticketId),
                       })}
                   testID={`${testID}.stillHere`}
                 />
@@ -621,8 +657,9 @@ export function DeviceStep({
             <ScreenLockField
               kind={device.lockKind}
               value={device.passcode}
-              filledFrom={lockFilledFrom(draft)}
-              onChange={(lockKind, passcode) => update(withLock(draft, lockKind, passcode))}
+              onChange={(lockKind, passcode) =>
+                update({ device: { ...draft.device, lockKind, passcode } })
+              }
               error={lockError}
               testID={`${testID}.lock`}
             />
@@ -641,15 +678,12 @@ export function DeviceStep({
 function ScreenLockField({
   kind,
   value,
-  filledFrom,
   onChange,
   error,
   testID,
 }: {
   readonly kind: IntakeDraft['device']['lockKind'];
   readonly value: string;
-  /** The servisan it was filled in from, to be asked about again; null once answered here. */
-  readonly filledFrom: string | null;
   readonly onChange: (kind: IntakeDraft['device']['lockKind'], value: string) => void;
   /** Set when a lock kind is chosen but nothing was entered for it. */
   readonly error: string | undefined;
@@ -660,11 +694,6 @@ function ScreenLockField({
   return (
     <View style={repairStyles.gap} testID={testID}>
       <Text style={styles.fieldLabel}>{tn('repair.device.passcode')}</Text>
-      {filledFrom === null ? null : (
-        <Text style={repairStyles.warning} testID={`${testID}.filledFrom`}>
-          {tn('repair.warrantyClaim.lockKept', { number: keepCodeWhole(filledFrom) })}
-        </Text>
-      )}
       <SegmentedControl
         options={(['none', ...SCREEN_LOCK_KINDS] as const).map((option) => ({
           value: option,
@@ -688,7 +717,7 @@ function ScreenLockField({
             secureTextEntry
             revealLabels={revealLabels}
             errorMessage={error}
-            autoFocus={filledFrom === null}
+            autoFocus
             testID={`${testID}.pin`}
           />
         </View>
@@ -702,7 +731,7 @@ function ScreenLockField({
             secureTextEntry
             revealLabels={revealLabels}
             errorMessage={error}
-            autoFocus={filledFrom === null}
+            autoFocus
             testID={`${testID}.password`}
           />
         </View>
@@ -1558,6 +1587,8 @@ const CHECK_ROW_CHROME = 2 * space.lg + space.md;
 
 const styles = StyleSheet.create({
   messages: { marginTop: space.xl },
+  // The text, not the hit box, lines up with the field above.
+  otherPhone: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },
   useRow: { ...type.bodyBold, color: color.primary },
   messagesQuestion: {
     ...type.body,

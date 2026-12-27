@@ -9,6 +9,7 @@ const TAKEN = {
   customerPhone: '+6281234567890',
   messagesAgreed: false,
   forStore: null,
+  events: [],
 };
 
 test('carries the customer and their answer on messages, and nothing of the phone before', () => {

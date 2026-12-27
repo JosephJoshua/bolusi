@@ -1341,6 +1341,7 @@ export interface RepairCustomers {
   id: string | null;
   joinedInto: string | null;
   name: string;
+  note: string | null;
   phone: string | null;
   separatedFrom: string | null;
   storeId: string;

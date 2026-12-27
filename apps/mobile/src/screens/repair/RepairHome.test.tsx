@@ -251,6 +251,7 @@ describe('counter intake', () => {
       kind: 'intake',
       step: 1,
       customer: { kind: 'new', name: 'Ester', phone: '' },
+      otherPhone: null,
       device: { brand: 'Oppo', model: '', color: '', imei: '', lockKind: 'none', passcode: '' },
       complaint: '',
       repairTypes: [],
@@ -315,34 +316,6 @@ test('a warranty claim shows the phone of its servisan instead of asking for ano
   expect(screen.query('repair.intake.device.imei.field')).toBeNull();
 });
 
-test('a claim shows the lock its servisan had and asks about it, until it is answered', async () => {
-  h = await openRepairScreenHarness(5106);
-  const base = emptyIntakeDraft();
-  const draft: IntakeDraft = {
-    ...base,
-    step: 1,
-    customer: { kind: 'existing', customerId: 'c-1', name: 'Ester', phone: '' },
-    device: {
-      ...base.device,
-      brand: 'Samsung',
-      model: 'Galaxy A54',
-      lockKind: 'pin',
-      passcode: '1234',
-    },
-    claimOf: {
-      ticketId: 't-1',
-      ticketNumber: 'ZQ1-0001',
-      warrantyUntil: null,
-      imei: '',
-      lockAsked: false,
-    },
-  };
-  const screen = await mount(h, h.cashierId, { restoredDraft: draft });
-  expect(text(screen, 'repair.intake.device.lock.filledFrom')).toContain('ZQ1');
-  await press(screen, 'repair.intake.device.lock.kind.none');
-  expect(screen.query('repair.intake.device.lock.filledFrom')).toBeNull();
-});
-
 describe('an intake restored after the app died mid-submit', () => {
   const restored = (ticketId: string): IntakeDraft => {
     const base = emptyIntakeDraft();
@@ -350,6 +323,7 @@ describe('an intake restored after the app died mid-submit', () => {
       ...base,
       step: 5,
       customer: { kind: 'new', name: 'Yohanis Wenda', phone: '0812-4455-6677' },
+      otherPhone: null,
       device: { ...base.device, brand: 'Samsung', model: 'Galaxy A14' },
       complaint: 'Layar retak',
       ticketId,
@@ -1993,6 +1967,7 @@ describe('price and assignment details', () => {
       kind: 'intake',
       step: 4,
       customer: { kind: 'new', name: 'Ester', phone: '' },
+      otherPhone: null,
       device: { brand: 'Oppo', model: 'A57', color: '', imei: '', lockKind: 'none', passcode: '' },
       complaint: 'Mati',
       repairTypes: [],
@@ -2035,6 +2010,7 @@ describe('price and assignment details', () => {
       kind: 'intake',
       step: 3,
       customer: { kind: 'new', name: 'Ester', phone: '' },
+      otherPhone: null,
       device: { brand: 'Oppo', model: 'A57', color: '', imei: '', lockKind: 'none', passcode: '' },
       complaint: 'Mati',
       repairTypes: [],
@@ -2093,6 +2069,7 @@ describe('price and assignment details', () => {
       kind: 'intake',
       step: 3,
       customer: { kind: 'new', name: 'Ester', phone: '' },
+      otherPhone: null,
       device: { brand: 'Oppo', model: 'A57', color: '', imei: '', lockKind: 'none', passcode: '' },
       complaint: 'Lupa pola',
       repairTypes: ['unlock'],

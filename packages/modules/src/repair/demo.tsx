@@ -100,6 +100,7 @@ import { opensAhead } from './ahead-access.js';
 import { MONEY_CONFLICT_KEY, SYSTEM_ACCOUNT, depositDocument } from '../money/constants.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
+import { joinNotes } from './customer-note.js';
 import {
   DEFAULT_LATE_DAYS,
   DEFAULT_MESSAGE_LIMIT,
@@ -121,7 +122,13 @@ import type { ClaimReason } from './claim-reason.js';
 import { sortedSkills } from './commands.js';
 import { downPaymentFix, downPaymentFixRefusal } from './down-payment-fix.js';
 import { imeiInvalid, normalizePhone, recordedAs } from './contact.js';
-import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
+import {
+  otherPhone,
+  partsInWork,
+  reopenTarget,
+  ticketMoneyTarget,
+  uncollectedBefore,
+} from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoApprovalKinds } from './demo-approval-kinds.js';
 import { demoStoreHours } from './store-hours-demo.js';
@@ -541,6 +548,9 @@ const INTAKE_SLOTS = ['front', 'back', 'left', 'right', 'top', 'bottom'];
 /** History entries that leave the servisan's own record as it was, so it does not count as moved. */
 const HISTORY_ONLY: ReadonlySet<string> = new Set([
   REPAIR_OP.customerWaitingSet,
+  REPAIR_OP.noteAdded,
+  REPAIR_OP.customerCalled,
+  REPAIR_OP.otherPhoneSet,
   REPAIR_OP.messagesAgreedSet,
   REPAIR_OP.quoteChangeProposed,
   REPAIR_OP.quoteProposalDeclined,
@@ -624,6 +634,8 @@ function ticket(spec: {
   refunds?: TicketDetailRow['refunds'];
   /** The customer waits in the store for it. */
   waiting?: boolean;
+  /** The number of an earlier servisan of this very phone. */
+  samePhoneAs?: string;
 }): TicketDetailRow {
   const createdAt = HARNESS_NOW - spec.hoursAgo * HOUR;
   return {
@@ -635,7 +647,7 @@ function ticket(spec: {
     deviceBrand: spec.brand,
     deviceModel: spec.model,
     deviceColor: spec.color,
-    deviceImei: demoImei(spec.number),
+    deviceImei: demoImei(spec.samePhoneAs ?? spec.number),
     complaint: spec.complaint,
     outcome: spec.outcome,
     location: spec.location ?? 'in_store',
@@ -898,6 +910,8 @@ function seedTickets(settled = false): TicketDetailRow[] {
       ticket({
         id: 't-2',
         number: 'K7Q-0011',
+        // Sold on by Yohanis Wenda since.
+        samePhoneAs: 'K7Q-0001',
         // In practice a Manajer is the Maria Kogoya there is.
         customer: settled ? 'Maria Rumbiak' : 'Maria Kogoya',
         phone: '0813-9988-1122',
@@ -1116,7 +1130,7 @@ function seedTickets(settled = false): TicketDetailRow[] {
         phone: '0812-4455-6677',
         brand: 'Oppo',
         model: 'A57',
-        color: 'Hijau',
+        color: 'Biru',
         complaint: 'Baterai cepat habis',
         outcome: 'repaired',
         technicianId: 'u-budi',
@@ -2278,6 +2292,8 @@ export function demoRepairRuntime(
     }
     return byCustomer;
   };
+  /** What staff noted on a customer, by record. */
+  const customerNotes = new Map<string, string>([['c-t-2', 'Minta ditelepon setelah jam 5 sore.']]);
   /** Every customer of the store, by record. */
   const people = (): Map<string, DemoCustomer> =>
     new Map([...tillCustomers.map((one) => [one.id, one] as const), ...phoneCustomers()]);
@@ -2357,7 +2373,17 @@ export function demoRepairRuntime(
       const { id, name, phone, createdAt } = known;
       return page([{ id, name, phone, createdAt, joined: [] }]);
     },
-    getTicket: (input) => page([withClaims(find(String(input['ticketId'])))]),
+    customerNote: (input) => {
+      const customerId = keptOf(String(input['customerId']));
+      if (!people().has(customerId)) return page([]);
+      const notedOn = recordsOf(customerId).filter((id) => customerNotes.has(id));
+      const note = joinNotes(notedOn.map((id) => customerNotes.get(id) ?? null));
+      return page([{ customerId, note, notedOn }]);
+    },
+    getTicket: (input) => {
+      const t = withClaims(find(String(input['ticketId'])));
+      return page([t.location === 'in_store' ? t : { ...t, devicePasscode: null }]);
+    },
     ticketGrades: (input) => {
       const ids = new Set(input['ids'] as string[]);
       return page(
@@ -2559,6 +2585,17 @@ export function demoRepairRuntime(
       notify();
       return { customerId: input['into'] };
     },
+    noteCustomer: (input) => {
+      const customerId = keptOf(String(input['customerId']));
+      const note = String(input['note']).trim();
+      const was = joinNotes(recordsOf(customerId).map((id) => customerNotes.get(id) ?? null));
+      if (!people().has(customerId)) throw new DomainError('ENTITY_NOT_FOUND');
+      if ((was ?? '') === note) throw new DomainError('VALIDATION_FAILED');
+      for (const id of recordsOf(customerId)) customerNotes.delete(id);
+      if (note !== '') customerNotes.set(customerId, note);
+      notify();
+      return { customerId };
+    },
     separateCustomer: (input) => {
       const customerId = String(input['customerId']);
       if (!people().has(customerId)) {
@@ -2727,6 +2764,7 @@ export function demoRepairRuntime(
       });
       tickets = [{ ...created, bookedAt: bookings.bookedAt(id) }, ...tickets];
       const messagesAgreed = (input['messagesAgreed'] ?? null) as boolean | null;
+      if (typeof input['otherPhone'] === 'string') setOtherPhone(id, input['otherPhone']);
       if (input['waiting'] === true) {
         waitingSince.set(id, clock.tick());
         update(id, REPAIR_OP.customerWaitingSet, { waiting: true }, { waiting: true });
@@ -3069,6 +3107,34 @@ export function demoRepairRuntime(
       else waitingSince.delete(ticketId);
       return update(ticketId, 'repair.customer_waiting_set', { waiting }, { waiting });
     },
+    changeReadyBy: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('readyBy', t);
+      const estimatedReadyAt = input['estimatedReadyAt'] as number | null;
+      if (t.estimatedReadyAt === estimatedReadyAt)
+        throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
+      return update(t.id, REPAIR_OP.readyByChanged, { estimatedReadyAt }, { estimatedReadyAt });
+    },
+    addNote: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('note', t);
+      return update(t.id, REPAIR_OP.noteAdded, {}, { note: String(input['note']) });
+    },
+    logCall: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('note', t);
+      const answered = input['answered'] === true;
+      return update(
+        t.id,
+        REPAIR_OP.customerCalled,
+        {},
+        {
+          called: normalizePhone(String(input['phone'])),
+          answered,
+          note: String(input['note'] ?? ''),
+        },
+      );
+    },
     setUncollectedDays: (input) => {
       uncollectedLimit = Number(input['days']);
       notify();
@@ -3374,7 +3440,13 @@ export function demoRepairRuntime(
             photoRow('signature', input['signature'] as MediaRef),
           ],
         },
-        { note, checklist },
+        {
+          note,
+          checklist,
+          ...(typeof input['collectedBy'] === 'string' && input['collectedBy'] !== ''
+            ? { collectedBy: input['collectedBy'] }
+            : {}),
+        },
       );
       return { ...result, refundedFrom };
     },
@@ -3621,10 +3693,16 @@ export function demoRepairRuntime(
           removed.length === 0 ? { field: 'peripherals' } : { field: 'peripherals', removed },
         );
       }
-      if (changes.length === 0) throw REPAIR_REFUSALS.refuse('nothingChanged');
+      const other = input['otherPhone'] as string | null | undefined;
+      const otherChanged = other !== undefined && other !== otherPhone(t);
+      if (changes.length === 0 && !otherChanged) throw REPAIR_REFUSALS.refuse('nothingChanged');
       const phoneChanged = changes.some((c) => ['brand', 'model', 'imei'].includes(c.field));
       if (phoneChanged && (handedOver || t.claimOfTicketId !== null)) {
         throw REPAIR_REFUSALS.refuse(handedOver ? 'handedOverBefore' : 'claimSamePhone');
+      }
+      if (otherChanged) {
+        const saved = setOtherPhone(t.id, other);
+        if (changes.length === 0) return saved;
       }
       return update(
         t.id,
@@ -3647,6 +3725,11 @@ export function demoRepairRuntime(
       );
     },
   };
+
+  function setOtherPhone(id: string, phone: string | null): { ticketId: string } {
+    const kept = phone === null ? null : normalizePhone(phone);
+    return update(id, REPAIR_OP.otherPhoneSet, {}, { otherPhone: kept });
+  }
 
   /** The customer the store already knows by this name and number. */
   function typedBefore(typed: {

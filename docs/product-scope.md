@@ -2861,6 +2861,35 @@ Joseph chose all the missing device and printing features of the audit; this is 
 - The words name no customer, amount or number. A tap opens the record, at its store.
 - One line in Pengaturan, "Pekerjaan untuk Anda", turns them all off.
 
+## More to write down on a servisan (2026-12-27)
+
+The owner chose these from a list of missing features ("All 13") and asked that rarely used things
+stay out of the everyday screens and read simply. Intake is no longer than before.
+
+- **A new promised date.** Counter staff move "Estimasi selesai" with "Ubah" beside it, while the phone is
+  being worked on, to one of the store's own choices, 7 or 14 days, or "Belum pasti". "Simpan dan kabari"
+  also opens WhatsApp with the new date; "Simpan saja" does not. The history keeps every move.
+- **The unlock code** shows only while the phone is in the store. A warranty claim asks for it again,
+  since the customer may have changed it.
+- **Notes.** Anyone who does intake or repair work in the store writes one under "Lainnya". Only staff
+  read them, and none can be changed or removed. The section shows only once there is a note.
+- **Who collected the phone.** "Diambil orang lain?" in the handover asks the name of whoever takes it
+  and signs. It shows on the servisan and on the pickup slip.
+- **A second number.** "Tambah nomor lain" under the customer's number, at the intake and in "Ubah data",
+  since their own phone stays in the store. It belongs to that servisan, and
+  their next phone and a claim start with it. WhatsApp still goes to the first number.
+- **Calls.** Tapping a number on the servisan rings it, and then asks "Telepon diangkat?" with room for
+  a note; leaving it records nothing. On the PC it is "Catat telepon" under "Lainnya".
+  The last call shows under the numbers, so nobody rings twice.
+- **The same phone before.** An IMEI that was here before says when, at the intake, with the servisan a
+  tap away. On the servisan, earlier ones of that phone are marked "HP yang sama" among the customer's
+  own, and listed apart when it came in under another name. Nothing shows for a phone without an IMEI.
+- **A note on a customer.** One text on their page in Pelanggan, written by whoever takes phones in and
+  read by everyone who reads the customer. It shows when they are picked at an intake and on their
+  servisan. Nothing shows until there is one, and it never reaches the customer.
+- The server is released before the apps: `repair.ready_by_changed`, `repair.note_added`,
+  `repair.customer_called`, `repair.other_phone_set` and `repair.customer_noted` are new, and `repair.device_returned` is v4.
+
 ## Closing a store (2026-12-27)
 
 Joseph chose "phones, stock and cash first" on a card. In Pengaturan, "Toko & Gudang", the main

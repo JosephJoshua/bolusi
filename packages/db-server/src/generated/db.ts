@@ -1926,6 +1926,7 @@ export interface RepairCustomers {
   id: string;
   joinedInto: string | null;
   name: string;
+  note: string | null;
   phone: string | null;
   separatedFrom: string | null;
   storeId: string;

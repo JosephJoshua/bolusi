@@ -1634,6 +1634,12 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { name: 'Yohanis Wenda Kogoya' },
       schemaVersion: 2,
     },
+    {
+      type: 'repair.customer_noted',
+      entityType: 'repair_customer',
+      entityId: customer,
+      payload: { note: 'Minta ditelepon sore' },
+    },
     // The same person recorded once more, joined, then on their own again.
     {
       type: 'repair.customer_registered',
@@ -1788,6 +1794,14 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 2,
     },
     { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
+    onTicket('repair.ready_by_changed', { estimatedReadyAt: null }),
+    onTicket('repair.note_added', { note: 'Baut kanan bawah hilang' }),
+    onTicket('repair.customer_called', {
+      phone: '081233334444',
+      answered: false,
+      note: 'Telepon lagi sore',
+    }),
+    onTicket('repair.other_phone_set', { phone: '081233334444' }),
     // The customer waits in the store while it is worked on.
     onTicket('repair.customer_waiting_set', { waiting: true }),
     onBooking(0xb01, 'repair.booking_made', booking),
@@ -2284,9 +2298,10 @@ function journey(world: ChainWorld): OpSpec[] {
         signature: photo(14),
         note: '',
         unpaidReason: null,
+        collectedBy: 'Maria',
         checklist: [{ item: 'charger', label: null, kind: 'accessory', done: true }],
       }),
-      schemaVersion: 3,
+      schemaVersion: 4,
     },
     onTicket('repair.review_asked', {}),
     onTicket('repair.warranty_reminded', {}),

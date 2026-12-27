@@ -22,6 +22,9 @@ async function open(page: Page, state: string): Promise<void> {
   await toServisan(page);
 }
 
+/** Lince Wakerkwa's Galaxy A05 (K7Q-0007), gone home. */
+const IMEI_HOME = '356789100700077';
+
 test('a name already on file is asked about before a second customer is made', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.newIntake');
@@ -64,6 +67,27 @@ test('an IMEI whose phone is still in the store says which servisan has it', asy
   await shoot(page, 'still-here');
   await still.getByText('Buka servisan').click();
   await expect(page.getByTestId('repair.ticket.customer')).toBeVisible();
+});
+
+test('a phone that was here before says so at the intake and on its page', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.newIntake');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
+  await tap(page, 'repair.intake.primary');
+  await fill(page, 'repair.intake.device.imei', IMEI_HOME);
+  const known = page.getByTestId('repair.intake.device.stillHere');
+  await known.scrollIntoViewIfNeeded();
+  await expect(known).toContainText('HP ini pernah masuk toko');
+  await shoot(page, 'been-here');
+
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-2');
+  const before = page.getByTestId('repair.ticket.phoneRepairs');
+  await before.scrollIntoViewIfNeeded();
+  await expect(before).toContainText('Yohanis Wenda');
+  await shoot(page, 'phone-repairs');
+  await tap(page, 'repair.ticket.phoneRepairs.row.t-10');
+  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Yohanis Wenda');
 });
 
 test('a phone that went home unrepaired says so on its row and its page', async ({ page }) => {

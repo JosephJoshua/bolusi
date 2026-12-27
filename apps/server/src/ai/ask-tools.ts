@@ -408,7 +408,7 @@ export const ASK_TOOLS = {
             daysInShop: ['returned', 'released', 'lost'].includes(row.status)
               ? undefined
               : storeDaysSince(row.receivedAt, storeDayOf(on.now)),
-            collectedByCustomer: row.status === 'returned' ? at(row.returnedAt) : null,
+            handedOver: row.status === 'returned' ? at(row.returnedAt) : null,
             ...(row.outside === undefined
               ? {}
               : { phoneIsWith: on.names.hide(row.outside.with), since: at(row.outside.since) }),

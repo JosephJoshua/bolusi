@@ -45,7 +45,8 @@ import { rejectedCount, useRecordHistory } from '../../screen-kit/index.js';
 import { TicketVideoSection } from './video.js';
 import { WrongGradeSection } from './WrongGradeSection.js';
 import { CustomerReplies } from './CustomerReplies.js';
-import { PastRepairs } from './PastRepairs.js';
+import { CustomerNoteLine } from './CustomerNote.js';
+import { PastRepairs, PhoneRepairs } from './PastRepairs.js';
 import {
   MESSAGE_ACTION_KEY,
   customerMessageUrl,
@@ -91,7 +92,11 @@ import {
   messagesFact,
   waitingFact,
   customerWaits,
+  collectedBy,
+  otherPhone,
+  phonesOf,
 } from '../flows.js';
+import { readyByDone } from '../ready-by-and-notes.js';
 import { flaggedMissing } from '../phone-check.js';
 import {
   stepBesideCancel,
@@ -115,6 +120,8 @@ import {
   ticketPageActions,
   ticketPhotos,
   type TicketPhoto,
+  lastCall,
+  ticketNotes,
 } from '../ticket-view.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
 import { tn, type RepairKey } from '../i18n.js';
@@ -204,6 +211,9 @@ import {
   WaitForPartsDialog,
   UnrepairableDialog,
   WorkPhotosDialog,
+  AddNoteDialog,
+  LogCallDialog,
+  ChangeReadyByDialog,
 } from './steps.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
 
@@ -409,7 +419,9 @@ export function TicketPane({
                 )
               : action === 'changeCancelFee'
                 ? tn('repair.cancelFee.short')
-                : label(action)
+                : action === 'changeReadyBy'
+                  ? t('core.action.edit')
+                  : label(action)
           }
           aria-label={label(action)}
           variant="text"
@@ -482,6 +494,40 @@ export function TicketPane({
     </section>
   );
 
+  function renderNotes(row: TicketDetailRow): React.JSX.Element | null {
+    const notes = ticketNotes(row);
+    if (notes.length === 0) return null;
+    return (
+      <Section
+        title={tn('repair.ticket.notes')}
+        action={
+          actions.includes('addNote') ? (
+            <Button
+              label={tn('repair.ticket.addNote')}
+              aria-label={label('addNote')}
+              variant="text"
+              size="sm"
+              className="-my-1"
+              onClick={() => perform('addNote', row)}
+              disabled={runner.busy}
+              data-testid="repair.desk.ticket.notes.add"
+            />
+          ) : undefined
+        }
+        testId="repair.desk.ticket.notes"
+      >
+        <ul className="flex flex-col gap-3">
+          {notes.map((note) => (
+            <li key={note.id}>
+              <p className="whitespace-pre-line break-words text-body text-text">{note.text}</p>
+              <p className="text-small text-text-muted">{note.meta}</p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    );
+  }
+
   function renderHeader(row: TicketDetailRow): React.JSX.Element {
     const pending = statuses.includes('local');
     // The counter and owners call the customer about a phone left too long; technicians need not.
@@ -493,11 +539,14 @@ export function TicketPane({
     // late): those are never a button of their own that reads as the next step.
     const inventory = runtime.inventory;
     const more = [
-      ...layout.more.map((action) => ({
-        key: action,
-        label: label(action),
-        onSelect: () => perform(action, row),
-      })),
+      ...layout.more
+        // Without a number there was nobody to ring.
+        .filter((action) => action !== 'logCall' || (row !== undefined && phonesOf(row).length > 0))
+        .map((action) => ({
+          key: action,
+          label: label(action),
+          onSelect: () => perform(action, row),
+        })),
       ...(ticketMoneyActions(row, runtime.hasPermission).refund === 'correction'
         ? [
             {
@@ -666,6 +715,15 @@ export function TicketPane({
             {row.customerPhone === null ? null : (
               <CopyablePhone phone={row.customerPhone} testId="repair.desk.ticket.phone" />
             )}
+            {otherPhone(row) === null ? null : (
+              <span className="inline-flex items-center gap-1">
+                <CopyablePhone
+                  phone={otherPhone(row) ?? ''}
+                  testId="repair.desk.ticket.otherPhone"
+                />
+                {tn('repair.customer.otherPhone')}
+              </span>
+            )}
             <span>
               {tn('repair.desk.receivedBy', {
                 at: formatDayTimeInText(row.createdAt),
@@ -673,6 +731,7 @@ export function TicketPane({
               })}
             </span>
           </div>
+          <CustomerNoteLine customerId={row.customerId} testId="repair.desk.ticket.customerNote" />
         </div>
         {flagsMissing(can) && flaggedMissing(row) && row.missingSince !== null ? (
           // The last check of the phones did not find it: whoever has it in hand says so here.
@@ -1028,8 +1087,34 @@ export function TicketPane({
               testId="repair.desk.ticket.awaitedPart"
             />
           )}
-          {row.outcome === 'cancelled' || row.estimatedReadyAt === null ? null : (
-            <Fact label={tn('repair.ticket.readyBy')} value={formatDayTime(row.estimatedReadyAt)} />
+          {lastCall(row) === null ? null : (
+            <Fact
+              label={tn('repair.call.lastLabel')}
+              value={lastCall(row)}
+              wide
+              testId="repair.desk.ticket.lastCall"
+            />
+          )}
+          {collectedBy(row) === null ? null : (
+            <Fact
+              label={tn('repair.ticket.collectedBy')}
+              value={collectedBy(row)}
+              testId="repair.desk.ticket.collectedBy"
+            />
+          )}
+          {row.outcome === 'cancelled' ||
+          (row.estimatedReadyAt === null && !actions.includes('changeReadyBy')) ? null : (
+            <Fact
+              label={tn('repair.ticket.readyBy')}
+              value={
+                row.estimatedReadyAt === null
+                  ? tn('repair.ready.unknown')
+                  : formatDayTime(row.estimatedReadyAt)
+              }
+              action={contextual('changeReadyBy', row)}
+              wide
+              testId="repair.desk.ticket.readyBy"
+            />
           )}
           {row.outcome === 'cancelled' ? (
             <Fact
@@ -1060,6 +1145,7 @@ export function TicketPane({
           priceWaits={priceWaits}
           testId="repair.desk.ticket.replies"
         />
+        {renderNotes(row)}
         {renderPrice(row)}
         <WrongGradeSection
           ticket={row}
@@ -1074,9 +1160,15 @@ export function TicketPane({
         {renderCondition(row)}
         <DeviceSpecs brand={row.deviceBrand} model={row.deviceModel} repairs={can.work} />
 
+        <PhoneRepairs
+          ticket={row}
+          onOpenTicket={onOpenTicket}
+          testId="repair.desk.ticket.phoneRepairs"
+        />
         <PastRepairs
           customerId={row.customerId}
           ticketId={row.id}
+          imei={row.deviceImei}
           onOpenTicket={onOpenTicket}
           testId="repair.desk.ticket.pastRepairs"
         />
@@ -1597,6 +1689,30 @@ export function TicketPane({
             {...common}
             waited={limitDays === null ? null : uncollectedDays(row, limitDays, now())}
             onDone={() => finishStep('repair.release.done')}
+          />
+        );
+      case 'changeReadyBy':
+        return (
+          <ChangeReadyByDialog
+            stale={stale}
+            onClose={closeStep}
+            ticket={row}
+            now={now}
+            onDone={(moved, tell) => {
+              closeStep();
+              if (tell) sendMessage('readyBy', moved);
+              setDone(readyByDone(moved, now()));
+            }}
+          />
+        );
+      case 'addNote':
+        return <AddNoteDialog {...common} onDone={() => finishStep('repair.done.noteAdded')} />;
+      case 'logCall':
+        return (
+          <LogCallDialog
+            {...common}
+            phones={phonesOf(row)}
+            onDone={() => finishStep('repair.done.callLogged')}
           />
         );
       case 'changeCancelFee':

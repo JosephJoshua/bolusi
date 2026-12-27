@@ -63,7 +63,8 @@ import { reminderSummary } from '../reminders.js';
 import { CallPhone } from './call-phone.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
 import { CustomerReplies } from './CustomerReplies.js';
-import { PastRepairs } from './PastRepairs.js';
+import { CustomerNoteLine } from './CustomerNote.js';
+import { PastRepairs, PhoneRepairs } from './PastRepairs.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
 import {
@@ -132,7 +133,11 @@ import {
   messagesFact,
   waitingFact,
   customerWaits,
+  collectedBy,
+  otherPhone,
+  phonesOf,
 } from '../flows.js';
+import { readyByDone } from '../ready-by-and-notes.js';
 import {
   stepBesideCancel,
   ticketMainStep,
@@ -154,6 +159,8 @@ import {
   ticketMove,
   ticketPageActions,
   ticketPhotos,
+  lastCall,
+  ticketNotes,
 } from '../ticket-view.js';
 import {
   ActionErrorBanner,
@@ -216,6 +223,9 @@ import {
   RepairTypesStep,
   UnrepairableStep,
   WorkPhotosStep,
+  AddNoteStep,
+  LogCallStep,
+  ChangeReadyByStep,
 } from './TicketSteps.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
 import { RecordName } from '../../screen-kit/screens/record-name.js';
@@ -226,9 +236,11 @@ type Step =
   | {
       readonly kind: Exclude<
         TicketStep['kind'],
-        'proposal' | 'correctPrice' | 'handover' | 'correctDetails'
+        'proposal' | 'correctPrice' | 'handover' | 'correctDetails' | 'logCall'
       >;
     }
+  /** The number that was rung. */
+  | { readonly kind: 'logCall'; readonly phone: string }
   /** Which of several prices was typed wrong. */
   | { readonly kind: 'pickPrice' }
   /** The price as it read when its correction opened. */
@@ -435,6 +447,28 @@ export function TicketDetail({
     onRegisterDiscardGuard: registerStepGuard,
   };
 
+  // Writes the message and opens WhatsApp on the customer's number; the person checks it and sends.
+  // A phone opens the app itself, so a phone without WhatsApp says so instead of landing in a
+  // browser; the web preview keeps the wa.me link.
+  const recordMessage = useRecordCustomerMessage(runner);
+  const sendMessage = (kind: CustomerMessageKind, row: TicketDetailRow): void => {
+    const url = customerMessageUrl(
+      kind,
+      row,
+      storeName,
+      runtime.statusSite,
+      Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
+      reviewLink,
+    );
+    if (url === null) return;
+    setDone(null);
+    setMessageFailed(false);
+    openLink(url).then(
+      () => recordMessage(kind, row.id),
+      () => setMessageFailed(true),
+    );
+  };
+
   switch (step.kind) {
     case 'before':
     case 'after':
@@ -556,6 +590,41 @@ export function TicketDetail({
           onDone={() => {
             closeStep();
             setDone(tn('repair.reopen.done'));
+          }}
+        />
+      );
+    case 'changeReadyBy':
+      if (ticket === undefined) break;
+      return (
+        <ChangeReadyByStep
+          {...stepProps}
+          ticket={ticket}
+          now={now}
+          onDone={(moved, tell) => {
+            closeStep();
+            if (tell) sendMessage('readyBy', moved);
+            setDone(readyByDone(moved, now()));
+          }}
+        />
+      );
+    case 'addNote':
+      return (
+        <AddNoteStep
+          {...stepProps}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.noteAdded'));
+          }}
+        />
+      );
+    case 'logCall':
+      return (
+        <LogCallStep
+          {...stepProps}
+          phone={step.phone}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.callLogged'));
           }}
         />
       );
@@ -865,7 +934,10 @@ export function TicketDetail({
     else if (next.kind === 'handover') onHandover(ticketId);
     else if (next.kind === 'correctDetails') setStep({ kind: next.kind, ticket: row });
     else if (next.kind === 'proposal') setStep(next);
-    else setStep({ kind: next.kind });
+    else if (next.kind === 'logCall') {
+      const [phone] = phonesOf(row);
+      if (phone !== undefined) setStep({ kind: next.kind, phone });
+    } else setStep({ kind: next.kind });
   };
 
   // The next step is the bottom action, in the thumb zone like every other flow, with "Lainnya"
@@ -900,27 +972,6 @@ export function TicketDetail({
   // HP hilang only in "Lainnya".
   const finals = finalActions(actions, 'menu');
   const pageFinals = finalActions(actions, 'page');
-  // Writes the message and opens WhatsApp on the customer's number; the person checks it and sends.
-  // A phone opens the app itself, so a phone without WhatsApp says so instead of landing in a
-  // browser; the web preview keeps the wa.me link.
-  const recordMessage = useRecordCustomerMessage(runner);
-  const sendMessage = (kind: CustomerMessageKind, row: TicketDetailRow): void => {
-    const url = customerMessageUrl(
-      kind,
-      row,
-      storeName,
-      runtime.statusSite,
-      Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
-      reviewLink,
-    );
-    if (url === null) return;
-    setDone(null);
-    setMessageFailed(false);
-    openLink(url).then(
-      () => recordMessage(kind, row.id),
-      () => setMessageFailed(true),
-    );
-  };
   // Ringing the customer tells them as a message would.
   const callAbout = (kind: CustomerMessageKind, row: TicketDetailRow): void => {
     setDone(null);
@@ -1214,11 +1265,14 @@ export function TicketDetail({
   }[] {
     const inventory = runtime.inventory;
     return [
-      ...layout.more.map((action) => ({
-        key: action,
-        label: label(action),
-        onPress: () => perform(action, row),
-      })),
+      // A call is asked about once the number is tapped.
+      ...layout.more
+        .filter((action) => action !== 'logCall')
+        .map((action) => ({
+          key: action,
+          label: label(action),
+          onPress: () => perform(action, row),
+        })),
       ...(runtime.printing === undefined
         ? []
         : [
@@ -1285,7 +1339,7 @@ export function TicketDetail({
               ? tn(shortAssignKey)
               : action === 'changeCancelFee'
                 ? tn('repair.cancelFee.short')
-                : action === 'correctDetails'
+                : action === 'correctDetails' || action === 'changeReadyBy'
                   ? t('core.action.edit')
                   : label(action)
           }
@@ -1296,6 +1350,13 @@ export function TicketDetail({
           testID={`${testID}.action.${action}`}
         />
       ) : null;
+    const moveReady = contextual('changeReadyBy');
+    const taker = collectedBy(row);
+    const notes = ticketNotes(row);
+    const other = otherPhone(row);
+    const rang = lastCall(row);
+    const called = (phone: string) =>
+      actions.includes('logCall') ? () => setStep({ kind: 'logCall', phone }) : undefined;
     const wait = waitingFact(row, can.intake);
     const messages = messagesFact(row, sendsMessages, can.intake);
     // Who told the customer their phone waits, and when: so nobody messages them twice in a day.
@@ -1413,9 +1474,28 @@ export function TicketDetail({
                   </CoachedView>
                   {contextual('correctDetails', 'end')}
                 </View>
+                {/* Tap to call: the counter rings the customer when the phone is ready or a price
+                    changes, and is asked on the way back whether they answered. */}
                 {row.customerPhone === null ? null : (
-                  // Tap to call: the counter rings the customer when the phone is ready or a price changes.
-                  <CallPhone phone={row.customerPhone} testID={`${testID}.phone`} />
+                  <CallPhone
+                    phone={row.customerPhone}
+                    onCalled={called(row.customerPhone)}
+                    testID={`${testID}.phone`}
+                  />
+                )}
+                {other === null ? null : (
+                  <CallPhone
+                    phone={other}
+                    label={tn('repair.customer.otherPhone')}
+                    onCalled={called(other)}
+                    testID={`${testID}.otherPhone`}
+                  />
+                )}
+                <CustomerNoteLine customerId={row.customerId} testID={`${testID}.customerNote`} />
+                {rang === null ? null : (
+                  <Text style={repairStyles.caption} testID={`${testID}.lastCall`}>
+                    {tn('repair.call.last', { call: rang })}
+                  </Text>
                 )}
                 <View style={styles.deviceBox}>
                   <CatalogPhoto
@@ -1556,6 +1636,14 @@ export function TicketDetail({
                       wide
                     />
                   )}
+                  {taker === null ? null : (
+                    <Fact
+                      label={tn('repair.ticket.collectedBy')}
+                      value={taker}
+                      testID={`${testID}.collectedBy`}
+                      wide
+                    />
+                  )}
                   {wait === null ? null : (
                     <Fact
                       label={tn('repair.ticket.customer')}
@@ -1608,10 +1696,16 @@ export function TicketDetail({
                       wide
                     />
                   )}
-                  {cancelled || row.estimatedReadyAt === null ? null : (
+                  {cancelled || (row.estimatedReadyAt === null && moveReady === null) ? null : (
                     <Fact
                       label={tn('repair.ticket.readyBy')}
-                      value={keepNumbersWhole(formatDayTime(row.estimatedReadyAt))}
+                      value={
+                        row.estimatedReadyAt === null
+                          ? tn('repair.ready.unknown')
+                          : keepNumbersWhole(formatDayTime(row.estimatedReadyAt))
+                      }
+                      action={moveReady ?? undefined}
+                      testID={`${testID}.readyBy`}
                       wide
                     />
                   )}
@@ -1676,6 +1770,32 @@ export function TicketDetail({
                 priceWaits={priceWaits}
                 testID={`${testID}.replies`}
               />
+              {notes.length === 0 ? null : (
+                <Section
+                  title={tn('repair.ticket.notes')}
+                  action={
+                    actions.includes('addNote') ? (
+                      <TextButton
+                        label={tn('repair.ticket.addNote')}
+                        accessibilityLabel={label('addNote')}
+                        onPress={() => perform('addNote', row)}
+                        disabled={runner.busy}
+                        testID={`${testID}.notes.add`}
+                      />
+                    ) : undefined
+                  }
+                  testID={`${testID}.notes`}
+                >
+                  <View style={styles.notes}>
+                    {notes.map((note) => (
+                      <View key={note.id} testID={`${testID}.notes.${note.id}`}>
+                        <Text style={repairStyles.body}>{note.text}</Text>
+                        <Text style={repairStyles.caption}>{note.meta}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </Section>
+              )}
               {renderPrice(
                 row,
                 contextual('changePrice') ??
@@ -1721,9 +1841,15 @@ export function TicketDetail({
                 testID={`${testID}.specs`}
               />
 
+              <PhoneRepairs
+                ticket={row}
+                onOpenTicket={onOpenTicket}
+                testID={`${testID}.phoneRepairs`}
+              />
               <PastRepairs
                 customerId={row.customerId}
                 ticketId={row.id}
+                imei={row.deviceImei}
                 onOpenTicket={onOpenTicket}
                 testID={`${testID}.pastRepairs`}
               />
@@ -2117,6 +2243,7 @@ export function TicketDetail({
 const SHEET_BLEED = { left: space.lg, right: space.lg };
 
 const styles = StyleSheet.create({
+  notes: { gap: space.md },
   outsideOwed: { ...type.bodySm, color: color.warning, fontWeight: '600' },
   untold: { marginBottom: space.md },
   // The name wraps and "Ubah" keeps the row's end: it never drops to a line of its own. Its short

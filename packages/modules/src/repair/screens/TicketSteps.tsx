@@ -118,6 +118,7 @@ import { QrisStep, useQrStepBack } from '../../money/screens/QrisStep.js';
 import type { ItemRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { PartSearchList } from '../../inventory/screens/UsedParts.js';
+import { useAddNote, useChangeReadyBy, useLogCall } from '../ready-by-and-notes.js';
 import { usePartSearch } from '../../inventory/take-part.js';
 
 export interface StepProps {
@@ -719,6 +720,154 @@ export function UndoHandoverStep({
         onChangeText={setReason}
         multiline
         testID={`${testID}.reason`}
+      />
+    </FlowScreen>
+  );
+}
+
+// ── the promised day, and notes ───────────────────────────────────────────────────────────────
+
+/** Another day for the phone, and telling the customer of it. */
+export function ChangeReadyByStep({
+  chrome,
+  ticket,
+  now,
+  stale,
+  onDone,
+  onCancel,
+  testID = 'repair.readyBy',
+}: Omit<StepProps, 'ticketId' | 'onDone'> & {
+  readonly ticket: TicketDetailRow;
+  readonly now: () => number;
+  readonly onDone: (moved: TicketDetailRow, tell: boolean) => void;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const form = useChangeReadyBy(ticket, now, onDone);
+  const only = !form.canTell;
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.ticket.readyByTitle')}
+      dirty={form.complete}
+      onBack={onCancel}
+      primaryLabel={only ? t('core.action.save') : tn('repair.ticket.saveAndTell')}
+      onPrimary={() => form.save(!only)}
+      primaryDisabled={!form.complete}
+      primaryHint={tn('repair.hint.readyBy')}
+      secondary={
+        only
+          ? undefined
+          : {
+              label: tn('repair.ticket.saveOnly'),
+              onPress: () => form.save(false),
+              disabled: !form.complete,
+              testID: `${testID}.saveOnly`,
+            }
+      }
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      stale={stale}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      {form.was === null ? null : (
+        <Text style={[repairStyles.muted, styles.consequence]} testID={`${testID}.was`}>
+          {form.was}
+        </Text>
+      )}
+      <SegmentedControl
+        options={form.options}
+        value={form.picked}
+        onChange={form.pick}
+        testID={`${testID}.day`}
+      />
+    </FlowScreen>
+  );
+}
+
+/** Asked after ringing the customer: did they answer? Leaving it records nothing. */
+export function LogCallStep({
+  chrome,
+  ticketId,
+  phone,
+  stale,
+  onDone,
+  onCancel,
+  testID = 'repair.logCall',
+}: StepProps & {
+  /** The number rung. */
+  readonly phone: string;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const form = useLogCall(ticketId, [phone], onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.call.title')}
+      dirty={form.dirty}
+      onBack={onCancel}
+      primaryLabel={t('core.action.save')}
+      onPrimary={form.submit}
+      primaryDisabled={!form.complete}
+      primaryHint={tn('repair.hint.call')}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      stale={stale}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <SegmentedControl
+        options={form.options}
+        value={form.answered}
+        onChange={form.setAnswered}
+        testID={`${testID}.answered`}
+      />
+      <View style={repairStyles.gap}>
+        <TextInput
+          label={tn('repair.call.note')}
+          value={form.note}
+          onChangeText={form.setNote}
+          multiline
+          testID={`${testID}.note`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+/** A note for whoever works on the phone or meets its customer next. */
+export function AddNoteStep({
+  chrome,
+  ticketId,
+  stale,
+  onDone,
+  onCancel,
+  testID = 'repair.addNote',
+}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
+  const form = useAddNote(ticketId, onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.action.addNote')}
+      dirty={form.complete}
+      onBack={onCancel}
+      primaryLabel={t('core.action.save')}
+      onPrimary={form.submit}
+      primaryDisabled={!form.complete}
+      primaryHint={tn('repair.hint.note')}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      stale={stale}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <TextInput
+        label={tn('repair.ticket.noteField')}
+        value={form.note}
+        onChangeText={form.setNote}
+        multiline
+        autoFocus
+        testID={`${testID}.note`}
       />
     </FlowScreen>
   );

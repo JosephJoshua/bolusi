@@ -364,6 +364,11 @@ const STEPS: Steps<TwinStore> = {
       name: 'Paulina Karet',
       phone: '0812-9900-1133',
     }),
+  noted: (w, s) =>
+    run(w, 'counter', 'noteCustomer', {
+      customerId: s['another phone'].customerId,
+      note: 'Minta ditelepon sore',
+    }),
   joined: (w, s) =>
     run(w, 'owner', 'joinCustomers', {
       customerId: s['another phone'].customerId,
@@ -469,6 +474,12 @@ const WATCHED: Readonly<Record<string, Read>> = {
   'getTicket, the lost': ticket('one lost'),
   'getTicket, booked': ticket('booking came'),
   'getTicket, by a technician': { ...ticket('taken'), by: 'technician' },
+  customerNote: {
+    of,
+    query: 'customerNote',
+    input: (_, s) => (s['taken'] === undefined ? null : { customerId: s['taken'].customerId }),
+    rows: ({ note }) => note !== null,
+  },
   ticketGrades: {
     of,
     query: 'ticketGrades',

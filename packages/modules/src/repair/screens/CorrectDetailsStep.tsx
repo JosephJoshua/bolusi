@@ -74,6 +74,7 @@ export function CorrectDetailsStep({
                       options={options}
                       nameError={problemText('customerName')}
                       phoneError={problemText('customerPhone')}
+                      other={{ error: problemText('otherPhone') }}
                       currentCustomerId={ticket.customerId}
                       testID={`${testID}.customer`}
                     />

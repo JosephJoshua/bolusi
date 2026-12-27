@@ -419,6 +419,9 @@ const ACTION_KEY: Readonly<Record<TicketAction, RepairKey>> = {
   release: 'repair.action.release',
   markLost: 'repair.action.markLost',
   reopenCancelled: 'repair.action.reopenCancelled',
+  changeReadyBy: 'repair.action.changeReadyBy',
+  addNote: 'repair.action.addNote',
+  logCall: 'repair.action.logCall',
   cancel: 'repair.action.cancel',
 };
 
@@ -587,6 +590,23 @@ export function eventNote(
         .join(' · '),
     );
   }
+  // The day the phone is promised.
+  const readyBy = detail['estimatedReadyAt'];
+  if (readyBy !== undefined)
+    lines.push(typeof readyBy === 'number' ? paperDateTime(readyBy) : tn('repair.ready.unknown'));
+  const answered = detail['answered'];
+  if (typeof answered === 'boolean')
+    lines.push(
+      [
+        formatPhone(String(detail['called'])),
+        tn(answered ? 'repair.call.answered' : 'repair.call.unanswered'),
+      ].join(' · '),
+    );
+  const other = detail['otherPhone'];
+  if (other !== undefined)
+    lines.push(typeof other === 'string' ? formatPhone(other) : tn('repair.history.removed'));
+  const taker = detail['collectedBy'];
+  if (typeof taker === 'string') lines.push(tn('repair.history.collectedBy', { name: taker }));
   // Who took the phone for repair elsewhere, and the number to reach them on.
   const sentTo = detail['sentTo'];
   if (typeof sentTo === 'string') lines.push(outsideName(sentTo, detail['sentPhone']));

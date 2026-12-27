@@ -1,6 +1,7 @@
 // What the store already knows of whoever hands a phone in, the same on the phone and the PC: a
 // customer registered under the very name typed, a booking still open under their number, and the
-// phone itself still in the store under another servisan.
+// phone itself, still in the store under another servisan or here before.
+import { formatDay, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 import { useRef, useState } from 'react';
 
 import { useSettledValue } from '../screen-kit/settled.js';
@@ -8,6 +9,7 @@ import { useSettledValue } from '../screen-kit/settled.js';
 import { bookingTimeInText, useCustomerBookings, type ListedBooking } from './bookings-view.js';
 import type { BookingRow } from './bookings.queries.js';
 import { imeiInvalid, normalizeImei, recordedAs, sameName } from './contact.js';
+import { PHONE_VISITS_MAX, samePhone } from './customer-repairs.js';
 import { bookingIntakeDraft, type IntakeDraft } from './flows.js';
 import { tn } from './i18n.js';
 import type { IntakeOptionLists } from './intake-options.js';
@@ -16,46 +18,65 @@ import { useRepairQuery, useRepairRuntime } from './runtime.js';
 
 // ── the same phone ───────────────────────────────────────────────────────────────────────────
 
-/** How many visits of one phone are looked through. */
-const VISITS_MAX = 100;
-
 /** The servisan this phone is still in the store under, of those a search for its IMEI found. */
 export function stillHere<
-  T extends Pick<TicketSummaryRow, 'id' | 'deviceImei' | 'location' | 'ticketNumber'>,
+  T extends Pick<TicketSummaryRow, 'id' | 'deviceImei' | 'location' | 'ticketNumber' | 'createdAt'>,
 >(found: readonly T[], imei: string, ticketId: string | undefined): T | null {
-  return (
-    found.find(
-      (row) => row.deviceImei === imei && row.location === 'in_store' && row.id !== ticketId,
-    ) ?? null
-  );
+  return samePhone(found, imei, ticketId).find((row) => row.location === 'in_store') ?? null;
 }
 
-export interface PhoneStillHere {
+export interface KnownPhone {
   readonly ticketId: string;
-  /** "HP ini masih di toko: SQ5-0001". */
+  /** A warning while the phone is in the store already; else only for the counter to know. */
+  readonly tone: 'warning' | 'info';
+  /** "HP ini masih di toko: SQ5-0001", or "HP ini pernah masuk toko: 3 Okt 2026 · SQ5-0001". */
   readonly message: string;
 }
 
-/** Warns that the phone being taken in is in the store already; null while it is not. */
-export function usePhoneStillHere(draft: IntakeDraft): PhoneStillHere | null {
+/**
+ * What the store knows of the phone being taken in, by its IMEI: that it is in the store already,
+ * or the last time it was here. A claim is of an earlier servisan as it is, so only the first.
+ */
+export function useKnownPhone(draft: IntakeDraft): KnownPhone | null {
   const typed = draft.claimOf?.imei || draft.device.imei;
   const imei = imeiInvalid(typed) ? null : normalizeImei(typed);
   const { ticketId } = draft;
   const read = useRepairQuery(
     async (rt) =>
       imei === null
-        ? null
-        : stillHere(
-            (await rt.query('searchTickets', { text: imei, limit: VISITS_MAX })).rows,
+        ? []
+        : samePhone(
+            (await rt.query('searchTickets', { text: imei, limit: PHONE_VISITS_MAX })).rows,
             imei,
             ticketId,
           ),
-    `phoneStillHere:${imei ?? ''}:${ticketId ?? ''}`,
+    `knownPhone:${imei ?? ''}:${ticketId ?? ''}`,
   );
-  if (imei === null || read.status !== 'ready' || read.data === null) return null;
+  if (imei === null || read.status !== 'ready') return null;
+  return knownPhone(read.data, imei, ticketId, draft.claimOf !== null);
+}
+
+export function knownPhone(
+  found: readonly TicketSummaryRow[],
+  imei: string,
+  ticketId: string | undefined,
+  claim: boolean,
+): KnownPhone | null {
+  const here = stillHere(found, imei, ticketId);
+  if (here !== null)
+    return {
+      ticketId: here.id,
+      tone: 'warning',
+      message: tn('repair.device.stillHere', { number: here.ticketNumber }),
+    };
+  const [last] = samePhone(found, imei, ticketId);
+  if (last === undefined || claim) return null;
   return {
-    ticketId: read.data.id,
-    message: tn('repair.device.stillHere', { number: read.data.ticketNumber }),
+    ticketId: last.id,
+    tone: 'info',
+    message: tn('repair.device.beenHere', {
+      last: joinFactsWhole([formatDay(last.createdAt), keepCodeWhole(last.ticketNumber)]),
+    }),
   };
 }
 

@@ -42,6 +42,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { ComingBookings } from '../../repair/screens/ComingBookings.js';
+import { REPAIR_PERMISSION } from '../../repair/constants.js';
+import { useCustomerNote } from '../../repair/customer-note-form.js';
+import { CustomerNoteFact, CustomerNoteStep } from '../../repair/screens/CustomerNote.js';
 import { PastRepairs } from '../../repair/screens/PastRepairs.js';
 import {
   useDoneNote,
@@ -182,6 +185,7 @@ type Shown =
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
+  | { readonly kind: 'note'; readonly id: string }
   /** `find`: what the search opens on, a number typed that another record already has. */
   | { readonly kind: 'join'; readonly id: string; readonly find?: string }
   | { readonly kind: 'ktp'; readonly id: string }
@@ -215,6 +219,7 @@ export function CustomersSurface({
   testID = 'sales.customers',
 }: CustomersSurfaceProps): React.JSX.Element {
   const [shown, setShown] = useState<Shown>({ kind: 'list' });
+  const { say } = useDoneNote();
   // How the list was left, still there back from a customer.
   const [which, setWhich] = useState<CustomersShown>('all');
   const [text, setText] = useState('');
@@ -299,6 +304,7 @@ export function CustomersSurface({
           onCategory={() => setShown({ kind: 'category', id: shown.id })}
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
           onEdit={() => setShown({ kind: 'edit', id: shown.id })}
+          onNote={() => setShown({ kind: 'note', id: shown.id })}
           onJoin={() => setShown({ kind: 'join', id: shown.id })}
           onKtp={(kind) => setShown({ kind, id: shown.id })}
           onPay={() => setShown({ kind: 'pay', id: shown.id })}
@@ -389,6 +395,19 @@ export function CustomersSurface({
           onJoin={(find) => setShown({ kind: 'join', id: shown.id, find })}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.edit`}
+        />
+      );
+    case 'note':
+      return (
+        <CustomerNoteStep
+          chrome={chrome}
+          customerId={shown.id}
+          onSaved={() => {
+            say(tn('repair.customerNote.saved'));
+            setShown({ kind: 'customer', id: shown.id });
+          }}
+          onBack={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.note`}
         />
       );
     case 'join':
@@ -796,6 +815,7 @@ function CustomerPage({
   onCategory,
   onBon,
   onEdit,
+  onNote,
   onJoin,
   onKtp,
   onPay,
@@ -818,6 +838,7 @@ function CustomerPage({
   readonly onCategory: () => void;
   readonly onBon: () => void;
   readonly onEdit: () => void;
+  readonly onNote: () => void;
   readonly onJoin: () => void;
   readonly onKtp: (step: 'ktp' | 'ktpView') => void;
   readonly onPay: () => void;
@@ -945,6 +966,7 @@ function CustomerPage({
               onCategory={onCategory}
               onBon={onBon}
               onEdit={canEdit ? onEdit : undefined}
+              onNote={onNote}
               onJoin={joining.canJoin ? onJoin : undefined}
               onSeparate={setParting}
               onKtp={onKtp}
@@ -978,6 +1000,7 @@ function CustomerBody({
   onCategory,
   onBon,
   onEdit,
+  onNote,
   onJoin,
   onSeparate,
   onKtp,
@@ -1004,6 +1027,7 @@ function CustomerBody({
   readonly onBon: () => void;
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
+  readonly onNote: () => void;
   /** Absent for someone who may not join records of the same customer. */
   readonly onJoin?: (() => void) | undefined;
   readonly onSeparate: (record: JoinedRecord) => void;
@@ -1052,6 +1076,16 @@ function CustomerBody({
       testID={`${testID}.deposit.take`}
     />
   );
+  const noted = useCustomerNote(row.id);
+  const note = noted.status === 'ready' ? noted.data : null;
+  // Beside who they are once it says something; until then it waits with their other settings.
+  const noteFact = (note: string | null) => (
+    <CustomerNoteFact
+      note={note}
+      onChange={hasPermission(REPAIR_PERMISSION.intake) ? onNote : undefined}
+      testID={`${testID}.note`}
+    />
+  );
   const change = (onPress: () => void, id: string) => (
     <TextButton
       label={tsales('sales.customerList.change')}
@@ -1093,6 +1127,7 @@ function CustomerBody({
           {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
         </Text>
       </View>
+      {note === null ? null : <FactGrid>{noteFact(note)}</FactGrid>}
       {onNewServisan === undefined ? null : (
         <ButtonRow testID={`${testID}.next`}>
           <Button
@@ -1299,6 +1334,7 @@ function CustomerBody({
               testID={`${testID}.joined.${record.id}`}
             />
           ))}
+          {noted.status === 'ready' && note === null ? noteFact(null) : null}
           <Fact
             label={tsales('sales.customerList.category')}
             value={categoryLabel(categories, row.categoryId) ?? categoryNameOf(categories, row)}

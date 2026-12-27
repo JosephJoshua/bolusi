@@ -812,6 +812,7 @@ describe('at-rest column encryption — repair customer data', () => {
     const secret = {
       name: 'PLAINTEXT-CUSTOMER-Yohanis Wenda',
       phone: 'PLAINTEXT-PHONE-081244556677',
+      customerNote: 'CATATAN-PELANGGAN-RAHASIA',
       corrected: 'PLAINTEXT-CORRECTED-Yohanes Wenda',
       passcode: 'PLAINTEXT-PASSCODE-pola Z 2580',
       note: 'PLAINTEXT-NOTE-tunggu LCD dari Jayapura',
@@ -872,6 +873,9 @@ describe('at-rest column encryption — repair customer data', () => {
     await apply('repair.customer_details_corrected', 'repair_customer', customerId, 2, {
       name: secret.corrected,
       phone: secret.phone,
+    });
+    await apply('repair.customer_noted', 'repair_customer', customerId, 9, {
+      note: secret.customerNote,
     });
     await apply('repair.ticket_opened', 'repair_ticket', ticketId, 3, {
       ticketNumber: 'K7Q-0001',

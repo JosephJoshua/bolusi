@@ -87,6 +87,7 @@ export const REPAIR_OP = {
   /** An owner or Manajer joins a customer recorded twice into the record they keep. */
   customerJoined: 'repair.customer_joined',
   customerSeparated: 'repair.customer_separated',
+  customerNoted: 'repair.customer_noted',
   ticketOpened: 'repair.ticket_opened',
   ticketRepairTypesChanged: 'repair.ticket_repair_types_changed',
   ticketClaimed: 'repair.ticket_claimed',
@@ -195,6 +196,14 @@ export const REPAIR_OP = {
   storeSkillsChanged: 'repair.store_skills_changed',
   /** The customer waits in the store for the phone, or no longer does: such work goes first. */
   customerWaitingSet: 'repair.customer_waiting_set',
+  /** The day the customer was promised the phone was moved. */
+  readyByChanged: 'repair.ready_by_changed',
+  /** A note for whoever works on the phone or meets its customer next. */
+  noteAdded: 'repair.note_added',
+  /** The customer was rung, and whether they answered. */
+  customerCalled: 'repair.customer_called',
+  /** Another number to reach the customer on while their phone is in the store. */
+  otherPhoneSet: 'repair.other_phone_set',
   /** The store's automatic WhatsApp turned on or off, and what it may cost a month. */
   storeMessagesChanged: 'repair.store_messages_changed',
   /** The customer agreed to automatic WhatsApp messages about this servisan, or no longer does. */
@@ -507,6 +516,11 @@ export const UNREPAIRABLE_REASONS = zUnrepairableReason.options;
 export type UnrepairableReason = (typeof UNREPAIRABLE_REASONS)[number];
 
 /** Conflict keys: two devices changing a ticket's outcome or location without seeing each other. */
+/** How long a note on a customer may be typed. */
+export const CUSTOMER_NOTE_TYPED_MAX = 500;
+/** What one may hold: joining records puts their notes together, and nothing said is cut off. */
+export const CUSTOMER_NOTE_MAX = 4000;
+
 export const REPAIR_CONFLICT_KEY = {
   outcome: 'repair_ticket.outcome',
   location: 'repair_ticket.location',

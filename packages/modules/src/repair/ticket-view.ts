@@ -1,10 +1,21 @@
 // A servisan's page as both the phone and the PC show it: which step an action opens, whether an
 // open step still leads somewhere, what a price line and each photo are called. The apps only draw
 // these, so the two never disagree on what a servisan offers.
-import { formatMoney } from '@bolusi/i18n';
+import {
+  formatDayTime,
+  formatMoney,
+  formatPhone,
+  joinFactsWhole,
+  keepNumbersWhole,
+} from '@bolusi/i18n';
 import type { ThumbnailRef } from '@bolusi/schemas';
 
-import { HANDOVER_PHOTO_SLOTS, RELEASE_PHOTO_SLOT, SENT_OUT_PHOTO_PREFIX } from './constants.js';
+import {
+  HANDOVER_PHOTO_SLOTS,
+  RELEASE_PHOTO_SLOT,
+  SENT_OUT_PHOTO_PREFIX,
+  REPAIR_OP,
+} from './constants.js';
 import { customerMessageKind, type CustomerMessageKind } from './customer-message.js';
 import {
   canSetRepairTypes,
@@ -26,6 +37,7 @@ import {
   type TicketAction,
   type TicketActionLayout,
   type TicketStep,
+  otherPhone,
 } from './flows.js';
 import { tn, type RepairKey } from './i18n.js';
 import { actionKey, optionLabel } from './labels.js';
@@ -87,12 +99,47 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
     case 'release':
     case 'markLost':
     case 'reopenCancelled':
+    case 'changeReadyBy':
+    case 'addNote':
+    case 'logCall':
     case 'correctDetails':
     case 'assign':
     case 'changePrice':
     case 'proposePrice':
       return { kind: 'step', step: { kind: action } };
   }
+}
+
+/** What staff wrote for each other about the servisan, newest first, and who wrote it when. */
+export function ticketNotes(
+  ticket: Pick<TicketDetailRow, 'events'>,
+): readonly { readonly id: string; readonly text: string; readonly meta: string }[] {
+  return ticket.events
+    .filter((event) => event.kind === REPAIR_OP.noteAdded)
+    .map((event) => ({
+      id: event.id,
+      text: String(event.detail['note']),
+      meta: [event.actorName, formatDayTime(event.at)].filter((part) => part !== null).join(' · '),
+    }))
+    .reverse();
+}
+
+/**
+ * The last call to the customer, so nobody rings them twice: "Hari ini 14.00 · Tidak diangkat",
+ * with the number rung when they have two.
+ */
+export function lastCall(ticket: Pick<TicketDetailRow, 'events' | 'location'>): string | null {
+  if (ticket.location !== 'in_store') return null;
+  const call = ticket.events.filter((event) => event.kind === REPAIR_OP.customerCalled).at(-1);
+  return call === undefined
+    ? null
+    : joinFactsWhole([
+        ...(otherPhone(ticket) === null
+          ? []
+          : [keepNumbersWhole(formatPhone(String(call.detail['called'])))]),
+        formatDayTime(call.at),
+        tn(call.detail['answered'] === true ? 'repair.call.answered' : 'repair.call.unanswered'),
+      ]);
 }
 
 /** The steps a repair's "Jenis servisan" is asked before, while it has none. */

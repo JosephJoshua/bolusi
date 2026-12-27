@@ -31,6 +31,7 @@ import {
   repairTicketsTable,
   repairOutsideJobsTable,
 } from './applier.js';
+import { customerNoteQuery, noteCustomerHandler, noteCustomerInput } from './customer-note.js';
 import {
   applyProposalHandler,
   applyProposalInput,
@@ -43,6 +44,12 @@ import {
   setStoreMessagesHandler,
   setStoreMessagesInput,
   setCustomerWaitingHandler,
+  addNoteHandler,
+  addNoteInput,
+  logCallHandler,
+  logCallInput,
+  changeReadyByHandler,
+  changeReadyByInput,
   setCustomerWaitingInput,
   setTechnicianSkillsHandler,
   setTechnicianSkillsInput,
@@ -410,6 +417,11 @@ export const repairModuleManifest = {
       input: joinCustomersInput,
       handler: joinCustomersHandler,
     },
+    noteCustomer: {
+      permission: REPAIR_PERMISSION.intake,
+      input: noteCustomerInput,
+      handler: noteCustomerHandler,
+    },
     separateCustomer: {
       permission: REPAIR_PERMISSION.editCustomer,
       input: separateCustomerInput,
@@ -667,6 +679,21 @@ export const repairModuleManifest = {
       input: setCustomerWaitingInput,
       handler: setCustomerWaitingHandler,
     },
+    changeReadyBy: {
+      permission: REPAIR_PERMISSION.intake,
+      input: changeReadyByInput,
+      handler: changeReadyByHandler,
+    },
+    addNote: {
+      permission: REPAIR_PERMISSION.read,
+      input: addNoteInput,
+      handler: addNoteHandler,
+    },
+    logCall: {
+      permission: REPAIR_PERMISSION.read,
+      input: logCallInput,
+      handler: logCallHandler,
+    },
     setStoreMessages: {
       permission: REPAIR_PERMISSION.setUncollectedDays,
       input: setStoreMessagesInput,
@@ -734,6 +761,7 @@ export const repairModuleManifest = {
     ticketGrades: ticketGradesQuery,
     searchCustomers: searchCustomersQuery,
     getCustomer: getCustomerQuery,
+    customerNote: customerNoteQuery,
     nextTicketCounter: nextTicketCounterQuery,
     technicianLoads: technicianLoadsQuery,
     intakeOptionSettings: intakeOptionSettingsQuery,
