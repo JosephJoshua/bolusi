@@ -655,6 +655,33 @@ test('an owner sees a return that reached the server after its days ran out, and
   await expect(page.getByTestId('attention.arrivedLates')).toHaveCount(0);
 });
 
+test('an owner sees a penawaran two devices sold offline, and marks it checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  await readKind(page, 'quoteSoldTwice', 'Penawaran terjual dua kali');
+  const row = page.locator('[data-testid^="attention.quoteSoldTwice."]').first();
+  await expect(row).toContainText('Juga terjual di');
+  await shoot(page, 'phone-quote-sold-twice');
+  await row.click();
+  await sheetUp(page, 'attention.quoteSoldTwices.open');
+  await shoot(page, 'phone-quote-sold-twice-open');
+  await page.getByTestId('attention.quoteSoldTwices.open.openRecord').click();
+  await expect(
+    page
+      .getByText(/^J-DEMO-B\d/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await readKind(page, 'quoteSoldTwice', 'Penawaran terjual dua kali');
+  await row.click();
+  await sheetUp(page, 'attention.quoteSoldTwices.open');
+  await page.getByTestId('attention.quoteSoldTwices.check').click();
+  await expect(page.getByTestId('attention.quoteSoldTwices')).toHaveCount(0);
+});
+
 test('an owner sees a servisan two devices changed at once, and opens it', async ({ page }) => {
   await open(page, 'owner');
   await readKind(page, 'twoDevices', 'Diubah bersamaan');

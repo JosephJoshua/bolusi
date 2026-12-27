@@ -76,11 +76,12 @@ import { rowTime, type DaySaleRow } from '../queries.js';
 import type { PrinterKind } from '../paper-output.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
+import { usePaymentCancelAsks } from '../payment-cancel-ask.js';
 import { useSaleCancel } from '../sale-cancel.js';
 import { useSaleExchange, type ExchangeStart } from '../sale-exchange.js';
 import { returnByLine, returnsTitle, saleAfterReturns, useSaleReturn } from '../sale-return.js';
 import { CancelSaleDialog } from './CancelSaleDialog.js';
-import { CancelStatus, ReturnStatus } from './CancelStatus.js';
+import { CancelStatus, PaymentCancelStatus, ReturnStatus } from './CancelStatus.js';
 import { ReturnSaleDialog } from './ReturnSaleDialog.js';
 import { ExchangeDialog } from './ExchangeDialog.js';
 import { ClaimDialog } from './ClaimDialog.js';
@@ -461,6 +462,7 @@ function SalePane({
 }): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer, documents);
   const cancel = useSaleCancel(saleId);
+  const paymentCancels = usePaymentCancelAsks(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
   const exchange = useSaleExchange(saleId, now());
   const claim = useWarrantyClaim(saleId, now());
@@ -653,6 +655,7 @@ function SalePane({
         <div className="flex flex-col gap-2 px-4 pb-3 empty:hidden">
           <CancelStatus cancel={cancel} testId={`${pane}.cancelStatus`} />
           <ReturnStatus sale={giveBackGoods} testId={`${pane}.returnStatus`} />
+          <PaymentCancelStatus asks={paymentCancels} testId={`${pane}.paymentCancel`} />
         </div>
       )}
       {sale === null ? null : (

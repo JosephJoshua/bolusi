@@ -102,6 +102,7 @@ import { SALES_OPERATIONS } from './operations.js';
 import {
   bonOverLimitQuery,
   arrivedLateQuery,
+  quotesSoldTwiceQuery,
   bonOverdueQuery,
   customerTermsQuery,
   handoverBonQuery,
@@ -390,6 +391,7 @@ export const salesModuleManifest = {
     priceCategories: priceCategoriesQuery,
     bonOverLimit: bonOverLimitQuery,
     arrivedLate: arrivedLateQuery,
+    quotesSoldTwice: quotesSoldTwiceQuery,
     bonOverdue: bonOverdueQuery,
     customerTerms: customerTermsQuery,
     handoverBon: handoverBonQuery,

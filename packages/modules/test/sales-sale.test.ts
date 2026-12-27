@@ -8,7 +8,9 @@ import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { initI18n } from '@bolusi/i18n';
 
-import { cashBackAfter, handCashBack } from '../src/sales/sale-cancel.js';
+import type { ApprovalRow } from '../src/approvals/queries.js';
+import type { DocumentMoney } from '../src/money/queries.js';
+import { cashBackAfter, giveBackOf, handCashBack } from '../src/sales/sale-cancel.js';
 import { priceCategoriesBasisOf, salesModule, type PriceCategoryRow } from '../src/sales/index.js';
 import { SALES_OP } from '../src/sales/constants.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
@@ -18,7 +20,7 @@ import { paidUpByQr, saleHint, saleHintKey } from '../src/sales/sale.js';
 import { CASH_ACCOUNT, SYSTEM_ACCOUNT } from '../src/money/constants.js';
 import { DEPOSIT_METHOD } from '../src/money/payment-entry.js';
 import { saleCancelStatus } from '../src/sales/sale-cancel.js';
-import { discountStatus } from '../src/sales/sale-discount.js';
+import { discountRequest, discountStatus } from '../src/sales/sale-discount.js';
 import type { SaleRow } from '../src/sales/queries.js';
 import { openRepairHarness, refuseOwnOp, type RepairHarness } from './support/repair-harness.js';
 
@@ -1372,6 +1374,49 @@ describe('a discount on a sale', () => {
     expect(discountStatus(draft, 240_000, own, approved)).toBe('approved');
   });
 
+  test('a colleague on the next shift gives the discount approved for that cart', async () => {
+    const h = await harness(641);
+    await shopOnce(h);
+    const cartId = ids();
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      {
+        kind: 'sales.discount',
+        input: { saleId: cartId, total: 120_000, discount: 60_000 },
+        reason: 'Pelanggan lama',
+      },
+      h.cashierId,
+    )) as { requestId: string };
+    // Rp 60.000 is past the Manajer's own limit too: only the approval lets them give it.
+    const discount = { amount: 60_000, reason: 'Pelanggan lama' };
+    const waiting = discounted(h, h.managerId, discount, cartId);
+    await expectRefused(waiting, 'PERMISSION_DENIED', 'sales.refusal.discountOverLimit');
+    await h.approvals('approveRequest', { requestId, note: null }, h.storeOwnerId);
+    const seen = (await h.approvalsQuery('approvalRequests', { targetId: cartId }, h.managerId))
+      .rows as ApprovalRow[];
+    expect(discountRequest(seen, 60_000, 120_000)).toMatchObject({ status: 'approved' });
+    await expectRefused(
+      discounted(h, h.managerId, { ...discount, amount: 60_001 }, cartId),
+      'PERMISSION_DENIED',
+      'sales.refusal.discountOverLimit',
+    );
+    expect(await discounted(h, h.managerId, discount, cartId)).toMatchObject({ total: 60_000 });
+  });
+
+  test('the cart goes by the approved request that covers it, else the newest', () => {
+    const asked = (status: ApprovalRow['status'], discount: number, total = 120_000) => ({
+      kind: 'sales.discount',
+      status,
+      input: { discount, total },
+    });
+    const refused = asked('rejected', 60_000);
+    const approved = asked('approved', 20_000);
+    expect(discountRequest([refused, approved], 20_000, 120_000)).toBe(approved);
+    expect(discountRequest([refused, approved], 30_000, 120_000)).toBe(refused);
+    expect(discountRequest([refused, approved], 20_000, 100_000)).toBe(refused);
+    expect(discountRequest([{ ...approved, kind: 'sales.cancel' }], 20_000, null)).toBeNull();
+  });
+
   test('the server checks a discount op again: the total must be the lines less it', async () => {
     const h = await harness(64);
     await discounted(h, h.managerId, { amount: 20_000, reason: 'Pelanggan tetap' });
@@ -1483,6 +1528,55 @@ describe('a sale on bon', () => {
     await expectRefused(h.salesQuery('bonOverLimit', {}, h.cashierId), 'PERMISSION_DENIED');
   });
 
+  test('a transfer recorded on a bon later never comes back as cash', async () => {
+    const h = await harness(991);
+    const { reseller, softcase } = await shop(h);
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BRI toko' },
+      h.storeOwnerId,
+    )) as { accountId: string };
+    const transfer = `account:${accountId}`;
+    const customerId = await customerAt(h, reseller);
+    const sale = await onBon(h, {
+      customerId,
+      lines: [{ itemId: softcase, qty: 2 }],
+      payments: [{ account: 'cash', amount: 30_000 }],
+      bon: 20_000,
+    });
+    const document = { kind: 'sales.sale', id: sale.saleId, label: 'J-1' };
+    h.advance(60_000);
+    await h.money(
+      'receivePayments',
+      { document, payments: [{ account: transfer, amount: 20_000 }] },
+      h.cashierId,
+    );
+    await h.sales(
+      'returnSale',
+      {
+        saleId: sale.saleId,
+        reason: 'Salah ukuran',
+        lines: [{ itemId: softcase, qty: 1, damaged: false }],
+      },
+      h.storeOwnerId,
+    );
+    const money = (
+      await h.moneyQuery('documentMoney', { kind: document.kind, id: document.id }, h.ownerId)
+    ).rows[0] as DocumentMoney;
+    const drawers = new Set(['cash']);
+    // The cash covered the piece kept, but for what was over it when it was paid.
+    expect(giveBackOf(money, drawers, drawers)).toEqual({
+      cash: [{ account: 'cash', amount: 5_000 }],
+      cashTotal: 5_000,
+      other: 20_000,
+    });
+    await expectRefused(
+      h.money('refund', { document, account: 'cash', amount: 5_001, reason: 'Balik' }, h.cashierId),
+      'PERMISSION_DENIED',
+      'money.refusal.refundAboveCredit',
+    );
+  });
+
   test('bon past its category days is overdue for owners and Manajer, never refused', async () => {
     const h = await harness(76);
     const { reseller, softcase } = await shop(h);
@@ -1530,6 +1624,22 @@ describe('a sale on bon', () => {
       h.ownerId,
     );
     expect(await terms(soldAt + 8 * day)).toMatchObject({ bonDays: 7, bonOverdue: 60_000 });
+    // Moved to another category, the bon already taken keeps its date; so does its nota.
+    const dueBefore = storeDayBounds(soldAt).end + 7 * day - 1;
+    await h.sales('setCustomerCategory', { customerId, categoryId: null }, h.ownerId);
+    expect(await terms(soldAt + 8 * day)).toMatchObject({
+      bonDays: 30,
+      bonOverdue: 60_000,
+      bonDueAt: dueBefore,
+    });
+    expect(
+      (await h.salesQuery('customerBons', { customerId }, h.cashierId)).rows.filter(
+        (row) => (row as { documentId: string }).documentId === sale.saleId,
+      ),
+    ).toEqual([{ documentKind: 'sales.sale', documentId: sale.saleId, dueOn: dueBefore }]);
+    expect(
+      (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0],
+    ).toMatchObject({ bonDays: 7 });
     // Paid off, nothing is overdue.
     await h.money(
       'receivePayments',
@@ -1858,6 +1968,71 @@ describe('Retur barang', () => {
       expected: number;
     };
     expect(drawer.expected).toBe(35_000);
+  });
+
+  test('a sale paid in cash and by transfer gives back its cash first, never more than came in', async () => {
+    const h = await harness(981);
+    const { softcase } = await shop(h);
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BRI toko' },
+      h.storeOwnerId,
+    )) as { accountId: string };
+    const transfer = `account:${accountId}`;
+    // Whichever was typed first: the cash is what goes back at the counter.
+    for (const payments of [
+      [
+        { account: 'cash', amount: 40_000 },
+        { account: transfer, amount: 30_000 },
+      ],
+      [
+        { account: transfer, amount: 30_000 },
+        { account: 'cash', amount: 40_000 },
+      ],
+    ]) {
+      const sale = await sell(h, { lines: [{ itemId: softcase, qty: 2 }], payments });
+      const { saleId } = sale;
+      const plan = async (drawer: string | null) =>
+        giveBackOf(
+          (await h.moneyQuery('documentMoney', { kind: 'sales.sale', id: saleId }, h.ownerId))
+            .rows[0] as DocumentMoney,
+          new Set(['cash']),
+          new Set(['cash']),
+          drawer,
+        );
+      const refund = (account: string, amount: number) =>
+        h.money(
+          'refund',
+          {
+            document: { kind: 'sales.sale', id: saleId, label: sale.saleNumber },
+            account,
+            amount,
+            reason: 'Barang kembali',
+          },
+          h.cashierId,
+        );
+      const one = [{ itemId: softcase, qty: 1, damaged: false }];
+      await giveBack(h, saleId, one, h.storeOwnerId);
+      const cashOnly = { cash: [{ account: 'cash', amount: 35_000 }], cashTotal: 35_000, other: 0 };
+      expect(await plan('cash')).toEqual(cashOnly);
+      expect(await plan(null)).toEqual(cashOnly);
+      await refund('cash', 35_000);
+      // The rest of the cash, then what came by transfer.
+      await giveBack(h, saleId, one, h.storeOwnerId);
+      expect(await plan(null)).toEqual({
+        cash: [{ account: 'cash', amount: 5_000 }],
+        cashTotal: 5_000,
+        other: 30_000,
+      });
+      await expectRefused(
+        refund('cash', 5_001),
+        'PERMISSION_DENIED',
+        'money.refusal.refundAboveCredit',
+      );
+      await refund('cash', 5_000);
+      await refund(transfer, 30_000);
+      expect(await balanceOf(h, saleId)).toBe(0);
+    }
   });
 
   test('the drawer opens for cash that leaves it: not for another drawer, a deposit, or a refund that failed', async () => {

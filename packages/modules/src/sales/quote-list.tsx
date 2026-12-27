@@ -377,9 +377,17 @@ export function quoteCartLine(quote: {
   readonly holds: boolean;
   /** An item the cart has more of than quoted: the rest is at the list price now. */
   readonly over: { readonly name: string; readonly qty: number } | null;
+  /** Let go for the usual prices: the sale closes the quote all the same. */
+  readonly usual: boolean;
 }): { readonly message: string; readonly variant: 'info' | 'warning' } | null {
   const detail = quote.detail;
   if (detail === null) return null;
+  if (quote.usual) {
+    return {
+      message: tsales('sales.quote.usual', { number: keepCodeWhole(detail.quoteNumber) }),
+      variant: 'info',
+    };
+  }
   if (quote.holds && quote.over !== null) {
     return {
       message: tsales('sales.quote.overQuoted', { name: quote.over.name, count: quote.over.qty }),
