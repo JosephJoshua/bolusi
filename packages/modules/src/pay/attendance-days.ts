@@ -70,7 +70,7 @@ function lateOf(firstIn: ClockRow | null, rules: Rules): number {
   // Whoever comes in on a day the store is closed, or on their day off, helps out and is not late.
   const day = storeDayOf(firstIn.at);
   if (wasClosed(rules.hours, day) || isDayOff(rules.schedules, firstIn.userId, day)) return 0;
-  const start = startFor(rules.starts, rules.schedules, firstIn.userId, firstIn.at);
+  const start = startFor(rules.starts, rules.schedules, rules.hours, firstIn.userId, firstIn.at);
   return start === null ? 0 : lateMinutes(firstIn.at, start);
 }
 

@@ -46,8 +46,9 @@ import {
 import { setsAttendance } from './access.js';
 import { useAskedIn } from './clock-correction.js';
 import { tpay } from './i18n.js';
-import { wasClosed } from '../repair/store-hours.js';
-import { isDayOff, startFor } from './schedule.js';
+import { NO_HOURS_SET, wasClosed, type StoreHoursRecord } from '../repair/store-hours.js';
+import { isDayOff, startFor, storeStarts, type StoreStarts } from './schedule.js';
+import { otherStartsText } from './schedule-text.js';
 import { inNight } from './shifts.js';
 import { usePayQuery, usePayRuntime, type PayPerson, type PayRuntime } from './runtime.js';
 import { PAY_PERMISSION } from './constants.js';
@@ -205,16 +206,16 @@ export function clockFarCopy(clock: ClockRow): {
 /** "Masuk 08.00 · toleransi 10 menit"; null while no start time is set. */
 export function startLine(
   setting: Pick<AttendanceSetting, 'startMinutes' | 'graceMinutes'>,
+  /** The store's own on every weekday, which the line names where one differs. */
+  starts: StoreStarts | null = null,
 ): string | null {
-  return setting.startMinutes === null
-    ? null
-    : tpay(
-        setting.graceMinutes === 0 ? 'pay.attendance.startLineNoGrace' : 'pay.attendance.startLine',
-        {
-          time: startTimeText(setting.startMinutes),
-          grace: setting.graceMinutes,
-        },
-      );
+  if (setting.startMinutes === null) return null;
+  const others = starts === null ? null : otherStartsText(starts);
+  const time = startTimeText(setting.startMinutes);
+  return tpay(
+    setting.graceMinutes === 0 ? 'pay.attendance.startLineNoGrace' : 'pay.attendance.startLine',
+    { time: others === null ? time : `${time}, ${others}`, grace: setting.graceMinutes },
+  );
 }
 
 /** A spot on Google Maps, to check it is the store; the PC opens it outside the app. */
@@ -395,7 +396,7 @@ function todayInWords(
   if (isDayOff(schedules, userId, day)) {
     return { status: tpay('pay.schedule.todayOff'), start: null };
   }
-  const own = startFor(starts, schedules, userId, at);
+  const own = startFor(starts, schedules, hours, userId, at);
   return { status: tpay('pay.clock.notYet'), start: own === null ? null : startLine(own) };
 }
 
@@ -617,6 +618,8 @@ export function useAttendance(now: () => number) {
       ),
     tallies: lateTallies(days),
     setting: read.status === 'ready' ? read.data.setting : null,
+    /** The store's opening hours, which its start time moves with. */
+    hours: read.status === 'ready' ? read.data.hours : NO_HOURS_SET,
     canSet: setsAttendance(runtime),
     /** The people leave may be recorded for: staff, without the reader themself. */
     leavePeople:
@@ -751,7 +754,11 @@ export function parseGrace(text: string): number | null {
  * (on a phone at the store). Either may be left empty: no start time, nobody is late; no spot,
  * nothing is far.
  */
-export function useAttendanceForm(current: AttendanceSetting, onDone: () => void) {
+export function useAttendanceForm(
+  current: AttendanceSetting,
+  hours: StoreHoursRecord,
+  onDone: () => void,
+) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const initialStart = current.startMinutes === null ? '' : startTimeText(current.startMinutes);
@@ -777,6 +784,7 @@ export function useAttendanceForm(current: AttendanceSetting, onDone: () => void
           : parsedSpot !== null && !inIndonesia(parsedSpot)
             ? 'pay.attendanceSet.spotAbroad'
             : null;
+  const others = startMinutes === null ? null : otherStartsText(storeStarts(startMinutes, hours));
   const location = runtime.location;
   const useHere =
     location === undefined
@@ -809,6 +817,8 @@ export function useAttendanceForm(current: AttendanceSetting, onDone: () => void
     runner,
     start,
     setStart,
+    /** Which weekdays start at another time, as the store opens then; null when none does. */
+    startNote: others === null ? null : tpay('pay.attendanceSet.startOthers', { days: others }),
     grace,
     setGrace,
     spot,

@@ -75,6 +75,8 @@ import {
   type AttendanceRow,
   type DayCheck,
 } from '../attendance-view.js';
+import { storeStarts } from '../schedule.js';
+import type { StoreHoursRecord } from '../../repair/store-hours.js';
 import { FAR_METERS, type LeaveKind } from '../attendance.js';
 import type { AttendanceSetting, ClockRow, LeaveRow } from '../attendance-queries.js';
 import {
@@ -329,7 +331,8 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   const testId = 'pay.attendance.desk';
   const recordsLeave = attendance.canRecordLeave && attendance.leavePeople.length > 0;
   const columns = useMemo(() => attendanceColumns(), []);
-  const start = setting === null ? null : startLine(setting);
+  const starts = storeStarts(setting?.startMinutes ?? null, attendance.hours);
+  const start = setting === null ? null : startLine(setting, starts);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <PageHeader
@@ -554,13 +557,17 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
       {schedulesOpen && setting !== null ? (
         <SchedulesDialog
           people={attendance.leavePeople}
-          storeStart={setting.startMinutes}
+          storeStarts={starts}
           onClose={() => setSchedulesOpen(false)}
           onDone={setNotice}
         />
       ) : null}
       {setOpen && setting !== null ? (
-        <AttendanceSettingDialog current={setting} onClose={() => setSetOpen(false)} />
+        <AttendanceSettingDialog
+          current={setting}
+          hours={attendance.hours}
+          onClose={() => setSetOpen(false)}
+        />
       ) : null}
     </div>
   );
@@ -1120,12 +1127,14 @@ function LeaveDialog({
 /** The store's start time and spot; on the PC the spot is pasted from a map. */
 function AttendanceSettingDialog({
   current,
+  hours,
   onClose,
 }: {
   readonly current: AttendanceSetting;
+  readonly hours: StoreHoursRecord;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const form = useAttendanceForm(current, onClose);
+  const form = useAttendanceForm(current, hours, onClose);
   const testId = 'pay.attendance.desk.setting';
   return (
     <TaskDialog
@@ -1167,6 +1176,11 @@ function AttendanceSettingDialog({
           className="w-48"
           data-testid={`${testId}.grace`}
         />
+        {form.startNote === null ? null : (
+          <p className="basis-full text-small text-text-muted" data-testid={`${testId}.others`}>
+            {form.startNote}
+          </p>
+        )}
       </div>
       <TextField
         label={tpay('pay.attendanceSet.spot')}

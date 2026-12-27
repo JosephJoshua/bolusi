@@ -105,6 +105,8 @@ import {
 import { tpay } from '../i18n.js';
 import { usePayRuntime, type PayPerson } from '../runtime.js';
 import type { PersonSchedule } from '../schedule-form.js';
+import { storeStarts, type StoreStarts } from '../schedule.js';
+import type { StoreHoursRecord } from '../../repair/store-hours.js';
 import { monthText } from '../statement-view.js';
 import { ta } from '../../approvals/i18n.js';
 import { CorrectionStep, ScheduleStep, SchedulesStep } from './AttendanceSteps.js';
@@ -331,7 +333,11 @@ function TodayRow({
 
 type AttendanceView =
   | { readonly kind: 'list' }
-  | { readonly kind: 'setting'; readonly current: AttendanceSetting }
+  | {
+      readonly kind: 'setting';
+      readonly current: AttendanceSetting;
+      readonly hours: StoreHoursRecord;
+    }
   | {
       readonly kind: 'correct';
       readonly start: CorrectionStart;
@@ -340,7 +346,7 @@ type AttendanceView =
   | {
       readonly kind: 'schedules';
       readonly people: readonly PayPerson[];
-      readonly storeStart: number | null;
+      readonly storeStarts: StoreStarts;
       /** The person whose week is open; null on the list. */
       readonly picked: PersonSchedule | null;
     }
@@ -428,7 +434,7 @@ export function AttendanceSurface({
         <ScheduleStep
           chrome={chrome}
           picked={picked}
-          storeStart={view.storeStart}
+          storeStarts={view.storeStarts}
           onCancel={toPeople}
           onDone={(notice) => {
             setNotice(notice);
@@ -443,6 +449,7 @@ export function AttendanceSurface({
         <AttendanceSettingStep
           chrome={chrome}
           current={view.current}
+          hours={view.hours}
           onCancel={toList}
           onDone={() => {
             setNotice(tpay('pay.attendanceSet.done'));
@@ -465,10 +472,10 @@ export function AttendanceSurface({
           now={now}
           notice={notice}
           onClearNotice={() => setNotice(null)}
-          onSet={(current) => {
+          onSet={(current, hours) => {
             setNotice(null);
             onRegisterBack?.(toList);
-            setView({ kind: 'setting', current });
+            setView({ kind: 'setting', current, hours });
           }}
           onLeave={(start, people) => {
             setNotice(null);
@@ -480,10 +487,10 @@ export function AttendanceSurface({
             onRegisterBack?.(toList);
             setView({ kind: 'correct', start, people });
           }}
-          onSchedules={(people, storeStart) => {
+          onSchedules={(people, storeStarts) => {
             setNotice(null);
             onRegisterBack?.(toList);
-            setView({ kind: 'schedules', people, storeStart, picked: null });
+            setView({ kind: 'schedules', people, storeStarts, picked: null });
           }}
           onNotice={setNotice}
         />
@@ -511,13 +518,13 @@ function AttendanceList({
   readonly now: () => number;
   readonly notice: string | null;
   readonly onClearNotice: () => void;
-  readonly onSet: (current: AttendanceSetting) => void;
+  readonly onSet: (current: AttendanceSetting, hours: StoreHoursRecord) => void;
   readonly onLeave: (
     start: LeaveStartWith,
     people: readonly { readonly id: string; readonly name: string }[],
   ) => void;
   readonly onCorrect: (start: CorrectionStart, people: readonly PayPerson[]) => void;
-  readonly onSchedules: (people: readonly PayPerson[], storeStart: number | null) => void;
+  readonly onSchedules: (people: readonly PayPerson[], storeStarts: StoreStarts) => void;
   readonly onNotice: (notice: string) => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
@@ -536,7 +543,8 @@ function AttendanceList({
     setOpened(null);
     onNotice(tpay('pay.correction.removed'));
   });
-  const start = setting === null ? null : startLine(setting);
+  const starts = storeStarts(setting?.startMinutes ?? null, attendance.hours);
+  const start = setting === null ? null : startLine(setting, starts);
   /** Whoever keeps Absensi, on a colleague's day. */
   const keeps = (userId: string): boolean =>
     attendance.canRecordLeave && attendance.leavePeople.some((one) => one.id === userId);
@@ -670,7 +678,7 @@ function AttendanceList({
             <View style={styles.startAction}>
               <TextButton
                 label={tpay(start === null ? 'pay.attendance.setup' : 'pay.attendanceSet.edit')}
-                onPress={() => onSet(setting)}
+                onPress={() => onSet(setting, attendance.hours)}
                 testID={`${testID}.set`}
               />
             </View>
@@ -682,7 +690,7 @@ function AttendanceList({
           <ListRow
             primaryText={tpay('pay.schedule.title')}
             showChevron
-            onPress={() => onSchedules(attendance.leavePeople, setting.startMinutes)}
+            onPress={() => onSchedules(attendance.leavePeople, starts)}
             testID={`${testID}.schedules`}
           />
           <ListRow
@@ -1212,6 +1220,7 @@ function LeaveStep({
 function AttendanceSettingStep({
   chrome,
   current,
+  hours,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -1219,12 +1228,13 @@ function AttendanceSettingStep({
 }: {
   readonly chrome: ScreenChrome;
   readonly current: AttendanceSetting;
+  readonly hours: StoreHoursRecord;
   readonly onDone: () => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const form = useAttendanceForm(current, onDone);
+  const form = useAttendanceForm(current, hours, onDone);
   const discard = useDiscardConfirm({
     dirty: form.dirty,
     copy: {
@@ -1261,6 +1271,11 @@ function AttendanceSettingStep({
         keyboardType="numbers-and-punctuation"
         testID={`${testID}.start`}
       />
+      {form.startNote === null ? null : (
+        <Text style={[styles.caption, styles.startNote]} testID={`${testID}.others`}>
+          {form.startNote}
+        </Text>
+      )}
       <View style={styles.field}>
         <TextInput
           label={tpay('pay.attendanceSet.grace')}
@@ -1376,6 +1391,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   field: { marginTop: space.md },
+  startNote: { marginTop: space.xs },
   spotField: { marginTop: space.md, gap: space.xs },
   spotRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   spotText: { flexShrink: 1, flexGrow: 1 },

@@ -53,6 +53,7 @@ import {
   STORE_WEEK,
   isDayOff,
   startFor,
+  storeStarts,
   zWorkWeek,
   type WorkDay,
   type WorkWeek,
@@ -343,7 +344,7 @@ describe('late and far', () => {
     // Newest day first: 09.25 under 09.00 with 30 minutes' grace is on time; 08.40 under 08.00 with
     // 10 is 40 minutes late (the later grace does not reach back); before any start time, nobody is.
     expect(late).toEqual([0, 40, 0]);
-    expect(startFor(read.starts, [], 'Ani', at(5, 0))).toBeNull();
+    expect(startFor(read.starts, [], NO_HOURS_SET, 'Ani', at(5, 0))).toBeNull();
   });
 });
 
@@ -444,14 +445,50 @@ describe('a week of their own', () => {
   test('their own start time comes before the store’s, with the store’s grace; a day off has none', () => {
     const starts = [{ from: 0, startMinutes: 480, graceMinutes: 5 }];
     const schedules = [{ userId: 'Ani', from: 0, week: week({ 3: 600, 4: 'off' }) }];
-    expect(startFor(starts, schedules, 'Ani', at(8, 0))).toEqual({
+    expect(startFor(starts, schedules, NO_HOURS_SET, 'Ani', at(8, 0))).toEqual({
       startMinutes: 600,
       graceMinutes: 5,
     });
-    expect(startFor(starts, schedules, 'Budi', at(8, 0))?.startMinutes).toBe(480);
-    expect(startFor(starts, schedules, 'Ani', at(8, 0) + day)).toBeNull();
+    expect(startFor(starts, schedules, NO_HOURS_SET, 'Budi', at(8, 0))?.startMinutes).toBe(480);
+    expect(startFor(starts, schedules, NO_HOURS_SET, 'Ani', at(8, 0) + day)).toBeNull();
     // Without a store start time their own still counts.
-    expect(startFor([], schedules, 'Ani', at(8, 0))?.startMinutes).toBe(600);
+    expect(startFor([], schedules, NO_HOURS_SET, 'Ani', at(8, 0))?.startMinutes).toBe(600);
+  });
+
+  test('the store’s start time moves with a day it opens later or earlier than usual', () => {
+    const starts = [{ from: 0, startMinutes: 465, graceMinutes: 10 }];
+    // Eight o'clock most days; ten on Thursdays, seven on Fridays, closed on Saturdays.
+    const opens = DEFAULT_STORE_WEEK.map((one, index) =>
+      index === 5 ? null : { ...one!, open: index === 3 ? 600 : index === 4 ? 420 : one!.open },
+    );
+    const hours = { ...NO_HOURS_SET, weeks: [{ from: at(12, 0) - 7 * day, week: opens }] };
+    const start = (days: number, schedules: Parameters<typeof startFor>[1] = []) =>
+      startFor(starts, schedules, hours, 'Ani', at(9, 0) + days * day)?.startMinutes;
+    expect([start(-1), start(0), start(1)]).toEqual([465, 585, 405]);
+    // The week before it was set, the store opened at the same time every day.
+    expect(start(-14)).toBe(465);
+    // Their own time stays as it is.
+    expect(start(0, [{ userId: 'Ani', from: 0, week: week({ 3: 540 }) }])).toBe(540);
+    expect(storeStarts(465, hours)).toEqual({
+      usual: 465,
+      days: [465, 465, 465, 585, 405, null, 465],
+    });
+    expect(storeStarts(465, NO_HOURS_SET).days).toEqual(Array.from({ length: 7 }, () => 465));
+    // Whoever came at half past eight that Thursday was early, and late the day before.
+    const late = (days: number) =>
+      attendanceDays(
+        {
+          setting: { startMinutes: 465, graceMinutes: 10, spot: null },
+          starts,
+          schedules: [],
+          hours,
+          clocks: [clock('c1', 'Ani', at(8, 30) + days * day)],
+          leaves: [],
+          firstClocks: [],
+        },
+        (id) => id,
+      )[0]!.people[0]!.late;
+    expect([late(-1), late(0)]).toEqual([45, 0]);
   });
 
   test('a later schedule never rewrites the days before it', () => {

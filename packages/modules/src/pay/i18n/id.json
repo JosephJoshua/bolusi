@@ -535,6 +535,7 @@
     "title": "Aturan absen",
     "start": "Jam masuk",
     "startPlaceholder": "Contoh: 08.00",
+    "startOthers": "Hari dengan jam buka lain ikut bergeser: {days}.",
     "spot": "Lokasi toko",
     "spotPlaceholder": "Tempel titik dari Google Maps",
     "useHere": "Gunakan lokasi perangkat ini",

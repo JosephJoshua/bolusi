@@ -535,6 +535,7 @@
     "title": "Clock-in rules",
     "start": "Start time",
     "startPlaceholder": "For example: 08:00",
+    "startOthers": "Days with other opening hours move with them: {days}.",
     "spot": "Store location",
     "spotPlaceholder": "Paste a point from Google Maps",
     "useHere": "Use this device’s location",
