@@ -210,6 +210,7 @@ import {
 } from './queries.js';
 import { listFollowUpsQuery } from './follow-ups.js';
 import type { RepairDatabase } from './schema.js';
+import { workReachedQuery } from './reached.js';
 
 export const repairModuleManifest = {
   id: REPAIR_MODULE_ID,
@@ -718,6 +719,7 @@ export const repairModuleManifest = {
 
   queries: {
     listTickets: listTicketsQuery,
+    workReached: workReachedQuery,
     countTickets: countTicketsQuery,
     ticketBrands: ticketBrandsQuery,
     searchTickets: searchTicketsQuery,
