@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useDrawerHere, type DrawerHere } from '../money/drawers.js';
 import { accountLabel, swapAsCash } from '../money/kas.js';
+import { overpaidByAccount, paidAtSale } from '../money/rules.js';
 import type { DocumentMoney, DrawerRow, PaymentAccountRow } from '../money/queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
@@ -111,18 +112,8 @@ export function saleCancelStatus(
 }
 
 /** Per account, what came in on the document less what went back. */
-export function giveBackOf(
-  money: Pick<DocumentMoney, 'balance' | 'entries'>,
-  drawers: ReadonlySet<string>,
-  usable: ReadonlySet<string>,
-  /**
-   * The drawer here, for someone who may refund: what goods brought back by a swap paid goes back
-   * as cash from it. Null for anyone else, for whom an owner gives it back.
-   */
-  drawer: string | null = null,
-): SaleGiveBack | null {
-  if (money.balance >= 0) return null;
-  let net = new Map<string, number>();
+function paidThrough(money: Pick<DocumentMoney, 'entries'>): Map<string, number> {
+  const net = new Map<string, number>();
   for (const entry of money.entries) {
     if (entry.account === null || entry.voidedAt !== null) continue;
     if (entry.account === SYSTEM_ACCOUNT.salesRevenue) continue;
@@ -130,19 +121,53 @@ export function giveBackOf(
     if (sign === 0) continue;
     net.set(entry.account, (net.get(entry.account) ?? 0) + sign * entry.amount);
   }
-  if (drawer !== null) net = swapAsCash(net, drawer);
+  return net;
+}
+
+/** Per account, what someone without the refund permission may give back through it. */
+function counterShare({
+  charged,
+  reduced,
+  entries,
+}: Pick<DocumentMoney, 'charged' | 'reduced' | 'entries'>): Map<string, number> {
+  return overpaidByAccount(
+    entries.map((entry) => ({ ...entry, voidedBy: entry.voidedAt === null ? null : '' })),
+    charged - reduced,
+    paidAtSale(entries),
+  );
+}
+
+/**
+ * What the sale owes back, by account: cash first, since staff can hand it over at the counter, then
+ * the rest in the order it was paid. Never more through one than came in through it.
+ */
+export function giveBackOf(
+  money: Pick<DocumentMoney, 'balance' | 'charged' | 'reduced' | 'entries'>,
+  drawers: ReadonlySet<string>,
+  usable: ReadonlySet<string>,
+  /**
+   * The drawer here, for someone who may refund: what goods brought back by a swap paid goes back
+   * as cash from it. Null for anyone else: an owner gives it back, and each account only what the
+   * rules let the counter give through it (money/rules.ts `overpaidByAccount`).
+   */
+  drawer: string | null = null,
+): SaleGiveBack | null {
+  if (money.balance >= 0) return null;
+  const owed = drawer === null ? counterShare(money) : swapAsCash(paidThrough(money), drawer);
+  const here = (account: string): boolean => drawers.has(account) && usable.has(account);
+  const inOrder = [
+    ...[...owed].filter(([account]) => here(account)),
+    ...[...owed].filter(([account]) => !here(account)),
+  ];
   let left = -money.balance;
   const cash: { account: string; amount: number }[] = [];
   let other = 0;
-  for (const [account, amount] of net) {
+  for (const [account, amount] of inOrder) {
     const take = Math.min(left, Math.max(0, amount));
     if (take === 0) continue;
     left -= take;
     // Cash from a drawer this person uses, or back onto the customer's deposit, is given back now.
-    if (
-      (drawers.has(account) && usable.has(account)) ||
-      account === SYSTEM_ACCOUNT.customerDeposits
-    )
+    if (here(account) || account === SYSTEM_ACCOUNT.customerDeposits)
       cash.push({ account, amount: take });
     else other += take;
   }
@@ -397,7 +422,12 @@ export function useMoneyBack(
         paid === null
           ? null
           : giveBackOf(
-              { balance, entries: paid.money.entries },
+              // As if the bill had already come down to it.
+              {
+                ...paid.money,
+                balance,
+                reduced: paid.money.reduced + paid.money.balance - balance,
+              },
               new Set(paid.drawers.map((row) => row.ref)),
               new Set(paid.drawers.filter((row) => row.usable).map((row) => row.ref)),
               here,

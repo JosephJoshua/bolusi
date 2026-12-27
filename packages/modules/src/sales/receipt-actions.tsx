@@ -72,15 +72,6 @@ export function useSaleReceipt(
     },
     `saleMoney:${saleId ?? ''}`,
   );
-  // The buyer's bon days, for when what is still owed falls due.
-  const customerId = row.status === 'ready' ? (row.data?.customerId ?? null) : null;
-  const terms = useSalesQuery(
-    async (rt) =>
-      customerId === null
-        ? null
-        : ((await rt.query('customerTerms', { customerIds: [customerId] })).rows[0] ?? null),
-    `saleTerms:${customerId ?? ''}`,
-  );
   const paper = usePaperOutput(`sale:${saleId ?? ''}`, printer, documents);
 
   const read = row.status === 'ready' ? row.data : null;
@@ -101,7 +92,7 @@ export function useSaleReceipt(
           read,
           payments,
           paid?.balance ?? 0,
-          terms.status === 'ready' ? (terms.data?.bonDays ?? null) : null,
+          read.customerId === null ? null : read.bonDays,
         );
   const refunds = (paid?.entries ?? [])
     .filter((entry) => entry.kind === 'refund_paid' && entry.voidedAt === null)
@@ -135,10 +126,7 @@ export function useSaleReceipt(
           left: owing?.left ?? 0,
         };
   const sale: ReceiptSale | null =
-    read === null ||
-    paid === null ||
-    owing === null ||
-    (read.bon + owing.unpaid > 0 && terms.status === 'loading')
+    read === null || paid === null || owing === null
       ? null
       : {
           saleNumber: read.saleNumber,
@@ -160,12 +148,7 @@ export function useSaleReceipt(
           toGiveBack: owing.toGiveBack,
         };
   const invoiceSale: InvoiceSale | null =
-    read === null ||
-    read.customerName === null ||
-    sale === null ||
-    owing === null ||
-    terms.status !== 'ready' ||
-    terms.data === null
+    read === null || read.customerName === null || sale === null || owing === null
       ? null
       : {
           saleNumber: read.saleNumber,

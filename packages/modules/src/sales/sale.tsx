@@ -306,15 +306,17 @@ export interface Sale {
   readonly resume: (key: string) => void;
   /**
    * "Penawaran": the quote the cart was made from, read; `holds` while its prices still count (not
-   * past its last day nor withdrawn). Null for a cart at the list.
+   * past its last day nor withdrawn). Null for a cart from no quote.
    */
   readonly quote: {
     readonly detail: QuoteDetail | null;
     readonly holds: boolean;
     /** An item the cart has more of than quoted, so at the list price now; null while none. */
     readonly over: { readonly name: string; readonly qty: number } | null;
-    /** Lets go of the quote: the cart is at the list again. */
-    readonly detach: () => void;
+    /** Let go for the usual prices; the sale closes it all the same. */
+    readonly usual: boolean;
+    /** Lets go of its prices: the cart is at the list again. Null once let go. */
+    readonly detach: (() => void) | null;
   } | null;
   /** "Tukar barang": the goods brought back that pay for this cart; null for an ordinary one. */
   readonly exchange: CartExchange | null;
@@ -409,6 +411,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const [cart, setCart] = useState<readonly CartLine[]>(restored?.current?.lines ?? []);
   // "Penawaran": the quote the cart was made from, whose prices it charges while it holds.
   const [quoteId, setQuoteId] = useState<string | null>(restored?.current?.quoteId ?? null);
+  // "Gunakan harga biasa": the cart is at the list, and the sale still closes the quote.
+  const [usualPrices, setUsualPrices] = useState(restored?.current?.usualPrices ?? false);
   const [exchangeKept, setExchange] = useState<ExchangeDraft | null>(
     restored?.current?.exchange ?? null,
   );
@@ -524,15 +528,18 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const openedOn =
     openedSame?.terms != null && termsHoldAt(openedSame.terms, now()) ? openedSame.terms : null;
   const lapsed = openedSame?.terms != null && openedOn === null;
-  // Past its last day, withdrawn, or sold once already, the quote lends nothing: the cart is at the
-  // list again (rules.ts `quoteHeld`).
+  // A cart another device lost says it only by the prices it was opened on.
+  const atList = usualPrices || (openedSame?.terms != null && openedSame.terms.quoteId === null);
+  // Past its last day, withdrawn, sold once already, or let go for the usual prices, the quote lends
+  // nothing: the cart is at the list again (rules.ts `quoteHeld`).
   const quoteNow =
     quote !== null &&
+    !atList &&
     quote.customerId === customer?.id &&
     (openedOn?.quoteId === quote.id || quoteHolds(quote, now())) &&
     (quote.saleId === null || quote.saleId === cartId);
-  // What a sale from the cart names, so the quote is sold with it: also past its last day, when it
-  // lends no prices any more.
+  // What a sale from the cart names, so the quote is sold with it: also past its last day, or at the
+  // usual prices, when it lends none.
   const quoteSold =
     quoteNow ||
     (quote !== null &&
@@ -541,7 +548,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       (quote.saleId === null || quote.saleId === cartId));
   // The quote is its customer's own: with another picked it lends nothing and is not shown, and it
   // is back once they are picked again.
-  const quoteShown = quoteId !== null && (quote === null || quote.customerId === customer?.id);
+  const quoteShown =
+    quoteId !== null && !usualPrices && (quote === null || quote.customerId === customer?.id);
   const lent = quoteNow ? lentByQuote(quote, cart) : null;
   const quoted: ReadonlyMap<string, number> =
     openedOn === null
@@ -690,7 +698,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   // The DP on the penawaran it is made from pays first, until the counter types the payment itself.
   const quoteDownPaid =
     quoteId !== null
-      ? quoteShown && quote !== null
+      ? quote !== null && quote.customerId === customer?.id
         ? quote.downPaid
         : 0
       : keptDownPaid !== null && keptDownPaid.customerId === customer?.id
@@ -866,6 +874,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setCart([]);
     setKeptDownPaid(null);
     setQuoteId(null);
+    setUsualPrices(false);
     setExchange(null);
   };
 
@@ -885,6 +894,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             discount: discountDraft === NO_DISCOUNT ? null : discountDraft,
             bon: bonDraft.on ? bonDraft : null,
             quoteId,
+            usualPrices,
             exchange,
             total,
             rungAt: rung.current?.at ?? null,
@@ -901,6 +911,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     discountDraft,
     bonDraft,
     quoteId,
+    usualPrices,
     exchange,
     total,
     held,
@@ -915,6 +926,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     discount: discountDraft === NO_DISCOUNT ? null : discountDraft,
     bon: bonDraft.on ? bonDraft : null,
     quoteId,
+    usualPrices,
     exchange,
     total,
     rungAt: rung.current?.at ?? null,
@@ -934,6 +946,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setDiscountDraft(entry.discount ?? NO_DISCOUNT);
     setBonDraft(entry.bon ?? NO_BON);
     setQuoteId(entry.quoteId);
+    setUsualPrices(entry.usualPrices);
     setExchange(entry.exchange);
     keys.current = 0;
     setCartKey((n) => n + 1);
@@ -1090,8 +1103,9 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   };
 
   const detachQuote = (): void => {
+    // Emptied later, the cart lets go of the quote itself, whose DP still pays first.
     if (customer !== null) setKeptDownPaid({ customerId: customer.id, left: quoteDownPaid });
-    setQuoteId(null);
+    setUsualPrices(true);
   };
 
   const startNew = (): void => {
@@ -1278,7 +1292,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       // As "Kosongkan": the next goods owe nothing to these. The buyer stays, picked before the
       // goods as often as not, and with them an exchange or a quote and the discount it promised.
       startOver(quoteNow ? quoteDiscount(quote) : NO_DISCOUNT);
-      if (!quoteShown) setQuoteId(null);
+      if (!quoteShown) {
+        setQuoteId(null);
+        setUsualPrices(false);
+      }
     }
   };
 
@@ -1291,6 +1308,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       setLines(typedLines);
       setDiscountDraft(discountDraft);
       setBonDraft(bonDraft);
+      setQuoteId(quoteId);
+      setUsualPrices(usualPrices);
       setPutBacks((n) => n + 1);
     };
   };
@@ -1401,8 +1420,16 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     hold,
     resume,
     quote: quoteShown
-      ? { detail: quote, holds: quoteNow, over: overQuoted ?? null, detach: detachQuote }
-      : null,
+      ? {
+          detail: quote,
+          holds: quoteNow,
+          over: overQuoted ?? null,
+          usual: false,
+          detach: detachQuote,
+        }
+      : usualPrices && quoteSold
+        ? { detail: quote, holds: false, over: null, usual: true, detach: null }
+        : null,
     exchange:
       exchange === null
         ? null

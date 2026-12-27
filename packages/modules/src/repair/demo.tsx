@@ -164,14 +164,19 @@ import { demoForgottenOut } from '../pay/attendance-demo.js';
 import {
   SALES_APPROVAL_KIND,
   SALES_CONFLICT_KEY,
+  SALES_SALE_ENTITY,
   OPENING_BON_DOCUMENT_KIND,
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
 } from '../sales/constants.js';
-import { bonDueAt } from '../sales/bon-due.js';
 import { customerDocument } from './search.js';
-import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
+import {
+  DEMO_LATE_RETURN_ID,
+  DEMO_QUOTE_TWICE_SALE_ID,
+  demoSalesPort,
+  type DemoCustomer,
+} from '../sales/demo.js';
 import { openingBonDocument } from '../sales/commands.js';
 import { demoOpeningSheet } from './opening-demo.js';
 import { demoStatement, demoStatementElsewhere } from '../money/demo-statement.js';
@@ -1916,16 +1921,13 @@ export function demoRepairRuntime(
   const ticketBill = (t: TicketDetailRow): TicketDetailRow['bill'] => {
     if (!permitted.has(M.read)) return null;
     const charged = ledger.documentMoney(t.id)?.entries.some((e) => e.kind === 'charge_recorded');
-    const terms = salesDemo?.handoverBon(t.customerId, t.id);
     const since = handedOverAt(t);
-    const onBon =
+    const owing =
       t.location === 'returned' &&
       amountOwed(t) > (t.downPayment ?? 0) &&
       charged &&
-      since !== null &&
-      terms !== undefined &&
-      terms.bonLimit > 0;
-    return { dueAt: onBon ? bonDueAt(since, terms.bonDays) : null };
+      since !== null;
+    return { dueAt: owing ? (salesDemo?.repairDueOn(t.customerId, since) ?? null) : null };
   };
   /** Whether a part was taken for the servisan a claim is on, or for any claim on it. */
   const claimPartTaken =
@@ -4144,6 +4146,14 @@ export function demoRepairRuntime(
         authors: [DEMO_REPAIR_ROLES.counter.userId],
         deviceSyncedAt: now - 52 * 60 * 60 * 1000,
       },
+      // A penawaran sold on two phones while the internet was down.
+      {
+        entryId: DEMO_QUOTE_TWICE_SALE_ID,
+        detectedAt: now - 11 * 24 * 60 * 60 * 1000,
+        conflictKey: SALES_CONFLICT_KEY.quoteSoldTwice,
+        entityType: SALES_SALE_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
       // Yesterday's bill of a cancelled servisan, taken while its phone was offline.
       {
         entryId: DEMO_PAID_AFTER_CANCEL_ID,
@@ -4642,7 +4652,7 @@ export function demoRepairRuntime(
         judgePayments: ledger.judgePayments,
         countedSince: (saleId, at) => ledger.countedSince(saleId, at),
         approvedDiscounts: (saleId) =>
-          approvals.approvedInputs(SALES_APPROVAL_KIND.discount, saleId).map((asked) => ({
+          approvals.approvedInputs(SALES_APPROVAL_KIND.discount, saleId, true).map((asked) => ({
             discount: Number(asked['discount']),
             total: Number(asked['total']),
           })),

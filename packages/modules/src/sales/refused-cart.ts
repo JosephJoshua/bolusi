@@ -46,6 +46,7 @@ export function refusedCart(refused: RefusedSale): CartDraft | null {
     bon: sale.bon > 0 ? { on: true, amount: sale.bon } : null,
     exchange: null,
     quoteId: sale.quoteId,
+    usualPrices: false,
     total: sale.total,
     rungAt: null,
     removed: [],

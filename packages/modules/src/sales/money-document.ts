@@ -76,6 +76,7 @@ export async function swapsOf(
 
 export const salesMoneyDocument: MoneyDocumentSource = {
   entityType: SALES_SALE_ENTITY,
+  paidAsCharged: true,
 
   async exists(db, lookup) {
     return (
