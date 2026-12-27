@@ -1049,12 +1049,16 @@ export function ChangeReadyByDialog({
 /** Catat telepon: did the customer answer, and what they said. */
 export function LogCallDialog({
   ticketId,
+  phones,
   stale,
   onDone,
   onClose,
-}: StepDialogProps): React.JSX.Element {
-  const form = useLogCall(ticketId, onDone);
-  const leave = useLeaveGuard(stale === null && (form.complete || form.note !== ''), onClose);
+}: StepDialogProps & {
+  /** The customer's numbers, one or two. */
+  readonly phones: readonly string[];
+}): React.JSX.Element {
+  const form = useLogCall(ticketId, phones, onDone);
+  const leave = useLeaveGuard(stale === null && form.dirty, onClose);
   return (
     <>
       <StepDialog
@@ -1078,14 +1082,25 @@ export function LogCallDialog({
           </>
         }
       >
-        <ChoiceList
-          label={tn('repair.call.title')}
-          options={form.options}
-          value={form.answered}
-          onChange={form.setAnswered}
-          testId="repair.desk.logCall.answered"
-          testIdPerOption
-        />
+        <div className="flex flex-col gap-4">
+          {phones.length > 1 ? (
+            <ChoiceList
+              label={tn('repair.call.phone')}
+              options={form.phones}
+              value={form.phone}
+              onChange={form.setPhone}
+              testId="repair.desk.logCall.phone"
+              testIdPerOption
+            />
+          ) : null}
+          <Segmented
+            label={tn('repair.call.title')}
+            options={form.options}
+            value={form.answered}
+            onChange={form.setAnswered}
+            testId="repair.desk.logCall.answered"
+          />
+        </div>
         <TextArea
           className="mt-4"
           label={tn('repair.call.note')}

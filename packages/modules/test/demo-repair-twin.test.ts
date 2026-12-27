@@ -189,7 +189,10 @@ const types = does('setRepairTypes', 'counter', () => ({
 const waits = does('setCustomerWaiting', 'counter', () => ({ waiting: true }));
 const moveReady = does('changeReadyBy', 'counter', () => ({ estimatedReadyAt: null }));
 const note = does('addNote', 'technician', () => ({ note: 'Baut hilang' }));
-const call = does('logCall', 'technician', () => ({ answered: false }));
+const call = does('logCall', 'technician', () => ({
+  phone: '081244556677',
+  answered: false,
+}));
 const other = does('correctTicketDetails', 'counter', () => ({ otherPhone: '+62 812 3333 4444' }));
 const downPayment = does('recordDownPayment', 'counter', () => ({ amount: 100_000 }));
 const correctDownPayment = does('correctDownPayment', 'owner', () => ({

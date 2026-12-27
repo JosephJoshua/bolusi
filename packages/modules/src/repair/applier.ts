@@ -2514,8 +2514,12 @@ export const noteAddedApplier: ProjectionApplier<RepairDatabase> = async (db, op
 
 /** A call to the customer: history alone, which the page reads the last one from (`lastCall`). */
 export const customerCalledApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
-  const { answered, note } = payloadOf<{ answered: boolean; note: string }>(op);
-  await recordEvent(db, op, { answered, note });
+  const { phone, answered, note } = payloadOf<{
+    phone: string;
+    answered: boolean;
+    note: string;
+  }>(op);
+  await recordEvent(db, op, { called: phone, answered, note });
 };
 
 /** The customer's other number: history alone, the latest being theirs now (`otherPhone`). */

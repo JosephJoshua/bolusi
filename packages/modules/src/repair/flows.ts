@@ -1239,6 +1239,7 @@ export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: strin
       name: ticket.customerName,
       phone: ticket.customerPhone,
     },
+    otherPhone: otherPhone(ticket),
     device: {
       brand: ticket.deviceBrand,
       model: ticket.deviceModel,
@@ -1276,7 +1277,7 @@ function recordedLock(
 export function nextPhoneIntakeDraft(
   ticket: Pick<
     TicketDetailRow,
-    'customerId' | 'customerName' | 'customerPhone' | 'messagesAgreed' | 'forStore'
+    'customerId' | 'customerName' | 'customerPhone' | 'messagesAgreed' | 'forStore' | 'events'
   >,
 ): IntakeDraft | null {
   if (ticket.forStore !== null) return null;
@@ -1289,6 +1290,7 @@ export function nextPhoneIntakeDraft(
       name: ticket.customerName,
       phone: ticket.customerPhone,
     },
+    otherPhone: otherPhone(ticket),
     // Answered a moment ago by the same person.
     messagesAgreed: ticket.messagesAgreed,
   };
@@ -1877,11 +1879,16 @@ export function staleStep(
   return { kind: 'changed' };
 }
 
-/** The customer's other number, to reach them on while their phone is in the store; else null. */
+/** The customer's other number, kept since their own phone stays in the store; null without one. */
 export function otherPhone(ticket: Pick<TicketDetailRow, 'events'>): string | null {
   const set = ticket.events.filter((event) => event.kind === REPAIR_OP.otherPhoneSet).at(-1);
   const phone = set?.detail['otherPhone'];
   return typeof phone === 'string' ? phone : null;
+}
+
+/** Every number the customer can be rung on, their own first. */
+export function phonesOf(ticket: Pick<TicketDetailRow, 'customerPhone' | 'events'>): string[] {
+  return [ticket.customerPhone, otherPhone(ticket)].filter((phone) => phone !== null);
 }
 
 /** Who took a phone that is home, when it was not its customer; else null. */

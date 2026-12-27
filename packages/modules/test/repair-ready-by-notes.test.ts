@@ -8,9 +8,11 @@ import { initI18n } from '@bolusi/i18n';
 import { REPAIR_OP } from '../src/repair/constants.js';
 import { customerMessageUrl } from '../src/repair/customer-message.js';
 import {
+  claimIntakeDraft,
   collectedBy,
   correctionDraft,
   correctionOptions,
+  nextPhoneIntakeDraft,
   otherPhone,
   repairAbilities,
   ticketActions,
@@ -32,6 +34,8 @@ import {
 } from './support/repair-harness.js';
 
 const DAY = 86_400_000;
+const OWN = '081244556677';
+const OTHER = '081233334444';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -173,22 +177,43 @@ describe('reaching the customer', () => {
     expect(sent('')).toMatchObject({ otherPhone: null });
   });
 
+  test('the same person’s next phone and claim start with it', async () => {
+    const { h, ticketId } = await received(7310, { otherPhone: OTHER });
+    const row = await read(h, ticketId);
+    expect(nextPhoneIntakeDraft(row)?.otherPhone).toBe(OTHER);
+    expect(claimIntakeDraft(row, 'Klaim garansi').otherPhone).toBe(OTHER);
+  });
+
   test('a call says whether they answered, and the last one shows until the phone goes home', async () => {
     const { h, ticketId } = await received(7309);
     expect(lastCall(await read(h, ticketId))).toBeNull();
-    await h.run('logCall', { ticketId, answered: true, note: 'Ambil besok pagi' }, h.technicianId);
+    await h.run(
+      'logCall',
+      { ticketId, phone: OWN, answered: true, note: 'Ambil besok pagi' },
+      h.technicianId,
+    );
     h.advance(60_000);
     const called = await read(h, ticketId);
-    expect(lastCall(called)).toMatch(/^Ditelepon .* · Diangkat$/);
-    expect(entry(called, REPAIR_OP.customerCalled).detail).toBe('Diangkat\nAmbil besok pagi');
-    await h.run('logCall', { ticketId, answered: false }, h.cashierId);
-    expect(lastCall(await read(h, ticketId))).toContain('Tidak diangkat');
-    const stranger = h.run('logCall', { ticketId, answered: true }, h.zeroUserId);
+    expect(lastCall(called)).toMatch(/^\d.*·\sDiangkat$/);
+    expect(entry(called, REPAIR_OP.customerCalled).detail).toBe(
+      '0812-4455-6677 · Diangkat\nAmbil besok pagi',
+    );
+    await h.run('logCall', { ticketId, phone: OWN, answered: false }, h.cashierId);
+    expect(lastCall(await read(h, ticketId))).toMatch(/Tidak\sdiangkat$/);
+    // With two numbers, it says which one was rung.
+    await h.run('correctTicketDetails', { ticketId, otherPhone: OTHER }, h.cashierId);
+    h.advance(60_000);
+    await h.run('logCall', { ticketId, phone: OTHER, answered: false }, h.cashierId);
+    expect(lastCall(await read(h, ticketId))).toMatch(/3333\D+4444/);
+    const stranger = h.run('logCall', { ticketId, phone: OWN, answered: true }, h.zeroUserId);
     await refused(stranger, 'PERMISSION_DENIED');
     await repair(h, ticketId);
     await h.run('returnDevice', await paidHandover(h, ticketId), h.cashierId);
     expect(lastCall(await read(h, ticketId))).toBeNull();
-    await refused(h.run('logCall', { ticketId, answered: true }, h.cashierId), 'returned');
+    await refused(
+      h.run('logCall', { ticketId, phone: OWN, answered: true }, h.cashierId),
+      'returned',
+    );
   });
 });
 

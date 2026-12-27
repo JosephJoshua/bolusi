@@ -2,7 +2,7 @@
 // moved, which the customer can be told at once, a note for whoever has the phone next, and a call
 // to the customer.
 // Each app only draws the form.
-import { formatDayTime } from '@bolusi/i18n';
+import { formatDayTime, formatPhone } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner } from '../screen-kit/index.js';
@@ -82,16 +82,20 @@ export function readyByDone(moved: Pick<TicketDetailRow, 'estimatedReadyAt'>, no
     : tn('repair.done.readyByChanged', { date: bookingDayLabel(at, now) });
 }
 
-/** After ringing the customer: did they answer, and what they said, if it is worth keeping. */
-export function useLogCall(ticketId: string, onDone: () => void) {
+/**
+ * After ringing the customer: did they answer, and a note if one is worth keeping. `phones` holds
+ * the number tapped; the PC, which dials nothing, gives both and asks which.
+ */
+export function useLogCall(ticketId: string, phones: readonly string[], onDone: () => void) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [answered, setAnswered] = useState<'yes' | 'no' | ''>('');
+  const [phone, setPhone] = useState(phones.length === 1 ? phones[0]! : '');
   const [note, setNote] = useState('');
   const submit = (): void => {
-    if (answered === '') return;
+    if (answered === '' || phone === '') return;
     void runner
-      .run(() => runtime.run('logCall', { ticketId, answered: answered === 'yes', note }))
+      .run(() => runtime.run('logCall', { ticketId, phone, answered: answered === 'yes', note }))
       .then((result) => {
         if (result !== undefined) onDone();
       });
@@ -106,7 +110,11 @@ export function useLogCall(ticketId: string, onDone: () => void) {
     setAnswered,
     note,
     setNote,
-    complete: answered !== '',
+    phones: phones.map((value) => ({ value, label: formatPhone(value) })),
+    phone,
+    setPhone,
+    complete: answered !== '' && phone !== '',
+    dirty: answered !== '' || note.trim() !== '',
     submit,
   };
 }

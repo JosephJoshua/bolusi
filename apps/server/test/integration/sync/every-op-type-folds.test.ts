@@ -1763,7 +1763,11 @@ function journey(world: ChainWorld): OpSpec[] {
     { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
     onTicket('repair.ready_by_changed', { estimatedReadyAt: null }),
     onTicket('repair.note_added', { note: 'Baut kanan bawah hilang' }),
-    onTicket('repair.customer_called', { answered: false, note: 'Telepon lagi sore' }),
+    onTicket('repair.customer_called', {
+      phone: '081233334444',
+      answered: false,
+      note: 'Telepon lagi sore',
+    }),
     onTicket('repair.other_phone_set', { phone: '081233334444' }),
     // The customer waits in the store while it is worked on.
     onTicket('repair.customer_waiting_set', { waiting: true }),

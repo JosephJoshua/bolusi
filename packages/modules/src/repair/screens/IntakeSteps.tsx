@@ -249,6 +249,7 @@ export function CustomerStep({
             onChangeText={(typed) => update({ otherPhone: phoneText(typed) })}
             keyboardType="phone-pad"
             errorMessage={other.error}
+            autoFocus={draft.otherPhone === ''}
             testID={`${testID}.otherPhone`}
           />
         </RefusedField>
@@ -268,7 +269,11 @@ export function CustomerStep({
                   label={tn('repair.customer.changeShort')}
                   accessibilityLabel={tn('repair.customer.change')}
                   onPress={() =>
-                    update({ customer: { kind: 'new', name: '', phone: '' }, messagesAgreed: null })
+                    update({
+                      customer: { kind: 'new', name: '', phone: '' },
+                      otherPhone: null,
+                      messagesAgreed: null,
+                    })
                   }
                   testID={`${testID}.change`}
                 />

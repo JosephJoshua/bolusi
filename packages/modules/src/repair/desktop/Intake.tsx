@@ -767,7 +767,11 @@ export function CustomerFields({
               size="sm"
               icon={X}
               onClick={() => {
-                update({ customer: { kind: 'new', name: '', phone: '' }, messagesAgreed: null });
+                update({
+                  customer: { kind: 'new', name: '', phone: '' },
+                  otherPhone: null,
+                  messagesAgreed: null,
+                });
                 focusSoon('repair.desk.intake.name');
               }}
               data-testid="repair.desk.intake.changeCustomer"
@@ -806,8 +810,10 @@ export function CustomerFields({
           onKeyDown={intoMatches}
           data-testid="repair.desk.intake.phone"
         />
+        {otherPhone === null ? null : (
+          <div className="flex flex-col @lg:col-start-2">{otherPhone}</div>
+        )}
       </div>
-      {otherPhone}
       {offered.length > 0 ? (
         <div data-testid="repair.desk.intake.matches" onKeyDown={withinMatches}>
           {asked === null ? (

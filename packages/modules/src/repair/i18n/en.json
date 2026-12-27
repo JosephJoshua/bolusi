@@ -3437,7 +3437,9 @@
     "title": "Did they answer?",
     "answered": "Answered",
     "unanswered": "No answer",
-    "note": "What the customer said (optional)",
-    "last": "Called {at}"
+    "note": "Note (optional)",
+    "last": "Last called: {call}",
+    "lastLabel": "Last called",
+    "phone": "Number called"
   }
 }

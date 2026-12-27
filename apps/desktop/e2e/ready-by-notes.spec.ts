@@ -106,7 +106,7 @@ for (const [width, height] of [
 
     await page.getByTestId('repair.desk.ticket.more').click();
     await page.getByRole('menuitem', { name: 'Catat telepon' }).click();
-    await page.getByTestId('repair.desk.logCall.answered.no').click();
+    await page.getByTestId('repair.desk.logCall').getByText('Tidak diangkat').click();
     await check(`call-${size}`);
     await page.getByTestId('repair.desk.logCall.submit').click();
     await expect(page.getByTestId('repair.desk.ticket.lastCall')).toContainText('Tidak diangkat');
@@ -118,6 +118,17 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.correct.submit').click();
     await expect(page.getByTestId('repair.desk.ticket.otherPhone')).toBeVisible();
     await check(`called-${size}`);
+    // Two numbers now, so a call says which was rung.
+    await page.getByTestId('repair.desk.ticket.more').click();
+    await page.getByRole('menuitem', { name: 'Catat telepon' }).click();
+    const logCall = page.getByTestId('repair.desk.logCall');
+    await logCall.getByText('0813-5555-6666').click();
+    await logCall.getByText('Diangkat', { exact: true }).click();
+    await check(`call-two-${size}`);
+    await page.getByTestId('repair.desk.logCall.submit').click();
+    await expect(page.getByTestId('repair.desk.ticket.lastCall')).toContainText('5555');
+    await page.getByTestId('repair.desk.ticket.lastCall').scrollIntoViewIfNeeded();
+    await check(`last-call-${size}`);
 
     // Someone other than the customer takes a finished phone home, and the servisan names them.
     await openTicket('K7Q-0009', 'Ester Mandowen');

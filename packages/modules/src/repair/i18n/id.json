@@ -3437,7 +3437,9 @@
     "title": "Telepon diangkat?",
     "answered": "Diangkat",
     "unanswered": "Tidak diangkat",
-    "note": "Kata pelanggan (opsional)",
-    "last": "Ditelepon {at}"
+    "note": "Catatan (opsional)",
+    "last": "Terakhir ditelepon: {call}",
+    "lastLabel": "Terakhir ditelepon",
+    "phone": "Nomor yang ditelepon"
   }
 }

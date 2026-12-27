@@ -93,6 +93,7 @@ import {
   customerWaits,
   collectedBy,
   otherPhone,
+  phonesOf,
 } from '../flows.js';
 import { readyByDone } from '../ready-by-and-notes.js';
 import { flaggedMissing } from '../phone-check.js';
@@ -537,11 +538,14 @@ export function TicketPane({
     // late): those are never a button of their own that reads as the next step.
     const inventory = runtime.inventory;
     const more = [
-      ...layout.more.map((action) => ({
-        key: action,
-        label: label(action),
-        onSelect: () => perform(action, row),
-      })),
+      ...layout.more
+        // Without a number there was nobody to ring.
+        .filter((action) => action !== 'logCall' || (row !== undefined && phonesOf(row).length > 0))
+        .map((action) => ({
+          key: action,
+          label: label(action),
+          onSelect: () => perform(action, row),
+        })),
       ...(ticketMoneyActions(row, runtime.hasPermission).refund === 'correction'
         ? [
             {
@@ -711,10 +715,13 @@ export function TicketPane({
               <CopyablePhone phone={row.customerPhone} testId="repair.desk.ticket.phone" />
             )}
             {otherPhone(row) === null ? null : (
-              <CopyablePhone phone={otherPhone(row) ?? ''} testId="repair.desk.ticket.otherPhone" />
-            )}
-            {lastCall(row) === null ? null : (
-              <span data-testid="repair.desk.ticket.lastCall">{lastCall(row)}</span>
+              <span className="inline-flex items-center gap-1">
+                <CopyablePhone
+                  phone={otherPhone(row) ?? ''}
+                  testId="repair.desk.ticket.otherPhone"
+                />
+                {tn('repair.customer.otherPhone')}
+              </span>
             )}
             <span>
               {tn('repair.desk.receivedBy', {
@@ -1076,6 +1083,14 @@ export function TicketPane({
               value={awaitedPart(row)?.name ?? ''}
               wide
               testId="repair.desk.ticket.awaitedPart"
+            />
+          )}
+          {lastCall(row) === null ? null : (
+            <Fact
+              label={tn('repair.call.lastLabel')}
+              value={lastCall(row)}
+              wide
+              testId="repair.desk.ticket.lastCall"
             />
           )}
           {collectedBy(row) === null ? null : (
@@ -1685,7 +1700,13 @@ export function TicketPane({
       case 'addNote':
         return <AddNoteDialog {...common} onDone={() => finishStep('repair.done.noteAdded')} />;
       case 'logCall':
-        return <LogCallDialog {...common} onDone={() => finishStep('repair.done.callLogged')} />;
+        return (
+          <LogCallDialog
+            {...common}
+            phones={phonesOf(row)}
+            onDone={() => finishStep('repair.done.callLogged')}
+          />
+        );
       case 'changeCancelFee':
         return (
           <ChangeCancelFeeDialog

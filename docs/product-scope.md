@@ -2713,10 +2713,11 @@ stay out of the everyday screens and read simply. Intake is no longer than befor
 - **Who collected the phone.** "Diambil orang lain?" in the handover asks the name of whoever takes it
   and signs. It shows on the servisan and on the pickup slip.
 - **A second number.** "Tambah nomor lain" under the customer's number, at the intake and in "Ubah data",
-  since their own phone stays in the store. It belongs to that servisan. WhatsApp still goes to the
+  since their own phone stays in the store. It belongs to that servisan, and
+  their next phone and a claim start with it. WhatsApp still goes to the
   first number.
 - **Calls.** Tapping a number on the servisan rings it, and then asks "Telepon diangkat?" with room for
-  what the customer said; leaving it records nothing. On the PC it is "Catat telepon" under "Lainnya".
+  a note; leaving it records nothing. On the PC it is "Catat telepon" under "Lainnya".
   The last call shows under the numbers, so nobody rings twice.
 - The server is released before the apps: `repair.ready_by_changed`, `repair.note_added`,
   `repair.customer_called` and `repair.other_phone_set` are new, and `repair.device_returned` is v4.

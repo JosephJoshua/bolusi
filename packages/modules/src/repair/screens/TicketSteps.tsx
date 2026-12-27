@@ -789,17 +789,22 @@ export function ChangeReadyByStep({
 export function LogCallStep({
   chrome,
   ticketId,
+  phone,
   stale,
   onDone,
   onCancel,
   testID = 'repair.logCall',
-}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
-  const form = useLogCall(ticketId, onDone);
+}: StepProps & {
+  /** The number rung. */
+  readonly phone: string;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const form = useLogCall(ticketId, [phone], onDone);
   return (
     <FlowScreen
       chrome={chrome}
       title={tn('repair.call.title')}
-      dirty={form.complete}
+      dirty={form.dirty}
       onBack={onCancel}
       primaryLabel={t('core.action.save')}
       onPrimary={form.submit}

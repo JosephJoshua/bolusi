@@ -596,7 +596,12 @@ export function eventNote(
     lines.push(typeof readyBy === 'number' ? paperDateTime(readyBy) : tn('repair.ready.unknown'));
   const answered = detail['answered'];
   if (typeof answered === 'boolean')
-    lines.push(tn(answered ? 'repair.call.answered' : 'repair.call.unanswered'));
+    lines.push(
+      [
+        formatPhone(String(detail['called'])),
+        tn(answered ? 'repair.call.answered' : 'repair.call.unanswered'),
+      ].join(' · '),
+    );
   const other = detail['otherPhone'];
   if (other !== undefined)
     lines.push(typeof other === 'string' ? formatPhone(other) : tn('repair.history.removed'));

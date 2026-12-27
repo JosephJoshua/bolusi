@@ -7,10 +7,13 @@ import { openLink } from '../../screen-kit/screens/open-link.js';
 
 export function CallPhone({
   phone,
+  label,
   onCalled,
   testID,
 }: {
   readonly phone: string;
+  /** What the number is, when it is not the customer's own. */
+  readonly label?: string | undefined;
   /** Runs once the dialler opened. */
   readonly onCalled?: (() => void) | undefined;
   readonly testID: string;
@@ -29,6 +32,7 @@ export function CallPhone({
     >
       <Icon name="phone" size={size.iconChip} color={color.primary} />
       <Text style={styles.link}>{keepNumbersWhole(formatPhone(phone))}</Text>
+      {label === undefined ? null : <Text style={styles.label}>{label}</Text>}
     </Pressable>
   );
 }
@@ -41,5 +45,6 @@ const styles = StyleSheet.create({
     gap: space.xs,
     minHeight: touch.min,
   },
+  label: { ...type.caption, color: color.textMuted },
   link: { ...type.bodySm, fontWeight: '600', color: color.primary },
 });

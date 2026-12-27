@@ -294,7 +294,7 @@ async function perform(
         userId,
       );
     case 'logCall':
-      return harness.run('logCall', { ticketId, answered: false }, userId);
+      return harness.run('logCall', { ticketId, phone: '081244556677', answered: false }, userId);
     case 'addNote':
       return harness.run('addNote', { ticketId, note: 'Telepon sore' }, userId);
     case 'changeCancelFee': {

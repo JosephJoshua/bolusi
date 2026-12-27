@@ -1444,7 +1444,13 @@ export async function addNoteHandler(
 }
 
 export const logCallInput = z
-  .object({ ticketId: z.string().min(1), answered: z.boolean(), note: zText(2000).default('') })
+  .object({
+    ticketId: z.string().min(1),
+    /** The number rung: the customer's own, or their other one. */
+    phone: zPhone.refine((phone) => phone !== null, { message: 'which number was rung' }),
+    answered: z.boolean(),
+    note: zText(2000).default(''),
+  })
   .strict();
 
 export async function logCallHandler(
@@ -1455,6 +1461,7 @@ export async function logCallHandler(
   return {
     ops: [
       ticketOp(ctx, ticket.id, REPAIR_OP.customerCalled, {
+        phone: input.phone,
         answered: input.answered,
         note: input.note,
       }),

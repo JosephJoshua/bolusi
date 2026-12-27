@@ -642,9 +642,13 @@ export const readyByChangedPayload = z.object({ estimatedReadyAt: zMsEpoch.nulla
 /** What the next person should know about a servisan. Staff alone read it. */
 export const noteAddedPayload = z.object({ note: z.string().trim().min(1).max(MAX_TEXT) }).strict();
 
-/** A call to the customer: whether they answered, and what was said ('' when nobody wrote it). */
+/** A call to the customer: on which number, whether they answered, and a note ('' for none). */
 export const customerCalledPayload = z
-  .object({ answered: z.boolean(), note: z.string().trim().max(MAX_TEXT) })
+  .object({
+    phone: z.string().trim().min(1).max(40),
+    answered: z.boolean(),
+    note: z.string().trim().max(MAX_TEXT),
+  })
   .strict();
 
 /** A second number for the customer; null takes it away. */

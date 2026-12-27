@@ -3086,7 +3086,11 @@ export function demoRepairRuntime(
         t.id,
         REPAIR_OP.customerCalled,
         {},
-        { answered, note: String(input['note'] ?? '') },
+        {
+          called: normalizePhone(String(input['phone'])),
+          answered,
+          note: String(input['note'] ?? ''),
+        },
       );
     },
     setUncollectedDays: (input) => {
@@ -3648,14 +3652,15 @@ export function demoRepairRuntime(
         );
       }
       const other = input['otherPhone'] as string | null | undefined;
-      if (other !== undefined && other !== otherPhone(t)) {
-        const saved = setOtherPhone(t.id, other);
-        if (changes.length === 0) return saved;
-      }
-      if (changes.length === 0) throw REPAIR_REFUSALS.refuse('nothingChanged');
+      const otherChanged = other !== undefined && other !== otherPhone(t);
+      if (changes.length === 0 && !otherChanged) throw REPAIR_REFUSALS.refuse('nothingChanged');
       const phoneChanged = changes.some((c) => ['brand', 'model', 'imei'].includes(c.field));
       if (phoneChanged && (handedOver || t.claimOfTicketId !== null)) {
         throw REPAIR_REFUSALS.refuse(handedOver ? 'handedOverBefore' : 'claimSamePhone');
+      }
+      if (otherChanged) {
+        const saved = setOtherPhone(t.id, other);
+        if (changes.length === 0) return saved;
       }
       return update(
         t.id,

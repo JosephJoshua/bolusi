@@ -134,6 +134,7 @@ import {
   customerWaits,
   collectedBy,
   otherPhone,
+  phonesOf,
 } from '../flows.js';
 import { readyByDone } from '../ready-by-and-notes.js';
 import {
@@ -234,9 +235,11 @@ type Step =
   | {
       readonly kind: Exclude<
         TicketStep['kind'],
-        'proposal' | 'correctPrice' | 'handover' | 'correctDetails'
+        'proposal' | 'correctPrice' | 'handover' | 'correctDetails' | 'logCall'
       >;
     }
+  /** The number that was rung. */
+  | { readonly kind: 'logCall'; readonly phone: string }
   /** Which of several prices was typed wrong. */
   | { readonly kind: 'pickPrice' }
   /** The price as it read when its correction opened. */
@@ -617,6 +620,7 @@ export function TicketDetail({
       return (
         <LogCallStep
           {...stepProps}
+          phone={step.phone}
           onDone={() => {
             closeStep();
             setDone(tn('repair.done.callLogged'));
@@ -929,7 +933,10 @@ export function TicketDetail({
     else if (next.kind === 'handover') onHandover(ticketId);
     else if (next.kind === 'correctDetails') setStep({ kind: next.kind, ticket: row });
     else if (next.kind === 'proposal') setStep(next);
-    else setStep({ kind: next.kind });
+    else if (next.kind === 'logCall') {
+      const [phone] = phonesOf(row);
+      if (phone !== undefined) setStep({ kind: next.kind, phone });
+    } else setStep({ kind: next.kind });
   };
 
   // The next step is the bottom action, in the thumb zone like every other flow, with "Lainnya"
@@ -1347,7 +1354,8 @@ export function TicketDetail({
     const notes = ticketNotes(row);
     const other = otherPhone(row);
     const rang = lastCall(row);
-    const called = actions.includes('logCall') ? () => setStep({ kind: 'logCall' }) : undefined;
+    const called = (phone: string) =>
+      actions.includes('logCall') ? () => setStep({ kind: 'logCall', phone }) : undefined;
     const wait = waitingFact(row, can.intake);
     const messages = messagesFact(row, sendsMessages, can.intake);
     // Who told the customer their phone waits, and when: so nobody messages them twice in a day.
@@ -1470,16 +1478,21 @@ export function TicketDetail({
                 {row.customerPhone === null ? null : (
                   <CallPhone
                     phone={row.customerPhone}
-                    onCalled={called}
+                    onCalled={called(row.customerPhone)}
                     testID={`${testID}.phone`}
                   />
                 )}
                 {other === null ? null : (
-                  <CallPhone phone={other} onCalled={called} testID={`${testID}.otherPhone`} />
+                  <CallPhone
+                    phone={other}
+                    label={tn('repair.customer.otherPhone')}
+                    onCalled={called(other)}
+                    testID={`${testID}.otherPhone`}
+                  />
                 )}
                 {rang === null ? null : (
                   <Text style={repairStyles.caption} testID={`${testID}.lastCall`}>
-                    {rang}
+                    {tn('repair.call.last', { call: rang })}
                   </Text>
                 )}
                 <View style={styles.deviceBox}>
