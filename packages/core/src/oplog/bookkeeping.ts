@@ -167,19 +167,24 @@ export interface OpRejectionHandledDatabase {
 /**
  * The person whose changes the server refused says they have dealt with them, so the refusals stop
  * asking for attention. Local bookkeeping only: the refusal and its reason stay on record. Only the
- * maker's own, still-refused, not-yet-handled ops are touched; the ids are the rows they were shown,
- * so a refusal that arrived after they looked stays until they have seen it.
+ * still-refused, not-yet-handled ops of `makers` are touched (the person's own, and for an owner those
+ * of whoever left, as the caller judges); the ids are the rows they were shown, so a refusal that
+ * arrived after they looked stays until they have seen it.
  */
 export async function markRejectionsHandled(
   db: Kysely<OpRejectionHandledDatabase>,
-  input: { readonly userId: string; readonly opIds: readonly string[]; readonly at: number },
+  input: {
+    readonly makers: readonly string[];
+    readonly opIds: readonly string[];
+    readonly at: number;
+  },
 ): Promise<void> {
   if (input.opIds.length === 0) return;
   await db
     .updateTable('operations')
     .set({ rejectionHandledAt: input.at })
     .where('id', 'in', [...input.opIds])
-    .where('userId', '=', input.userId)
+    .where('userId', 'in', [...input.makers])
     .where('syncStatus', '=', 'rejected')
     .where('rejectionHandledAt', 'is', null)
     .execute();

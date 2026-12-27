@@ -275,6 +275,18 @@ for (const row of MATRIX) {
   });
 }
 
+test('an owner opens what was refused of someone who left, and only theirs', async ({ page }) => {
+  await open(page, 'sync-status', 'leaverRefused');
+  await shoot(page, 'sync-status-leaverRefused');
+  // A colleague who still works here has nothing to open.
+  await page.getByTestId('sync-colleague-refusals-u-yohanis').click();
+  await expect(page.getByTestId('sync-leaver')).toHaveCount(0);
+  await page.getByTestId('sync-colleague-refusals-u-rina').click();
+  await expect(page.getByTestId('sync-leaver-handled')).toBeVisible();
+  await page.waitForTimeout(400);
+  await shoot(page, 'sync-status-leaverOpen');
+});
+
 // ── DATA PROBE: the fake feed drives the render (not a page that renders empty regardless) ─────────
 
 test('switcher/ready renders every seeded user (data feeds the DOM)', async ({ page }) => {

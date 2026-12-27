@@ -77,7 +77,7 @@ export interface RejectedOpRow {
 }
 
 /**
- * A colleague's refused changes on this device: that there are some, never what they were. Their
+ * A colleague's refused changes on this device: that there are some, not what they were. Their
  * maker may be off or gone, and work that never reached the records must not go unnoticed. It is not
  * a `SyncProblem`: the person reading it has nothing to redo.
  */
@@ -86,6 +86,11 @@ export interface ColleagueRefusals {
   /** Null when this device no longer knows them. */
   readonly name: string | null;
   readonly count: number;
+  /**
+   * What they were, for an owner of this store once their maker has left: nobody else can check them
+   * any more. Null for every other reader and maker.
+   */
+  readonly toCheck: readonly RejectedOpRow[] | null;
 }
 
 /**

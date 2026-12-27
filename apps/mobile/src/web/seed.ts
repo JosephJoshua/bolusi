@@ -247,8 +247,8 @@ const fastClock = () =>
   });
 
 const DEMO_COLLEAGUE_REFUSALS: SyncStatusInput['colleagueRefusals'] = [
-  { userId: 'u-rina', name: 'Rina', count: 4 },
-  { userId: 'u-yohanis', name: 'Yohanis Kristianus Wanggai', count: 12 },
+  { userId: 'u-rina', name: 'Rina', count: 4, toCheck: null },
+  { userId: 'u-yohanis', name: 'Yohanis Kristianus Wanggai', count: 12, toCheck: null },
 ];
 
 /**
@@ -299,6 +299,14 @@ export const SYNC_STATUS_STATES = {
     demoSyncInput({
       rejected: DEMO_REJECTED.slice(0, 1),
       colleagueRefusals: DEMO_COLLEAGUE_REFUSALS,
+    }),
+  // To an owner, a colleague who left can be opened and marked checked.
+  leaverRefused: () =>
+    demoSyncInput({
+      colleagueRefusals: [
+        { userId: 'u-rina', name: 'Rina', count: DEMO_REJECTED.length, toCheck: DEMO_REJECTED },
+        DEMO_COLLEAGUE_REFUSALS[1]!,
+      ],
     }),
   // The server no longer recognises this phone: work goes on, nothing sends until it is re-enrolled.
   unrecognised: () =>

@@ -702,8 +702,8 @@ describe('what leads on Status data', () => {
 test("a colleague's refused work is one line each, with nothing to open or mark checked", () => {
   const screen = renderSync({
     colleagueRefusals: [
-      { userId: 'user-rina', name: 'Rina', count: 4 },
-      { userId: 'user-gone', name: null, count: 1 },
+      { userId: 'user-rina', name: 'Rina', count: 4, toCheck: null },
+      { userId: 'user-gone', name: null, count: 1, toCheck: null },
     ],
   });
   const line = (id: string) =>

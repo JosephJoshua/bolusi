@@ -2006,7 +2006,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       sync?.requestManual();
       media?.requestManual();
     },
-    // The person signed in has dealt with these refused changes of theirs.
+    // The person signed in has dealt with these refused changes: theirs, or of someone who left.
     async 'sync.markRejectedHandled'(opIds: readonly string[]) {
       const userId = signedInUserId();
       if (app === null || userId === null) return;

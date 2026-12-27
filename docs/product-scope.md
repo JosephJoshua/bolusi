@@ -2534,7 +2534,8 @@ Agreed with the owner on 2026-12-25 ("Yes, all three").
 - **A discount made offline before a role change** waits for the owner like a sale does, whether the
   right removed meanwhile was for the sale or only for the discount (audit fix, 2026-12-26).
 - **A colleague's refused work** shows on Status data to anyone signed in on that device as one line,
-  "Rina: 4 catatan ditolak", until its maker marks it checked. What was refused stays with its maker
+  "Rina: 4 catatan ditolak", until its maker marks it checked.
+  Once the maker has left, an owner of the store opens the line, reads it and marks it checked. What was refused stays with its maker
   (owner, 2026-12-26).
 
 ## Goods a supplier sent that were never ordered (2026-12-26)

@@ -83,6 +83,7 @@ import {
   syncLead,
   syncProblems,
   syncTitleState,
+  type ColleagueRefusals,
   type RejectedOpRow,
   type SyncStatusInput,
   type SyncTitleState,
@@ -172,6 +173,8 @@ export function SyncStatusScreen({
     );
   };
   const refused = refusedOps(input);
+  const [checkingFor, setCheckingFor] = useState<string | null>(null);
+  const checking = input.colleagueRefusals.find(({ userId }) => userId === checkingFor);
   const shownRefused = refused.slice(0, rejectedShown);
   const held = heldForOwner(input);
   const rejectedHidden = refused.length - rejectedShown;
@@ -263,7 +266,15 @@ export function SyncStatusScreen({
         ) : undefined
       }
       overlay={
-        openRejected === null ? null : (
+        checking?.toCheck != null ? (
+          <LeaverRefusalsSheet
+            refusals={checking}
+            rows={checking.toCheck}
+            now={input.now}
+            onClose={() => setCheckingFor(null)}
+            onMarkHandled={onMarkRejectedHandled}
+          />
+        ) : openRejected === null ? null : (
           <Sheet
             title={translateOpType(openRejected.type)}
             subtitle={
@@ -495,7 +506,8 @@ export function SyncStatusScreen({
       )}
 
       {input.colleagueRefusals.length === 0 ? null : (
-        // A colleague's refused work: who and how much, never what. Nothing here to open or redo.
+        // A colleague's refused work: who and how much. What it was only its maker reads, or an owner
+        // once that person has left.
         <Rows style={[styles.rows, styles.section]} testID="sync-colleague-refusals">
           {input.colleagueRefusals.map((refusals) => (
             <ListRow
@@ -506,12 +518,62 @@ export function SyncStatusScreen({
                 </View>
               }
               primaryText={keepNumbersWhole(colleagueRefusalLine(refusals))}
+              onPress={
+                refusals.toCheck === null ? undefined : () => setCheckingFor(refusals.userId)
+              }
+              showChevron={refusals.toCheck !== null}
               testID={`sync-colleague-refusals-${refusals.userId}`}
             />
           ))}
         </Rows>
       )}
     </AppShell>
+  );
+}
+
+/** What was refused of someone who left, for the owner to read and mark checked in their place. */
+function LeaverRefusalsSheet({
+  refusals,
+  rows,
+  now,
+  onClose,
+  onMarkHandled,
+}: {
+  readonly refusals: ColleagueRefusals;
+  readonly rows: readonly RejectedOpRow[];
+  readonly now: number;
+  readonly onClose: () => void;
+  readonly onMarkHandled: SyncStatusScreenProps['onMarkRejectedHandled'];
+}): React.JSX.Element {
+  const [limit, setLimit] = useState(REJECTED_SHOWN);
+  const shown = rows.slice(0, limit);
+  return (
+    <Sheet
+      title={keepNumbersWhole(colleagueRefusalLine(refusals))}
+      closeLabel={t('core.action.close')}
+      onClose={onClose}
+      footer={
+        <Button
+          label={t('sync.rejected.handled')}
+          onPress={() => onMarkHandled?.(refusedOpIds(shown))}
+          testID="sync-leaver-handled"
+        />
+      }
+      testID="sync-leaver"
+    >
+      <OpRows rows={shown} now={now} held={false} testID="sync-leaver-op" />
+      {rows.length > limit ? (
+        <View style={styles.sectionAction}>
+          <TextButton
+            label={t('sync.rejected.more', {
+              count: Math.min(rows.length - limit, REJECTED_SHOWN),
+            })}
+            onPress={() => setLimit((before) => before + REJECTED_SHOWN)}
+            testID="sync-leaver-more"
+          />
+        </View>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -530,7 +592,8 @@ function OpRows({
   readonly rows: readonly RejectedOpRow[];
   readonly now: number;
   readonly held: boolean;
-  readonly onOpen: (row: RejectedOpRow) => void;
+  /** Opens a row's detail; without it the rows only tell. */
+  readonly onOpen?: ((row: RejectedOpRow) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   return (
@@ -558,7 +621,7 @@ function OpRows({
             }
             primaryText={held ? opType : translateRejection(row.rejectionCode, row.rejectionReason)}
             secondaryText={held ? [...(subject === null ? [] : [subject]), time].join(' · ') : what}
-            onPress={() => onOpen(row)}
+            onPress={onOpen === undefined ? undefined : () => onOpen(row)}
             testID={`${testID}-${row.opId}`}
           />
         );

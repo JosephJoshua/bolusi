@@ -157,6 +157,18 @@ export async function holdsOwnerRole<DB>(db: Kysely<DB>, userId: string): Promis
   return held.rows.some(isOwnerRole);
 }
 
+/** Whether this person owns the store this device is at, or the whole business. */
+export async function ownsThisStore<DB>(db: Kysely<DB>, userId: string): Promise<boolean> {
+  const held = await sql<Pick<RoleRow, 'scopeType' | 'permissionIds'>>`
+    SELECT rd.scope_type AS "scopeType", rd.permission_ids AS "permissionIds"
+    FROM user_roles_directory urd JOIN roles_directory rd ON rd.id = urd.role_id
+    WHERE urd.user_id = ${userId}
+      AND (urd.store_id IS NULL
+        OR urd.store_id = (SELECT value FROM meta_kv WHERE key = ${STORE_ID_META_KEY}))
+  `.execute(db);
+  return held.rows.some(isOwnerRole);
+}
+
 /**
  * The other stores this person may visit from this device (a store visit, owner decision
  * 2026-12-09): every store of the business for a tenant-wide owner, else each store where they hold

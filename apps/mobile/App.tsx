@@ -418,7 +418,7 @@ export interface AppProps {
    * do nothing to that photo or restart something the user did not ask for.
    */
   readonly onRetryMedia: () => void;
-  /** The signed-in person has dealt with these refused changes of theirs. */
+  /** The signed-in person has dealt with these refused changes: theirs, or of someone who left. */
   readonly onMarkRejectedHandled?: (opIds: readonly string[]) => void;
   /** "Cek pembaruan" when another device runs a newer app; absent where updates are off. */
   readonly onCheckForUpdate?: (() => Promise<UpdateCheckResult>) | undefined;
