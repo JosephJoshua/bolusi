@@ -40,6 +40,7 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import type { MoneyTarget } from '../money/kas.js';
 import type { VideoMediaRef } from '../screen-kit/media.js';
 import type { CorrectTicketDetailsInput, OpenTicketInput } from './commands.js';
+import { agreedRisks, zAgreedRisks } from './agreed-risks.js';
 import { imeiInvalid, phoneInvalid } from './contact.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import { tn, type RepairKey } from './i18n.js';
@@ -839,6 +840,7 @@ export type TicketAction =
   | 'markLost'
   | 'reopenCancelled'
   | 'changeReadyBy'
+  | 'agreeRisks'
   | 'addNote'
   | 'logCall'
   | 'cancel';
@@ -911,6 +913,7 @@ export function ticketActions(
   // the record.
   if (can.intake && stepAllowed('correct', ticket)) actions.push('correctDetails');
   if (can.intake && stepAllowed('readyBy', ticket)) actions.push('changeReadyBy');
+  if ((can.intake || can.work) && stepAllowed('risks', ticket)) actions.push('agreeRisks');
   if ((can.intake || can.work) && stepAllowed('note', ticket)) actions.push('logCall', 'addNote');
   // The counter, who cannot cancel, asks an owner to (an approval request).
   if ((can.cancel || can.intake) && stepAllowed('cancel', ticket)) actions.push('cancel');
@@ -1052,8 +1055,10 @@ export const CONTEXTUAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
  */
 export function besideFact(
   action: TicketAction,
-  ticket: Pick<TicketSummaryRow, 'outcome'>,
+  ticket: Pick<TicketSummaryRow, 'outcome'> & Partial<Pick<TicketDetailRow, 'events'>>,
 ): boolean {
+  // Beside what was agreed; under "Lainnya" while nothing is.
+  if (action === 'agreeRisks') return agreedRisks({ events: ticket.events ?? [] }) !== null;
   if (action === 'correctDetails' && ticket.outcome === 'cancelled') return false;
   return CONTEXTUAL_ACTIONS.has(action);
 }
@@ -1089,7 +1094,8 @@ const BENCH_WORK: ReadonlySet<TicketAction> = new Set([
 
 export function arrangeTicketActions(
   actions: readonly TicketAction[],
-  ticket: Pick<TicketSummaryRow, 'outcome' | 'technicianId'>,
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'technicianId'> &
+    Partial<Pick<TicketDetailRow, 'events'>>,
   userId: string,
 ): TicketActionLayout {
   // Someone else's repair is theirs to work on; this user first takes it over ("Ambil alih").
@@ -1839,6 +1845,7 @@ export type TicketStep =
         | 'markLost'
         | 'reopenCancelled'
         | 'changeReadyBy'
+        | 'agreeRisks'
         | 'addNote'
         | 'logCall'
         /** Two or three prices for the customer to pick from. */
@@ -1882,6 +1889,7 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   markLost: ['markLost'],
   reopenCancelled: ['reopenCancelled'],
   changeReadyBy: ['changeReadyBy'],
+  agreeRisks: ['agreeRisks'],
   addNote: ['addNote'],
   logCall: ['logCall'],
   proposal: ['decidePrice'],
@@ -2321,6 +2329,8 @@ const zIntakeDraft = z.strictObject({
   ]),
   /** Another number for the customer, as typed; null until its field is opened. */
   otherPhone: z.string().nullable().default(null),
+  /** The risks the customer agrees to; null until that part of the form is opened. */
+  agreedRisks: zAgreedRisks.nullable().default(null),
   device: z
     .strictObject({
       brand: z.string(),
@@ -2480,6 +2490,7 @@ export function emptyIntakeDraft(): IntakeDraft {
     step: 0,
     customer: { kind: 'new', name: '', phone: '' },
     otherPhone: null,
+    agreedRisks: null,
     device: { brand: '', model: '', color: '', imei: '', lockKind: 'none', passcode: '' },
     complaint: '',
     repairTypes: [],
@@ -2929,6 +2940,7 @@ export function toOpenTicketInput(
         ? { customerId: draft.customer.customerId }
         : { name: draft.customer.name.trim(), phone: draft.customer.phone.trim() || null },
     otherPhone: draft.otherPhone?.trim() || null,
+    agreedRisks: draft.agreedRisks,
     device: {
       brand: draft.device.brand.trim(),
       model: draft.device.model.trim(),

@@ -83,6 +83,7 @@
     "readyByChanged": "Ready date changed",
     "noteAdded": "Note",
     "customerCalled": "Customer called",
+    "risksAgreed": "Customer’s agreement",
     "otherPhoneSet": "Other number changed"
   },
   "action": {
@@ -113,6 +114,7 @@
     "declineChoices": "Decline all",
     "declineChoicesYes": "Yes, decline all",
     "decideChoice": "Pick a price",
+    "agreeRisks": "Record risks and data permission",
     "assignShort": "Choose",
     "reassignShort": "Change",
     "backToTicket": "Back to the repair",
@@ -625,6 +627,7 @@
     "choicesOffered": "Price choices saved. Ask the customer which one they pick.",
     "choicePicked": "Servisan price: {amount}.",
     "choicesDeclined": "All price choices declined.",
+    "risksAgreed": "The customer’s agreement is saved.",
     "readyByChanged": "Ready: {date}.",
     "readyByUnknown": "Ready: not sure yet.",
     "noteAdded": "Note saved.",
@@ -3511,6 +3514,27 @@
     "noBill": "No cost yet",
     "lost": "Reported lost there",
     "claimOf": "Warranty claim on repair {number}"
+  },
+  "risks": {
+    "title": "Risks and data permission",
+    "ask": "Explain the risks, then mark the ones the customer agrees to.",
+    "other": "Another risk (optional)",
+    "eraseAsk": "May the data on the phone be erased?",
+    "eraseYes": "Yes",
+    "eraseNo": "No",
+    "dataYes": "Data may be erased",
+    "dataNo": "Do not erase the data",
+    "agreed": "Agreed by the customer",
+    "slipRisks": "Risks",
+    "slipData": "Data",
+    "hintEmpty": "Choose at least one first.",
+    "hintSame": "Change something first.",
+    "item": {
+      "dead": "The phone may stop working",
+      "screen": "The screen may crack",
+      "water": "The phone is no longer water resistant",
+      "biometrics": "Fingerprint or Face ID may stop working"
+    }
   },
   "call": {
     "title": "Did they answer?",

@@ -2894,8 +2894,16 @@ stay out of the everyday screens and read simply. Intake is no longer than befor
   on their status page. The pick becomes the price and sets the part grade, so the warranty and the
   slip follow it; the others are off, and "Tolak semua" turns them all down.
   Nothing counts, and no other price is added, until the pick. A warranty claim and a servisan with a price have no choices.
+- **Risks the customer agrees to.** "Catat risiko dan izin data" is one line at the intake, and sits
+  under "Lainnya" until the work is done, since a risk is often found on looking. Staff explain, then
+  tick: the phone may die, the screen may crack, no longer water resistant, fingerprint or Face ID may
+  stop, or one they type, and "Data di HP boleh dihapus?" Boleh or Jangan. The servisan shows it with
+  who wrote it and when, the intake slip prints it above the signature, and the history keeps every
+  change. After the work is done nothing can be added, so breakage is not explained away. A warranty
+  claim asks anew.
 - The server is released before the apps: `repair.ready_by_changed`, `repair.note_added`,
-  `repair.customer_called`, `repair.other_phone_set`, `repair.customer_noted` and
+  `repair.customer_called`, `repair.other_phone_set`, `repair.customer_noted`,
+  `repair.risks_agreed` and
   `repair.price_choices_offered` are new, and `repair.device_returned` is v4.
 
 ## Closing a store (2026-12-27)

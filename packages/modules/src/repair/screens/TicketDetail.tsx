@@ -230,7 +230,9 @@ import {
   LogCallStep,
   ChangeReadyByStep,
 } from './TicketSteps.js';
+import { agreedRisks, risksLines, risksMeta } from '../agreed-risks.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
+import { AgreeRisksStep } from './AgreedRisks.js';
 import { RecordName } from '../../screen-kit/screens/record-name.js';
 
 /** The open step, if any. A proposal keeps the line as it was opened, for when no fresher read is at hand. */
@@ -609,6 +611,18 @@ export function TicketDetail({
             closeStep();
             if (tell) sendMessage('readyBy', moved);
             setDone(readyByDone(moved, now()));
+          }}
+        />
+      );
+    case 'agreeRisks':
+      if (ticket === undefined) break;
+      return (
+        <AgreeRisksStep
+          {...stepProps}
+          ticket={ticket}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.risksAgreed'));
           }}
         />
       );
@@ -1369,7 +1383,9 @@ export function TicketDetail({
               ? tn(shortAssignKey)
               : action === 'changeCancelFee'
                 ? tn('repair.cancelFee.short')
-                : action === 'correctDetails' || action === 'changeReadyBy'
+                : action === 'correctDetails' ||
+                    action === 'changeReadyBy' ||
+                    action === 'agreeRisks'
                   ? t('core.action.edit')
                   : label(action)
           }
@@ -1383,6 +1399,7 @@ export function TicketDetail({
     const moveReady = contextual('changeReadyBy');
     const taker = collectedBy(row);
     const notes = ticketNotes(row);
+    const risks = agreedRisks(row);
     const other = otherPhone(row);
     const rang = lastCall(row);
     const called = (phone: string) =>
@@ -1650,6 +1667,17 @@ export function TicketDetail({
                       </InlineAction>
                     </Fact>
                   ))}
+                  {risks === null ? null : (
+                    <Fact
+                      label={tn('repair.risks.agreed')}
+                      value={risksLines(risks)}
+                      action={contextual('agreeRisks')}
+                      testID={`${testID}.risks`}
+                      wide
+                    >
+                      <Text style={repairStyles.muted}>{risksMeta(risks)}</Text>
+                    </Fact>
+                  )}
                   {renderRepairTypes(row)}
                   {renderClaimReason(row)}
                   {renderClaimLinks(row)}

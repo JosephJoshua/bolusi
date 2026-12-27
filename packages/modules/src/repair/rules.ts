@@ -1718,20 +1718,34 @@ export const otherPhoneSetRule: Rule = async (op, { db }) => {
   requireStep(ticket, 'correct', ticket, op.type);
 };
 
-/** A note or a call by the counter or a technician, while the phone is the store's to answer for. */
-export const noteAddedRule: Rule = async (op, { db, holdsPermission }) => {
-  const ticket = await loadTicket(db, op);
-  requireStep(ticket, 'note', ticket, op.type);
+async function requireCounterOrBench(
+  userId: string,
+  holdsPermission: Parameters<Rule>[1]['holdsPermission'],
+): Promise<void> {
   if (
-    !(await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) &&
-    !(await holdsPermission(op.userId, REPAIR_PERMISSION.work))
+    !(await holdsPermission(userId, REPAIR_PERMISSION.intake)) &&
+    !(await holdsPermission(userId, REPAIR_PERMISSION.work))
   ) {
     throw refuse('noteNotYours', {
       code: 'PERMISSION_DENIED',
       details: { permissionId: REPAIR_PERMISSION.work },
-      message: `user ${op.userId} neither takes in phones nor repairs them`,
+      message: `user ${userId} neither takes in phones nor repairs them`,
     });
   }
+}
+
+/** A note or a call by the counter or a technician, while the phone is the store's to answer for. */
+export const noteAddedRule: Rule = async (op, { db, holdsPermission }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'note', ticket, op.type);
+  await requireCounterOrBench(op.userId, holdsPermission);
+};
+
+/** The risks the customer agreed to, written down by whoever told them, before the work is done. */
+export const risksAgreedRule: Rule = async (op, { db, holdsPermission }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'risks', ticket, op.type);
+  await requireCounterOrBench(op.userId, holdsPermission);
 };
 
 /** The customer's yes or no to automatic messages, while the phone is in the store. */

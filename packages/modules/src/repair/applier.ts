@@ -24,6 +24,7 @@ import {
   type ProjectionOperation,
   type ProjectionTableManifest,
 } from '@bolusi/core';
+import type { AgreedRisks } from './agreed-risks.js';
 import type { AnyMediaRef, ClosedDays, MediaRef, VideoRef } from '@bolusi/schemas';
 
 import {
@@ -2657,6 +2658,12 @@ export const customerCalledApplier: ProjectionApplier<RepairDatabase> = async (d
 export const otherPhoneSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { phone } = payloadOf<{ phone: string | null }>(op);
   await recordEvent(db, op, { otherPhone: phone });
+};
+
+/** What the customer agreed to: history alone, the latest standing (`agreedRisks`). */
+export const risksAgreedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { agreed } = payloadOf<{ agreed: AgreedRisks }>(op);
+  await recordEvent(db, op, { agreed: { ...agreed } });
 };
 
 // ── bookings (Janji servis) ─────────────────────────────────────────────────────────────────────

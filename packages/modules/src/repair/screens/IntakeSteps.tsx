@@ -42,6 +42,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useAlikeFacts } from '../alike-customers.js';
+import { hasRisks, NO_RISKS, risksText } from '../agreed-risks.js';
 import { CHECKLIST_STATES } from '../constants.js';
 import { imeiInput } from '../contact.js';
 import { useImeiScan } from '../imei-scan.js';
@@ -99,6 +100,7 @@ import {
 } from '../intake-known.js';
 import type { ReadyChoices } from '../ready-choices.js';
 import type { IntakeOption, IntakeOptionLists } from '../intake-options.js';
+import { AgreedRisksFields } from './AgreedRisks.js';
 import {
   CatalogPhoto,
   DownPaymentRows,
@@ -916,6 +918,25 @@ export function ConditionStep({
               testID={`${testID}.notes`}
             />
           </View>
+          {/* Rarely needed, so one line until it is. */}
+          {draft.agreedRisks === null ? (
+            <View style={styles.otherPhone}>
+              <TextButton
+                label={tn('repair.action.agreeRisks')}
+                icon="add"
+                onPress={() => update({ agreedRisks: NO_RISKS })}
+                testID={`${testID}.addRisks`}
+              />
+            </View>
+          ) : (
+            <Section title={tn('repair.risks.title')}>
+              <AgreedRisksFields
+                value={draft.agreedRisks}
+                onChange={(agreedRisks) => update({ agreedRisks })}
+                testID={`${testID}.risks`}
+              />
+            </Section>
+          )}
         </>
       )}
     </View>
@@ -1525,6 +1546,13 @@ export function ReviewStep({
             <Field
               label={tn('repair.condition.peripherals')}
               value={accessories.map((item) => optionLabel('accessories', item)).join(', ')}
+            />
+          )}
+          {draft.agreedRisks === null || !hasRisks(draft.agreedRisks) ? null : (
+            <Field
+              label={tn('repair.risks.agreed')}
+              value={risksText(draft.agreedRisks)}
+              testID={`${testID}.risks`}
             />
           )}
         </>,

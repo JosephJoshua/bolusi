@@ -83,6 +83,7 @@
     "readyByChanged": "Estimasi selesai diubah",
     "noteAdded": "Catatan",
     "customerCalled": "Pelanggan ditelepon",
+    "risksAgreed": "Persetujuan pelanggan",
     "otherPhoneSet": "Nomor lain diubah"
   },
   "action": {
@@ -113,6 +114,7 @@
     "declineChoices": "Tolak semua",
     "declineChoicesYes": "Ya, tolak semua",
     "decideChoice": "Pilih harga",
+    "agreeRisks": "Catat risiko dan izin data",
     "assignShort": "Pilih",
     "reassignShort": "Ganti",
     "backToTicket": "Kembali ke servisan",
@@ -625,6 +627,7 @@
     "choicesOffered": "Pilihan harga disimpan. Tanya pelanggan pilih yang mana.",
     "choicePicked": "Harga servisan: {amount}.",
     "choicesDeclined": "Semua pilihan harga ditolak.",
+    "risksAgreed": "Persetujuan pelanggan disimpan.",
     "readyByChanged": "Estimasi selesai: {date}.",
     "readyByUnknown": "Estimasi selesai: belum pasti.",
     "noteAdded": "Catatan disimpan.",
@@ -3511,6 +3514,27 @@
     "noBill": "Belum ada biaya",
     "lost": "HP dilaporkan hilang di sana",
     "claimOf": "Klaim garansi servisan {number}"
+  },
+  "risks": {
+    "title": "Risiko dan izin data",
+    "ask": "Jelaskan risikonya, lalu tandai yang disetujui pelanggan.",
+    "other": "Risiko lain (opsional)",
+    "eraseAsk": "Data di HP boleh dihapus?",
+    "eraseYes": "Boleh",
+    "eraseNo": "Jangan",
+    "dataYes": "Data boleh dihapus",
+    "dataNo": "Data jangan dihapus",
+    "agreed": "Disetujui pelanggan",
+    "slipRisks": "Risiko",
+    "slipData": "Data",
+    "hintEmpty": "Pilih minimal satu dulu.",
+    "hintSame": "Ubah dulu yang disetujui.",
+    "item": {
+      "dead": "HP bisa mati total",
+      "screen": "Layar bisa pecah",
+      "water": "HP tidak tahan air lagi",
+      "biometrics": "Sidik jari atau Face ID bisa mati"
+    }
   },
   "call": {
     "title": "Telepon diangkat?",

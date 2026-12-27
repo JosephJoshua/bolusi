@@ -45,6 +45,8 @@ import {
   setStoreMessagesInput,
   setCustomerWaitingHandler,
   addNoteHandler,
+  agreeRisksHandler,
+  agreeRisksInput,
   addNoteInput,
   logCallHandler,
   logCallInput,
@@ -690,6 +692,11 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.intake,
       input: changeReadyByInput,
       handler: changeReadyByHandler,
+    },
+    agreeRisks: {
+      permission: REPAIR_PERMISSION.read,
+      input: agreeRisksInput,
+      handler: agreeRisksHandler,
     },
     addNote: {
       permission: REPAIR_PERMISSION.read,

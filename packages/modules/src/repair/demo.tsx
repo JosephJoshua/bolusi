@@ -118,6 +118,14 @@ import {
   type RepairOutcome,
   type UnrepairableReason,
 } from './constants.js';
+import {
+  agreedRisks,
+  hasRisks,
+  NO_RISKS,
+  sameRisks,
+  sortedRisks,
+  type AgreedRisks,
+} from './agreed-risks.js';
 import type { ClaimReason } from './claim-reason.js';
 import { sortedSkills } from './commands.js';
 import { downPaymentFix, downPaymentFixRefusal } from './down-payment-fix.js';
@@ -553,6 +561,7 @@ const HISTORY_ONLY: ReadonlySet<string> = new Set([
   REPAIR_OP.noteAdded,
   REPAIR_OP.customerCalled,
   REPAIR_OP.otherPhoneSet,
+  REPAIR_OP.risksAgreed,
   REPAIR_OP.messagesAgreedSet,
   REPAIR_OP.quoteChangeProposed,
   REPAIR_OP.priceChoicesOffered,
@@ -2769,6 +2778,10 @@ export function demoRepairRuntime(
       tickets = [{ ...created, bookedAt: bookings.bookedAt(id) }, ...tickets];
       const messagesAgreed = (input['messagesAgreed'] ?? null) as boolean | null;
       if (typeof input['otherPhone'] === 'string') setOtherPhone(id, input['otherPhone']);
+      const agreed = (input['agreedRisks'] ?? null) as AgreedRisks | null;
+      if (agreed !== null && hasRisks(agreed)) {
+        update(id, REPAIR_OP.risksAgreed, {}, { agreed: sortedRisks(agreed) });
+      }
       if (input['waiting'] === true) {
         waitingSince.set(id, clock.tick());
         update(id, REPAIR_OP.customerWaitingSet, { waiting: true }, { waiting: true });
@@ -3118,6 +3131,14 @@ export function demoRepairRuntime(
       if (t.estimatedReadyAt === estimatedReadyAt)
         throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
       return update(t.id, REPAIR_OP.readyByChanged, { estimatedReadyAt }, { estimatedReadyAt });
+    },
+    agreeRisks: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('risks', t);
+      const agreed = input['agreed'] as AgreedRisks;
+      if (sameRisks(agreed, agreedRisks(t) ?? NO_RISKS))
+        throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
+      return update(t.id, REPAIR_OP.risksAgreed, {}, { agreed: sortedRisks(agreed) });
     },
     addNote: (input) => {
       const t = find(String(input['ticketId']));

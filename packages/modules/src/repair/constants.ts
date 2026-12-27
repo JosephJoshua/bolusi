@@ -205,6 +205,8 @@ export const REPAIR_OP = {
   customerCalled: 'repair.customer_called',
   /** Another number to reach the customer on while their phone is in the store. */
   otherPhoneSet: 'repair.other_phone_set',
+  /** The risks the customer agreed to, and whether the phone's data may be erased. */
+  risksAgreed: 'repair.risks_agreed',
   /** The store's automatic WhatsApp turned on or off, and what it may cost a month. */
   storeMessagesChanged: 'repair.store_messages_changed',
   /** The customer agreed to automatic WhatsApp messages about this servisan, or no longer does. */

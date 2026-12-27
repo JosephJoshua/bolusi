@@ -145,6 +145,8 @@ import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { AccessoryChips, CustomerFields, DeviceFields } from './Intake.js';
 import { useAddNote, useChangeReadyBy, useLogCall } from '../ready-by-and-notes.js';
+import { useAgreeRisks } from '../agree-risks.js';
+import { AgreedRisksFields } from './AgreedRisks.js';
 import {
   MoneyField,
   PrinterProblemBanner,
@@ -1110,6 +1112,51 @@ export function LogCallDialog({
           value={form.note}
           onChange={(event) => form.setNote(event.target.value)}
           data-testid="repair.desk.logCall.note"
+        />
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+/** What the customer agreed to, asked once the phone is here: a risk is often found on looking. */
+export function AgreeRisksDialog({
+  ticket,
+  stale,
+  onDone,
+  onClose,
+}: Omit<StepDialogProps, 'ticketId'> & {
+  readonly ticket: TicketDetailRow;
+}): React.JSX.Element {
+  const form = useAgreeRisks(ticket, onDone);
+  const leave = useLeaveGuard(stale === null && form.changed, onClose);
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.risks.title')}
+        runner={form.runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        testId="repair.desk.agreeRisks"
+        note={form.hint}
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={t('core.action.save')}
+              variant="primary"
+              onClick={form.submit}
+              busy={form.runner.busy}
+              disabled={!form.changed || stale !== null}
+              data-testid="repair.desk.agreeRisks.submit"
+            />
+          </>
+        }
+      >
+        <AgreedRisksFields
+          value={form.value}
+          onChange={form.setValue}
+          testId="repair.desk.agreeRisks"
         />
       </StepDialog>
       {leave.confirm}

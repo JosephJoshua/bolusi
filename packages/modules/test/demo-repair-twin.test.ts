@@ -4,6 +4,7 @@
  * step here is done in both stores, by the same person: they refuse for the same reason, or both
  * let it through and the servisan and the drawer end the same.
  */
+import { agreedRisks } from '../src/repair/agreed-risks.js';
 import { DEFAULT_STORE_WEEK, storeDayBounds, storeDayOf } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
@@ -113,6 +114,7 @@ async function read(w: World) {
     calls: ticket.events.filter((e: { kind: string }) => e.kind === 'repair.customer_called')
       .length,
     other: Number(otherPhone(ticket) ?? 0),
+    agreed: agreedRisks(ticket)?.risks.length ?? -1,
     taker: String(collectedBy(ticket) ?? '').length,
     customer: ticket.customerId === w.customerId ? 1 : 0,
     named: String(ticket.customerName).length,
@@ -229,6 +231,9 @@ const note = does('addNote', 'technician', () => ({ note: 'Baut hilang' }));
 const call = does('logCall', 'technician', () => ({
   phone: '081244556677',
   answered: false,
+}));
+const agree = does('agreeRisks', 'counter', () => ({
+  agreed: { risks: ['dead', 'screen'], other: '', dataErase: false },
 }));
 const other = does('correctTicketDetails', 'counter', () => ({ otherPhone: '+62 812 3333 4444' }));
 const downPayment = does('recordDownPayment', 'counter', () => ({ amount: 100_000 }));
@@ -1037,6 +1042,19 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a note on one already home': async (w) => (await collected(w), await note(w)),
   'a call nobody answered': (w) => call(w),
   'a call about one already home': async (w) => (await collected(w), await call(w)),
+  'risks agreed': (w) => agree(w),
+  'risks agreed with a technician': (w) => agree(w, {}, 'technician'),
+  'the same risks agreed again': (w) => twice(() => agree(w)),
+  'risks taken away': async (w) => (
+    await agree(w),
+    await agree(w, { agreed: { risks: [], other: '', dataErase: null } })
+  ),
+  'risks agreed on a finished one': async (w) => (await repaired(w), await agree(w)),
+  'taken in with risks agreed': (w) =>
+    open(w, {
+      device: OTHER_PHONE,
+      agreedRisks: { risks: ['water'], other: 'Baut aus', dataErase: true },
+    }),
   'another number': (w) => other(w),
   'the same other number again': (w) => twice(() => other(w)),
   'handed over to someone else': async (w) => (

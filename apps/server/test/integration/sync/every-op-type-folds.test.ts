@@ -1834,6 +1834,9 @@ function journey(world: ChainWorld): OpSpec[] {
       note: 'Telepon lagi sore',
     }),
     onTicket('repair.other_phone_set', { phone: '081233334444' }),
+    onTicket('repair.risks_agreed', {
+      agreed: { risks: ['dead'], other: '', dataErase: false },
+    }),
     // The customer waits in the store while it is worked on.
     onTicket('repair.customer_waiting_set', { waiting: true }),
     onBooking(0xb01, 'repair.booking_made', booking),

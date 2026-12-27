@@ -36,6 +36,14 @@ import {
   type WorkPhotoStage,
   UNREPAIRABLE_REASONS,
 } from './constants.js';
+import {
+  agreedRisks,
+  hasRisks,
+  NO_RISKS,
+  sameRisks,
+  sortedRisks,
+  zAgreedRisks,
+} from './agreed-risks.js';
 import { otherPhone } from './flows.js';
 import { findDeviceModelQuery } from './device-models.js';
 import { sameReminderSettings, type ReminderSettings } from './reminders.js';
@@ -383,6 +391,8 @@ export const openTicketInput = z
     ]),
     /** Another number to reach them on while their phone is here. */
     otherPhone: zPhone.default(null),
+    /** The risks the customer agreed to, when they were told any. */
+    agreedRisks: zAgreedRisks.nullable().default(null),
     device: zDevice.extend({
       brand: zRequiredText(100),
       model: zRequiredText(100),
@@ -548,6 +558,11 @@ export async function openTicketHandler(
   }
   if (input.otherPhone !== null) {
     ops.push(ticketOp(ctx, ticketId, REPAIR_OP.otherPhoneSet, { phone: input.otherPhone }));
+  }
+  if (input.agreedRisks !== null && hasRisks(input.agreedRisks)) {
+    ops.push(
+      ticketOp(ctx, ticketId, REPAIR_OP.risksAgreed, { agreed: sortedRisks(input.agreedRisks) }),
+    );
   }
   if (input.waiting) {
     ops.push(ticketOp(ctx, ticketId, REPAIR_OP.customerWaitingSet, { waiting: true }));
@@ -1490,6 +1505,23 @@ export async function addNoteHandler(
   const ticket = await loadTicket(ctx, input.ticketId);
   return {
     ops: [ticketOp(ctx, ticket.id, REPAIR_OP.noteAdded, { note: input.note })],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const agreeRisksInput = z
+  .object({ ticketId: z.string().min(1), agreed: zAgreedRisks })
+  .strict();
+
+/** What the customer agrees to now, in place of what stood. */
+export async function agreeRisksHandler(
+  input: z.output<typeof agreeRisksInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  if (sameRisks(input.agreed, agreedRisks(ticket) ?? NO_RISKS)) throw nothingChanged('agreed');
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.risksAgreed, { agreed: sortedRisks(input.agreed) })],
     result: { ticketId: ticket.id },
   };
 }

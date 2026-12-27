@@ -124,6 +124,7 @@ import {
   ticketNotes,
 } from '../ticket-view.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
+import { agreedRisks, risksLines, risksMeta } from '../agreed-risks.js';
 import { tn, type RepairKey } from '../i18n.js';
 import { ApprovalDialog, ApprovalSection } from '../../approvals/desktop/ApprovalViews.js';
 import { ta } from '../../approvals/i18n.js';
@@ -214,6 +215,7 @@ import {
   UnrepairableDialog,
   WorkPhotosDialog,
   AddNoteDialog,
+  AgreeRisksDialog,
   LogCallDialog,
   ChangeReadyByDialog,
 } from './steps.js';
@@ -422,7 +424,7 @@ export function TicketPane({
                 )
               : action === 'changeCancelFee'
                 ? tn('repair.cancelFee.short')
-                : action === 'changeReadyBy'
+                : action === 'changeReadyBy' || action === 'agreeRisks'
                   ? t('core.action.edit')
                   : label(action)
           }
@@ -856,6 +858,7 @@ export function TicketPane({
     const finals = finalActions(actions, 'page');
     const outside = outsideFact(row, now());
     const theirs = forStoreFact(row);
+    const risks = agreedRisks(row);
     return (
       <>
         {closedThere === null ? null : (
@@ -1009,6 +1012,22 @@ export function TicketPane({
         {/* Why it ended comes first: it is what the customer asks at pickup. */}
         {row.outcome === 'cancelled' ? renderOutcomeNote(row) : null}
         <FactGrid>
+          {risks === null ? null : (
+            <Fact
+              label={tn('repair.risks.agreed')}
+              value={
+                <>
+                  <span className="whitespace-pre-line">{risksLines(risks)}</span>
+                  <span className="block text-small font-normal text-text-muted">
+                    {risksMeta(risks)}
+                  </span>
+                </>
+              }
+              action={contextual('agreeRisks', row)}
+              wide
+              testId="repair.desk.ticket.risks"
+            />
+          )}
           {renderRepairTypes(row)}
           {renderClaimReason(row)}
           {renderClaimLinks(row)}
@@ -1708,6 +1727,15 @@ export function TicketPane({
               if (tell) sendMessage('readyBy', moved);
               setDone(readyByDone(moved, now()));
             }}
+          />
+        );
+      case 'agreeRisks':
+        return (
+          <AgreeRisksDialog
+            stale={stale}
+            onClose={closeStep}
+            ticket={row}
+            onDone={() => finishStep('repair.done.risksAgreed')}
           />
         );
       case 'addNote':

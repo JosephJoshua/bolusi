@@ -29,6 +29,7 @@ import {
   noteAddedApplier,
   customerCalledApplier,
   otherPhoneSetApplier,
+  risksAgreedApplier,
   readyByChangedApplier,
   messageFailedApplier,
   messagesAgreedSetApplier,
@@ -94,6 +95,7 @@ import {
   workStartedApplier,
   unrepairableMarkedApplier,
 } from './applier.js';
+import { zAgreedRisks } from './agreed-risks.js';
 import {
   CHECKLIST_STATES,
   HANDOVER_CHECK_KINDS,
@@ -181,6 +183,7 @@ import {
   customerWaitingSetRule,
   noteAddedRule,
   otherPhoneSetRule,
+  risksAgreedRule,
   readyByChangedRule,
   messageFailedRule,
   messagesAgreedSetRule,
@@ -666,6 +669,9 @@ export const customerCalledPayload = z
 export const otherPhoneSetPayload = z
   .object({ phone: z.string().trim().min(1).max(40).nullable() })
   .strict();
+
+/** What the customer agrees to now, all of it; empty takes the last answer away. */
+export const risksAgreedPayload = z.object({ agreed: zAgreedRisks }).strict();
 
 /** A store's automatic WhatsApp: on or off, and its limit in rupiah a month. */
 export const storeMessagesChangedPayload = z
@@ -2007,6 +2013,17 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     reversal: 'Not reversed: the call was made; a note says what was wrong about it.',
     apply: customerCalledApplier,
     rule: noteAddedRule,
+    permission: REPAIR_PERMISSION.read,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.risksAgreed]: {
+    schemaVersion: 1,
+    payload: risksAgreedPayload,
+    reversal: 'Reversed by another repair.risks_agreed with what stood before, or nothing.',
+    apply: risksAgreedApplier,
+    rule: risksAgreedRule,
+    // The counter's and the technicians' both: the rule asks for either.
     permission: REPAIR_PERMISSION.read,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
