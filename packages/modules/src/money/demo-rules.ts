@@ -49,6 +49,7 @@ import type {
   MoneyEntryRow,
   PaymentAccountRow,
 } from './queries.js';
+import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import { startsInTime, type CostMonths } from './cost-months.js';
 import { recurringMonthStepRefusal, type RecurringMonthStage } from './recurring-machine.js';
 import {
@@ -57,6 +58,7 @@ import {
   cashMoveLock,
   MONEY_REFUSALS,
   overpaidByAccount,
+  paidAtSale,
   paymentVoidLock,
   statementChecked,
   type TakenOffChange,
@@ -704,7 +706,9 @@ function refundMoney(book: DemoBook, input: Input): void {
   const mine = book.entries
     .filter((e) => e.documentId === document.id)
     .sort((a, b) => a.createdAt - b.createdAt);
-  if (charged && amount <= Math.max(0, overpaidByAccount(mine, bill).get(account) ?? 0)) return;
+  const together = document.kind === SALES_DOCUMENT_KIND ? paidAtSale(mine) : undefined;
+  const overpaid = overpaidByAccount(mine, bill, together).get(account) ?? 0;
+  if (charged && amount <= Math.max(0, overpaid)) return;
   if (!decides) {
     throw MONEY_REFUSALS.refuse(charged ? 'refundAboveCredit' : 'notCharged', {
       code: 'PERMISSION_DENIED',

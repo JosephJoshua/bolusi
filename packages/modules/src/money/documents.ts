@@ -54,6 +54,11 @@ export interface MoneyDocumentSource {
    */
   readonly chargeChangedBy?: readonly string[];
   /**
+   * It is charged and paid in one go (a sale): the payments made by then paid it together, so any of
+   * their accounts may give money back, cash first (rules.ts `overpaidByAccount`).
+   */
+  readonly paidAsCharged?: true;
+  /**
    * What the document costs as its records stand now, even before it can be charged (a repair's
    * quoted price while it is worked on): a DP is never more than this, less what was paid. 0 when
    * there is no price yet.

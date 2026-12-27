@@ -29,7 +29,6 @@ import {
 import { useLiveQuery, type QueryState } from '../screen-kit/index.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
-import { bonDueAt } from './bon-due.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from './constants.js';
 import type { CustomerBonRow, CustomerRow } from './customers.js';
 import { tsales } from './i18n.js';
@@ -52,12 +51,10 @@ async function ticketIdsOf(rt: RepairRuntime, customerId: string): Promise<Set<s
   return ids;
 }
 
-/** One of a customer's debts; a bon from before Bolusi carries the day it falls due. */
+/** One of a customer's debts. */
 export interface CustomerDebt extends NamedBalance {
-  /** Set for a bon from before Bolusi and a servisan; a sale's falls due by its category's days. */
+  /** When it falls due (`CustomerBonRow.dueOn`); null for what has no day. */
   readonly dueOn: number | null;
-  /** On bon, so it falls due; false for a servisan an owner let go unpaid once. */
-  readonly bon: boolean;
 }
 
 /**
@@ -81,9 +78,7 @@ export function theirDebts(
       const key = `${row.documentKind}:${row.documentId}`;
       const theirs =
         (row.documentKind === REPAIR_DOCUMENT_KIND && tickets.has(row.documentId)) || due.has(key);
-      return theirs
-        ? [{ ...row, customer: customerName, dueOn: due.get(key) ?? null, bon: due.has(key) }]
-        : [];
+      return theirs ? [{ ...row, customer: customerName, dueOn: due.get(key) ?? null }] : [];
     })
     .sort((a, b) => debtSince(a) - debtSince(b));
 }
@@ -214,19 +209,6 @@ export interface OwedLine {
   readonly saleId: string | null;
 }
 
-/** What says when a customer's debts fall due. */
-type DueTerms = Pick<CustomerRow, 'bonDays'>;
-
-/**
- * When a debt falls due: a bon from before Bolusi and a servisan on their day (`customerBons`), a
- * sale by `bonDays`. Titipan spent past what was in it has no day.
- */
-function dueOf(debt: CustomerDebt, { bonDays }: DueTerms): number | null {
-  if (debt.dueOn !== null) return debt.dueOn;
-  const dated = debt.bon && debt.documentKind !== DEPOSIT_DOCUMENT_KIND;
-  return dated ? bonDueAt(debt.since, bonDays) : null;
-}
-
 /** A debt's name; on screen a code is kept whole (`keepCodeWhole`), in a message it is as typed. */
 export function debtLabel(
   debt: Pick<CustomerDebt, 'documentKind' | 'documentLabel'>,
@@ -246,8 +228,8 @@ export function debtLabel(
 }
 
 /** One debt as the customer page lists it; a bon says when it falls due, or that it is past it. */
-export function owedLine(debt: CustomerDebt, terms: DueTerms, now: number): OwedLine {
-  const due = dueOf(debt, terms);
+export function owedLine(debt: CustomerDebt, now: number): OwedLine {
+  const due = debt.dueOn;
   const overdue = due !== null && due <= now;
   return {
     label: debtLabel(debt, true),
@@ -271,7 +253,6 @@ export function owedLine(debt: CustomerDebt, terms: DueTerms, now: number): Owed
 export function customerBill(
   customer: { readonly name: string; readonly phone: string | null },
   debts: readonly CustomerDebt[],
-  terms: DueTerms,
   storeName: string | null,
   /** Where they can transfer it to. */
   accounts: readonly BankAccount[],
@@ -279,7 +260,7 @@ export function customerBill(
   const number = whatsAppNumber(customer.phone);
   if (number === null || debts.length === 0) return null;
   const lines = debts.map((debt) => {
-    const due = dueOf(debt, terms);
+    const due = debt.dueOn;
     const what = tsales(due === null ? 'sales.bill.line' : 'sales.bill.dueLine', {
       what: debtLabel(debt, false),
       amount: formatMoney(debt.balance),
@@ -302,7 +283,7 @@ export function customerBill(
 
 /** "Kirim tagihan" on a customer page: the bill to send, null when there is none to send. */
 export function useCustomerBill(
-  customer: ({ readonly name: string; readonly phone: string | null } & DueTerms) | null,
+  customer: { readonly name: string; readonly phone: string | null } | null,
   debts: readonly CustomerDebt[],
 ): { readonly number: string; readonly text: string } | null {
   const storeName = useStoreDisplayName();
@@ -317,13 +298,7 @@ export function useCustomerBill(
   );
   // Until they are read, or where they cannot be, the bill goes without them.
   if (customer === null || accounts.status === 'loading') return null;
-  return customerBill(
-    customer,
-    debts,
-    customer,
-    storeName,
-    accounts.status === 'ready' ? accounts.data : [],
-  );
+  return customerBill(customer, debts, storeName, accounts.status === 'ready' ? accounts.data : []);
 }
 
 /** How far their bon is over its limit, in words; null when within it. */

@@ -1220,7 +1220,9 @@ Agreed with Joseph for customers who bring phones often, such as other shops (ko
   for any "Bayar nanti".
   As built: the server refuses one phone above the limit (or without a phone number); several
   handovers offline that add up past it are listed in Perlu dicek, as for goods. A servisan on bon
-  falls due after the category's bon days, at the end of that day (WIT), as every bon does. The
+  falls due after the category's bon days, at the end of that day (WIT), as every bon does. Bon
+  keeps the category it was made at: a customer moved to another one keeps the due dates of what
+  they already owe (Joseph 2026-12-27). The
   approver reads the limit and what is owed already. A customer without a bon limit is unchanged: an
   unpaid servisan there is an owner's one-off word, not bon. Which of the two it is stays as it was
   at the handover, whatever their limit becomes later. A handover taken back is no debt until the
@@ -1333,7 +1335,8 @@ checked by the server, and the whole sale works offline.
   limit, do it after a confirm; others ask one of them. The pieces go back to stock and the
   sale's charge comes off, so what was paid waits as money to give back: QRIS, EDC or
   transfer by an owner from Kas. Cash goes back from its drawer in the same confirm when the
-  person may refund (2026-12-12); "Kembalikan tunai" on the sale stays for a decided request
+  person may refund (2026-12-12); a sale paid in cash and another way goes back in cash first, up
+  to the cash it was paid with (Joseph 2026-12-27). "Kembalikan tunai" on the sale stays for a decided request
   and for anything that step could not hand back. A cancelled sale stays in
   Riwayat, marked, and leaves the day's takings, reports and the customer's purchases.
   "Retur barang" in Riwayat takes some pieces of a sale back with a reason: each goes to stock,
@@ -1352,8 +1355,12 @@ checked by the server, and the whole sale works offline.
   within their refund limit, saves that swap; its cash goes back in the same step. The new goods
   keep the 7 days of the first sale, and a refund limit counts what came off along the swaps. (a
   bon lowered by them too). A "Titipan" given back counts toward the limit per store day.
+  A payment waiting to be cancelled is said on its sale in Riwayat, where whoever asked takes the
+  request back. An approved discount serves whoever sells that same cart, not only the person who
+  asked (Joseph 2026-12-27).
   Recorded 2026-12-26: a penawaran already sold elsewhere still stands for a cart paid by QR before
-  that, or rung up on a phone that had not heard of it. Struk and Faktur name the money still to be
+  that, or rung up on a phone that had not heard of it; the second is listed in Perlu dicek
+  ("Penawaran terjual dua kali", Joseph 2026-12-27). Struk and Faktur name the money still to be
   given back ("Belum dikembalikan").
   As built (gaps from the Olsera audit, 2026-12-10): a category is made "Kategori jasa" when
   it is created (fixed after); its items keep no stock, so they sell, cancel and return with
@@ -1384,7 +1391,8 @@ checked by the server, and the whole sale works offline.
   with its pakets as quoted.
   A penawaran never changes (a new price means withdrawing it and writing another), is sold
   once, and holds no stock. Past its day, withdrawn or already sold, the cart is at the list
-  again. Of an item the cart has more of than quoted, the quoted pieces keep their price and
+  again. "Gunakan harga biasa" sells the cart at the list and still sells the penawaran, so it does
+  not stay open (Joseph 2026-12-27). Of an item the cart has more of than quoted, the quoted pieces keep their price and
   the rest are at the list. Discounts below the customer's prices follow the discount rules, checked on the
   server.
 - **Selling by the box (Joseph 2026-12-26):** a cart line of an item with a Satuan beli may count

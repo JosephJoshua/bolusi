@@ -72,6 +72,8 @@
   },
   "withdraw": {
     "title": "Tarik permintaan ini?",
+    "titlePayment": "Tarik permintaan pembatalan?",
+    "messagePayment": "Pembayaran {amount} tetap tercatat.",
     "titleAmount": "Tarik permintaan {amount}?",
     "titleKasbon": "Tarik permintaan kasbon {amount}?",
     "message": "Permintaan ini akan dibatalkan.",
@@ -85,6 +87,7 @@
     "approved": "Disetujui dan dicatat.",
     "rejected": "Permintaan ditolak.",
     "withdrawn": "Permintaan ditarik.",
+    "withdrawnPayment": "Permintaan ditarik. Pembayaran {amount} tetap tercatat.",
     "withdrawnAmount": "Permintaan {amount} ditarik.",
     "withdrawnKasbon": "Permintaan kasbon {amount} ditarik."
   }

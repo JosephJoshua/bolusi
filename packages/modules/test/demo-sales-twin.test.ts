@@ -196,6 +196,15 @@ const goodwill = (w: World, sale: { saleId: string; saleNumber: string }, amount
     reason: 'Lecet',
     reference: null,
   });
+/** What a sale owes back in cash, handed over by the counter. */
+const handBack = (w: World, sale: { saleId: string; saleNumber: string }, amount: number) =>
+  w.money('counter').run('refund', {
+    document: { kind: 'sales.sale', id: sale.saleId, label: sale.saleNumber },
+    account: 'cash',
+    amount,
+    reason: 'Barang kembali',
+    reference: null,
+  });
 const quote = async (w: World, input: object = {}) =>
   w.sales('counter').run('writeQuote', {
     quoteId: CART,
@@ -508,6 +517,20 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     const { saleId } = await sell(w, 2);
     await giveBack(w, saleId, 1);
     return cancel(w, saleId);
+  },
+  'the counter giving back the cash of a sale paid by transfer too': async (w) => {
+    const sale = await sell(w, 2, {
+      payments: [...cash(40_000), { account: w.bank, amount: 2 * PRICE - 40_000 }],
+    });
+    await giveBack(w, sale.saleId, 1);
+    return handBack(w, sale, PRICE);
+  },
+  'the counter giving back more cash than came in': async (w) => {
+    const sale = await sell(w, 2, {
+      payments: [...cash(PRICE - 1_000), { account: w.bank, amount: PRICE + 1_000 }],
+    });
+    await giveBack(w, sale.saleId, 1);
+    return handBack(w, sale, PRICE);
   },
   'cancelled after its drawer was counted': async (w) => {
     const { saleId } = await sell(w, 2);
@@ -860,6 +883,22 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await w.sales('owner').run('setCustomerCategory', { customerId, categoryId });
     await setCategories(w, { others: [] });
     return termsNow(w, customerId);
+  },
+  'the due date of bon after its customer moved to another category': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    const customerId = await buyer(w);
+    await w.sales('owner').run('setCustomerCategory', { customerId, categoryId });
+    const { saleId } = await sell(w, 1, { customerId, payments: [], bon: PRICE });
+    const due = async () => {
+      const [{ bonDueAt }] = await rowsOf(w, 'customerTerms', { customerIds: [customerId] });
+      const bons = await rowsOf(w, 'customerBons', { customerId });
+      const [{ soldAt, bonDays }] = await rowsOf(w, 'sale', { saleId });
+      const days = (at: number) => Math.floor((at - soldAt) / DAY);
+      return [days(bonDueAt), days(bons.find((row) => row.documentId === saleId).dueOn), bonDays];
+    };
+    const before = await due();
+    await w.sales('owner').run('setCustomerCategory', { customerId, categoryId: null });
+    return new Told([before, await due()]);
   },
   'sold to a customer whose price category was taken off': async (w) => {
     const [categoryId] = await twoCategories(w);

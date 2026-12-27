@@ -34,8 +34,9 @@ export async function approvedPermit(
 }
 
 /**
- * What each approved permit of `kind` on `targetId` was asked for (its command input), counting only
- * the permits `requestedBy` asked for: an owner approves a person, not whoever holds the record next.
+ * What each approved permit of `kind` on `targetId` was asked for (its command input). Only those
+ * `requestedBy` asked for, where an owner approves a person (cash out of a drawer); null for all of
+ * them, where the owner approves the record and whoever holds it next may use it (a cart's discount).
  */
 export async function approvedPermitInputs(
   db: Kysely<never>,
@@ -44,19 +45,19 @@ export async function approvedPermitInputs(
     readonly storeId: string;
     readonly kind: string;
     readonly targetId: string;
-    readonly requestedBy: string;
+    readonly requestedBy: string | null;
   },
 ): Promise<readonly unknown[]> {
-  const rows = await (db as unknown as Kysely<ApprovalsDatabase>)
+  let query = (db as unknown as Kysely<ApprovalsDatabase>)
     .selectFrom('approvalRequests')
     .select('inputJson')
     .where('tenantId', '=', at.tenantId)
     .where('storeId', '=', at.storeId)
     .where('kind', '=', at.kind)
     .where('targetId', '=', at.targetId)
-    .where('requestedBy', '=', at.requestedBy)
-    .where('status', '=', 'approved')
-    .execute();
+    .where('status', '=', 'approved');
+  if (at.requestedBy !== null) query = query.where('requestedBy', '=', at.requestedBy);
+  const rows = await query.execute();
   return rows.map((row) => JSON.parse(row.inputJson) as unknown);
 }
 
