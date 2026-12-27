@@ -69,6 +69,7 @@ import {
   downPaymentChangedApplier,
   markedRepairedApplier,
   quoteChangedApplier,
+  quoteCorrectedApplier,
   quoteChangeProposedApplier,
   quoteProposalDeclinedApplier,
   slipPrintedApplier,
@@ -192,6 +193,7 @@ import {
   reviewAskedRule,
   followUpSentRule,
   quoteChangedRule,
+  quoteCorrectedRule,
   quoteChangeProposedRule,
   quoteProposalDeclinedRule,
   slipPrintedRule,
@@ -747,6 +749,22 @@ export const quoteChangedPayloadV1 = zQuoteLineDraft
  */
 export const quoteChangedPayload = quoteChangedPayloadV1.extend({ waitsForCustomer: z.boolean() });
 
+/**
+ * A price line put right: `was` is what it counted at when it was corrected, so a correction made on
+ * an older price is refused. `description` names the line in the history.
+ */
+export const quoteCorrectedPayload = z
+  .object({
+    lineId: zUuidV7,
+    description: zQuoteLineDraft.shape.description,
+    was: zQuoteLineDraft.shape.amount,
+    amount: zQuoteLineDraft.shape.amount,
+    reason: z.string().trim().min(1).max(MAX_TEXT),
+    /** A higher price is saved only once the customer agreed to it. */
+    customerAgreed: z.boolean(),
+  })
+  .strict();
+
 export const quoteProposalDeclinedPayload = z.object({ lineId: zUuidV7, note: zLongText }).strict();
 
 export const workPhotosAddedPayload = z
@@ -1291,6 +1309,17 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
         },
       ],
     },
+  },
+  [REPAIR_OP.quoteCorrected]: {
+    schemaVersion: 1,
+    payload: quoteCorrectedPayload,
+    reversal: 'Reversed by another repair.quote_corrected with the previous amount.',
+    apply: quoteCorrectedApplier,
+    rule: quoteCorrectedRule,
+    permission: REPAIR_PERMISSION.quoteChange,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+    audit: { fields: [{ field: 'quoteLine', after: 'amount', before: { key: 'was' } }] },
   },
   [REPAIR_OP.quoteProposalDeclined]: {
     schemaVersion: 1,

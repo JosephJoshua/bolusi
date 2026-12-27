@@ -183,6 +183,10 @@ export interface QuoteLineRow {
   readonly kind: QuoteLineKind;
   readonly description: string;
   readonly amount: number;
+  /** What it was agreed at before it was corrected; null while it never was. */
+  readonly typedAmount: number | null;
+  /** All that corrections took off it, which a discount limit counts. */
+  readonly loweredBy: number;
   readonly status: QuoteLineStatus;
   readonly reason: string | null;
   readonly customerAgreed: boolean | null;
@@ -1491,6 +1495,8 @@ export async function getTicketHandler(
           kind: line.kind as QuoteLineKind,
           description: line.description,
           amount: Number(line.amount),
+          typedAmount: line.typedAmount === null ? null : Number(line.typedAmount),
+          loweredBy: Number(line.loweredBy ?? 0),
           status: line.status as QuoteLineStatus,
           reason: line.reason,
           customerAgreed: line.customerAgreed === null ? null : Number(line.customerAgreed) === 1,
@@ -1874,7 +1880,7 @@ export const cancelFeesQuery = {
 
 export const uncollectedDaysInput = z.object({}).strict();
 
-/** After how many days this store flags a ready phone still in the store; 60 until it sets one. */
+/** After how many days this store flags a ready phone still in the store; 30 until it sets one. */
 export async function uncollectedDaysHandler(
   _input: z.infer<typeof uncollectedDaysInput>,
   qctx: Qctx,
@@ -2076,6 +2082,8 @@ export interface PrintSettings {
     readonly mime: string;
   } | null;
   readonly logoOnDotMatrix: boolean;
+  /** The store's not-collected days, which the app's intake terms say (slip-terms.ts). */
+  readonly uncollectedDays: number;
   /** One term per line; null prints the app's default terms. */
   readonly intakeTerms: string | null;
   readonly handoverTerms: string | null;
@@ -2090,6 +2098,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   phone: '',
   logo: null,
   logoOnDotMatrix: false,
+  uncollectedDays: DEFAULT_UNCOLLECTED_DAYS,
   intakeTerms: null,
   handoverTerms: null,
   receiptNote: null,
@@ -2107,9 +2116,10 @@ export async function printSettingsHandler(
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId)
     .executeTakeFirst();
+  const uncollectedDays = await storeUncollectedDays(qctx.db, qctx);
   const settings: PrintSettings =
     row === undefined
-      ? DEFAULT_PRINT_SETTINGS
+      ? { ...DEFAULT_PRINT_SETTINGS, uncollectedDays }
       : {
           name: row.name,
           address: row.address,
@@ -2119,6 +2129,7 @@ export async function printSettingsHandler(
               ? null
               : { mediaId: row.logoMediaId, sha256: row.logoSha256, mime: row.logoMime },
           logoOnDotMatrix: Number(row.logoOnDotMatrix) === 1,
+          uncollectedDays,
           intakeTerms: row.intakeTerms,
           handoverTerms: row.handoverTerms,
           receiptNote: row.receiptNote,

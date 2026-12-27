@@ -574,10 +574,14 @@ export function eventNote(
   const amount = detail['amount'];
   if (typeof amount === 'number') {
     const description = detail['description'];
+    // A price put right says what it was: "Ganti LCD · Rp 3.500.000 → Rp 350.000".
+    const was = kind === REPAIR_OP.quoteCorrected ? detail['was'] : null;
     lines.push(
       [
         typeof description === 'string' && description !== '' ? description : null,
-        formatMoney(amount),
+        typeof was === 'number'
+          ? tn('repair.approval.fromTo', { from: formatMoney(was), to: formatMoney(amount) })
+          : formatMoney(amount),
       ]
         .filter((part) => part !== null)
         .join(' · '),

@@ -1203,6 +1203,7 @@ function SlipForm({
           <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
             <TextArea
               label={tn('repair.printSettings.intakeTerms')}
+              hint={settings.daysHint}
               value={form.intakeTerms}
               onChange={(event) => edit({ intakeTerms: event.target.value })}
               maxLength={2000}

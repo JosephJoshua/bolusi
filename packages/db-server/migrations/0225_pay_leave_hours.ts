@@ -1,5 +1,5 @@
 // An izin may be for part of a day (docs/product-scope.md "Attendance"): from which minute of the day
-// until which, both or neither. Mirrors client migration 149.
+// until which, both or neither. Mirrors client migration 150.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

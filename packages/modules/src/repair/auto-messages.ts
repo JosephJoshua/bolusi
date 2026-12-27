@@ -27,6 +27,7 @@ import {
   type MessageAbout,
 } from './constants.js';
 import { customerAnswersPrice } from './customer-status.js';
+import { REMINDED_PAST_LIMIT_MS, uncollectedBefore } from './flows.js';
 import { readyToCollect, standingOf } from './machine.js';
 import { notFoundCheck, storeUncollectedDays } from './queries.js';
 import {
@@ -38,8 +39,6 @@ import {
 import type { RepairDatabase } from './schema.js';
 import { currentHours, openOn } from './store-hours.js';
 import { readStoreHours } from './store-hours.queries.js';
-
-const DAY_MS = 86_400_000;
 
 type Db = Kysely<RepairDatabase>;
 
@@ -176,7 +175,7 @@ export async function dueMessages(
     if (!open) return [];
     const readyAt = Number(ticket.readyAt);
     // Not collected for this long is the owners' to decide, as in "Perlu dikabari".
-    if (readyAt < now - uncollectedDays * DAY_MS) return [];
+    if (readyAt < uncollectedBefore(uncollectedDays, now) - REMINDED_PAST_LIMIT_MS) return [];
     const last = remindedAt.get(ticket.id);
     const reminded = last !== undefined && last >= readyAt ? last : null;
     const { nth } = reminderStep(readyAt, days, clock);
