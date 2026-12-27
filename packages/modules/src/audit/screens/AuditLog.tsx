@@ -265,7 +265,7 @@ export function AuditLogScreen({
               <Text style={styles.dayLabel} accessibilityRole="header">
                 {day}
               </Text>
-              <Rows inset>
+              <Rows>
                 {entries.map((entry) => (
                   <AuditRow
                     key={entry.id}
@@ -306,6 +306,9 @@ function groupByDay(
   return days;
 }
 
+/** Its text starts where the day's heading does. */
+const ON_THE_EDGE = { left: 0, right: 0 };
+
 function AuditRow({
   entry,
   recordName,
@@ -335,6 +338,7 @@ function AuditRow({
         )
       }
       onPress={onPress}
+      bleed={ON_THE_EDGE}
       testID={testID}
     />
   );

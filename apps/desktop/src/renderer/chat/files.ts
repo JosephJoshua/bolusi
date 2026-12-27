@@ -93,12 +93,30 @@ export function forgetOpenedFiles(bridge: SentFilesBridge | undefined = sentFile
   void bridge?.clear().catch(() => undefined);
 }
 
+const fileOf = (file: StaffChatSentFile, bytes: Uint8Array): File =>
+  new File([bytes as BlobPart], sentName(file), { type: file.mime });
+
+const maySend = (file: File): boolean =>
+  typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
+
+/** Hands a file to another app through the phone's share sheet. */
+async function send(file: File): Promise<StaffChatHanded> {
+  try {
+    await navigator.share({ files: [file] });
+    return 'shared';
+  } catch (error) {
+    return error instanceof DOMException && error.name === 'AbortError' ? 'cancelled' : 'failed';
+  }
+}
+
 type SentBytes = (file: StaffChatSentFile) => Promise<Uint8Array | 'unavailable' | 'failed'>;
 
 /** What this window does with a sent file, once `load` has fetched and checked it. */
 export function windowHandoff(
   load: SentBytes,
   bridge: SentFilesBridge | undefined = sentFilesBridge(),
+  /** Offer the phone's own "Bagikan", in a browser that has it. */
+  shares = false,
 ): StaffChatHandoff {
   const inBrowser = async (
     step: 'open' | 'save',
@@ -114,16 +132,19 @@ export function windowHandoff(
   };
   return {
     // A browser shows a PDF, a photo and a clip itself; any other document it only downloads.
-    steps: (file) =>
-      bridge !== undefined || file.kind !== 'file' || file.mime === 'application/pdf'
-        ? ['open', 'save']
-        : ['save'],
+    steps: (file) => [
+      ...(bridge !== undefined || file.kind !== 'file' || file.mime === 'application/pdf'
+        ? (['open'] as const)
+        : []),
+      'save',
+      ...(shares && maySend(fileOf(file, new Uint8Array())) ? (['share'] as const) : []),
+    ],
     run: async (step, file) => {
-      if (step === 'share') return 'failed';
       const before = leaves;
       const bytes = await load(file);
       if (leaves !== before) return 'cancelled';
       if (typeof bytes === 'string') return bytes;
+      if (step === 'share') return send(fileOf(file, bytes));
       if (bridge === undefined) return inBrowser(step, file, bytes);
       const outcome = await bridge[step === 'open' ? 'open' : 'saveAs'](sentName(file), bytes);
       return outcome === 'saved' ? 'savedPlace' : outcome;
@@ -137,7 +158,11 @@ const DOCUMENT_TYPES = [
   ...DOCUMENT_MIMES.map((mime) => `.${MEDIA_EXTENSION[mime]}`),
 ].join(',');
 
-export function createWindowChatFiles(client: CoreClient, userId: string): StaffChatFiles {
+export function createWindowChatFiles(
+  client: CoreClient,
+  userId: string,
+  shares = false,
+): StaffChatFiles {
   const keep = async (file: BroughtFile): Promise<StaffChatPickedFile> => {
     const mime = documentMimeOf(file.name, file.type);
     if (mime === null) return 'notAllowed';
@@ -181,26 +206,30 @@ export function createWindowChatFiles(client: CoreClient, userId: string): Staff
       return picked === null ? null : keepVideo(picked);
     },
     keepVideo,
-    handoff: windowHandoff(async (file) => {
-      if (file.kind === 'video') {
-        const { mediaId, sha256, mime } = file;
-        const clip = await client.call<CoreVideoLoad>('media.loadVideo', userId, {
-          mediaId,
-          sha256,
-          mime,
+    handoff: windowHandoff(
+      async (file) => {
+        if (file.kind === 'video') {
+          const { mediaId, sha256, mime } = file;
+          const clip = await client.call<CoreVideoLoad>('media.loadVideo', userId, {
+            mediaId,
+            sha256,
+            mime,
+          });
+          return clip.kind === 'ready' ? clip.bytes : clip.kind;
+        }
+        const here = await client.call<ThumbnailState>('repair.loadThumbnail', userId, {
+          kind: 'signed',
+          mediaId: file.mediaId,
+          sha256: file.sha256,
+          mime: file.mime,
         });
-        return clip.kind === 'ready' ? clip.bytes : clip.kind;
-      }
-      const here = await client.call<ThumbnailState>('repair.loadThumbnail', userId, {
-        kind: 'signed',
-        mediaId: file.mediaId,
-        sha256: file.sha256,
-        mime: file.mime,
-      });
-      if (here.kind === 'unavailable') return 'unavailable';
-      if (here.kind !== 'ready') return 'failed';
-      // The core hands the window a data uri.
-      return base64ToBytes(here.uri.slice(here.uri.indexOf(',') + 1));
-    }),
+        if (here.kind === 'unavailable') return 'unavailable';
+        if (here.kind !== 'ready') return 'failed';
+        // The core hands the window a data uri.
+        return base64ToBytes(here.uri.slice(here.uri.indexOf(',') + 1));
+      },
+      sentFilesBridge(),
+      shares,
+    ),
   };
 }

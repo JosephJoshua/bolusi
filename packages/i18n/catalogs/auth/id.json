@@ -2013,7 +2013,10 @@
       "later": "Nanti saja"
     },
     "browserOn": "{browser} di {system}",
+    "openFailed": "Data di browser ini gagal dibuka",
+    "openFailedHint": "Muat ulang halaman. Jika masih gagal, hubungi pemilik.",
     "enrollTitle": "Masuk ke Bolusi",
+    "credentialsTitle": "Masuk dengan akun Anda",
     "deviceNameField": "Nama browser",
     "deviceNamePlaceholder": "Contoh: Chrome di laptop",
     "nameDeviceFirst": "Beri nama browser ini dulu.",
@@ -2696,6 +2699,7 @@
       "submit": "Kirim lokasi",
       "again": "Cari ulang",
       "denied": "Izinkan lokasi untuk Bolusi di Pengaturan HP, lalu coba lagi.",
+      "deniedBrowser": "Izinkan lokasi lewat ikon di samping alamat situs, lalu coba lagi.",
       "off": "Lokasi di HP ini mati. Nyalakan, lalu coba lagi.",
       "none": "Lokasi tidak ditemukan. Coba lagi di luar ruangan.",
       "open": "Buka di Maps",
@@ -2797,6 +2801,8 @@
     "crop": {
       "title": "Atur foto",
       "hint": "Geser foto untuk memilih bagian yang tampak.",
+      "smaller": "Perkecil",
+      "larger": "Perbesar",
       "zoom": "Perbesar",
       "save": "Gunakan foto"
     },
@@ -2805,6 +2811,7 @@
       "refused": "Anda tidak bisa mengubah foto ini.",
       "failed": "Foto belum berubah. Coba lagi.",
       "camera": "Kamera belum diizinkan. Buka pengaturan HP untuk mengizinkannya.",
+      "cameraBrowser": "Kamera belum diizinkan. Izinkan lewat ikon di samping alamat situs.",
       "unreadable": "Foto ini tidak bisa dibuka. Pilih foto lain."
     }
   }

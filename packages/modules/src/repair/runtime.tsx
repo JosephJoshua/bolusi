@@ -193,6 +193,8 @@ export interface RepairPrinting {
   output(slip: SlipOutput, how: 'print' | 'share'): Promise<'done' | 'cancelled' | 'unconfirmed'>;
   /** A verified picture (the logo, a signature) as a `data:` URI; null when it is not here yet. */
   imageDataUri(ref: ThumbnailRef): Promise<string | null>;
+  /** Set where pages go to a browser's print window, which also saves them as a PDF. */
+  readonly throughBrowser?: true | undefined;
   /** Present where slips go straight to a printer picked in Settings. */
   readonly printers?: DevicePrinters | undefined;
   /**
