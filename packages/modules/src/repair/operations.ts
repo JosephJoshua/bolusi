@@ -26,6 +26,8 @@ import {
   storeLateDaysChangedApplier,
   storeSkillsChangedApplier,
   customerWaitingSetApplier,
+  noteAddedApplier,
+  readyByChangedApplier,
   messageFailedApplier,
   messagesAgreedSetApplier,
   priceChangeAskedApplier,
@@ -169,6 +171,8 @@ import {
   markedRepairedRule,
   ownStoreSettingRule,
   customerWaitingSetRule,
+  noteAddedRule,
+  readyByChangedRule,
   messageFailedRule,
   messagesAgreedSetRule,
   priceChangeAskedRule,
@@ -629,6 +633,12 @@ export const storeSkillsChangedPayload = z
 /** Whether the customer waits in the store for the phone. */
 export const customerWaitingSetPayload = z.object({ waiting: z.boolean() }).strict();
 
+/** When the phone is promised now, by the store's clock; null when nobody can say yet. */
+export const readyByChangedPayload = z.object({ estimatedReadyAt: zMsEpoch.nullable() }).strict();
+
+/** What the next person should know about a servisan. Staff alone read it. */
+export const noteAddedPayload = z.object({ note: z.string().trim().min(1).max(MAX_TEXT) }).strict();
+
 /** A store's automatic WhatsApp: on or off, and its limit in rupiah a month. */
 export const storeMessagesChangedPayload = z
   .object({
@@ -792,8 +802,13 @@ export const zHandoverCheck = zRecordedOption
   .strict();
 
 /** v3: the handover checklist, every line ticked or not (`note` then says why). */
-export const deviceReturnedPayload = deviceReturnedPayloadV2
+export const deviceReturnedPayloadV3 = deviceReturnedPayloadV2
   .extend({ checklist: z.array(zHandoverCheck).max(MAX_OPTIONS + 50) })
+  .strict();
+
+/** v4: who took the phone when it was not its customer; null when it was. */
+export const deviceReturnedPayload = deviceReturnedPayloadV3
+  .extend({ collectedBy: z.string().trim().min(1).max(200).nullable() })
   .strict();
 
 /** Why an owner took a handover back, said in their words. */
@@ -1347,9 +1362,13 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.repairTypes, severity: 'minor' },
   },
   [REPAIR_OP.deviceReturned]: {
-    schemaVersion: 3,
+    schemaVersion: 4,
     payload: deviceReturnedPayload,
-    payloadByVersion: { 1: deviceReturnedPayloadV1, 2: deviceReturnedPayloadV2 },
+    payloadByVersion: {
+      1: deviceReturnedPayloadV1,
+      2: deviceReturnedPayloadV2,
+      3: deviceReturnedPayloadV3,
+    },
     // Before v3 the rule skips the handover checklist.
     minPushVersion: 3,
     reversal:
@@ -1874,6 +1893,36 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     apply: customerWaitingSetApplier,
     rule: customerWaitingSetRule,
     permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.readyByChanged]: {
+    schemaVersion: 1,
+    payload: readyByChangedPayload,
+    reversal: 'Reversed by another repair.ready_by_changed with the day it was.',
+    apply: readyByChangedApplier,
+    rule: readyByChangedRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+    audit: {
+      fields: [
+        {
+          field: 'readyBy',
+          after: 'estimatedReadyAt',
+          before: { previous: [REPAIR_OP.ticketOpened, REPAIR_OP.readyByChanged] },
+        },
+      ],
+    },
+  },
+  [REPAIR_OP.noteAdded]: {
+    schemaVersion: 1,
+    payload: noteAddedPayload,
+    reversal: 'Not reversed: another note puts it right.',
+    apply: noteAddedApplier,
+    rule: noteAddedRule,
+    // The counter's and the technicians' both: the rule asks for either.
+    permission: REPAIR_PERMISSION.read,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
   },

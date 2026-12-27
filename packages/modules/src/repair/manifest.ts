@@ -43,6 +43,10 @@ import {
   setStoreMessagesHandler,
   setStoreMessagesInput,
   setCustomerWaitingHandler,
+  addNoteHandler,
+  addNoteInput,
+  changeReadyByHandler,
+  changeReadyByInput,
   setCustomerWaitingInput,
   setTechnicianSkillsHandler,
   setTechnicianSkillsInput,
@@ -666,6 +670,16 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.intake,
       input: setCustomerWaitingInput,
       handler: setCustomerWaitingHandler,
+    },
+    changeReadyBy: {
+      permission: REPAIR_PERMISSION.intake,
+      input: changeReadyByInput,
+      handler: changeReadyByHandler,
+    },
+    addNote: {
+      permission: REPAIR_PERMISSION.read,
+      input: addNoteInput,
+      handler: addNoteHandler,
     },
     setStoreMessages: {
       permission: REPAIR_PERMISSION.setUncollectedDays,

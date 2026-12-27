@@ -91,7 +91,9 @@ import {
   messagesFact,
   waitingFact,
   customerWaits,
+  collectedBy,
 } from '../flows.js';
+import { readyByDone } from '../ready-by-and-notes.js';
 import { flaggedMissing } from '../phone-check.js';
 import {
   stepBesideCancel,
@@ -115,6 +117,7 @@ import {
   ticketPageActions,
   ticketPhotos,
   type TicketPhoto,
+  ticketNotes,
 } from '../ticket-view.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
 import { tn, type RepairKey } from '../i18n.js';
@@ -204,6 +207,8 @@ import {
   WaitForPartsDialog,
   UnrepairableDialog,
   WorkPhotosDialog,
+  AddNoteDialog,
+  ChangeReadyByDialog,
 } from './steps.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
 
@@ -409,7 +414,9 @@ export function TicketPane({
                 )
               : action === 'changeCancelFee'
                 ? tn('repair.cancelFee.short')
-                : label(action)
+                : action === 'changeReadyBy'
+                  ? t('core.action.edit')
+                  : label(action)
           }
           aria-label={label(action)}
           variant="text"
@@ -481,6 +488,40 @@ export function TicketPane({
       {stepTicket === undefined ? null : renderStep(stepTicket)}
     </section>
   );
+
+  function renderNotes(row: TicketDetailRow): React.JSX.Element | null {
+    const notes = ticketNotes(row);
+    if (notes.length === 0) return null;
+    return (
+      <Section
+        title={tn('repair.ticket.notes')}
+        action={
+          actions.includes('addNote') ? (
+            <Button
+              label={tn('repair.ticket.addNote')}
+              aria-label={label('addNote')}
+              variant="text"
+              size="sm"
+              className="-my-1"
+              onClick={() => perform('addNote', row)}
+              disabled={runner.busy}
+              data-testid="repair.desk.ticket.notes.add"
+            />
+          ) : undefined
+        }
+        testId="repair.desk.ticket.notes"
+      >
+        <ul className="flex flex-col gap-3">
+          {notes.map((note) => (
+            <li key={note.id}>
+              <p className="whitespace-pre-line break-words text-body text-text">{note.text}</p>
+              <p className="text-small text-text-muted">{note.meta}</p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    );
+  }
 
   function renderHeader(row: TicketDetailRow): React.JSX.Element {
     const pending = statuses.includes('local');
@@ -1028,8 +1069,26 @@ export function TicketPane({
               testId="repair.desk.ticket.awaitedPart"
             />
           )}
-          {row.outcome === 'cancelled' || row.estimatedReadyAt === null ? null : (
-            <Fact label={tn('repair.ticket.readyBy')} value={formatDayTime(row.estimatedReadyAt)} />
+          {collectedBy(row) === null ? null : (
+            <Fact
+              label={tn('repair.ticket.collectedBy')}
+              value={collectedBy(row)}
+              testId="repair.desk.ticket.collectedBy"
+            />
+          )}
+          {row.outcome === 'cancelled' ||
+          (row.estimatedReadyAt === null && !actions.includes('changeReadyBy')) ? null : (
+            <Fact
+              label={tn('repair.ticket.readyBy')}
+              value={
+                row.estimatedReadyAt === null
+                  ? tn('repair.ready.unknown')
+                  : formatDayTime(row.estimatedReadyAt)
+              }
+              action={contextual('changeReadyBy', row)}
+              wide
+              testId="repair.desk.ticket.readyBy"
+            />
           )}
           {row.outcome === 'cancelled' ? (
             <Fact
@@ -1060,6 +1119,7 @@ export function TicketPane({
           priceWaits={priceWaits}
           testId="repair.desk.ticket.replies"
         />
+        {renderNotes(row)}
         {renderPrice(row)}
         <WrongGradeSection
           ticket={row}
@@ -1599,6 +1659,22 @@ export function TicketPane({
             onDone={() => finishStep('repair.release.done')}
           />
         );
+      case 'changeReadyBy':
+        return (
+          <ChangeReadyByDialog
+            stale={stale}
+            onClose={closeStep}
+            ticket={row}
+            now={now}
+            onDone={(moved, tell) => {
+              closeStep();
+              if (tell) sendMessage('readyBy', moved);
+              setDone(readyByDone(moved, now()));
+            }}
+          />
+        );
+      case 'addNote':
+        return <AddNoteDialog {...common} onDone={() => finishStep('repair.done.noteAdded')} />;
       case 'changeCancelFee':
         return (
           <ChangeCancelFeeDialog

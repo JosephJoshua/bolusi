@@ -1,10 +1,15 @@
 // A servisan's page as both the phone and the PC show it: which step an action opens, whether an
 // open step still leads somewhere, what a price line and each photo are called. The apps only draw
 // these, so the two never disagree on what a servisan offers.
-import { formatMoney } from '@bolusi/i18n';
+import { formatDayTime, formatMoney } from '@bolusi/i18n';
 import type { ThumbnailRef } from '@bolusi/schemas';
 
-import { HANDOVER_PHOTO_SLOTS, RELEASE_PHOTO_SLOT, SENT_OUT_PHOTO_PREFIX } from './constants.js';
+import {
+  HANDOVER_PHOTO_SLOTS,
+  RELEASE_PHOTO_SLOT,
+  SENT_OUT_PHOTO_PREFIX,
+  REPAIR_OP,
+} from './constants.js';
 import { customerMessageKind, type CustomerMessageKind } from './customer-message.js';
 import {
   canSetRepairTypes,
@@ -87,12 +92,28 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
     case 'release':
     case 'markLost':
     case 'reopenCancelled':
+    case 'changeReadyBy':
+    case 'addNote':
     case 'correctDetails':
     case 'assign':
     case 'changePrice':
     case 'proposePrice':
       return { kind: 'step', step: { kind: action } };
   }
+}
+
+/** What staff wrote for each other about the servisan, newest first, and who wrote it when. */
+export function ticketNotes(
+  ticket: Pick<TicketDetailRow, 'events'>,
+): readonly { readonly id: string; readonly text: string; readonly meta: string }[] {
+  return ticket.events
+    .filter((event) => event.kind === REPAIR_OP.noteAdded)
+    .map((event) => ({
+      id: event.id,
+      text: String(event.detail['note']),
+      meta: [event.actorName, formatDayTime(event.at)].filter((part) => part !== null).join(' · '),
+    }))
+    .reverse();
 }
 
 /** The steps a repair's "Jenis servisan" is asked before, while it has none. */

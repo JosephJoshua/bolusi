@@ -275,6 +275,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'bookingLinkCode',
     'closureNotFound',
     'closureCancelled',
+    'noteNotYours',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -1663,6 +1664,28 @@ export const technicianAssignedRule: Rule = async (op, { db, holdsPermission }) 
 export const customerWaitingSetRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'waiting', ticket, op.type);
+};
+
+/** Another day for a phone still being worked on. */
+export const readyByChangedRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'readyBy', ticket, op.type);
+};
+
+/** A note by the counter or a technician, while the phone is the store's to answer for. */
+export const noteAddedRule: Rule = async (op, { db, holdsPermission }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'note', ticket, op.type);
+  if (
+    !(await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) &&
+    !(await holdsPermission(op.userId, REPAIR_PERMISSION.work))
+  ) {
+    throw refuse('noteNotYours', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: REPAIR_PERMISSION.work },
+      message: `user ${op.userId} neither takes in phones nor repairs them`,
+    });
+  }
 };
 
 /** The customer's yes or no to automatic messages, while the phone is in the store. */

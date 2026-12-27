@@ -16,7 +16,7 @@
     "quoteChangeProposed": "Teknisi mengajukan perubahan harga",
     "quoteChanged": "Harga diubah",
     "quoteProposalDeclined": "Perubahan harga ditolak",
-    "deviceReturned": "HP diambil pelanggan",
+    "deviceReturned": "HP diserahkan",
     "intakeOptionsChanged": "Pilihan saat terima HP diubah",
     "storeIntakeOptionsChanged": "Pilihan di toko ini diubah",
     "storeCancelFeesChanged": "Biaya pembatalan diubah",
@@ -77,7 +77,9 @@
     "storeJobReturned": "HP dikembalikan ke toko asal",
     "storeJobClosed": "Servis di toko lain ditutup",
     "storeJobWithdrawn": "HP kembali di toko yang memperbaiki, atau hilang di sana",
-    "quoteCorrected": "Harga diperbaiki"
+    "quoteCorrected": "Harga diperbaiki",
+    "readyByChanged": "Estimasi selesai diubah",
+    "noteAdded": "Catatan"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -118,7 +120,9 @@
     "markUnrepairable": "Tidak bisa diperbaiki",
     "sendOut": "Servis di luar",
     "takeBack": "HP sudah kembali",
-    "customerAgreed": "Pelanggan setuju"
+    "customerAgreed": "Pelanggan setuju",
+    "changeReadyBy": "Ubah estimasi selesai",
+    "addNote": "Tulis catatan"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -299,7 +303,7 @@
     "sign": "Minta tanda tangan",
     "signAgain": "Ulangi tanda tangan",
     "signature": "Tanda tangan pelanggan",
-    "signatureTitle": "Tanda tangan pelanggan",
+    "takerSignature": "Tanda tangan yang mengambil",
     "cancelled": "Biaya servis tidak ditagih.",
     "payment": "Pembayaran",
     "payLater": "Bayar nanti",
@@ -330,7 +334,10 @@
     "photoWarning": {
       "otherPhone": "HP tampak berbeda dari foto awal. Pastikan HP milik pelanggan ini.",
       "newDamage": "Tampak ada kerusakan baru. Cek HP bersama pelanggan sebelum serah terima."
-    }
+    },
+    "otherTaker": "Diambil orang lain?",
+    "collectedBy": "Nama yang mengambil",
+    "customerTakes": "Diambil pelanggan sendiri?"
   },
   "intake": {
     "discard": "Keluar",
@@ -531,7 +538,15 @@
     "waits": "Menunggu di toko",
     "comesBack": "Kembali nanti",
     "markWaits": "Tandai pelanggan menunggu",
-    "markLeft": "Tandai pelanggan kembali nanti"
+    "markLeft": "Tandai pelanggan kembali nanti",
+    "notes": "Catatan",
+    "addNote": "Tambah",
+    "collectedBy": "Diambil oleh",
+    "noteField": "Catatan untuk karyawan",
+    "readyByTitle": "Kapan HP selesai?",
+    "readyByWas": "Sekarang: {date}",
+    "saveAndTell": "Simpan dan kabari pelanggan",
+    "saveOnly": "Simpan saja"
   },
   "work": {
     "afterClaimHint": "Foto sesudah dikerjakan, minimal satu.",
@@ -573,7 +588,10 @@
     "messagesOn": "Pelanggan dikabari otomatis lewat WhatsApp.",
     "messagesOff": "Pelanggan tidak lagi dikabari otomatis.",
     "unrepairable": "Ditandai tidak bisa diperbaiki. HP siap diambil.",
-    "priceCorrected": "Harga diperbaiki."
+    "priceCorrected": "Harga diperbaiki.",
+    "readyByChanged": "Estimasi selesai: {date}.",
+    "readyByUnknown": "Estimasi selesai: belum pasti.",
+    "noteAdded": "Catatan disimpan."
   },
   "passcode": {
     "show": "Tampilkan",
@@ -582,7 +600,7 @@
   "hint": {
     "handover": "Ambil foto dan tanda tangan dulu.",
     "handoverPhoto": "Ambil foto serah terima dulu.",
-    "handoverSignature": "Minta tanda tangan pelanggan dulu.",
+    "handoverSignature": "Minta tanda tangan dulu.",
     "photo": "Ambil minimal 1 foto dulu.",
     "claimReason": "Pilih alasannya dulu.",
     "claimPart": "Pilih dulu sparepart yang rusak.",
@@ -614,7 +632,10 @@
     "freeAskNow": "Servisan gratis. Minta persetujuan pemilik.",
     "freeWaiting": "Menunggu persetujuan pemilik.",
     "downPaymentWrong": "Pilih pembayaran yang salah.",
-    "correctAmount": "Isi harga yang benar."
+    "correctAmount": "Isi harga yang benar.",
+    "collectedBy": "Isi nama yang mengambil dulu.",
+    "readyBy": "Pilih hari dulu.",
+    "note": "Tulis catatan dulu."
   },
   "discardPhotos": {
     "title": "Keluar tanpa menyimpan?",
@@ -778,7 +799,7 @@
     "dueAt": "Jatuh tempo",
     "sign": {
       "customer": "Pelanggan",
-      "customerPickup": "Diterima pelanggan",
+      "customerPickup": "Diterima oleh",
       "staff": "Petugas toko"
     },
     "copy": {
@@ -1059,7 +1080,8 @@
     "downPaymentMethodUnsaid": "DP dibayar dengan beberapa metode. Pilih pembayaran yang salah.",
     "downPaymentMethodShort": "Pembayaran ini lebih kecil dari pengurangannya. Ubah satu per satu.",
     "priceNotCorrectable": "Harga ini tidak bisa diperbaiki.",
-    "priceCorrectedSince": "Harga ini sudah berubah. Periksa lagi, lalu perbaiki."
+    "priceCorrectedSince": "Harga ini sudah berubah. Periksa lagi, lalu perbaiki.",
+    "noteNotYours": "Hanya petugas servisan yang bisa menulis catatan."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1109,7 +1131,9 @@
     "unrepairableAt": "Halo {name}, mohon maaf, HP {device} tidak bisa diperbaiki. HP bisa diambil kembali di {store}.",
     "unrepairableReason": "Alasan: {reason}",
     "checkFee": "Biaya cek: {amount}",
-    "status": "Status: {status}"
+    "status": "Status: {status}",
+    "readyBy": "Halo {name}, HP {device} diperkirakan selesai {date}.",
+    "readyByUnknown": "Halo {name}, HP {device} masih kami kerjakan. Kami kabari jika sudah selesai."
   },
   "testPage": {
     "job": "Halaman uji",
@@ -1190,8 +1214,7 @@
     "replaceTitle": "Mulai klaim garansi?",
     "replaceMessage": "Servisan lain yang belum selesai diisi akan dihapus.",
     "replaceConfirm": "Mulai klaim",
-    "sameDevice": "Garansi hanya berlaku untuk HP ini.",
-    "lockKept": "Kunci layar dari {number}. Tanyakan apakah masih sama."
+    "sameDevice": "Garansi hanya berlaku untuk HP ini."
   },
   "pastRepairs": {
     "title": "Servisan lain pelanggan ini",
@@ -1393,7 +1416,8 @@
     "automatic": "WhatsApp otomatis",
     "agreedYes": "Setuju dikabari lewat WhatsApp",
     "agreedNo": "Tidak dikabari lewat WhatsApp",
-    "byReply": "Pelanggan, lewat balasan WhatsApp"
+    "byReply": "Pelanggan, lewat balasan WhatsApp",
+    "collectedBy": "Diambil oleh {name}"
   },
   "cancelFee": {
     "paid": "Biaya sekarang {bill}, sudah dibayar {amount}.",

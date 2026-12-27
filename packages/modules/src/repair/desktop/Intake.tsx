@@ -19,7 +19,7 @@ import {
 import { useIntakeLastPaid, type LastPaidFact } from '../last-paid.js';
 import { useListedQuote } from '../intake-prices.js';
 import type { ListedLine } from '../listed-quote.js';
-import { formatMoney, formatPhone, holdLastWord, keepCodeWhole, t } from '@bolusi/i18n';
+import { formatMoney, formatPhone, holdLastWord, t } from '@bolusi/i18n';
 import {
   Button,
   Banner,
@@ -72,8 +72,6 @@ import {
   asksDownPayment,
   intakeBalance,
   intakeDownPayment,
-  lockFilledFrom,
-  withLock,
   parseRupiah,
   type IntakeDraft,
   INTAKE_PROBLEM_KEY,
@@ -1061,8 +1059,9 @@ export function DeviceFields({
           <ScreenLockFields
             kind={device.lockKind}
             value={device.passcode}
-            filledFrom={lockFilledFrom(draft)}
-            onChange={(lockKind, passcode) => update(withLock(draft, lockKind, passcode))}
+            onChange={(lockKind, passcode) =>
+              update({ device: { ...draft.device, lockKind, passcode } })
+            }
             error={lockError}
           />
         </>
@@ -1202,14 +1201,11 @@ function ModelField({
 function ScreenLockFields({
   kind,
   value,
-  filledFrom,
   onChange,
   error,
 }: {
   readonly kind: IntakeDraft['device']['lockKind'];
   readonly value: string;
-  /** The servisan it was filled in from, to be asked about again; null once answered here. */
-  readonly filledFrom: string | null;
   readonly onChange: (kind: IntakeDraft['device']['lockKind'], value: string) => void;
   /** Set when a lock kind is chosen but nothing was entered for it. */
   readonly error: string | undefined;
@@ -1219,7 +1215,7 @@ function ScreenLockFields({
     showLabel: tn('repair.passcode.show'),
     hideLabel: tn('repair.passcode.hide'),
     error,
-    autoFocus: filledFrom === null,
+    autoFocus: true,
     autoComplete: 'off',
     className: 'max-w-80',
   };
@@ -1240,14 +1236,6 @@ function ScreenLockFields({
           }}
           testId="repair.desk.intake.lock.kind"
         />
-        {filledFrom === null ? null : (
-          <p
-            className="mt-2 text-small font-semibold text-warning"
-            data-testid="repair.desk.intake.lock.filledFrom"
-          >
-            {tn('repair.warrantyClaim.lockKept', { number: keepCodeWhole(filledFrom) })}
-          </p>
-        )}
       </div>
       {kind === 'pin' ? (
         <SecretField

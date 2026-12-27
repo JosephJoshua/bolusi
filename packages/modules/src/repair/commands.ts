@@ -1401,6 +1401,42 @@ export async function applyProposalHandler(
   };
 }
 
+export const changeReadyByInput = z
+  .object({ ticketId: z.string().min(1), estimatedReadyAt: z.number().int().nullable() })
+  .strict();
+
+/** The phone is promised for another day, or for none while nobody can say. */
+export async function changeReadyByHandler(
+  input: z.output<typeof changeReadyByInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  if (ticket.estimatedReadyAt === input.estimatedReadyAt) throw nothingChanged('estimatedReadyAt');
+  return {
+    ops: [
+      ticketOp(ctx, ticket.id, REPAIR_OP.readyByChanged, {
+        estimatedReadyAt: input.estimatedReadyAt,
+      }),
+    ],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const addNoteInput = z
+  .object({ ticketId: z.string().min(1), note: zRequiredText(2000) })
+  .strict();
+
+export async function addNoteHandler(
+  input: z.output<typeof addNoteInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.noteAdded, { note: input.note })],
+    result: { ticketId: ticket.id },
+  };
+}
+
 export const declineProposalInput = z
   .object({ ticketId: z.string().min(1), lineId: z.string().min(1), note: zText(2000).default('') })
   .strict();
@@ -1439,6 +1475,11 @@ export const returnDeviceInput = z
       .array(zHandoverCheck)
       .max(MAX_OPTIONS + 50)
       .default([]),
+    /** Who took the phone, when not its customer. */
+    collectedBy: zText(200)
+      .nullable()
+      .default(null)
+      .transform((name) => (name === null || name === '' ? null : name)),
   })
   .strict();
 export type ReturnDeviceInput = z.input<typeof returnDeviceInput>;
@@ -1512,6 +1553,7 @@ export async function returnDeviceHandler(
       note: input.note,
       unpaidReason: balance > 0 ? input.unpaidReason : null,
       checklist: input.checklist,
+      collectedBy: input.collectedBy,
     }),
   );
   if (ticket.forStore !== null) {

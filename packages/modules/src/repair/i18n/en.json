@@ -77,7 +77,9 @@
     "storeJobReturned": "Phone handed back to its store",
     "storeJobClosed": "Repair at another store closed",
     "storeJobWithdrawn": "Phone back at the store that repairs it, or lost there",
-    "quoteCorrected": "Price fixed"
+    "quoteCorrected": "Price fixed",
+    "readyByChanged": "Ready date changed",
+    "noteAdded": "Note"
   },
   "action": {
     "assign": "Assign technician",
@@ -118,7 +120,9 @@
     "markUnrepairable": "Can’t be repaired",
     "sendOut": "Outside repair",
     "takeBack": "Phone is back",
-    "customerAgreed": "Customer agreed"
+    "customerAgreed": "Customer agreed",
+    "changeReadyBy": "Change ready date",
+    "addNote": "Write a note"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -299,7 +303,7 @@
     "sign": "Customer signs",
     "signAgain": "Sign again",
     "signature": "Customer signature",
-    "signatureTitle": "Customer signs to receive the phone",
+    "takerSignature": "Signature of who collects it",
     "cancelled": "Repair charges are not billed.",
     "payment": "Payment",
     "payLater": "Pay later",
@@ -330,7 +334,10 @@
     "photoWarning": {
       "otherPhone": "The phone in this photo looks different from the photo taken when it was left. Make sure it is this customer’s phone before handing it over.",
       "newDamage": "This photo seems to show new damage. Check the phone with the customer before handing it over."
-    }
+    },
+    "otherTaker": "Someone else collecting?",
+    "collectedBy": "Name of who collects it",
+    "customerTakes": "Customer collects it?"
   },
   "intake": {
     "discard": "Discard intake",
@@ -531,7 +538,15 @@
     "waits": "Waits in the store",
     "comesBack": "Comes back later",
     "markWaits": "Mark the customer as waiting",
-    "markLeft": "Mark the customer as coming back later"
+    "markLeft": "Mark the customer as coming back later",
+    "notes": "Notes",
+    "addNote": "Add",
+    "collectedBy": "Collected by",
+    "noteField": "Note for staff",
+    "readyByTitle": "When will the phone be ready?",
+    "readyByWas": "Now: {date}",
+    "saveAndTell": "Save and tell the customer",
+    "saveOnly": "Just save"
   },
   "work": {
     "afterClaimHint": "Photo after the work, at least one.",
@@ -573,7 +588,10 @@
     "messagesOn": "The customer gets automatic WhatsApp updates.",
     "messagesOff": "The customer no longer gets automatic updates.",
     "unrepairable": "Marked as beyond repair. The customer can collect the phone.",
-    "priceCorrected": "Price fixed."
+    "priceCorrected": "Price fixed.",
+    "readyByChanged": "Ready: {date}.",
+    "readyByUnknown": "Ready: not sure yet.",
+    "noteAdded": "Note saved."
   },
   "passcode": {
     "show": "Show",
@@ -582,7 +600,7 @@
   "hint": {
     "handover": "Take the photo and signature first.",
     "handoverPhoto": "No handover photo yet.",
-    "handoverSignature": "No customer signature yet.",
+    "handoverSignature": "No signature yet.",
     "photo": "Take at least one photo first.",
     "claimReason": "First pick why this phone came back.",
     "claimPart": "First pick the part that failed.",
@@ -614,7 +632,10 @@
     "freeAskNow": "Free repair. Ask the store owner to approve.",
     "freeWaiting": "Waiting for the store owner to approve.",
     "downPaymentWrong": "Pick the payment that was wrong.",
-    "correctAmount": "Enter the correct amount."
+    "correctAmount": "Enter the correct amount.",
+    "collectedBy": "Enter who collects it first.",
+    "readyBy": "Pick a day first.",
+    "note": "Write a note first."
   },
   "discardPhotos": {
     "title": "Leave without saving?",
@@ -1059,7 +1080,8 @@
     "downPaymentMethodUnsaid": "The down payment came by several methods. Pick the payment that was wrong.",
     "downPaymentMethodShort": "This payment is smaller than the reduction. Change them one at a time.",
     "priceNotCorrectable": "This price can’t be corrected.",
-    "priceCorrectedSince": "This price has changed. Check it, then correct it again."
+    "priceCorrectedSince": "This price has changed. Check it, then correct it again.",
+    "noteNotYours": "Only repair staff can write a note."
   },
   "paper": {
     "title": "Slip paper",
@@ -1109,7 +1131,9 @@
     "unrepairableAt": "Hi {name}, we’re sorry, your {device} can’t be repaired. You can collect the phone at {store}.",
     "unrepairableReason": "Reason: {reason}",
     "checkFee": "Check fee: {amount}",
-    "status": "Status: {status}"
+    "status": "Status: {status}",
+    "readyBy": "Hello {name}, your {device} should be ready on {date}.",
+    "readyByUnknown": "Hello {name}, we are still working on your {device}. We will let you know when it is ready."
   },
   "testPage": {
     "job": "Test page",
@@ -1190,8 +1214,7 @@
     "replaceTitle": "Start a warranty claim?",
     "replaceMessage": "The other repair you have not finished will be discarded.",
     "replaceConfirm": "Start claim",
-    "sameDevice": "A claim is only for this phone.",
-    "lockKept": "Screen lock from {number}. Ask if it is still the same."
+    "sameDevice": "A claim is only for this phone."
   },
   "pastRepairs": {
     "title": "This customer’s other repairs",
@@ -1393,7 +1416,8 @@
     "automatic": "Automatic WhatsApp",
     "agreedYes": "Agreed to WhatsApp updates",
     "agreedNo": "No WhatsApp updates",
-    "byReply": "Customer, by WhatsApp reply"
+    "byReply": "Customer, by WhatsApp reply",
+    "collectedBy": "Collected by {name}"
   },
   "cancelFee": {
     "paid": "Billed {bill} now, {amount} paid.",

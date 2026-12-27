@@ -2160,6 +2160,7 @@
       "loginIdentifier": "Akun web",
       "cancelFeeCharged": "Biaya pembatalan",
       "cancelFee": "Biaya pembatalan",
+      "readyBy": "Estimasi selesai",
       "cancelFeeBeforeWork": "Biaya batal (belum dikerjakan)",
       "cancelFeeAfterWork": "Biaya batal (sudah dikerjakan)",
       "repairPrice": "Harga servis",
@@ -2186,6 +2187,7 @@
       "minutes": "{count} menit",
       "percent": "{percent}%",
       "suggested": "Saran",
+      "notSure": "Belum pasti",
       "storeRate": "Ikut toko",
       "umumPrice": "Harga Umum",
       "categoryLimit": "Ikut kategori"

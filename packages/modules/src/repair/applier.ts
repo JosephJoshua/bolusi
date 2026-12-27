@@ -709,6 +709,7 @@ type TicketChange = Partial<{
   downPaymentBy: string;
   downPaymentAt: number;
   readyAt: number | null;
+  estimatedReadyAt: number | null;
   repairTypesJson: string;
 }>;
 
@@ -763,6 +764,9 @@ const TICKET_CHANGES: Readonly<Record<string, (event: TicketEvent) => TicketChan
   }),
   [REPAIR_OP.ticketRepairTypesChanged]: ({ detail }) => ({
     repairTypesJson: canonicalJson(detail['repairTypes']),
+  }),
+  [REPAIR_OP.readyByChanged]: ({ detail }) => ({
+    estimatedReadyAt: detail['estimatedReadyAt'] as number | null,
   }),
   // Starting again on a repaired phone (a reopen) means it is no longer waiting to be collected.
   [REPAIR_OP.workStarted]: () => ({ outcome: 'in_repair', outcomeNote: null, readyAt: null }),
@@ -1816,14 +1820,14 @@ export const deviceReturnedApplier: ProjectionApplier<RepairDatabase> = async (d
     signature: MediaRef;
     note: string;
     checklist?: readonly object[];
+    collectedBy?: string | null;
   }>(op);
-  await changeTicket(
-    db,
-    op,
-    payload.checklist === undefined
-      ? { note: payload.note }
-      : { note: payload.note, checklist: payload.checklist },
-  );
+  const { collectedBy = null } = payload;
+  await changeTicket(db, op, {
+    note: payload.note,
+    ...(payload.checklist === undefined ? {} : { checklist: payload.checklist }),
+    ...(collectedBy === null ? {} : { collectedBy }),
+  });
   const storeId = storeIdOf(op);
   const { returned, latest } = await settleHandover(db, op.entityId, storeId, op.timestamp);
   // The photo and signature are the latest handover's; one taken back has none.
@@ -2494,6 +2498,18 @@ export const customerWaitingSetApplier: ProjectionApplier<RepairDatabase> = asyn
     })
     .onConflict((oc) => oc.column('ticketId').doNothing())
     .execute();
+};
+
+/** The day the phone is promised for, moved. */
+export const readyByChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { estimatedReadyAt } = payloadOf<{ estimatedReadyAt: number | null }>(op);
+  await changeTicket(db, op, { estimatedReadyAt });
+};
+
+/** A note: the servisan's history keeps it, and its page shows it (`ticketNotes`). */
+export const noteAddedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { note } = payloadOf<{ note: string }>(op);
+  await recordEvent(db, op, { note });
 };
 
 // ── bookings (Janji servis) ─────────────────────────────────────────────────────────────────────

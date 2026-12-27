@@ -2698,6 +2698,23 @@ Joseph chose all the missing device and printing features of the audit; this is 
 - The words name no customer, amount or number. A tap opens the record, at its store.
 - One line in Pengaturan, "Pekerjaan untuk Anda", turns them all off.
 
+## More to write down on a servisan (2026-12-27)
+
+The owner chose these from a list of missing features ("All 13") and asked that rarely used things
+stay out of the everyday screens and read simply. Intake is no longer than before.
+
+- **A new promised date.** Counter staff move "Estimasi selesai" with "Ubah" beside it, while the phone is
+  being worked on, to one of the store's own choices, 7 or 14 days, or "Belum pasti". "Simpan dan kabari"
+  also opens WhatsApp with the new date; "Simpan saja" does not. The history keeps every move.
+- **The unlock code** shows only while the phone is in the store. A warranty claim asks for it again,
+  since the customer may have changed it.
+- **Notes.** Anyone who does intake or repair work in the store writes one under "Lainnya". Only staff
+  read them, and none can be changed or removed. The section shows only once there is a note.
+- **Who collected the phone.** "Diambil orang lain?" in the handover asks the name of whoever takes it
+  and signs. It shows on the servisan and on the pickup slip.
+- The server is released before the apps: `repair.ready_by_changed` and `repair.note_added` are
+  new, and `repair.device_returned` is v4.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

@@ -162,11 +162,13 @@ const MONEY_FIELDS = new Set([
   'salary',
   'safe',
 ]);
+const TIME_FIELDS = new Set(['readyBy']);
 const SECONDS_FIELDS = new Set(['idleLockSeconds']);
 const PERCENT_FIELDS = new Set(['commissionPercent', 'underUmum']);
 /** What an empty value means where it is not simply none: the value it falls back to. */
 const NONE_WORDS: Readonly<Record<string, TranslationKey>> = {
   minimum: 'auth.audit.value.suggested',
+  readyBy: 'auth.audit.value.notSure',
   commissionPercent: 'auth.audit.value.storeRate',
   sellPrice: 'auth.audit.value.umumPrice',
   underUmum: 'auth.audit.value.umumPrice',
@@ -178,6 +180,7 @@ function valueText(field: string, value: AuditValue): string {
   if (typeof value === 'boolean') return t(value ? 'auth.audit.value.yes' : 'auth.audit.value.no');
   if (typeof value === 'number') {
     if (MONEY_FIELDS.has(field)) return formatMoney(value);
+    if (TIME_FIELDS.has(field)) return formatDayTime(value);
     if (PERCENT_FIELDS.has(field)) return t('auth.audit.value.percent', { percent: value });
     if (SECONDS_FIELDS.has(field)) {
       return t('auth.audit.value.minutes', { count: Math.round(value / 60) });

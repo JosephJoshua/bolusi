@@ -8,7 +8,6 @@ import {
   formatMoney,
   formatNumber,
   formatPhone,
-  keepCodeWhole,
   keepNumbersWhole,
   t,
 } from '@bolusi/i18n';
@@ -63,8 +62,6 @@ import {
   asksDownPayment,
   asksMessages,
   intakeBalance,
-  lockFilledFrom,
-  withLock,
   type IntakeProblem,
   INTAKE_STEPS,
   capturedThumbnailRef,
@@ -621,8 +618,9 @@ export function DeviceStep({
             <ScreenLockField
               kind={device.lockKind}
               value={device.passcode}
-              filledFrom={lockFilledFrom(draft)}
-              onChange={(lockKind, passcode) => update(withLock(draft, lockKind, passcode))}
+              onChange={(lockKind, passcode) =>
+                update({ device: { ...draft.device, lockKind, passcode } })
+              }
               error={lockError}
               testID={`${testID}.lock`}
             />
@@ -641,15 +639,12 @@ export function DeviceStep({
 function ScreenLockField({
   kind,
   value,
-  filledFrom,
   onChange,
   error,
   testID,
 }: {
   readonly kind: IntakeDraft['device']['lockKind'];
   readonly value: string;
-  /** The servisan it was filled in from, to be asked about again; null once answered here. */
-  readonly filledFrom: string | null;
   readonly onChange: (kind: IntakeDraft['device']['lockKind'], value: string) => void;
   /** Set when a lock kind is chosen but nothing was entered for it. */
   readonly error: string | undefined;
@@ -660,11 +655,6 @@ function ScreenLockField({
   return (
     <View style={repairStyles.gap} testID={testID}>
       <Text style={styles.fieldLabel}>{tn('repair.device.passcode')}</Text>
-      {filledFrom === null ? null : (
-        <Text style={repairStyles.warning} testID={`${testID}.filledFrom`}>
-          {tn('repair.warrantyClaim.lockKept', { number: keepCodeWhole(filledFrom) })}
-        </Text>
-      )}
       <SegmentedControl
         options={(['none', ...SCREEN_LOCK_KINDS] as const).map((option) => ({
           value: option,
@@ -688,7 +678,7 @@ function ScreenLockField({
             secureTextEntry
             revealLabels={revealLabels}
             errorMessage={error}
-            autoFocus={filledFrom === null}
+            autoFocus
             testID={`${testID}.pin`}
           />
         </View>
@@ -702,7 +692,7 @@ function ScreenLockField({
             secureTextEntry
             revealLabels={revealLabels}
             errorMessage={error}
-            autoFocus={filledFrom === null}
+            autoFocus
             testID={`${testID}.password`}
           />
         </View>

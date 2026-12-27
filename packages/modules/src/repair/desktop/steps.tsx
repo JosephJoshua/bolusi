@@ -50,7 +50,7 @@ import { QrisDialog } from '../../money/desktop/QrisDialog.js';
 import { canSimulateQris } from '../../money/qris.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import { handoverLineLabel } from '../handover-checks.js';
-import { useHandoverForm } from '../handover-form.js';
+import { handoverSignatureLabel, useHandoverForm } from '../handover-form.js';
 import { HANDOVER_PHOTO_WARNING_KEY, useHandoverPhotoWarning } from '../handover-photo-warning.js';
 import { freeHandoverLines } from '../free-handover.js';
 import { bonNotice, payLaterLines } from '../handover-payment.js';
@@ -142,6 +142,7 @@ import { logSlipPrinted, outputSlip, type SlipOutcome } from '../slip-output.js'
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { AccessoryChips, CustomerFields, DeviceFields } from './Intake.js';
+import { useAddNote, useChangeReadyBy } from '../ready-by-and-notes.js';
 import {
   MoneyField,
   PrinterProblemBanner,
@@ -979,6 +980,112 @@ export function UndoHandoverDialog({
             {askedBecause}
           </p>
         )}
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+// ── the promised day, and notes ─────────────────────────────────────────────────────────────
+
+/** Another day for the phone, and telling the customer of it. */
+export function ChangeReadyByDialog({
+  ticket,
+  now,
+  stale,
+  onDone,
+  onClose,
+}: Omit<StepDialogProps, 'ticketId' | 'onDone'> & {
+  readonly ticket: TicketDetailRow;
+  readonly now: () => number;
+  readonly onDone: (moved: TicketDetailRow, tell: boolean) => void;
+}): React.JSX.Element {
+  const form = useChangeReadyBy(ticket, now, onDone);
+  const { canTell } = form;
+  const blocked = !form.complete || stale !== null;
+  return (
+    <StepDialog
+      title={tn('repair.ticket.readyByTitle')}
+      description={form.was ?? undefined}
+      runner={form.runner}
+      stale={stale}
+      onRequestClose={onClose}
+      testId="repair.desk.readyBy"
+      footer={
+        <>
+          {canTell ? (
+            <Button
+              label={tn('repair.ticket.saveOnly')}
+              onClick={() => form.save(false)}
+              disabled={blocked || form.runner.busy}
+              data-testid="repair.desk.readyBy.saveOnly"
+            />
+          ) : (
+            <CancelButton onClick={onClose} />
+          )}
+          <Button
+            label={canTell ? tn('repair.ticket.saveAndTell') : t('core.action.save')}
+            variant="primary"
+            onClick={() => form.save(canTell)}
+            busy={form.runner.busy}
+            disabled={blocked}
+            data-testid="repair.desk.readyBy.submit"
+          />
+        </>
+      }
+    >
+      <ChoiceList
+        label={tn('repair.ticket.readyByTitle')}
+        options={form.options}
+        value={form.picked}
+        onChange={form.pick}
+        testId="repair.desk.readyBy.day"
+        testIdPerOption
+      />
+    </StepDialog>
+  );
+}
+
+/** A note for whoever works on the phone or meets its customer next. */
+export function AddNoteDialog({
+  ticketId,
+  stale,
+  onDone,
+  onClose,
+}: StepDialogProps): React.JSX.Element {
+  const form = useAddNote(ticketId, onDone);
+  const leave = useLeaveGuard(stale === null && form.complete, onClose);
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.action.addNote')}
+        runner={form.runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId="repair.desk.addNote"
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={t('core.action.save')}
+              variant="primary"
+              onClick={form.submit}
+              busy={form.runner.busy}
+              disabled={!form.complete || stale !== null}
+              data-testid="repair.desk.addNote.submit"
+            />
+          </>
+        }
+      >
+        <TextArea
+          label={tn('repair.ticket.noteField')}
+          rows={4}
+          value={form.note}
+          onChange={(event) => form.setNote(event.target.value)}
+          autoFocus
+          data-testid="repair.desk.addNote.note"
+        />
       </StepDialog>
       {leave.confirm}
     </>
@@ -2387,7 +2494,13 @@ function HandoverStep({
   const [photo, setPhoto] = useState<MediaRef | null>(null);
   const [signature, setSignature] = useState<MediaRef | null>(null);
   const [note, setNote] = useState('');
-  const handover = useHandoverForm(ticketId, ticket, { photo, signature, note, now }, onDone);
+  const [collectedBy, setCollectedBy] = useState<string | null>(null);
+  const handover = useHandoverForm(
+    ticketId,
+    ticket,
+    { photo, signature, note, collectedBy, now },
+    onDone,
+  );
   const photoWarning = useHandoverPhotoWarning(ticketId, photo);
   // The warning arrives a moment after the photo, under it: bring it into sight once.
   const warningRef = useRef<HTMLDivElement>(null);
@@ -2663,7 +2776,32 @@ function HandoverStep({
             ) : null}
           </section>
         ) : null}
-        <div className="mt-4 grid grid-cols-2 gap-4">
+        <div className="mt-4">
+          {collectedBy === null ? null : (
+            <TextField
+              label={tn('repair.handover.collectedBy')}
+              value={collectedBy}
+              onChange={(event) => setCollectedBy(event.target.value)}
+              autoFocus
+              data-testid="repair.desk.handover.collectedBy"
+            />
+          )}
+          <Button
+            label={tn(
+              collectedBy === null ? 'repair.handover.otherTaker' : 'repair.handover.customerTakes',
+            )}
+            variant="text"
+            size="sm"
+            edge="start"
+            onClick={() => {
+              setCollectedBy(collectedBy === null ? '' : null);
+              // Whoever signed was not the one taking it.
+              setSignature(null);
+            }}
+            data-testid="repair.desk.handover.otherTaker"
+          />
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-4">
           <CaptureTile
             label={tn('repair.handover.photo')}
             actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
@@ -2675,7 +2813,7 @@ function HandoverStep({
             testId="repair.desk.handover.photo"
           />
           <CaptureTile
-            label={tn('repair.handover.signature')}
+            label={handoverSignatureLabel(collectedBy)}
             actionLabel={tn(
               signature === null ? 'repair.handover.sign' : 'repair.handover.signAgain',
             )}
@@ -2685,7 +2823,7 @@ function HandoverStep({
             whole
             onCapture={() =>
               capture(
-                () => runtime.captureSignature({ title: tn('repair.handover.signatureTitle') }),
+                () => runtime.captureSignature({ title: handoverSignatureLabel(collectedBy) }),
                 setSignature,
               )
             }
@@ -2698,7 +2836,7 @@ function HandoverStep({
           </div>
         )}
         <TextArea
-          className="mt-4"
+          className="mt-3"
           label={tn(checks.noteNeeded ? 'repair.handover.noteNeeded' : 'repair.handover.note')}
           rows={2}
           value={note}

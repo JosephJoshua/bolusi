@@ -195,6 +195,10 @@ export const REPAIR_OP = {
   storeSkillsChanged: 'repair.store_skills_changed',
   /** The customer waits in the store for the phone, or no longer does: such work goes first. */
   customerWaitingSet: 'repair.customer_waiting_set',
+  /** The day the customer was promised the phone was moved. */
+  readyByChanged: 'repair.ready_by_changed',
+  /** A note for whoever works on the phone or meets its customer next. */
+  noteAdded: 'repair.note_added',
   /** The store's automatic WhatsApp turned on or off, and what it may cost a month. */
   storeMessagesChanged: 'repair.store_messages_changed',
   /** The customer agreed to automatic WhatsApp messages about this servisan, or no longer does. */

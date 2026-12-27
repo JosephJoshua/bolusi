@@ -287,6 +287,14 @@ async function perform(
           )
         : harness.run('undoHandover', input, userId);
     }
+    case 'changeReadyBy':
+      return harness.run(
+        'changeReadyBy',
+        { ticketId, estimatedReadyAt: harness.now() + 7 * 86_400_000 },
+        userId,
+      );
+    case 'addNote':
+      return harness.run('addNote', { ticketId, note: 'Telepon sore' }, userId);
     case 'changeCancelFee': {
       // Once charged, the bill (not the stored fee) is what a change must move.
       const ticket = (await harness.query('getTicket', { ticketId }, userId)).rows[0];
@@ -453,6 +461,7 @@ describe('ticket actions', () => {
       'sendOut',
       'claim',
       'proposePrice',
+      'addNote',
     ]);
     // Unassigned, the counter's next step is picking a technician; once assigned, pricing leads.
     expect(ticketActions(row(), cashier, h.cashierId)).toEqual([
@@ -460,6 +469,8 @@ describe('ticket actions', () => {
       'assign',
       'changePrice',
       'correctDetails',
+      'changeReadyBy',
+      'addNote',
       'cancel',
     ]);
     expect(ticketActions(row({ technicianId: h.technicianId }), cashier, h.cashierId)).toEqual([
@@ -467,6 +478,8 @@ describe('ticket actions', () => {
       'changePrice',
       'assign',
       'correctDetails',
+      'changeReadyBy',
+      'addNote',
       'cancel',
     ]);
     // Only owners cancel: counter staff kept customers' cash by cancelling, so the counter's
@@ -552,35 +565,35 @@ describe('ticket actions', () => {
     expect(layout({}, tech, mine)).toEqual({
       next: 'start',
       alternative: null,
-      more: ['waitForParts', 'sendOut', 'claim'],
+      more: ['waitForParts', 'sendOut', 'claim', 'addNote'],
     });
     // At the bench the one real fork is running out of parts.
     expect(layout({ outcome: 'in_repair', technicianId: mine }, tech, mine)).toEqual({
       next: 'markRepaired',
       alternative: 'waitForParts',
-      more: ['markUnrepairable', 'sendOut'],
+      more: ['markUnrepairable', 'sendOut', 'addNote'],
     });
     expect(layout({ outcome: 'waiting_for_parts', technicianId: mine }, tech, mine)).toEqual({
       next: 'resume',
       alternative: null,
-      more: ['markUnrepairable', 'sendOut'],
+      more: ['markUnrepairable', 'sendOut', 'addNote'],
     });
     // Someone else's repair is theirs to work on: this person can only take it over.
     expect(layout({ outcome: 'in_repair', technicianId: h.storeOwnerId }, tech, mine)).toEqual({
       next: null,
       alternative: null,
-      more: ['claim'],
+      more: ['claim', 'addNote'],
     });
     // The counter: pick a technician, settle a price change, hand the phone back.
     expect(layout({}, cashier, h.cashierId)).toEqual({
       next: 'assign',
       alternative: null,
-      more: ['sendOut'],
+      more: ['sendOut', 'addNote'],
     });
     expect(layout({ technicianId: mine }, cashier, h.cashierId)).toEqual({
       next: null,
       alternative: null,
-      more: ['sendOut'],
+      more: ['sendOut', 'addNote'],
     });
     expect(
       layout(
@@ -588,17 +601,17 @@ describe('ticket actions', () => {
         cashier,
         h.cashierId,
       ),
-    ).toEqual({ next: 'decidePrice', alternative: null, more: ['sendOut'] });
+    ).toEqual({ next: 'decidePrice', alternative: null, more: ['sendOut', 'addNote'] });
     expect(layout({ outcome: 'repaired', technicianId: mine }, cashier, h.cashierId)).toEqual({
       next: 'handover',
       alternative: null,
-      more: [],
+      more: ['addNote'],
     });
     // A repaired phone back on the bench is the rare case: the technician finds it under "Lainnya".
     expect(layout({ outcome: 'repaired', technicianId: mine }, tech, mine)).toEqual({
       next: null,
       alternative: null,
-      more: ['reopen'],
+      more: ['reopen', 'addNote'],
     });
   });
 });
@@ -629,6 +642,8 @@ describe('servisan walks', () => {
     'markLost',
     'cancel',
     'changeCancelFee',
+    'changeReadyBy',
+    'addNote',
   ];
   const ONE_COMMAND: readonly TicketAction[] = ['start', 'resume', 'reopen'];
   const same = (a: TicketAction, b: TicketAction): boolean =>

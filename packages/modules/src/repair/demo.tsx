@@ -538,6 +538,7 @@ const INTAKE_SLOTS = ['front', 'back', 'left', 'right', 'top', 'bottom'];
 /** History entries that leave the servisan's own record as it was, so it does not count as moved. */
 const HISTORY_ONLY: ReadonlySet<string> = new Set([
   REPAIR_OP.customerWaitingSet,
+  REPAIR_OP.noteAdded,
   REPAIR_OP.messagesAgreedSet,
   REPAIR_OP.quoteChangeProposed,
   REPAIR_OP.quoteProposalDeclined,
@@ -2340,7 +2341,10 @@ export function demoRepairRuntime(
       const { id, name, phone, createdAt } = known;
       return page([{ id, name, phone, createdAt, joined: [] }]);
     },
-    getTicket: (input) => page([withClaims(find(String(input['ticketId'])))]),
+    getTicket: (input) => {
+      const t = withClaims(find(String(input['ticketId'])));
+      return page([t.location === 'in_store' ? t : { ...t, devicePasscode: null }]);
+    },
     ticketGrades: (input) => {
       const ids = new Set(input['ids'] as string[]);
       return page(
@@ -3052,6 +3056,19 @@ export function demoRepairRuntime(
       else waitingSince.delete(ticketId);
       return update(ticketId, 'repair.customer_waiting_set', { waiting }, { waiting });
     },
+    changeReadyBy: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('readyBy', t);
+      const estimatedReadyAt = input['estimatedReadyAt'] as number | null;
+      if (t.estimatedReadyAt === estimatedReadyAt)
+        throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
+      return update(t.id, REPAIR_OP.readyByChanged, { estimatedReadyAt }, { estimatedReadyAt });
+    },
+    addNote: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('note', t);
+      return update(t.id, REPAIR_OP.noteAdded, {}, { note: String(input['note']) });
+    },
     setUncollectedDays: (input) => {
       uncollectedLimit = Number(input['days']);
       notify();
@@ -3357,7 +3374,13 @@ export function demoRepairRuntime(
             photoRow('signature', input['signature'] as MediaRef),
           ],
         },
-        { note, checklist },
+        {
+          note,
+          checklist,
+          ...(typeof input['collectedBy'] === 'string' && input['collectedBy'] !== ''
+            ? { collectedBy: input['collectedBy'] }
+            : {}),
+        },
       );
       return { ...result, refundedFrom };
     },

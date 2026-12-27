@@ -180,7 +180,7 @@ describe('handover slip', () => {
     expect(text).not.toContain('Ganti kamera');
     expect(text).toMatch(/Total\s+Rp 1\.150\.000/);
     expect(text).toMatch(/Status\s+: Selesai/);
-    expect(text).toContain('Diterima pelanggan');
+    expect(text).toContain('Diterima oleh');
     expect(text).toContain('KETENTUAN');
   });
 

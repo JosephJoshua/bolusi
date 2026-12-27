@@ -2161,3 +2161,70 @@ test('the counter asks an owner to lower a mistyped price, and raises one once t
     'Rp\u00A0150.000',
   );
 });
+
+test('the counter moves the promised day and tells the customer', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-1');
+  await page.getByTestId('repair.ticket.readyBy').scrollIntoViewIfNeeded();
+  await shoot(page, 'ready-by-fact');
+  await tap(page, 'repair.ticket.action.changeReadyBy');
+  await expect(page.getByTestId('repair.readyBy.primary')).toBeDisabled();
+  await shoot(page, 'ready-by-step');
+  await tap(page, 'repair.readyBy.day.7');
+  await shoot(page, 'ready-by-picked');
+  await page.context().route('https://wa.me/**', (route) => route.fulfill({ body: '' }));
+  const request = page
+    .context()
+    .waitForEvent('request', (r) => r.url().startsWith('https://wa.me/'));
+  await tap(page, 'repair.readyBy.primary');
+  expect(new URL((await request).url()).searchParams.get('text')).toContain('28/07/2026');
+  await expect(page.getByTestId('repair.readyBy')).toHaveCount(0);
+  await expect(page.getByText('Estimasi selesai: Selasa, 28 Jul.')).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.timeline')).toContainText('Estimasi selesai diubah');
+  await shoot(page, 'ready-by-moved');
+});
+
+test('a technician leaves a note the next person sees on the page', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-1');
+  await expect(page.getByTestId('repair.ticket.notes')).toHaveCount(0);
+  await tap(page, 'repair.ticket.more.open');
+  await page.waitForTimeout(600);
+  await shoot(page, 'note-more');
+  await tap(page, 'repair.ticket.action.addNote');
+  await expect(page.getByTestId('repair.addNote.primary')).toBeDisabled();
+  await fill(page, 'repair.addNote.note', 'Baut kanan bawah hilang. Telepon pelanggan sore saja.');
+  await shoot(page, 'note-step');
+  await tap(page, 'repair.addNote.primary');
+  const notes = page.getByTestId('repair.ticket.notes');
+  await expect(notes).toContainText('Baut kanan bawah hilang');
+  await notes.scrollIntoViewIfNeeded();
+  await shoot(page, 'note-shown');
+});
+
+test('a phone collected by someone else names them on the page', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-4');
+  await tap(page, 'repair.ticket.action.handover');
+  await payCash(page);
+  await fill(page, 'repair.handover.pay.line0.tendered', '15000');
+  await tickHandoverChecks(page);
+  await tap(page, 'repair.handover.photo.press');
+  await tap(page, 'repair.handover.signature.press');
+  await page.getByTestId('repair.handover.otherTaker').scrollIntoViewIfNeeded();
+  await shoot(page, 'other-taker-link');
+  await tap(page, 'repair.handover.otherTaker');
+  await fill(page, 'repair.handover.collectedBy', 'Maria (adik)');
+  // The signature given was the customer's: whoever takes the phone signs anew.
+  await expect(page.getByTestId('repair.handover.primary')).toBeDisabled();
+  await tap(page, 'repair.handover.signature.press');
+  await expect(page.getByText('Tanda tangan yang mengambil')).toBeVisible();
+  await shoot(page, 'other-taker');
+  await tap(page, 'repair.handover.primary');
+  await skipSlip(page);
+  await expect(page.getByTestId('repair.ticket.collectedBy')).toContainText('Maria (adik)');
+  await expect(page.getByTestId('repair.ticket.passcode')).toHaveCount(0);
+  await page.getByTestId('repair.ticket.collectedBy').scrollIntoViewIfNeeded();
+  await shoot(page, 'other-taker-shown');
+});

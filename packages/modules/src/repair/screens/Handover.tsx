@@ -57,7 +57,7 @@ import {
 } from './parts.js';
 import { useDiscardConfirm } from './discard.js';
 import { handoverLineLabel } from '../handover-checks.js';
-import { useHandoverForm } from '../handover-form.js';
+import { handoverSignatureLabel, useHandoverForm } from '../handover-form.js';
 import { HANDOVER_PHOTO_WARNING_KEY, useHandoverPhotoWarning } from '../handover-photo-warning.js';
 import { freeHandoverLines } from '../free-handover.js';
 import { bonNotice, payLaterLines } from '../handover-payment.js';
@@ -97,6 +97,7 @@ export function Handover({
   const [photo, setPhoto] = useState<MediaRef | null>(restored?.photo ?? null);
   const [signature, setSignature] = useState<MediaRef | null>(restored?.signature ?? null);
   const [note, setNote] = useState(restored?.note ?? '');
+  const [collectedBy, setCollectedBy] = useState(restored?.collectedBy ?? null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const query = useRepairQuery(
     async (rt) => (await rt.query('getTicket', { ticketId })).rows[0],
@@ -110,7 +111,7 @@ export function Handover({
   const handover = useHandoverForm(
     ticketId,
     ticket,
-    { photo, signature, note, now },
+    { photo, signature, note, collectedBy, now },
     () => {
       onDraftChange?.(null);
       onDone();
@@ -144,6 +145,7 @@ export function Handover({
     photo,
     signature,
     note,
+    ...(collectedBy === null ? {} : { collectedBy }),
     ticked: [...checks.ticked],
     payment: {
       ...payment.draft,
@@ -444,6 +446,33 @@ export function Handover({
             ) : null}
             {/* Its own gap when nothing comes before it in its column: the start of a section. */}
             <View style={paying ? repairStyles.gap : styles.proof}>
+              {collectedBy === null ? null : (
+                <View>
+                  <TextInput
+                    label={tn('repair.handover.collectedBy')}
+                    value={collectedBy}
+                    onChangeText={setCollectedBy}
+                    autoFocus
+                    testID={`${testID}.collectedBy`}
+                  />
+                </View>
+              )}
+              <View style={styles.otherTaker}>
+                <TextButton
+                  label={tn(
+                    collectedBy === null
+                      ? 'repair.handover.otherTaker'
+                      : 'repair.handover.customerTakes',
+                  )}
+                  onPress={() => {
+                    setCollectedBy(collectedBy === null ? '' : null);
+                    // Whoever signed was not the one taking it.
+                    setSignature(null);
+                  }}
+                  testID={`${testID}.otherTaker`}
+                />
+              </View>
+
               <TileGrid min={2} testID={`${testID}.proof`}>
                 <PhotoSlot
                   label={tn('repair.handover.photo')}
@@ -465,7 +494,7 @@ export function Handover({
                   testID={`${testID}.photo`}
                 />
                 <PhotoSlot
-                  label={tn('repair.handover.signature')}
+                  label={handoverSignatureLabel(collectedBy)}
                   emptyIcon="signature"
                   actionLabel={tn(
                     signature === null ? 'repair.handover.sign' : 'repair.handover.signAgain',
@@ -481,7 +510,7 @@ export function Handover({
                   onPress={() =>
                     capture(
                       () =>
-                        runtime.captureSignature({ title: tn('repair.handover.signatureTitle') }),
+                        runtime.captureSignature({ title: handoverSignatureLabel(collectedBy) }),
                       setSignature,
                     )
                   }
@@ -498,7 +527,7 @@ export function Handover({
                 </View>
               )}
             </View>
-            <View style={repairStyles.gap}>
+            <View>
               <TextInput
                 label={tn(
                   checks.noteNeeded ? 'repair.handover.noteNeeded' : 'repair.handover.note',
@@ -531,5 +560,6 @@ const styles = StyleSheet.create({
   // The text, not the hit box, lines up with the lines around it.
   payPart: { alignItems: 'flex-start', marginLeft: -space.sm },
   proof: { marginTop: space.xl },
+  otherTaker: { alignItems: 'flex-start', marginLeft: -space.sm, marginVertical: space.xs },
   photoWarning: { marginTop: space.md },
 });

@@ -315,34 +315,6 @@ test('a warranty claim shows the phone of its servisan instead of asking for ano
   expect(screen.query('repair.intake.device.imei.field')).toBeNull();
 });
 
-test('a claim shows the lock its servisan had and asks about it, until it is answered', async () => {
-  h = await openRepairScreenHarness(5106);
-  const base = emptyIntakeDraft();
-  const draft: IntakeDraft = {
-    ...base,
-    step: 1,
-    customer: { kind: 'existing', customerId: 'c-1', name: 'Ester', phone: '' },
-    device: {
-      ...base.device,
-      brand: 'Samsung',
-      model: 'Galaxy A54',
-      lockKind: 'pin',
-      passcode: '1234',
-    },
-    claimOf: {
-      ticketId: 't-1',
-      ticketNumber: 'ZQ1-0001',
-      warrantyUntil: null,
-      imei: '',
-      lockAsked: false,
-    },
-  };
-  const screen = await mount(h, h.cashierId, { restoredDraft: draft });
-  expect(text(screen, 'repair.intake.device.lock.filledFrom')).toContain('ZQ1');
-  await press(screen, 'repair.intake.device.lock.kind.none');
-  expect(screen.query('repair.intake.device.lock.filledFrom')).toBeNull();
-});
-
 describe('an intake restored after the app died mid-submit', () => {
   const restored = (ticketId: string): IntakeDraft => {
     const base = emptyIntakeDraft();
