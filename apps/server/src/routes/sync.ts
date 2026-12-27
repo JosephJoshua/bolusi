@@ -38,13 +38,19 @@ import { ApiError } from '../errors.js';
 import { toVerifier } from '../identity/bundle.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
 import { zJson } from '../middleware/validator-hook.js';
-import { scheduleApprovalPush, sendApprovalAnswered, sendPartArrived } from '../push/fanout.js';
+import {
+  scheduleApprovalPush,
+  sendApprovalAnswered,
+  sendPartArrived,
+  sendReached,
+} from '../push/fanout.js';
 import { personExtraReadSet } from '../sync/read-set.js';
 import type { TenantDb } from '@bolusi/db-server';
 import { runPull } from '../sync/pull.js';
 import type { CopyOffer } from '@bolusi/schemas';
 import { APPROVAL_OP } from '@bolusi/modules/approvals';
 import { MONEY_OP } from '@bolusi/modules/money';
+import { mayReach } from '@bolusi/modules/reached';
 import { arrivedPart, REPAIR_OP } from '@bolusi/modules/repair';
 import { runPush } from '../sync/push.js';
 
@@ -141,6 +147,13 @@ export function createSyncRouter(
               }),
             );
           }
+        }
+        // Work and goods that reached someone are told to them.
+        const news = c.req.valid('json').ops.filter((op) => accepted.has(op.id));
+        if (mayReach(news)) {
+          deps.deliveryDispatcher.dispatch(() =>
+            sendReached(deps.pushDelivery, { tenantId: device.tenantId, ops: news }),
+          );
         }
         // A part a servisan waits for that came into a store's stock is told to its technician.
         const arrived = new Map<string, Set<string>>();

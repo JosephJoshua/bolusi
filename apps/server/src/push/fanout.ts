@@ -17,6 +17,9 @@
 //   reminder → the person who set it with Tanya AI, wherever they are the current person.
 //   part     → the technician holding a servisan waiting for a part that just came into the
 //              store's stock (a supplier delivery, a Kiriman's arrival).
+//   work,    → whom a servisan, a phone or goods just reached (modules `reached.ts`): the technician
+//   goods      given it, whoever took it in, sent or ordered it, or whoever takes such work in at
+//              the store it came to.
 // What concerns one store is told on that store's devices, and on the own phone or browser of the
 // people who work there, wherever it is kept (`peopleOfStore`).
 //
@@ -43,6 +46,7 @@ import {
   ticketsAwaitingParts,
 } from '@bolusi/modules/repair';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
+import { reachedBy } from '@bolusi/modules/reached';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import type { Locale } from '@bolusi/i18n';
 import {
@@ -86,6 +90,7 @@ import {
   composePrice,
   composeMessageLimit,
   composeReminder,
+  composeReached,
   composeReorder,
   composeSummary,
   composeSync,
@@ -865,6 +870,51 @@ export async function sendPartArrived(
       kind: 'dispatch_failed',
       category: 'part',
       tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * `work`: tells whom the changes just taken reach (modules `reached.ts`), as their
+ * records stand now, at the store each concerns (`peopleOfStore`). Nobody is told of their own work.
+ */
+export async function sendReached(
+  deps: PushDeliveryDeps,
+  params: {
+    readonly tenantId: string;
+    readonly ops: readonly {
+      readonly id: string;
+      readonly type: string;
+      readonly entityId: string;
+    }[];
+  },
+): Promise<void> {
+  const { tenantId, ops } = params;
+  try {
+    const messages = await deps.forTenant(tenantId, async (db) => {
+      const news = await reachedBy(db as unknown as Parameters<typeof reachedBy>[0], tenantId, ops);
+      const peopleAt = new Map<string, PersonRecipient[]>();
+      const out: OutgoingPush[] = [];
+      for (const one of news) {
+        const { storeId, permission: permissionId } = one;
+        const people = peopleAt.get(storeId) ?? (await peopleOfStore(db, deps.now(), storeId));
+        peopleAt.set(storeId, people);
+        for (const person of people) {
+          const { userId } = person;
+          if (userId === one.by || (one.userId !== null && userId !== one.userId)) continue;
+          if (!(await hasPermission(db, { userId, tenantId, storeId, permissionId }))) continue;
+          out.push(message(person, composeReached(one, resolveLocale(localeRow(person)))));
+        }
+      }
+      return out;
+    });
+    await dispatch(deps, tenantId, 'work', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'work',
+      tenantId,
       error: err instanceof Error ? err.message : String(err),
     });
   }

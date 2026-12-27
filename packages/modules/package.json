@@ -13,6 +13,10 @@
       "types": "./dist/role-abilities.d.ts",
       "default": "./dist/role-abilities.js"
     },
+    "./reached": {
+      "types": "./dist/reached.d.ts",
+      "default": "./dist/reached.js"
+    },
     "./notes": {
       "types": "./dist/notes/index.d.ts",
       "default": "./dist/notes/index.js"

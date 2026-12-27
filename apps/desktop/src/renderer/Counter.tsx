@@ -113,6 +113,7 @@ import {
   AnsweredRequests,
   type AnswerTap,
   useRequestsWaiting,
+  useWorkReached,
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
 import type { PushNavigation } from '@bolusi/device/push/routes';
@@ -263,6 +264,7 @@ import { ChatPage } from './chat/ChatPage.js';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { newGroups, unreadMessages, unreadTotal } from '@bolusi/device/models/chat/view';
 import { BrowserAlertsOffer } from './browser-push.js';
+import type { Reached } from '@bolusi/modules/reached';
 import { useWindowAlerts } from './window-alerts.js';
 import { useWindowVoiceRecorder } from './window-voice.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
@@ -1456,6 +1458,15 @@ function CounterPages({
       case 'servisan':
         if (showsRepair) openTicket(place.params.ticketId);
         return;
+      case 'phones':
+        if (showsRepair) go({ kind: 'board' });
+        return;
+      case 'transfers':
+        openReached({ kind: 'goodsSent', id: place.params.transferId });
+        return;
+      case 'stockRequests':
+        openReached({ kind: 'goodsAsked', id: place.params.requestId });
+        return;
       case 'bookings':
         if (showsRepair) {
           go({ kind: 'bookings', bookingId: place.params.bookingId });
@@ -1473,17 +1484,52 @@ function CounterPages({
     readonly count: number;
     readonly latest: AnswerTap | null;
   }>({ count: 0, latest: null });
+  const workReached = useWorkReached(
+    repair,
+    {
+      userId: person.userId,
+      storeId: practising ? 'practice' : ((stores?.visiting ?? stores?.home)?.id ?? 'home'),
+    },
+    Date.now,
+  );
+  /** Opens what reached the person, where it is kept. */
+  const openReached = ({ kind, id }: Pick<Reached, 'kind' | 'id'>): void => {
+    switch (kind) {
+      case 'assigned':
+      case 'finished':
+      case 'unrepairable':
+        if (showsRepair) openTicket(id);
+        return;
+      case 'phoneSent':
+        if (showsRepair) go({ kind: 'board' });
+        return;
+      case 'goodsSent':
+        if (transfersFilter === 'requests') setTransfersFilter('all');
+        if (showsTransfers) go({ kind: 'transfers', transferId: id });
+        return;
+      case 'goodsAsked':
+      case 'goodsDeclined':
+        setTransfersFilter('requests');
+        if (showsTransfers) go({ kind: 'transfers', requestId: id });
+        return;
+    }
+  };
   // What came in while Bolusi was behind another program, said by Windows.
   useWindowAlerts(
     {
       answer: answers.count,
       approval: showsAttention ? requestsWaiting : 0,
+      reached: workReached.count,
       order: showsQuotes ? ordersWaiting : 0,
       booking: showsRepair ? bookingsToday.requests : 0,
       added: groupsAdded,
       chat: newMessages,
     },
     (kind) => {
+      if (typeof kind !== 'string') {
+        openReached(kind);
+        return;
+      }
       switch (kind) {
         case 'answer':
           setAnswerTap(answers.latest);
@@ -1510,6 +1556,7 @@ function CounterPages({
     },
     practising,
     page.kind === 'chat',
+    workReached.news,
   );
   const pushNonce = pushOpened?.nonce ?? null;
   const storesReady = storeSwitch.list.status === 'ready';
