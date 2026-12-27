@@ -1029,7 +1029,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   // Laba rugi counts the month whatever the period: each store's result, beside last month.
   await page.getByTestId('assistant-figure-profit').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('assistant-comparison-profit')).toHaveText(
-    'Oktober 2026: laba Rp\u00a05.162.000',
+    'Oktober 2026: untung Rp\u00a05.162.000',
   );
   await expect(page.getByTestId('assistant-figure-profit')).toContainText('Rugi Rp\u00a0500.000');
   await expect(page.getByTestId('assistant-aside-profit')).toContainText('belum ada harga beli');
