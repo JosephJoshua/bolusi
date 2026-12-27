@@ -778,6 +778,19 @@
       "pick": "Nothing in Rusak yet.",
       "cancel": "Every item goes back into Rusak here.",
       "parts": "{count} broken items"
+    },
+    "paper": {
+      "print": "Print packing list",
+      "printed": "Packing list printed.",
+      "job": "Packing list {number}",
+      "title": "PACKING LIST",
+      "sent": "Sent {date}",
+      "to": "To",
+      "rusak": "Broken goods.",
+      "arrived": "Arrived",
+      "total": "Items",
+      "sentBy": "Sender",
+      "receivedBy": "Receiver"
     }
   },
   "pick": {

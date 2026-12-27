@@ -282,6 +282,12 @@ export const REPAIR_PERMISSION = {
 export const SLIP_KINDS = ['intake', 'handover'] as const;
 export type SlipKind = (typeof SLIP_KINDS)[number];
 
+/**
+ * What "Cetak nota" offers: the customer's slips, and the paper that goes along with a phone sent out
+ * for repair. That one is nobody's receipt, so its prints are not counted.
+ */
+export type SlipPage = SlipKind | 'travel';
+
 /** The steps that begin the work on a phone: Mulai, or sending it out to be repaired. */
 export const WORK_START_KINDS: readonly string[] = [REPAIR_OP.workStarted, REPAIR_OP.deviceSentOut];
 

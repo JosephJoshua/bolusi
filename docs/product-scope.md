@@ -775,6 +775,9 @@ Designed so a later warehouse is just another place stock moves between.
   Manajer on shift can count in what arrived (2026-12-01). Only the sending store's owner settles.
 - **Sending:** no request step. A send works offline and the parts leave the
   sender's stock at once; while on the way they belong to neither store.
+- **Packing list** (2026-12-27): until something arrived the sender can print "Daftar kiriman" to
+  put in the box: each item and how many, room to write what came, and lines to sign. It has no
+  prices.
 - **Receiving:** count what came, in as many arrivals as it takes, never more
   than was sent. What has not come stays "Belum sampai", seen by both stores.
 - **Settling:** the sending owner puts parts that never came back into stock, or
@@ -2466,6 +2469,9 @@ earns and pays the other.
   technician's number of phones being worked on.
 - Sending it out counts as work started, for the cancel fee.
 - The customer only sees that it is being repaired, not where.
+- While it is out, "Cetak nota" also prints a "Surat jalan" to go along with it (2026-12-27): which
+  phone, its complaint, condition and repairs, who sent it and who gets it, and lines to sign. It
+  leaves out the customer, the unlock code, every price and the staff's note.
 - Taking it back asks what they charge: an amount, free, or not known yet. The counter or its
   technician fills it in or corrects it later.
 - Paying them is a store cost in Kas that names the repair ("Bayar servis"), so the drawer, its

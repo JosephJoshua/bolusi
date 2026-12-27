@@ -2,7 +2,7 @@
 // first, with the selected transfer open beside them. Sending is F2, for whoever may send. The list
 // is read whole (open ones are few, the full list the newest few hundred), so it searches, filters,
 // sorts and pages here, where the other stores' names are known.
-import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
+import { type DocumentPrinter, useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { formatDay, t } from '@bolusi/i18n';
 import {
   Button,
@@ -79,6 +79,8 @@ const facetCount = (facets: TransferFacets): number =>
 export interface TransfersPageProps {
   /** Where the page sits in its place (Barang › Kiriman). */
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
+  /** Null where this device cannot print. */
+  readonly printer: DocumentPrinter | null;
   /** Open, all, or Permintaan barang, owned by the app so it survives a trip to another page. */
   readonly filter: KirimanView;
   readonly onFilterChange: (filter: KirimanView) => void;
@@ -100,6 +102,7 @@ const viewLabel = (value: KirimanView): string =>
 
 export function TransfersPage({
   place,
+  printer,
   filter,
   onFilterChange,
   openTransferId,
@@ -408,6 +411,7 @@ export function TransfersPage({
                   transferId={selectedId}
                   onClose={closePane}
                   notice={notice}
+                  printer={printer}
                   onClearNotice={() => setNotice(null)}
                 />
               </div>

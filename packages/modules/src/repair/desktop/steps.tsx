@@ -66,7 +66,7 @@ import {
 } from '../../screen-kit/index.js';
 import {
   WORK_PHOTOS_MAX,
-  type SlipKind,
+  type SlipPage,
   type WorkPhotoStage,
   UNREPAIRABLE_REASONS,
   type UnrepairableReason,
@@ -79,6 +79,7 @@ import {
   balanceLabelKey,
   capturedThumbnailRef,
   printableSlips,
+  timesPrinted,
   toggled,
   type DownPaymentMode,
   type PriceKind,
@@ -2732,9 +2733,10 @@ export function DownPaymentDialog({
 
 // ── print ───────────────────────────────────────────────────────────────────────────────────
 
-const SLIP_KEY: Readonly<Record<SlipKind, RepairKey>> = {
+const SLIP_KEY: Readonly<Record<SlipPage, RepairKey>> = {
   intake: 'repair.print.intake',
   handover: 'repair.print.handover',
+  travel: 'repair.print.travel',
 };
 
 /**
@@ -2756,7 +2758,7 @@ export function PrintDialog({
   const runner = useActionRunner();
   const slips = printableSlips(ticket);
   // Once the phone is ready, the bill is what the counter is likeliest to print.
-  const [slip, setSlip] = useState<SlipKind>(slips[slips.length - 1]!);
+  const [slip, setSlip] = useState<SlipPage>(slips[slips.length - 1]!);
   const papers = deskPapers(printing);
   const { paper } = useDevicePaper(printing, papers);
   const { state: printers, choose } = useDevicePrinters(printing.printers);
@@ -2817,7 +2819,7 @@ export function PrintDialog({
       });
   };
 
-  const printed = ticket.slipPrints[slip];
+  const printed = timesPrinted(ticket, slip);
   return (
     <>
       <StepDialog

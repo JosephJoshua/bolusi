@@ -9,6 +9,7 @@ import { useState } from 'react';
 
 import { RecordScreen } from '../../../screen-kit/screens/record-view.js';
 import type { ScreenChrome } from '../../../screen-kit/screens/views.js';
+import type { DocumentPrinter } from '../../../screen-kit/index.js';
 import { ti, type InventoryKey } from '../../i18n.js';
 import { damageLines } from '../../transfers/damage-view.js';
 import type {
@@ -37,6 +38,7 @@ export interface TransferDetailProps {
   /** What the last step did ("Barang dikirim."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
+  readonly printer: DocumentPrinter | null;
   /** Beside the list on a wide screen: the list is in view, so there is no back arrow. */
   readonly hideBack?: boolean | undefined;
   readonly testID?: string | undefined;
@@ -53,14 +55,12 @@ export function TransferDetail({
   onTrack,
   notice,
   onClearNotice,
+  printer,
   hideBack = false,
   testID = 'inventory.transfer',
 }: TransferDetailProps): React.JSX.Element {
-  const { query, transfer, page, runner, reload, shown, say, cancel, withdraw } = useTransferPage({
-    transferId,
-    notice,
-    onClearNotice,
-  });
+  const { query, transfer, page, runner, reload, shown, say, printPackingList, cancel, withdraw } =
+    useTransferPage({ transferId, notice, onClearNotice, printer });
   const [cancelling, setCancelling] = useState(false);
   const [withdrawing, setWithdrawing] = useState<TransferDamageRow | null>(null);
   const [photo, setPhoto] = useState<MediaRef | null>(null);
@@ -84,6 +84,8 @@ export function TransferDetail({
         return onVoidArrival(transfer, to.arrival);
       case 'price':
         return setPricing(to.price);
+      case 'packingList':
+        return printPackingList(transfer);
       case 'cancel':
         return setCancelling(true);
     }
@@ -99,7 +101,7 @@ export function TransferDetail({
       onBack={onBack}
       hideBack={hideBack}
       runner={runner}
-      notice={shown === null ? null : ti(shown)}
+      notice={shown}
       onClearNotice={() => say(null)}
       overlay={
         transfer === undefined ? undefined : pricing !== null ? (
