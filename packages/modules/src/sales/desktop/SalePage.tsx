@@ -1015,13 +1015,13 @@ function CartPane({
               tone={fromQuote.variant}
               message={fromQuote.message}
               action={
-                sale.locked ? undefined : (
+                sale.locked || sale.quote?.detach == null ? undefined : (
                   <Button
                     label={tsales('sales.quote.detach')}
                     size="sm"
                     variant="text"
                     edge="start"
-                    onClick={() => sale.quote?.detach()}
+                    onClick={sale.quote.detach}
                     data-testid={`${pane}.quoteDetach`}
                   />
                 )
@@ -1335,7 +1335,7 @@ function CartPane({
         </Tooltip>
         {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. */}
         {sale.customer !== null &&
-        sale.quote === null &&
+        (sale.quote === null || sale.quote.usual) &&
         sale.exchange === null &&
         sale.lines.length > 0 &&
         !sale.locked ? (
