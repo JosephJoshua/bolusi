@@ -36,6 +36,7 @@ import type { InvalidationBus } from '../projection/invalidation.js';
 import type { ProjectionRegistry } from '../projection/registry.js';
 import type { ClockPort } from '../runtime/ports.js';
 import { readDeviceRegistry } from './devices.js';
+import { PAID_ELSEWHERE_TABLE, replacePaidElsewhere } from './paid-elsewhere.js';
 import { AppUpdateRequiredError, firstUnknownOp, parsePullResponse } from './pull.js';
 import { verifyPulledOp } from './quarantine.js';
 import { storeRecordTypes } from './read-scope.js';
@@ -123,6 +124,8 @@ export class PersonStore<DB> {
   private cursor = 0;
   private nextArrival = 1;
   private unverified: SignedOperation[] = [];
+  /** Whether it keeps its own `PAID_ELSEWHERE_TABLE`: a visit always, others once one arrives. */
+  private paidElsewhere = false;
   private closed = false;
 
   private constructor(
@@ -187,7 +190,10 @@ export class PersonStore<DB> {
       if (tables.length > 0) {
         await copyTable(deps.db, 'operations', PERSON_OP_TABLE);
         for (const table of tables) await copyTable(deps.db, table, table);
-        if (visit !== null) await copyTable(deps.db, VISITED_PEOPLE_TABLE, VISITED_PEOPLE_TABLE);
+        if (visit !== null) {
+          await copyTable(deps.db, VISITED_PEOPLE_TABLE, VISITED_PEOPLE_TABLE);
+          await store.holdPaidElsewhere();
+        }
         // The records the device holds of the store's own fold first: its tables of them are
         // shadowed from here on, and until the pull ends a screen would read them as "none".
         if (visit === null) await store.foldDeviceRecords(recordKinds);
@@ -235,15 +241,21 @@ export class PersonStore<DB> {
         return { kind: 'reopen', reads };
       }
       const people = this.visitStoreId === null ? undefined : parsed.envelope.people;
+      const { paidElsewhere } = parsed.envelope;
       const unknown =
         this.deps.knowsOp === undefined ? undefined : firstUnknownOp(parsed.ops, this.deps.knowsOp);
       if (unknown !== undefined)
         throw new AppUpdateRequiredError(unknown.type, unknown.schemaVersion);
+      let paidChanged = false;
       await this.deps.transaction(async () => {
         // Checked inside the transaction: once the store closed, its tables are gone and the
         // same names are the device's own, which must never receive the person's rows.
         if (this.closed) return;
         if (people !== undefined) await replaceVisitedPeople(this.deps.db, people);
+        if (paidElsewhere !== undefined) {
+          await this.holdPaidElsewhere();
+          paidChanged = await replacePaidElsewhere(this.deps.db, 'temp', paidElsewhere);
+        }
         // An op that does not parse cannot be verified or identified; it is skipped, as the
         // device's pull drops it, and the cursor moves past it.
         await this.foldPulled(parsed.ops.flatMap((entry) => (entry.ok ? [entry.op] : [])));
@@ -253,6 +265,7 @@ export class PersonStore<DB> {
         await this.deps.onPeople?.();
         this.deps.invalidation.emit(new Set([VISITED_PEOPLE_TABLE]));
       }
+      if (paidChanged) this.deps.invalidation.emit(new Set([PAID_ELSEWHERE_TABLE]));
       this.cursor = parsed.envelope.nextCursor;
       if (!parsed.envelope.hasMore) return CURRENT;
     }
@@ -297,13 +310,21 @@ export class PersonStore<DB> {
     this.closed = true;
     if (!this.holds) return;
     const drop = async (): Promise<void> => {
-      for (const table of [PERSON_OP_TABLE, VISITED_PEOPLE_TABLE, ...this.tables]) {
+      const own = [PERSON_OP_TABLE, VISITED_PEOPLE_TABLE, PAID_ELSEWHERE_TABLE];
+      for (const table of [...own, ...this.tables]) {
         await sql`DROP TABLE IF EXISTS ${sql.table(`temp.${table}`)}`.execute(this.deps.db);
       }
     };
     if (options.withinTransaction === true) await drop();
     else await this.deps.transaction(drop);
     this.deps.invalidation.emit(new Set(this.tables));
+  }
+
+  /** Shadow the device's own copy: what is read here from now on is what this store was told. */
+  private async holdPaidElsewhere(): Promise<void> {
+    if (this.paidElsewhere) return;
+    await copyTable(this.deps.db, PAID_ELSEWHERE_TABLE, PAID_ELSEWHERE_TABLE);
+    this.paidElsewhere = true;
   }
 
   /** Fold one of this device's own changes the log does not hold yet. */

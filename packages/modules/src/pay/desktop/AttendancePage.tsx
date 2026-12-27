@@ -52,6 +52,7 @@ import {
   clockTimes,
   durationText,
   lateText,
+  elsewhereText,
   leaveKindText,
   tallyLines,
 } from '../attendance-days.js';
@@ -65,6 +66,7 @@ import {
   leaveDaysText,
   leaveRemoveText,
   lackingKind,
+  hoursText,
   leaveText,
   placeText,
   startLine,
@@ -75,14 +77,18 @@ import {
   type AttendanceRow,
   type DayCheck,
 } from '../attendance-view.js';
+import { storeStarts } from '../schedule.js';
+import type { StoreHoursRecord } from '../../repair/store-hours.js';
 import { FAR_METERS, type LeaveKind } from '../attendance.js';
 import type { AttendanceSetting, ClockRow, LeaveRow } from '../attendance-queries.js';
 import {
   LEAVE_KINDS,
+  LEAVE_SPANS,
   LEAVE_STARTS,
   MAX_LEAVE_NOTE,
   useLeaveForm,
   useLeaveRemove,
+  type LeaveSpan,
   type LeaveStartWith,
 } from '../leave-form.js';
 import {
@@ -329,7 +335,8 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   const testId = 'pay.attendance.desk';
   const recordsLeave = attendance.canRecordLeave && attendance.leavePeople.length > 0;
   const columns = useMemo(() => attendanceColumns(), []);
-  const start = setting === null ? null : startLine(setting);
+  const starts = storeStarts(setting?.startMinutes ?? null, attendance.hours);
+  const start = setting === null ? null : startLine(setting, starts);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <PageHeader
@@ -554,13 +561,17 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
       {schedulesOpen && setting !== null ? (
         <SchedulesDialog
           people={attendance.leavePeople}
-          storeStart={setting.startMinutes}
+          storeStarts={starts}
           onClose={() => setSchedulesOpen(false)}
           onDone={setNotice}
         />
       ) : null}
       {setOpen && setting !== null ? (
-        <AttendanceSettingDialog current={setting} onClose={() => setSetOpen(false)} />
+        <AttendanceSettingDialog
+          current={setting}
+          hours={attendance.hours}
+          onClose={() => setSetOpen(false)}
+        />
       ) : null}
     </div>
   );
@@ -646,6 +657,12 @@ function attendanceColumns(): Column[] {
               <CalendarOff size={14} aria-hidden className="shrink-0 text-text-muted" />
               <OverflowText text={leaveText(row.person.leave)} className="text-body text-text" />
             </span>
+          )}
+          {row.person.elsewhere === null ? null : (
+            <OverflowText
+              text={elsewhereText(row.person.elsewhere)}
+              className="text-body text-text-muted"
+            />
           )}
           {row.person.dayOff ? (
             <span className="text-body text-text-muted">{tpay('pay.schedule.dayOff')}</span>
@@ -780,6 +797,9 @@ function PersonDayDialog({
           >
             <LeaveFact label={tpay('pay.leave.kindLabel')} value={leaveKindText(leave.kind)} />
             <LeaveFact label={tpay('pay.leave.dates')} value={leaveDaysText(leave)} />
+            {leave.hours === null ? null : (
+              <LeaveFact label={tpay('pay.leave.hours')} value={hoursText(leave.hours)} />
+            )}
             {leave.note === null ? null : (
               <LeaveFact label={tpay('pay.leave.noteFact')} value={leave.note} />
             )}
@@ -1059,10 +1079,12 @@ function LeaveDialog({
         <p className="mt-2 text-small text-text-muted">{tpay('pay.leave.noPay')}</p>
       </div>
       <div className="flex flex-col gap-4">
-        <div role="group" aria-label={tpay('pay.leave.from')}>
-          <p className="mb-2 text-small font-semibold text-text">{tpay('pay.leave.from')}</p>
+        <div role="group" aria-label={tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}>
+          <p className="mb-2 text-small font-semibold text-text">
+            {tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}
+          </p>
           <Segmented
-            label={tpay('pay.leave.from')}
+            label={tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}
             options={LEAVE_STARTS.map((from) => ({
               value: from,
               label: tpay(
@@ -1089,19 +1111,63 @@ function LeaveDialog({
             </div>
           ) : null}
         </div>
-        <TextField
-          label={tpay('pay.leave.days')}
-          value={form.daysText}
-          onChange={(event) => form.setDaysText(event.target.value)}
-          suffix={tpay('pay.leave.daysUnit')}
-          hint={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
-          error={form.missing === 'pay.leave.badDays' ? tpay(form.missing) : undefined}
-          inputMode="numeric"
-          maxLength={2}
-          autoComplete="off"
-          className="w-40"
-          data-testid={`${testId}.days`}
-        />
+        {form.offersHours ? (
+          <div role="group" aria-label={tpay('pay.leave.span')}>
+            <p className="mb-2 text-small font-semibold text-text">{tpay('pay.leave.span')}</p>
+            <Segmented<LeaveSpan>
+              label={tpay('pay.leave.span')}
+              options={LEAVE_SPANS.map((span) => ({
+                value: span,
+                label: tpay(`pay.leave.spanOf.${span}`),
+              }))}
+              value={form.span}
+              onChange={form.setSpan}
+              testId={`${testId}.span`}
+            />
+          </div>
+        ) : null}
+        {form.byHours ? (
+          <div className="flex flex-wrap items-start gap-4">
+            <TextField
+              label={tpay('pay.leave.fromTime')}
+              placeholder={tpay('pay.correction.timePlaceholder')}
+              value={form.fromTime}
+              onChange={(event) => form.setFromTime(event.target.value)}
+              error={form.badFrom ? tpay('pay.correction.badTime') : undefined}
+              inputMode="numeric"
+              maxLength={5}
+              autoComplete="off"
+              className="w-40"
+              data-testid={`${testId}.fromTime`}
+            />
+            <TextField
+              label={tpay('pay.leave.toTime')}
+              placeholder={tpay('pay.leave.toPlaceholder')}
+              value={form.toTime}
+              onChange={(event) => form.setToTime(event.target.value)}
+              error={form.badTo ? tpay('pay.leave.badHours') : undefined}
+              inputMode="numeric"
+              maxLength={5}
+              autoComplete="off"
+              className="w-40"
+              data-testid={`${testId}.toTime`}
+            />
+          </div>
+        ) : (
+          <TextField
+            label={tpay('pay.leave.days')}
+            value={form.daysText}
+            onChange={(event) => form.setDaysText(event.target.value)}
+            suffix={tpay('pay.leave.daysUnit')}
+            hint={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
+            error={form.missing === 'pay.leave.badDays' ? tpay(form.missing) : undefined}
+            inputMode="numeric"
+            maxLength={2}
+            autoComplete="off"
+            className="w-40"
+            data-testid={`${testId}.days`}
+          />
+        )}
       </div>
       <TextField
         label={tpay('pay.leave.note')}
@@ -1120,12 +1186,14 @@ function LeaveDialog({
 /** The store's start time and spot; on the PC the spot is pasted from a map. */
 function AttendanceSettingDialog({
   current,
+  hours,
   onClose,
 }: {
   readonly current: AttendanceSetting;
+  readonly hours: StoreHoursRecord;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const form = useAttendanceForm(current, onClose);
+  const form = useAttendanceForm(current, hours, onClose);
   const testId = 'pay.attendance.desk.setting';
   return (
     <TaskDialog
@@ -1167,6 +1235,11 @@ function AttendanceSettingDialog({
           className="w-48"
           data-testid={`${testId}.grace`}
         />
+        {form.startNote === null ? null : (
+          <p className="basis-full text-small text-text-muted" data-testid={`${testId}.others`}>
+            {form.startNote}
+          </p>
+        )}
       </div>
       <TextField
         label={tpay('pay.attendanceSet.spot')}

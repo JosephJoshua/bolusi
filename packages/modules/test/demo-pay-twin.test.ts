@@ -513,6 +513,15 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'PPh 21 switched on by a manager': (w) => tax(w, {}, 'manager'),
   "PPh 21 switched on by the store's owner": (w) => tax(w, {}, 'storeOwner'),
 
+  'a bonus with PPh 21 on, left to the next pay': async (w) => {
+    await tax(w);
+    return bonus(w);
+  },
+  'a bonus taxed on its own while pay is still to come': async (w) => {
+    await tax(w);
+    return bonus(w, { pph21: 10_000 });
+  },
+
   // ── attendance ──
   'when work starts set': async (w) => {
     await attendance(w);

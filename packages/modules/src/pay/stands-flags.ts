@@ -25,8 +25,8 @@ export const PAYOUT_STANDS = [
   'bonusNotOpen',
 ] as const;
 export type PayoutStands = (typeof PAYOUT_STANDS)[number];
-/** The refusals a THR may stand despite. */
-export const EXTRA_STANDS = ['thrPaid', 'thrChangedNote'] as const;
+/** The refusals a THR or bonus may stand despite. */
+export const EXTRA_STANDS = ['thrPaid', 'thrChangedNote', 'taxNotAsSet'] as const;
 /** The refusals a kasbon may stand despite; a bonus or THR handed over may despite `notStaff` too. */
 export const ADVANCE_STANDS = ['overLimit', 'notStaff'] as const;
 export type AdvanceStands = (typeof ADVANCE_STANDS)[number];

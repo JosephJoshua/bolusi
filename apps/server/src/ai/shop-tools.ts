@@ -11,7 +11,14 @@ import {
   FEE_KINDS,
   MONEY_PERMISSION,
 } from '@bolusi/modules/money';
-import { PAY_PERMISSION, tpay, WEEKDAYS, weekNow } from '@bolusi/modules/pay';
+import {
+  otherStartsText,
+  PAY_PERMISSION,
+  storeStarts,
+  tpay,
+  WEEKDAYS,
+  weekNow,
+} from '@bolusi/modules/pay';
 import {
   currentHours,
   outsideJobsMoney,
@@ -629,7 +636,9 @@ export const SHOP_TOOLS = {
           })
         ).rows[0]!;
         const start = read.starts.at(-1)?.startMinutes ?? null;
-        storeStart[stores.get(id) ?? ''] = start === null ? 'not set' : clockSaid(start);
+        const others = otherStartsText(storeStarts(start, read.hours));
+        const ofDays = start === null ? '' : [clockSaid(start), others ?? []].flat().join(', ');
+        storeStart[stores.get(id) ?? ''] = start === null ? 'not set' : ofDays;
         for (const one of await staffOf(on.db, id)) {
           if (!says(one.name, args.name)) continue;
           const week = weekNow(read.schedules, one.id);
@@ -639,9 +648,7 @@ export const SHOP_TOOLS = {
             return typeof at === 'number' ? [`${name} ${clockSaid(at)}`] : [];
           });
           const ofStore =
-            start === null
-              ? tpay('pay.schedule.noStoreStart')
-              : `ikut jam toko, ${clockSaid(start)}`;
+            start === null ? tpay('pay.schedule.noStoreStart') : `ikut jam toko, ${ofDays}`;
           rows.push({
             id: `${id}:${one.id}`,
             storeId: id,
@@ -653,7 +660,7 @@ export const SHOP_TOOLS = {
               own.length === 0
                 ? start === null
                   ? tpay('pay.schedule.noStoreStart')
-                  : `Masuk ${clockSaid(start)}, ikut jam toko`
+                  : `Masuk ${ofDays}, ikut jam toko`
                 : `Masuk ${own.join(', ')}`,
               own.length > 0 && own.length + off.length < names.length
                 ? `Hari lain: ${ofStore}`

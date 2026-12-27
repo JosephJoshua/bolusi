@@ -74,6 +74,7 @@ export {
   type AttendanceKind,
   type ClockPlace,
   type Spot,
+  startTimeText,
 } from './attendance.js';
 export {
   attendanceDays,
@@ -82,16 +83,21 @@ export {
   lateText,
   leaveKindText,
   lateTallies,
+  elsewhereText,
   type AttendanceDay,
+  type ElsewhereDay,
+  type ElsewhereDays,
   type LateTally,
   type PersonDay,
 } from './attendance-days.js';
-export { isDayOff, WEEKDAYS, weekNow } from './schedule.js';
+export { isDayOff, storeStarts, WEEKDAYS, weekNow } from './schedule.js';
+export { otherStartsText } from './schedule-text.js';
 export { registerPayCatalog, tpay, type PayKey } from './i18n.js';
 export { clocksNow, inNight, shiftRange, withWorkDay } from './shifts.js';
 export { clockFar, clockTimeOff } from './attendance-check.js';
 export { standsKey } from './stands-flags.js';
 export { kasbonOverpaid } from './advances.js';
+export { addMonths, departedBy, LEAVER_PAYABLE_MONTHS, type Departed } from './payday.js';
 export { formerStillListed } from './leavers.js';
 export { commissionOverpaid } from './commission.js';
 export type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';

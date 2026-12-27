@@ -669,6 +669,11 @@ export interface Operations {
   userId: string;
 }
 
+export interface PaidElsewhere {
+  id: string | null;
+  record: string;
+}
+
 export interface PayAdjustments {
   amount: number;
   createdAt: number;
@@ -753,6 +758,7 @@ export interface PayExtras {
   id: string | null;
   kind: string;
   note: string | null;
+  pph21: number | null;
   storeId: string;
   tenantId: string;
   userId: string;
@@ -765,12 +771,14 @@ export interface PayLeaves {
   createdAt: number;
   createdBy: string;
   fromDay: string;
+  fromMinutes: number | null;
   id: string | null;
   kind: string;
   note: string | null;
   storeId: string;
   tenantId: string;
   toDay: string;
+  toMinutes: number | null;
   userId: string;
   voidedAt: number | null;
   voidedBy: string | null;
@@ -2100,6 +2108,7 @@ export interface DB {
   moneyRecurringSettled: MoneyRecurringSettled;
   notes: Notes;
   operations: Operations;
+  paidElsewhere: PaidElsewhere;
   payAdjustments: PayAdjustments;
   payAdvances: PayAdvances;
   payAttendance: PayAttendance;

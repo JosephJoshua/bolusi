@@ -133,6 +133,38 @@ const EVERYTHING = [
   SALES_PERMISSION.read,
 ];
 
+test('a bonus whose PPh 21 was worked out before a change is listed with the pay that was', async () => {
+  const flag = (id: string, entityId: string) => ({
+    id,
+    entityId,
+    detectedAt: NOW,
+    authors: ['x'],
+  });
+  const extra = { id: 'bonus-1', kind: 'bonus' };
+  const port = {
+    userId: 'u1',
+    hasPermission: () => true,
+    query: (name: string, input: { conflictKey?: string }) =>
+      Promise.resolve({
+        nextCursor: null,
+        rows:
+          name === 'listConflicts'
+            ? input.conflictKey === standsKey('taxNotAsSet')
+              ? [flag('c1', 'bonus-1')]
+              : []
+            : name === 'extrasById'
+              ? [extra]
+              : [],
+      }),
+  };
+  const read = await readStandingPay(
+    port as unknown as RepairRuntime['pay'],
+    port as unknown as ModulePort<typeof platformModule>,
+    NOW,
+  );
+  expect(read).toMatchObject([{ kind: 'extra', why: 'taxNotAsSet', extra }]);
+});
+
 describe('who may check a flag', () => {
   test.each([
     ['everything', EVERYTHING],
