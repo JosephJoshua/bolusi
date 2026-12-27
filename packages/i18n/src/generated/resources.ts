@@ -2348,6 +2348,14 @@ const source = {
         },
       },
       web: {
+        install: {
+          title: 'Pasang Bolusi',
+          body: 'Buka Bolusi langsung dari layar, seperti aplikasi lain.',
+          byHand:
+            'Di Safari, ketuk Bagikan, lalu Tambah ke Layar Utama. Setelah itu, masuk lagi dari ikon Bolusi.',
+          onPhone: 'Pasang di layar HP',
+          action: 'Pasang',
+        },
         push: {
           title: 'Notifikasi',
           on: 'Aktif. Ada notifikasi saat perlu keputusan Anda, meski Bolusi ditutup.',
@@ -5866,6 +5874,14 @@ export const resources = {
           },
         },
         web: {
+          install: {
+            title: 'Install Bolusi',
+            body: 'Open Bolusi straight from the screen, like any other app.',
+            byHand:
+              'In Safari, tap Share, then Add to Home Screen. After that, sign in again from the Bolusi icon.',
+            onPhone: 'Install on the phone screen',
+            action: 'Install',
+          },
           push: {
             title: 'Notifications',
             on: 'On. You are told when something waits for your decision, even with Bolusi closed.',

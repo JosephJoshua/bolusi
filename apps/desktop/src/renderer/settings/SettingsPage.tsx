@@ -75,6 +75,7 @@ import { ChatSoundSwitch } from '../chat-sound.js';
 import { StartWithWindows } from '../startup.js';
 import { useAppVersion } from '../updates.js';
 import { BrowserAlertsSettings } from '../browser-push.js';
+import { BrowserInstallSettings, useBrowserInstall } from '../browser-install.js';
 import type { SettingsAccess } from './access.js';
 import { ApprovalPinCard } from '../approval-pin.js';
 import { AccountPanel } from './AccountPanel.js';
@@ -583,6 +584,7 @@ function ComputerPanel({
   readonly words: DeviceWords;
 }): React.JSX.Element {
   const version = useAppVersion();
+  const install = useBrowserInstall();
   const [renaming, setRenaming] = useState(false);
   return (
     <SettingsPanel
@@ -605,6 +607,11 @@ function ComputerPanel({
       alerts.status === 'unavailable' ? null : (
         <Card testId="desktop.settings.alerts">
           <BrowserAlertsSettings alerts={alerts} />
+        </Card>
+      )}
+      {install.status === 'none' ? null : (
+        <Card>
+          <BrowserInstallSettings install={install} />
         </Card>
       )}
       <ChatSoundSwitch />

@@ -429,48 +429,70 @@ export function SettingsScreen({
  * of a new chat message while Bolusi is open.
  */
 function BrowserNotifications({ browser }: { readonly browser: BrowserHost }): React.JSX.Element {
-  const { alerts, chatSound } = browser;
+  const { alerts, chatSound, install } = browser;
   return (
-    <Section title={t('core.settings.notifications')} testID="settings-section-notifications">
-      {alerts === undefined ? null : alerts.status === 'on' || alerts.status === 'off' ? (
+    <>
+      <Section title={t('core.settings.notifications')} testID="settings-section-notifications">
+        {alerts === undefined ? null : alerts.status === 'on' || alerts.status === 'off' ? (
+          <View style={styles.inset}>
+            <SwitchRow
+              label={t('auth.web.push.title')}
+              caption={t(alerts.status === 'on' ? 'auth.web.push.on' : 'auth.web.push.off')}
+              value={alerts.status === 'on'}
+              onValueChange={(on) => {
+                if (alerts.busy) return;
+                if (on) alerts.turnOn();
+                else alerts.turnOff();
+              }}
+              testID="settings-browser-notifications"
+            />
+            {alerts.problem === null ? null : (
+              <Banner
+                variant="danger"
+                message={t(
+                  alerts.problem === 'offline' ? 'auth.web.push.offline' : 'auth.web.push.failed',
+                )}
+                testID="settings-browser-notifications-problem"
+              />
+            )}
+          </View>
+        ) : (
+          <View style={styles.inset}>
+            <Text style={styles.note} testID="settings-browser-notifications-note">
+              {t(
+                alerts.status === 'blocked' ? 'auth.web.push.blocked' : 'auth.web.push.unsupported',
+              )}
+            </Text>
+          </View>
+        )}
         <View style={styles.inset}>
           <SwitchRow
-            label={t('auth.web.push.title')}
-            caption={t(alerts.status === 'on' ? 'auth.web.push.on' : 'auth.web.push.off')}
-            value={alerts.status === 'on'}
-            onValueChange={(on) => {
-              if (alerts.busy) return;
-              if (on) alerts.turnOn();
-              else alerts.turnOff();
-            }}
-            testID="settings-browser-notifications"
+            label={t('core.settings.chatSound')}
+            value={chatSound.on}
+            onValueChange={chatSound.set}
+            testID="settings-chat-sound"
           />
-          {alerts.problem === null ? null : (
-            <Banner
-              variant="danger"
-              message={t(
-                alerts.problem === 'offline' ? 'auth.web.push.offline' : 'auth.web.push.failed',
-              )}
-              testID="settings-browser-notifications-problem"
+        </View>
+      </Section>
+      {install.status === 'none' ? null : (
+        <Section title={t('auth.web.install.title')} testID="settings-section-install">
+          {install.status === 'ready' ? (
+            <ListRow
+              leading={<RowIcon name="download" />}
+              primaryText={t('auth.web.install.onPhone')}
+              onPress={install.install}
+              testID="settings-install"
             />
+          ) : (
+            <View style={styles.inset}>
+              <Text style={styles.note} testID="settings-install-note">
+                {t('auth.web.install.byHand')}
+              </Text>
+            </View>
           )}
-        </View>
-      ) : (
-        <View style={styles.inset}>
-          <Text style={styles.note} testID="settings-browser-notifications-note">
-            {t(alerts.status === 'blocked' ? 'auth.web.push.blocked' : 'auth.web.push.unsupported')}
-          </Text>
-        </View>
+        </Section>
       )}
-      <View style={styles.inset}>
-        <SwitchRow
-          label={t('core.settings.chatSound')}
-          value={chatSound.on}
-          onValueChange={chatSound.set}
-          testID="settings-chat-sound"
-        />
-      </View>
-    </Section>
+    </>
   );
 }
 

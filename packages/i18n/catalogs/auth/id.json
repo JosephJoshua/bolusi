@@ -1999,6 +1999,13 @@
     }
   },
   "web": {
+    "install": {
+      "title": "Pasang Bolusi",
+      "body": "Buka Bolusi langsung dari layar, seperti aplikasi lain.",
+      "byHand": "Di Safari, ketuk Bagikan, lalu Tambah ke Layar Utama. Setelah itu, masuk lagi dari ikon Bolusi.",
+      "onPhone": "Pasang di layar HP",
+      "action": "Pasang"
+    },
     "push": {
       "title": "Notifikasi",
       "on": "Aktif. Ada notifikasi saat perlu keputusan Anda, meski Bolusi ditutup.",

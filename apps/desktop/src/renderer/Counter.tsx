@@ -113,6 +113,7 @@ import {
   useWorkReached,
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
+import { placeKeeping } from '@bolusi/device/state/kept-place';
 import type { RefillOf } from '@bolusi/device/models/sync-status/model';
 import type { PushNavigation } from '@bolusi/device/push/routes';
 import {
@@ -396,6 +397,41 @@ const SERVISAN_PAGES: ReadonlySet<Page['kind']> = new Set([
 /** The screen a toast belongs to: the page, and on the board the servisan open beside it. */
 function toastPlace(page: Page, ticketId: string | null): string {
   return page.kind === 'board' ? `board:${ticketId ?? ''}` : page.kind;
+}
+
+const KEPT_PLACE = placeKeeping(window.sessionStorage);
+
+/** What a page of the web app is opened on again after a reload: the records it shows, by their ids. */
+const KEPT_AIMS = [
+  'conversationId',
+  'bookingId',
+  'quoteId',
+  'open',
+  'customerId',
+  'list',
+  'orderId',
+  'supplierId',
+  'claimsOf',
+  'returnId',
+  'billId',
+  'transferId',
+  'requestId',
+  'opnameId',
+  'userId',
+  'page',
+  'section',
+  'report',
+] as const;
+/** Started or asked for once: never opened again by itself. */
+const ONCE_PAGES: ReadonlySet<Page['kind']> = new Set(['setup', 'check']);
+
+function placeOf(page: Page, ticketId: string | null): unknown {
+  if (ONCE_PAGES.has(page.kind)) return null;
+  const aims = Object.entries(page).filter(
+    // Kas opens on work to fill in, a sale of the history on its day.
+    ([key]) => KEPT_AIMS.includes(key as never) && !(key === 'open' && page.kind === 'kas'),
+  );
+  return { page: { kind: page.kind, ...Object.fromEntries(aims) }, ticketId };
 }
 
 const SIDEBAR_KEY = 'bolusi.sidebar';
@@ -740,7 +776,15 @@ function CounterPages({
       ),
     [onDraftChange, personId, personName],
   );
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  // In a browser, a page loaded again opens where this person was.
+  const [reopened] = useState(() =>
+    inBrowser && !visiting
+      ? (KEPT_PLACE.read(person.userId) as { page: Page; ticketId: string | null } | null)
+      : null,
+  );
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(
+    reopened?.ticketId ?? null,
+  );
   // The answer to a request of the person's, from a notification: what it was about opens.
   const [answerTap, setAnswerTap] = useState<AnswerTap | null>(null);
   // The servisan an intake just opened, so its number is stamped in once; any other pick clears it.
@@ -837,11 +881,13 @@ function CounterPages({
       ? home
       : setupPending
         ? { kind: 'setup' }
-        : ownDraft && showsRepair
-          ? { kind: 'intake' }
-          : cartOpen
-            ? { kind: 'sell' }
-            : home,
+        : reopened !== null && (reopened.page.kind !== 'intake' || ownDraft)
+          ? reopened.page
+          : ownDraft && showsRepair
+            ? { kind: 'intake' }
+            : cartOpen
+              ? { kind: 'sell' }
+              : home,
   );
   // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
   const page: Page =
@@ -850,6 +896,9 @@ function CounterPages({
       : showsRepair || !SERVISAN_PAGES.has(chosen.kind)
         ? chosen
         : firstPlace;
+  useEffect(() => {
+    if (inBrowser && !visiting) KEPT_PLACE.keep(person.userId, placeOf(page, selectedTicketId));
+  }, [inBrowser, visiting, person.userId, page, selectedTicketId]);
   const attentionItem = {
     key: 'attention',
     label: tn('repair.attention.title'),

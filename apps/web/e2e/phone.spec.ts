@@ -182,7 +182,25 @@ test('it opens and works without internet', async () => {
   await unlock(page, 'Pemilik');
   await on(page, 'shell-tabs.items').click();
   await expect(page.getByText('Charger Samsung 25W').first()).toBeVisible();
+  // Loaded again, it opens on the place this person was.
+  await page.reload();
+  await unlock(page, 'Pemilik');
+  await expect(page.getByText('Charger Samsung 25W').first()).toBeVisible();
   await phone.setOffline(false);
+});
+
+test('it installs as an app from Pengaturan, when the browser can', async () => {
+  await on(page, 'ui.avatarButton').click();
+  await on(page, 'shell-open-settings').click();
+  await page.evaluate(() => {
+    const event = new Event('beforeinstallprompt', { cancelable: true });
+    window.dispatchEvent(Object.assign(event, { prompt: () => Promise.resolve() }));
+  });
+  await on(page, 'settings-install').scrollIntoViewIfNeeded();
+  await shot(page, 'phone-9-install');
+  await on(page, 'settings-install').click();
+  await expect(page.getByTestId('settings-install')).toHaveCount(0);
+  await page.goBack();
 });
 
 test('"Keluar" erases the browser', async () => {

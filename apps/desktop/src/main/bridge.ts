@@ -153,6 +153,21 @@ export interface DesktopBridge {
   readonly sentFiles?: SentFilesBridge;
   /** A browser's notifications: the web app gives its window this; the PC app has none. */
   readonly browserPush?: BrowserPushBridge;
+  /** Putting the web app on the computer or phone as an app; the PC app has none. */
+  readonly browserInstall?: BrowserInstallBridge;
+}
+
+/**
+ * `ready`: the browser can install it when asked. `byHand`: an iPhone or iPad, where only the person
+ * can, from Safari's own menu. `none`: installed already, or this browser cannot.
+ */
+export type BrowserInstallStatus = 'ready' | 'byHand' | 'none';
+
+export interface BrowserInstallBridge {
+  readonly status: () => BrowserInstallStatus;
+  readonly subscribe: (listener: () => void) => () => void;
+  /** Call straight from the person's click: the browser asks them. */
+  readonly install: () => void;
 }
 
 /** What a browser lets the app do about notifications, or that it has no push at all. */

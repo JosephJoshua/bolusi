@@ -25,6 +25,11 @@ export interface BrowserHost {
   readonly signOut: () => Promise<BrowserSignOut>;
   /** Its notifications; undefined while that is not known, or where the server sends none. */
   readonly alerts: BrowserAlertsChoice | undefined;
+  /** Putting Bolusi on the phone's screen as an app (`byHand`: by the person, from Safari). */
+  readonly install: {
+    readonly status: 'ready' | 'byHand' | 'none';
+    readonly install: () => void;
+  };
   /** The sound of a new chat message while Bolusi is open. */
   readonly chatSound: { readonly on: boolean; readonly set: (on: boolean) => void };
 }

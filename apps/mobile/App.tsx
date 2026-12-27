@@ -139,6 +139,7 @@ import {
   withRoute,
   type UserWorkspace,
 } from '@bolusi/device/state/user-workspaces';
+import type { PlaceKeeping } from '@bolusi/device/state/kept-place';
 import { ShareInSheet } from './src/screens/chat/ShareInSheet.js';
 import type { SharedIn, ShareInPort, ShareKeeper } from './src/share-in/share-in.js';
 import { useHardwareBack } from './src/navigation/useHardwareBack.js';
@@ -648,6 +649,8 @@ export interface AppProps {
   /** A lock now keeps what is open for this person's return. */
   readonly keepsThroughLock?: boolean | undefined;
   /** Told the page or place in front whenever it changes (`bootstrap/HeldApp.tsx`). */
+  /** The web app's: the place a person was on, kept for when its page is loaded again. */
+  readonly placeKept?: PlaceKeeping | undefined;
   readonly onPageShown?: ((page: ShownPage) => void) | undefined;
   /** The lock in front dropped what was open, so it promises nothing. */
   readonly lockDropped?: boolean | undefined;
@@ -1890,10 +1893,23 @@ function AppScreens(props: AppProps): React.JSX.Element {
     },
     [currentUser],
   );
+  // The web app's page was loaded again: back on the place they were.
+  const { placeKept } = props;
+  const keptTab =
+    placeKept === undefined || currentUser === null || homeTab.userId === currentUser.id
+      ? null
+      : (homeTabs.find((one) => one === placeKept.read(currentUser.id)) ?? null);
+  if (keptTab !== null && currentUser !== null) {
+    setHomeTab({ userId: currentUser.id, tab: keptTab, returnTo: null });
+  }
+  useEffect(() => {
+    if (!visiting && homeTab.userId !== '') placeKept?.keep(homeTab.userId, homeTab.tab);
+  }, [placeKept, visiting, homeTab]);
   // Someone who comes back to their own half-done intake or handover (the app was closed) lands on it,
   // not on Mulai; a colleague's waits behind Terima HP.
   if (
     startTab === 'start' &&
+    keptTab === null &&
     currentUser !== null &&
     homeTab.userId !== currentUser.id &&
     homeTabs.includes('repair') &&

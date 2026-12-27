@@ -2697,6 +2697,8 @@ Agreed with the owner: the web app gets a layout for phones, complete, not only 
 - Nota, struk and labels go through the browser's print window, which also saves a PDF. A Bluetooth
   receipt printer needs the phone app. Barcodes are scanned where the browser can (Chrome on
   Android); elsewhere the code is typed.
+- Loaded again, the page opens where the same person was, in this tab only. Bolusi installs from
+  Pengaturan ("Pasang Bolusi"); it is never offered over someone's work (owner, 2026-12-27).
 
 ## Work that reaches someone (2026-12-27)
 
