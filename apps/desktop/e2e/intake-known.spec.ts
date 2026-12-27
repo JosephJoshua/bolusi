@@ -139,7 +139,8 @@ test('a phone that went home unrepaired says so on the board and in the pane', a
   page = await app.firstWindow();
   await page.setViewportSize({ width: 1366, height: 768 });
   await toBoard(page);
-  await page.getByText('Sudah diambil', { exact: true }).first().click();
+  await page.getByTestId('repair.desk.board.views.more').click();
+  await page.getByTestId('repair.desk.board.views.returned').click();
   await expect(page.getByTestId('repair.desk.board.ended').first()).toBeVisible();
   await check('returned');
   await page.getByText('K7Q-0007').first().click();
