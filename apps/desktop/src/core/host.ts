@@ -85,6 +85,7 @@ import {
   createFetchPriceListReader,
   createFetchOftenFaulty,
   createFetchSpendCheck,
+  createFetchLateDevices,
   createFetchStatementElsewhere,
   createFetchStockElsewhere,
   createFetchReceiptReader,
@@ -510,6 +511,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     personSession,
     ...fetchOptions,
   });
+  const lateDevicesFor = createFetchLateDevices({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const statementElsewhereFor = createFetchStatementElsewhere({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -845,6 +852,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
+      lateDevices: lateDevicesFor,
       statementElsewhere: statementElsewhereFor,
       oftenFaulty: oftenFaultyFor,
       checkSpend: spendCheckFor,
@@ -2058,6 +2066,8 @@ export function createCoreHost(deps: CoreHostDeps) {
     },
     'money.checkSpend': (userId: string, asked: AheadSpendReq) =>
       repairFor(userId).money.checkSpend?.(asked) ?? Promise.resolve(null),
+    'money.lateDevices': (userId: string) =>
+      repairFor(userId).money.lateDevices?.() ?? Promise.resolve({ kind: 'unavailable' as const }),
     'money.statementElsewhere': (userId: string, ask: StatementElsewhereReq) =>
       repairFor(userId).money.statementElsewhere?.(ask) ??
       Promise.resolve({ kind: 'unavailable' as const }),

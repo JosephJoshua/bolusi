@@ -6,7 +6,7 @@ import { nodeColumnAead } from '@bolusi/test-support';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { openBetterSqlite3Driver } from '../../../test/better-sqlite3-driver.js';
-import { othersOf } from './runtime-adapter.js';
+import { lateDevicesHere, othersOf } from './runtime-adapter.js';
 
 const ASK = { bankId: 'bank', qrisIds: [], from: 0, before: 1 };
 const HERE = { storeId: 'here', deviceId: 'phone' };
@@ -63,4 +63,20 @@ test('offline, it says whether another device of the store is in use', async () 
   expect(await read(ASK)).toEqual({ kind: 'offline', alone: true });
   await replaceDeviceRegistry(db.db, [device('phone'), device('counter')]);
   expect(await read(ASK)).toEqual({ kind: 'offline', alone: false });
+});
+
+test('a count without internet warns only where another device may have sold', async () => {
+  const device = (id: string) => ({
+    id,
+    storeId: 'here',
+    kind: 'member' as const,
+    signingKeyPublic: id,
+    status: 'active' as const,
+    revokedAt: null,
+  });
+  const read = lateDevicesHere(() => Promise.resolve({ kind: 'offline' }), db.db, HERE)!;
+  await replaceDeviceRegistry(db.db, [device('phone')]);
+  expect(await read()).toEqual({ kind: 'listed', names: [] });
+  await replaceDeviceRegistry(db.db, [device('phone'), device('counter')]);
+  expect(await read()).toEqual({ kind: 'offline' });
 });

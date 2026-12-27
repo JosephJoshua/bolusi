@@ -264,7 +264,10 @@
     "keptAtOpen": "Counted {time}",
     "recountOrReason": "Count again, or write the reason.",
     "overtaken": "This drawer was just counted. Count again; your reason is kept.",
-    "overtakenBy": "{name} just counted this drawer. Count again; your reason is kept."
+    "overtakenBy": "{name} just counted this drawer. Count again; your reason is kept.",
+    "devicesLate": "Sales on {devices} may not be here yet. Open Bolusi there first.",
+    "deviceUnnamed": "Sales on another device may not be here yet. Open Bolusi there first.",
+    "devicesOffline": "No internet. Sales on other devices may not be here yet."
   },
   "move": {
     "fromAccount": "From account",

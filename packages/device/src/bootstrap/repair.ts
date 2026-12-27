@@ -12,6 +12,7 @@ import {
   type QrisPort,
   type ReceiptReader,
   type SpendCheck,
+  type LateDevicesRead,
   type StatementServerRead,
 } from '@bolusi/modules/money';
 import { DEPOSIT_DOCUMENT_KIND } from '@bolusi/modules/money';
@@ -142,6 +143,7 @@ export function createSessionRepairRuntime(deps: {
   readonly stockElsewhere?:
     ((userId: string) => NonNullable<InventoryRuntime['stockElsewhere']>) | undefined;
   /** What stores recorded into an account, for a user (`ai-transport.ts`); absent ⇒ not read. */
+  readonly lateDevices?: ((userId: string) => LateDevicesRead) | undefined;
   readonly statementElsewhere?: ((userId: string) => StatementServerRead) | undefined;
   /** The server's price-list reader for a user (`ai-transport.ts`); absent ⇒ none is read. */
   readonly readPriceList?:
@@ -265,6 +267,7 @@ export function createSessionRepairRuntime(deps: {
     // approval PIN, which the prompt this runtime's commands use asks for.
     qris: qrisPort === undefined ? undefined : askingDecision(qrisPort, askDecision),
     readReceipt: deps.readReceipt?.(identity.userId),
+    lateDevices: deps.lateDevices?.(identity.userId),
     statementElsewhere: deps.statementElsewhere?.(identity.userId),
     checkSpend,
     readPriceList: deps.readPriceList?.(identity.userId),
