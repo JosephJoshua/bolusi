@@ -1,6 +1,7 @@
 // The counter PC's Windows notifications: only for something new, only while its window is not in
 // front, never in a browser or a practice, and a click opens what it is about.
-import { initI18n } from '@bolusi/i18n';
+import { initI18n, t } from '@bolusi/i18n';
+import { REACHED_WORDS } from '@bolusi/modules/reached';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +20,7 @@ class FakeNotification {
   }
 }
 
-const NOTHING = { answer: 0, approval: 0, order: 0, booking: 0, added: 0, chat: 0 };
+const NOTHING = { answer: 0, approval: 0, order: 0, booking: 0, added: 0, reached: 0, chat: 0 };
 const bringForward = vi.fn();
 let focused = false;
 
@@ -72,6 +73,7 @@ function alerts(off = false, chatShown = false) {
         },
         off,
         chatShown,
+        REACHED_WORDS.assigned,
       ),
     { initialProps: NOTHING },
   );
@@ -95,6 +97,16 @@ describe('Windows notifications', () => {
     expect(FakeNotification.shown.map((note) => note.title)).toEqual(['Anda ditambahkan ke grup']);
     act(() => FakeNotification.shown[0]!.onclick?.());
     expect(opened).toEqual(['added']);
+  });
+
+  it('says which work reached them, and a click opens it', () => {
+    const { opened, now } = alerts();
+    now({ reached: 1 });
+    expect(FakeNotification.shown.map((note) => note.title)).toEqual([
+      t(REACHED_WORDS.assigned.title),
+    ]);
+    act(() => FakeNotification.shown[0]!.onclick?.());
+    expect(opened).toEqual(['reached']);
   });
 
   it('says a request of theirs was answered', () => {

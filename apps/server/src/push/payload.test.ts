@@ -4,6 +4,7 @@
 // target locale, and by proving `id` and `en` differ — never by pinning a Bahasa/English sentence.
 import { resolvePushRoute } from '@bolusi/device/push/routes';
 import { getI18nInstance, initI18n } from '@bolusi/i18n';
+import { REACHED_WORDS, type ReachedKind } from '@bolusi/modules/reached';
 import { pushChannelId } from '@bolusi/schemas';
 import { beforeAll, describe, expect, test } from 'vitest';
 
@@ -21,6 +22,7 @@ import {
   composeOrder,
   composePart,
   composePrice,
+  composeReached,
   composeReorder,
   composeSummary,
   composeSync,
@@ -245,6 +247,8 @@ const PLACED: Record<Exclude<(typeof PUSH_CATEGORIES)[number], 'sync'>, Composed
   approval: composeApproval(REQUEST_ID, STORE_ID, 'id'),
   part: composePart(REQUEST_ID, STORE_ID, 'id'),
   price: composePrice(REQUEST_ID, STORE_ID, 'id'),
+  work: composeReached({ kind: 'assigned', id: REQUEST_ID, storeId: STORE_ID }, 'id'),
+  goods: composeReached({ kind: 'goodsSent', id: REQUEST_ID, storeId: STORE_ID }, 'id'),
   order: composeOrder(REQUEST_ID, STORE_ID, 'ordered', 'id'),
   booking: composeBooking(REQUEST_ID, STORE_ID, 'id'),
   reorder: composeReorder(STORE_ID, 'id'),
@@ -255,6 +259,15 @@ const PLACED: Record<Exclude<(typeof PUSH_CATEGORIES)[number], 'sync'>, Composed
 };
 
 describe('a tapped notification', () => {
+  test.each(Object.keys(REACHED_WORDS) as ReachedKind[])('%s opens its own record', (kind) => {
+    const push = composeReached({ kind, id: REQUEST_ID, storeId: STORE_ID }, 'id');
+    expect(() => validateComposedPush(push)).not.toThrow();
+    if (!('route' in push.data)) throw new Error('expected a notification with a place');
+    expect(resolvePushRoute(push.data)).toEqual({
+      screen: push.data.route,
+      params: push.data.params,
+    });
+  });
   test.each(Object.entries(PLACED))('%s opens the place it names', (_category, { data }) => {
     if (!('route' in data)) throw new Error('expected a notification with a place');
     expect(resolvePushRoute(data)).toEqual({ screen: data.route, params: data.params });

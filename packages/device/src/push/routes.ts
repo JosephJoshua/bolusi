@@ -35,6 +35,20 @@ export type PushNavigation =
       readonly screen: 'quotes';
       readonly params: { readonly quoteId: string; readonly storeId?: string };
     }
+  /** Phones other stores sent to this one: Servisan. */
+  | { readonly screen: 'phones'; readonly params: { readonly storeId: string } }
+  | {
+      readonly screen: 'transfers';
+      readonly params: { readonly transferId: string; readonly storeId?: string };
+    }
+  | {
+      readonly screen: 'stockRequests';
+      readonly params: { readonly requestId: string; readonly storeId?: string };
+    }
+  | {
+      readonly screen: 'supplierOrders';
+      readonly params: { readonly orderId: string; readonly storeId?: string };
+    }
   | { readonly screen: 'reorder'; readonly params: { readonly storeId: string } }
   /** Perkiraan uang: the whole business's, so it names no store. */
   | { readonly screen: 'ahead'; readonly params: Readonly<Record<string, never>> }
@@ -86,6 +100,18 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
   }
   if (d['route'] === 'quotes' && typeof params['quoteId'] === 'string') {
     return { screen: 'quotes', params: { quoteId: params['quoteId'], ...store } };
+  }
+  if (d['route'] === 'phones' && typeof params['storeId'] === 'string') {
+    return { screen: 'phones', params: { storeId: params['storeId'] } };
+  }
+  if (d['route'] === 'transfers' && typeof params['transferId'] === 'string') {
+    return { screen: 'transfers', params: { transferId: params['transferId'], ...store } };
+  }
+  if (d['route'] === 'stockRequests' && typeof params['requestId'] === 'string') {
+    return { screen: 'stockRequests', params: { requestId: params['requestId'], ...store } };
+  }
+  if (d['route'] === 'supplierOrders' && typeof params['orderId'] === 'string') {
+    return { screen: 'supplierOrders', params: { orderId: params['orderId'], ...store } };
   }
   if (d['route'] === 'reorder' && typeof params['storeId'] === 'string') {
     return { screen: 'reorder', params: { storeId: params['storeId'] } };

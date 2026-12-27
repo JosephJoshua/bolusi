@@ -86,6 +86,8 @@
     "notifyApproval": "Requests from staff",
     "notifyPart": "Parts you wait for",
     "notifyPrice": "Customer price answers",
+    "notifyWork": "Repairs for you",
+    "notifyGoods": "Transfers and goods arriving",
     "notifyOrder": "Orders from customer links",
     "notifyBooking": "Booking requests",
     "deviceName": "Phone name",

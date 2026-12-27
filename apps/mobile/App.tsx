@@ -1019,6 +1019,9 @@ function AppScreens(props: AppProps): React.JSX.Element {
   const [answerTap, setAnswerTap] = useState<AnswerTap | null>(null);
   // A customer's ask for a booking opens Janji servis on it, once per tap.
   const [askedBooking, setAskedBooking] = useState<{ readonly bookingId: string } | null>(null);
+  // Goods, or phones from another store, that a tapped notification told of.
+  const [goodsTap, setGoodsTap] = useState<PushRouteRequest['goods']>();
+  const [phonesTap, setPhonesTap] = useState(false);
   // A link order's notification opens Pesanan on it, once per tap.
   const [orderQuote, setOrderQuote] = useState<{ readonly quoteId: string } | null>(null);
   // A run-out notification opens Barang on Perlu dipesan, once per tap.
@@ -1796,6 +1799,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
     setOrderQuote(quoteId === undefined ? null : { quoteId });
     const reorderStoreId = request.reorderStoreId;
     setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
+    setGoodsTap(request.goods);
+    setPhonesTap(request.phones === true);
     setAheadTap(request.ahead === true ? 'ahead' : request.tax === true ? 'tax' : null);
     const conversationId = request.chatConversationId;
     if (conversationId !== undefined) chatTaps.current += 1;
@@ -1989,6 +1994,27 @@ function AppScreens(props: AppProps): React.JSX.Element {
     setQuoteOpen({ nonce: askNonce.current, quoteId: orderQuote.quoteId });
     selectTab('sell');
   }, [orderQuote, homeTabs, selectTab]);
+  // Goods that reached someone show in Barang, opened on their own record.
+  useEffect(() => {
+    if (goodsTap === undefined) return;
+    setGoodsTap(undefined);
+    if (!homeTabs.includes('items')) return;
+    askNonce.current += 1;
+    setItemsOpen({
+      nonce: askNonce.current,
+      target:
+        'orderId' in goodsTap
+          ? { section: 'orders', orders: 'open', orderId: goodsTap.orderId }
+          : { section: 'transfers', ...goodsTap },
+    });
+    selectTab('items');
+  }, [goodsTap, homeTabs, selectTab]);
+  // Phones another store sent wait at the top of Servisan.
+  useEffect(() => {
+    if (!phonesTap) return;
+    setPhonesTap(false);
+    if (homeTabs.includes('repair')) selectTab('repair');
+  }, [phonesTap, homeTabs, selectTab]);
   // A tapped run-out notification shows Barang on Perlu dipesan, where the parts to order are.
   useEffect(() => {
     if (reorderTap === null) return;
@@ -3345,23 +3371,31 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                       : category === 'messages'
                                         ? // Told to whoever sets the store's WhatsApp limit.
                                           repairSettings.messages
-                                        : category === 'part' || category === 'price'
-                                          ? // Told to whoever works on servisan: a part came in, or a
-                                            // customer answered a price change.
-                                            props.repair !== undefined &&
-                                            repairAbilities(props.repair.hasPermission).work
-                                          : category === 'booking'
-                                            ? // Told to whoever takes phones in, who answers it in Janji servis.
-                                              props.repair !== undefined &&
-                                              repairAbilities(props.repair.hasPermission).intake
-                                            : category === 'order'
-                                              ? // Told to whoever sells, who takes the order up in Pesanan.
-                                                salesRuntime !== null &&
-                                                salesRuntime.hasPermission(SALES_PERMISSION.sell)
-                                              : category !== 'summary' ||
-                                                (props.assistant !== undefined &&
+                                        : category === 'goods'
+                                          ? // Told to whoever sends, counts in or orders goods.
+                                            shows(placesShown, 'items')
+                                          : category === 'work'
+                                            ? // Told to whoever takes phones in or repairs them.
+                                              showsRepair
+                                            : category === 'part' || category === 'price'
+                                              ? // Told to whoever works on servisan: a part came in, or a
+                                                // customer answered a price change.
+                                                props.repair !== undefined &&
+                                                repairAbilities(props.repair.hasPermission).work
+                                              : category === 'booking'
+                                                ? // Told to whoever takes phones in, who answers it in Janji servis.
                                                   props.repair !== undefined &&
-                                                  landsOnBeranda(props.repair)),
+                                                  repairAbilities(props.repair.hasPermission).intake
+                                                : category === 'order'
+                                                  ? // Told to whoever sells, who takes the order up in Pesanan.
+                                                    salesRuntime !== null &&
+                                                    salesRuntime.hasPermission(
+                                                      SALES_PERMISSION.sell,
+                                                    )
+                                                  : category !== 'summary' ||
+                                                    (props.assistant !== undefined &&
+                                                      props.repair !== undefined &&
+                                                      landsOnBeranda(props.repair)),
                             )}
                             device={props.deviceInfo}
                             currentUser={currentUser}

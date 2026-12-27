@@ -44,6 +44,8 @@ export const MUTABLE_PUSH_CATEGORIES = [
   'approval',
   'part',
   'price',
+  'work',
+  'goods',
   'order',
   'booking',
   'reorder',
@@ -55,8 +57,13 @@ export const MUTABLE_PUSH_CATEGORIES = [
 
 export type MutablePushCategory = (typeof MUTABLE_PUSH_CATEGORIES)[number];
 
-/** The label key for a category's channel name — reuses the push template titles (07-i18n §8). */
+/**
+ * The label key for a category's channel name: its push template's title (07-i18n §8), or for one
+ * that says several things its name in Settings.
+ */
 export function categoryNameKey(category: MutablePushCategory): string {
+  if (category === 'work') return 'core.settings.notifyWork';
+  if (category === 'goods') return 'core.settings.notifyGoods';
   return `push.${category}.title`;
 }
 
