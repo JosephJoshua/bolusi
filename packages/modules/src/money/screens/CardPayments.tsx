@@ -1,5 +1,5 @@
 /**
- * A line of several payments opened from Cocokkan mutasi on a phone: a card settlement, with the
+ * A line of several payments opened from Cek catatan bank on a phone: a card settlement, with the
  * slip's total beside Bolusi's and the slip itself, or a day's own QRIS. Below it every payment it
  * stands for, where the one that never came in is flagged. With no settlement yet, only the payments
  * waiting for one.

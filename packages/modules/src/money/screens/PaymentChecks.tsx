@@ -1,5 +1,5 @@
 /**
- * Cocokkan mutasi on a phone: an owner goes down the transfer, QRIS and EDC payments the counter
+ * Cek catatan bank on a phone: an owner goes down the transfer, QRIS and EDC payments the counter
  * took by hand, beside the bank statement, and answers each one: "Cocok", or "Tidak ada" (in mutasi),
  * which keeps it on the list, in its own group at the top with who flagged it, until it turns up
  * or is cancelled. Each answer can be taken back from its toast, and those found today stay at the

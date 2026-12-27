@@ -1,5 +1,5 @@
 /**
- * "Mulai menggunakan Bolusi" on the PC's Kas › Posisi kas: what the store owed and was owed before Bolusi,
+ * "Mulai menggunakan Bolusi" on the PC's Kas › Uang saat ini: what the store owed and was owed before Bolusi,
  * one list per kind, an entry cancelled in a dialog, and the import of a sheet in a dialog (pick,
  * check, enter). The lists, the import and the cancel are shared with the phone (opening-kit.tsx).
  */

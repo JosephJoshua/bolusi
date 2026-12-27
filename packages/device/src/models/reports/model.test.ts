@@ -104,7 +104,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   expect(table!.columns.map((column) => column.header)).toStrictEqual([
     'Pembayaran masuk',
     'Pendapatan',
-    'Laba',
+    'Untung',
     'Persen untung',
     'Servisan diambil',
     'Selisih kas',
@@ -159,13 +159,13 @@ test('a repair type built into the app is named by it; a part with no price leav
     tables: [{ ...items, total: { ...items.total!, values: [1, 1, null, null, null] } }],
   });
   expect(unpriced.tables[0]!.note).toBe(
-    'Modal dan laba belum lengkap: ada barang tanpa harga beli.',
+    'Modal dan untung belum lengkap: ada barang tanpa harga beli.',
   );
   expect(reportModel(sales).tables[0]!.note).toBeNull();
 
   const [technicians] = res.tables;
   const outside = reportModel({ ...res, tables: [{ ...technicians!, outsideUnpriced: 2 }] });
-  expect(outside.tables[0]!.note).toBe('Laba belum lengkap: biaya 2 servis di luar belum diisi.');
+  expect(outside.tables[0]!.note).toBe('Untung belum lengkap: biaya 2 servis di luar belum diisi.');
 
   // Both at once is one sentence, not "belum lengkap" twice.
   const both = reportModel({
@@ -179,7 +179,7 @@ test('a repair type built into the app is named by it; a part with no price leav
     ],
   });
   expect(both.tables[0]!.note).toBe(
-    'Modal dan laba belum lengkap: ada barang tanpa harga beli dan 2 servis di luar tanpa biaya.',
+    'Modal dan untung belum lengkap: ada barang tanpa harga beli dan 2 servis di luar tanpa biaya.',
   );
 });
 
@@ -395,7 +395,7 @@ test('each report leads with the one figure it answers', () => {
   const range = { from: '2026-11-01', to: '2026-11-30' };
   const lead = (report: 'profit' | 'cashflow' | 'balance' | 'stores' | 'money' | 'staff') =>
     reportModel(demoReport(report, range, null, '2026-11-30')).headline?.label ?? null;
-  expect(lead('profit')).toBe('Laba bersih');
+  expect(lead('profit')).toBe('Untung bersih');
   expect(lead('cashflow')).toBe('Saldo akhir');
   expect(lead('balance')).toBe('Harta dikurangi utang');
   // Elsewhere it is a column's total, under the column's name; Kontrol staf adds nothing up.

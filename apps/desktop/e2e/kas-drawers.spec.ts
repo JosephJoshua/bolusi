@@ -72,7 +72,7 @@ for (const [width, height] of [
     const nav = async (name: string): Promise<void> => {
       await navButton(page, name).first().click();
     };
-    // The counter counts blind, so Posisi kas gives them the accounts and no drawer.
+    // The counter counts blind, so Uang saat ini gives them the accounts and no drawer.
     await nav('Kas');
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     await expect(page.getByTestId('money.desk.positions')).toContainText('QRIS BCA');

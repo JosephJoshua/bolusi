@@ -51,7 +51,7 @@ test('the Retur list, and recording a credit for what is still out', async ({ pa
   await page.getByTestId('purchasing.returnSettle.note').first().scrollIntoViewIfNeeded();
   await shoot(page, '03-settle-lines');
   await tap(page, 'purchasing.returnSettle.outcome.credited');
-  await expect(page.getByText('Isi nilai kredit dulu.')).toBeVisible();
+  await expect(page.getByText('Isi nilai saldo dulu.')).toBeVisible();
   await page.getByTestId('purchasing.returnSettle.amount.field').first().fill('250000');
   await page.getByTestId('purchasing.returnSettle.reference.field').first().fill('CN-0412');
   await shoot(page, '04-settle-credit');
@@ -71,9 +71,9 @@ test('the Retur list, and recording a credit for what is still out', async ({ pa
   await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidCredit.reason.field').first().fill('Nominal salah ketik');
   await shoot(page, '05b-void-credit');
-  await page.getByText('Batalkan kredit', { exact: true }).last().click();
+  await page.getByText('Batalkan saldo', { exact: true }).last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Kredit dibatalkan.',
+    'Saldo supplier dibatalkan.',
   );
   await expect(page.getByTestId('purchasing.return.stage')).toContainText('Di supplier');
   await expect(page.getByTestId('purchasing.return.history')).toContainText(

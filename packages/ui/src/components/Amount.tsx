@@ -76,7 +76,7 @@ interface AmountRowBase {
   readonly facts?: readonly { readonly label: string; readonly value: string }[] | undefined;
   /** The figures one under the other, for a list whose rows each have different ones. */
   readonly factsListed?: boolean | undefined;
-  /** `danger` when the line under the label is a problem to act on ("1 tidak ada di mutasi"). */
+  /** `danger` when the line under the label is a problem to act on ("1 tidak ada di catatan bank"). */
   readonly detailTone?: 'muted' | 'danger' | undefined;
   /**
    * The one fact the eye should land on under the label ("Kurang Rp 198.000"): its own line after

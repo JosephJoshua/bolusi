@@ -1,5 +1,5 @@
 /**
- * Cocokkan mutasi with a downloaded statement on the phone: the owner picks the file, reads how many
+ * Cek catatan bank with a downloaded statement on the phone: the owner picks the file, reads how many
  * payments it proves and which it does not, and ticks the proved ones off in one tap.
  */
 import type { Page } from '@playwright/test';

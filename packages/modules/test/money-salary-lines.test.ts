@@ -88,7 +88,7 @@ describe('a month’s pay in Kas', () => {
     expect((drawer.rows[0] as { expected: number }).expected).toBe(5_000_000 - SALARY);
   });
 
-  test('Posisi kas leaves it out of what went out for whoever does not read pay', async () => {
+  test('Uang saat ini leaves it out of what went out for whoever does not read pay', async () => {
     h = await openRepairHarness(9703);
     await paidSalary(h);
     const cashOf = async (userId: string) => {
