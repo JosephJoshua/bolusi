@@ -41,7 +41,9 @@
     "technicalHide": "Tutup detail",
     "noReason": "Alasan tidak diketahui.",
     "more": "Tampilkan {count} lainnya",
-    "handled": "Tandai sudah dicek"
+    "handled": "Tandai sudah dicek",
+    "refill": "Isi lagi",
+    "refillGone": "Tidak bisa diisi lagi. Catat ulang dari awal."
   },
   "held": {
     "title": "Menunggu pemilik ({count})",

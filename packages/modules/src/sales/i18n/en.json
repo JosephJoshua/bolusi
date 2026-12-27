@@ -945,7 +945,8 @@
     "sale": "Sale {number} · {amount}",
     "saleNamed": "Sale {number} · {name} · {amount}",
     "deposit": "Customer deposit",
-    "depositNamed": "Deposit of {name}"
+    "depositNamed": "Deposit of {name}",
+    "cantTake": "Finish the cart being paid first, then press Fill in again."
   },
   "quote": {
     "short": "Only {stock} in stock, {missing} short",

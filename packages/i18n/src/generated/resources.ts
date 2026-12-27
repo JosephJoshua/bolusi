@@ -3178,6 +3178,8 @@ const source = {
         noReason: 'Alasan tidak diketahui.',
         more: 'Tampilkan {count} lainnya',
         handled: 'Tandai sudah dicek',
+        refill: 'Isi lagi',
+        refillGone: 'Tidak bisa diisi lagi. Catat ulang dari awal.',
       },
       held: {
         title: 'Menunggu pemilik ({count})',
@@ -6674,6 +6676,8 @@ export const resources = {
           noReason: 'The server sent no details.',
           more: 'Show {count} more',
           handled: 'Mark as checked',
+          refill: 'Fill in again',
+          refillGone: 'It cannot be filled in again. Record it from the start.',
         },
         held: {
           title: 'Waiting for the owner ({count})',

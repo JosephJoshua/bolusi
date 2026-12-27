@@ -1248,7 +1248,7 @@ export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: strin
 }
 
 /** A servisan's screen lock as the form holds it; one saved before lock kinds shows as a password. */
-function recordedLock(
+export function recordedLock(
   ticket: Pick<TicketDetailRow, 'devicePasscode'>,
 ): Pick<IntakeDraft['device'], 'lockKind' | 'passcode'> {
   if (ticket.devicePasscode === null) return { lockKind: 'none', passcode: '' };

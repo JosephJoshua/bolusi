@@ -86,6 +86,7 @@ import {
   salesCardSources,
   type SaleCustomerRow,
 } from '@bolusi/modules/sales/screens';
+import type { RefillOf } from '@bolusi/device/models/sync-status/model';
 import { SellHome, type SellOpenTarget } from './src/screens/sales/SellHome.js';
 import { EverywhereButton } from './src/screens/search/EverywhereButton.js';
 import {
@@ -253,6 +254,7 @@ import {
   keptIntakeDraft,
   landsOnBeranda,
   parseIntakeDraft,
+  REPAIR_OP,
   parseRepairDraft,
   placeMap,
   readableReports,
@@ -2091,6 +2093,36 @@ function AppScreens(props: AppProps): React.JSX.Element {
             <PracticeProgress userId={userId} name={name} ask={ask} />
           </RepairRuntimeProvider>
         );
+  /** "Isi lagi" on Status data: Terima HP or Jual, filled in as the refused record was. */
+  const refillWith =
+    (leave: (proceed: () => void) => void): RefillOf =>
+    (row) => {
+      const read = props.repair?.refused;
+      const intake = row.type === REPAIR_OP.ticketOpened;
+      const may = intake
+        ? homeTabs.includes('repair') &&
+          props.repair !== undefined &&
+          repairAbilities(props.repair.hasPermission).intake
+        : shows(placesShown, 'sell', 'sale');
+      if (row.refill !== true || read === undefined || visiting || !may) return null;
+      return async () => {
+        const refill = await read(row.opId);
+        if (refill === null) return false;
+        leave(() => {
+          askNonce.current += 1;
+          const nonce = askNonce.current;
+          setRoute('home');
+          if (refill.kind === 'intake') {
+            setRepairOpen({ nonce, target: { kind: 'newIntake', draft: refill.draft } });
+            selectTab('repair');
+          } else {
+            setSellOpen({ nonce, target: { refused: refill.cart } });
+            selectTab('sell');
+          }
+        });
+        return true;
+      };
+    };
   /** Jual on its counter, whichever of its sections was left open. */
   const openCounter = useCallback(
     (returnTo: HomeTab | null = null): void => {
@@ -3306,6 +3338,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             // that looks more precise than the engine underneath it.
                             onRetryMedia={props.onRetryMedia}
                             onMarkRejectedHandled={props.onMarkRejectedHandled}
+                            refillOf={refillWith(leaveSyncStatusThen)}
                             onCheckForUpdate={props.onCheckForUpdate}
                             onOpenSwitcher={() => leaveSyncStatusThen(() => setSwitching(true))}
                             onReenroll={() => leaveSyncStatusThen(() => setReenrolling(true))}

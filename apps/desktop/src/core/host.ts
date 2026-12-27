@@ -2222,6 +2222,8 @@ export function createCoreHost(deps: CoreHostDeps) {
       return ask === undefined ? Promise.resolve({ kind: 'unavailable' }) : ask();
     },
     // What a servisan's customer wrote back on WhatsApp, from the server.
+    'repair.refused': (userId: string, opId: string) =>
+      repairFor(userId).refused?.(opId) ?? Promise.resolve(null),
     'repair.customerReplies': (userId: string, ticketId: string) => {
       const read = repairFor(userId).customerReplies;
       return read === undefined ? Promise.resolve(null) : read(ticketId);

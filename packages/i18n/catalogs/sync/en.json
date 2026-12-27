@@ -41,7 +41,9 @@
     "technicalHide": "Hide details",
     "noReason": "The server sent no details.",
     "more": "Show {count} more",
-    "handled": "Mark as checked"
+    "handled": "Mark as checked",
+    "refill": "Fill in again",
+    "refillGone": "It cannot be filled in again. Record it from the start."
   },
   "held": {
     "title": "Waiting for the owner ({count})",

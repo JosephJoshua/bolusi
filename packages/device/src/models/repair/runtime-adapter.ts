@@ -58,6 +58,7 @@ import {
   readEntitySyncStatuses,
   readLinkedRefusals,
 } from '../../bootstrap/entity-sync-statuses.js';
+import { readRefill } from '../../bootstrap/refused-work.js';
 import { drawerChoiceStorage, statementQrisStorage } from '../../bootstrap/drawer-choice.js';
 import { roleName } from '../staff/roles.js';
 import { consoleDiagnostics } from '../../ports/diagnostics.js';
@@ -298,6 +299,13 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     // change to any of them must re-render the open screen (04 §7). The op log too, since each
     // screen shows its tickets' sync status.
     subscribe: (listener) => deps.invalidation.subscribeTables(LIVE_TABLES, listener),
+    refused: (opId) =>
+      readRefill(deps.db, deps.identity.userId, opId, (ticketId) =>
+        port.query('getTicket', { ticketId }).then(
+          ({ rows }) => rows[0] ?? null,
+          () => null,
+        ),
+      ),
     ticketSyncStatuses: (ids) => readTicketSyncStatuses(deps.db, ids, deps.identity.userId),
     technicians,
     ...deps.media,

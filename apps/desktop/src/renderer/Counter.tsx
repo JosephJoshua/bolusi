@@ -71,6 +71,7 @@ import {
   startedByOther,
   BELANJA_TAB,
   screenOpener,
+  REPAIR_OP,
 } from '@bolusi/modules/repair';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
 import { QUOTE_RECORD_KIND, saleCardHit, salesCardSources } from '@bolusi/modules/sales/desktop';
@@ -112,6 +113,7 @@ import {
   useWorkReached,
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
+import type { RefillOf } from '@bolusi/device/models/sync-status/model';
 import type { PushNavigation } from '@bolusi/device/push/routes';
 import {
   CHAT_VIDEO_MAX_SECONDS,
@@ -453,7 +455,7 @@ interface CounterProps {
   /** What the person menu offers: switching to someone else, locking the screen. */
   readonly menuItems: readonly MenuItem[];
   /** The sync status in the title bar; absent in the demo, which has nothing to send. */
-  readonly sync?: ReactNode;
+  readonly sync?: ((refillOf: RefillOf) => ReactNode) | undefined;
   /** Opens the sync panel, from a servisan the server refused a change on. */
   readonly onOpenSyncStatus?: (() => void) | undefined;
   /** This PC has no connection now, for the pages that work only online to say so as they open. */
@@ -757,6 +759,23 @@ function CounterPages({
     // Already started from the same servisan or booking: carry on with it.
     else if (sameIntakeSource(restoredDraft, draft)) setPage({ kind: 'intake' });
     else setIntakeAsked(draft);
+  };
+  /** "Isi lagi" on Status data: Terima HP or Jual, filled in as the refused record was. */
+  const refillOf: RefillOf = (row) => {
+    const read = repair.refused;
+    const may =
+      row.type === REPAIR_OP.ticketOpened
+        ? showsRepair && repairAbilities(repair.hasPermission).intake
+        : showsSale;
+    if (row.refill !== true || read === undefined || visiting || !may) return null;
+    return async () => {
+      const refill = await read(row.opId);
+      if (refill === null) return false;
+      if (refill.kind === 'sale') {
+        go({ kind: 'sell', sellTo: { nonce: Date.now(), refused: refill.cart } });
+      } else leave(() => startIntakeFrom(refill.draft));
+      return true;
+    };
   };
   const replaceText = replacesIntakeText(intakeAsked ?? emptyIntakeDraft());
   // Customers who asked for a booking, and those who booked for today and are still to come.
@@ -1840,7 +1859,7 @@ function CounterPages({
             {page.kind === 'setup' ? null : (
               <EverywhereControl sources={searchSources} onOpen={records.open} />
             )}
-            {sync}
+            {sync?.(refillOf)}
             {practising && !showsClock ? null : (
               <PersonMenu
                 person={person}

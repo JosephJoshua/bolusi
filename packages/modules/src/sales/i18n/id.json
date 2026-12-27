@@ -945,7 +945,8 @@
     "sale": "Penjualan {number} · {amount}",
     "saleNamed": "Penjualan {number} · {name} · {amount}",
     "deposit": "Titipan pelanggan",
-    "depositNamed": "Titipan {name}"
+    "depositNamed": "Titipan {name}",
+    "cantTake": "Selesaikan dulu keranjang yang sedang dibayar, lalu tekan Isi lagi."
   },
   "quote": {
     "short": "Stok tinggal {stock}, kurang {missing}",

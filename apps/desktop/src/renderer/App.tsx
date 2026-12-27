@@ -1021,6 +1021,7 @@ function LiveCounter({
   );
 
   if (!entered) return <BootScreen failed={false} />;
+  const syncInput = state.sync;
   const person: CounterPerson = {
     userId,
     name: user?.name ?? '',
@@ -1092,18 +1093,23 @@ function LiveCounter({
                 : []),
             ]}
             sync={
-              state.sync === null ? null : (
-                <SyncStatusButton
-                  input={state.sync}
-                  open={syncOpen}
-                  onOpenChange={setSyncOpen}
-                  onSyncNow={() => void client.call('sync.requestManual').catch(() => undefined)}
-                  onMarkRejectedHandled={(opIds) =>
-                    void client.call('sync.markRejectedHandled', opIds).catch(() => undefined)
-                  }
-                  onReenrol={onReenrol}
-                />
-              )
+              syncInput === null
+                ? undefined
+                : (refillOf) => (
+                    <SyncStatusButton
+                      refillOf={refillOf}
+                      input={syncInput}
+                      open={syncOpen}
+                      onOpenChange={setSyncOpen}
+                      onSyncNow={() =>
+                        void client.call('sync.requestManual').catch(() => undefined)
+                      }
+                      onMarkRejectedHandled={(opIds) =>
+                        void client.call('sync.markRejectedHandled', opIds).catch(() => undefined)
+                      }
+                      onReenrol={onReenrol}
+                    />
+                  )
             }
             onOpenSyncStatus={() => setSyncOpen(true)}
             offline={state.sync?.isOffline === true}

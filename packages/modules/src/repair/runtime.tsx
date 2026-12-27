@@ -30,6 +30,7 @@ import type { PayPort, PayRuntime } from '../pay/runtime.js';
 import { tsales } from '../sales/i18n.js';
 import type { KtpReader } from '../sales/ktp.js';
 import { PAY_PERMISSION } from '../pay/constants.js';
+import type { Refill } from './refused-intake.js';
 import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer, type DrawerHere } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
@@ -220,6 +221,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly searchWords: SearchWordsPort;
   /** Op sync statuses per ticket id (design-system §3.5); an absent ticket is all-synced. */
   ticketSyncStatuses(ticketIds: readonly string[]): Promise<EntitySyncStatuses>;
+  /** "Isi lagi": the refused intake or sale `opId` opened, as its form; null when it cannot be. */
+  readonly refused?: ((opId: string) => Promise<Refill | null>) | undefined;
   /** Active colleagues who hold `repair.work` in this store, by name. */
   technicians(): Promise<readonly RepairTechnician[]>;
   /** Another store open for a visit, to read and to make its decisions. */

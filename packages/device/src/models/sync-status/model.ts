@@ -74,7 +74,15 @@ export interface RejectedOpRow {
   readonly subject: string | null;
   /** Refused ops redone with this one, so listed as it: what else a refused intake had saved. */
   readonly with?: readonly string[];
+  /** An intake or a sale that "Isi lagi" can open filled in (`readRefill`). */
+  readonly refill?: boolean | undefined;
 }
+
+/**
+ * Opens the form of a refused record filled in; false when it cannot be. Null for a row that has no
+ * form to fill in, or that this person may no longer record.
+ */
+export type RefillOf = (row: RejectedOpRow) => (() => Promise<boolean>) | null;
 
 /**
  * A colleague's refused changes on this device: that there are some, not what they were. Their

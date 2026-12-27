@@ -25,10 +25,12 @@ import {
   syncProblems,
   syncTitleState,
   type ColleagueRefusals,
+  type RefillOf,
   type RejectedOpRow,
   type SyncStatusInput,
   type SyncTitleState,
 } from '@bolusi/device/models/sync-status/model';
+import { useRefill } from '@bolusi/modules/screen-kit';
 import { Banner, Button, Dialog, Fact, FactGrid, Tooltip } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
@@ -94,6 +96,7 @@ export function SyncStatusButton({
   onSyncNow,
   onReenrol,
   onMarkRejectedHandled,
+  refillOf,
 }: {
   readonly input: SyncStatusInput;
   /** The panel; the app holds it, since a refused change on a servisan opens it too. */
@@ -104,6 +107,8 @@ export function SyncStatusButton({
   readonly onReenrol: () => void;
   /** The person has dealt with the refused changes listed; they stop asking for attention. */
   readonly onMarkRejectedHandled: (opIds: readonly string[]) => void;
+  /** "Isi lagi" on a refused intake or sale this person may still record, else null. */
+  readonly refillOf?: RefillOf | undefined;
 }): React.JSX.Element {
   const input = useAgedInput(snapshot);
   useUpdateWhenNeeded(syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded'));
@@ -136,6 +141,7 @@ export function SyncStatusButton({
         onClose={() => setOpen(false)}
         onSyncNow={onSyncNow}
         onMarkRejectedHandled={onMarkRejectedHandled}
+        refillOf={closing(refillOf, () => setOpen(false))}
         onReenrol={() => {
           setOpen(false);
           onReenrol();
@@ -145,6 +151,20 @@ export function SyncStatusButton({
   );
 }
 
+/** The panel closes over the form it opened. */
+const closing =
+  (refillOf: RefillOf | undefined, close: () => void): RefillOf =>
+  (row) => {
+    const refill = refillOf?.(row) ?? null;
+    return refill === null
+      ? null
+      : async () => {
+          const opened = await refill();
+          if (opened) close();
+          return opened;
+        };
+  };
+
 function SyncStatusDialog({
   open,
   input,
@@ -152,6 +172,7 @@ function SyncStatusDialog({
   onSyncNow,
   onReenrol,
   onMarkRejectedHandled,
+  refillOf,
 }: {
   readonly open: boolean;
   readonly input: SyncStatusInput;
@@ -159,6 +180,8 @@ function SyncStatusDialog({
   readonly onSyncNow: () => void;
   readonly onReenrol: () => void;
   readonly onMarkRejectedHandled: (opIds: readonly string[]) => void;
+  /** "Isi lagi" on a refused intake or sale this person may still record, else null. */
+  readonly refillOf?: RefillOf | undefined;
 }): React.JSX.Element {
   const [rejectedShown, setRejectedShown] = useState(REJECTED_SHOWN);
   const [checkingFor, setCheckingFor] = useState<string | null>(null);
@@ -313,7 +336,7 @@ function SyncStatusDialog({
             <h3 className="text-heading font-semibold text-text">
               {t('sync.rejected.title', { count: refused.length })}
             </h3>
-            <OpList rows={shownRefused} now={input.now} held={false} />
+            <OpList rows={shownRefused} now={input.now} held={false} refillOf={refillOf} />
             {refused.length > rejectedShown ? (
               <Button
                 label={t('sync.rejected.more', {
@@ -436,16 +459,19 @@ function OpList({
   rows,
   now,
   held,
+  refillOf,
 }: {
   readonly rows: readonly RejectedOpRow[];
   readonly now: number;
   readonly held: boolean;
+  readonly refillOf?: RefillOf | undefined;
 }): React.JSX.Element {
   return (
     <ul className="flex flex-col divide-y divide-border rounded-sm border border-border">
       {rows.map((row) => {
         const opType = translateOpType(row.type);
         const time = formatRelative(now - row.at);
+        const refill = refillOf?.(row) ?? null;
         return (
           <li key={row.opId} className="flex flex-col gap-1 px-3 py-2">
             <span className="text-body text-text">
@@ -458,9 +484,33 @@ function OpList({
                   ? t('sync.rejected.opMeta', { opType, time })
                   : t('sync.rejected.opMetaSubject', { opType, subject: row.subject, time })}
             </span>
+            {refill === null ? null : <RefillAction row={row} refill={refill} />}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** "Isi lagi": the form filled in as it was, or why it cannot be. */
+function RefillAction({
+  row,
+  refill,
+}: {
+  readonly row: RejectedOpRow;
+  readonly refill: () => Promise<boolean>;
+}): React.JSX.Element {
+  const { gone, busy, press } = useRefill(refill);
+  return gone ? (
+    <span className="text-small text-text">{t('sync.rejected.refillGone')}</span>
+  ) : (
+    <Button
+      label={t('sync.rejected.refill')}
+      size="sm"
+      busy={busy}
+      onClick={press}
+      className="mt-1 self-start"
+      data-testid={`desktop.sync.refill.${row.opId}`}
+    />
   );
 }

@@ -328,6 +328,8 @@ export interface Sale {
    * be (a QR open, or no room to set the cart aside).
    */
   readonly fromQuote: (detail: QuoteDetail) => boolean;
+  /** "Isi lagi" on a sale the server refused: its cart; false when this one cannot be set aside. */
+  readonly fromRefused: (cart: CartDraft) => boolean;
   /** The cart may be kept as a quote: a named customer, every price, no QR, not from a quote. */
   readonly canQuote: boolean;
   /** "Simpan penawaran": the cart kept as a quote until `validUntil`, then emptied. */
@@ -969,6 +971,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       .map(paidCartOf);
   }, [lost, checkout, held]);
 
+  const canResume = (key: string): boolean =>
+    qris.blocking === 0 &&
+    qris.pending === 0 &&
+    (cart.length === 0 || held.filter((cartHeld) => cartHeld.key !== key).length < MAX_HELD_CARTS);
   const resume = (key: string): void => {
     const entry =
       held.find((cartHeld) => cartHeld.key === key) ??
@@ -1044,6 +1050,20 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     if (!setAside()) return false;
     setCustomer(start.customer);
     setExchange(start.exchange);
+    return true;
+  };
+  // "Isi lagi" on a refused sale: its cart, or the one already filled in from it.
+  const fromRefused = (refused: CartDraft): boolean => {
+    if (cartId !== null && cartId === refused.saleId) return true;
+    const waiting = held.find((cartHeld) => cartHeld.saleId === refused.saleId);
+    if (waiting !== undefined) {
+      if (!canResume(waiting.key)) return false;
+      resume(waiting.key);
+      return true;
+    }
+    if (!setAside()) return false;
+    take(refused);
+    rung.current = { at: Date.now(), removed: [] };
     return true;
   };
   // A quote taken into the cart to be sold.
@@ -1396,6 +1416,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             detach: () => setExchange(null),
           },
     fromExchange,
+    fromRefused,
     fromQuote,
     canQuote,
     saveQuote,
@@ -1847,6 +1868,8 @@ export type SellTo =
   | { readonly nonce: number; readonly customer: SaleCustomerRow }
   /** "Jadikan penjualan" on a quote in Pesanan: the quote taken into the cart (`fromQuote`). */
   | { readonly nonce: number; readonly quote: QuoteDetail }
+  /** "Isi lagi" on a refused sale (`fromRefused`). */
+  | { readonly nonce: number; readonly refused: CartDraft }
   /** "Tukar barang" on a sale in Riwayat: its pieces brought back pay for the cart. */
   | { readonly nonce: number; readonly exchange: ExchangeStart };
 
@@ -1872,6 +1895,12 @@ export function useSellTo(
     if ('quote' in sellTo) {
       if (!sale.fromQuote(sellTo.quote)) {
         toast?.({ message: tsales('sales.quote.cantTake'), tone: 'neutral' });
+      }
+      return;
+    }
+    if ('refused' in sellTo) {
+      if (!sale.fromRefused(sellTo.refused)) {
+        toast?.({ message: tsales('sales.refused.cantTake'), tone: 'neutral' });
       }
       return;
     }
