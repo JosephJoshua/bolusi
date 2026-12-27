@@ -193,7 +193,8 @@ test('the counter cannot take a listed price lower', async ({ page }) => {
   await expect(page.getByTestId('repair.intake.primary')).toBeEnabled();
 });
 
-test('a servisan taken in at Rp 0 gets its first price from the list', async ({ page }) => {
+/** A servisan of a screen repair on the list, taken in at Rp 0 to be checked first, open. */
+async function takenAtNothing(page: Page): Promise<void> {
   await toIntakePrice(page, 'counter');
   // The customer wants it checked first: the list's lines out, Rp 0 to start.
   await tap(page, 'repair.intake.price.remove.1');
@@ -205,6 +206,37 @@ test('a servisan taken in at Rp 0 gets its first price from the list', async ({ 
   await tap(page, 'repair.intake.primary');
   await expect(page.getByTestId('repair.print')).toBeVisible();
   await tap(page, 'repair.print.back');
+}
+
+test('the customer picks one of the prices offered', async ({ page }) => {
+  await takenAtNothing(page);
+  // Each price is for all its repairs, the battery too.
+  await tap(page, 'repair.ticket.action.changePrice');
+  await tap(page, 'repair.price.change.offer');
+  await expect(page.getByTestId('repair.offerPrices.original.amount.field')).toHaveValue('675.000');
+  await shoot(page, 'choices-offer');
+  // One price is no choice.
+  await fill(page, 'repair.offerPrices.oem.amount', '');
+  await fill(page, 'repair.offerPrices.kw.amount', '');
+  await expect(page.getByTestId('repair.offerPrices')).toContainText('Isi minimal 2 harga.');
+  await fill(page, 'repair.offerPrices.kw.amount', '250000');
+  await tap(page, 'repair.offerPrices.primary');
+  await expect(page.getByTestId('repair.offerPrices')).toHaveCount(0);
+  await expect(page.getByTestId('repair.ticket.total')).toHaveText('Rp 0');
+  await shoot(page, 'choices-waiting');
+  await tap(page, 'repair.ticket.action.decidePrice');
+  await page
+    .getByTestId('repair.pickPrice')
+    .getByText('Ganti layar (KW)', { exact: false })
+    .click();
+  await shoot(page, 'choices-pick');
+  await tap(page, 'repair.pickPrice.primary');
+  await expect(page.getByTestId('repair.ticket.total')).toHaveText('Rp 250.000');
+  await shoot(page, 'choices-picked');
+});
+
+test('a servisan taken in at Rp 0 gets its first price from the list', async ({ page }) => {
+  await takenAtNothing(page);
   await tap(page, 'repair.ticket.action.changePrice');
   await expect(page.getByTestId('repair.price.change.listed')).toContainText(
     'Ganti layar (Original)',

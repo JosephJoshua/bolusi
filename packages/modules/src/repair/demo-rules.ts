@@ -9,6 +9,7 @@ import type { DocumentMoney } from '../money/queries.js';
 import type { ClaimReason } from './claim-reason.js';
 import { REPAIR_PERMISSION, type QuoteLineKind } from './constants.js';
 import { amountOwed, finishedRepair } from './flows.js';
+import { choicesOpen } from './price-choices.js';
 import { stepRefusal, type TicketStepFacts, type TicketStepName } from './machine.js';
 import { cancelDrop, type QuoteLineRow, type TicketDetailRow } from './queries.js';
 import {
@@ -140,6 +141,15 @@ export function judgeCorrection(
     throw refuse('claimChargeOwnerOnly', { code: 'PERMISSION_DENIED' });
   }
   return line;
+}
+
+/** A few prices to pick from (`priceChoicesOfferedRule`). */
+export function judgeChoices(actor: DemoActor, ticket: TicketDetailRow): void {
+  demoStep('price', ticket);
+  if (!actor.holds(P.quoteChange) && !actor.holds(P.work)) {
+    throw refuse('choicesNotYours', { code: 'PERMISSION_DENIED' });
+  }
+  if (!choicesOpen(ticket)) throw refuse('choicesOnlyUnpriced');
 }
 
 /** Refuses a discount asked for that approving could not record (`requireDiscountAskable`). */

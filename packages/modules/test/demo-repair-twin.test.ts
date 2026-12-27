@@ -93,6 +93,9 @@ async function read(w: World) {
       (role) => w.userOf(role as DemoRepairRole) === ticket.technicianId,
     ),
     types: ticket.repairTypes.length,
+    kw: ticket.repairTypes.filter(
+      (type: { grade: { item: string } | null }) => type.grade?.item === 'kw',
+    ).length,
     claims: ticket.claims.length,
     out: ticket.outAt === null ? 0 : 1,
     trips: ticket.outsideJobs.length,
@@ -182,6 +185,40 @@ const propose = does('proposeQuoteChange', 'technician', () => ({
   amount: 50_000,
   ...REASON,
 }));
+/** Prices offered to pick from. */
+async function choices(w: World, role: DemoRepairRole = 'counter') {
+  return w.repair(role).run('offerPriceChoices', {
+    ticketId: w.ticketId,
+    choices: [
+      {
+        description: 'Ganti layar (Original)',
+        amount: 850_000,
+        repairType: { item: 'screen', grade: 'original' },
+      },
+      {
+        description: 'Ganti layar (KW)',
+        amount: 450_000,
+        repairType: { item: 'screen', grade: 'kw' },
+      },
+    ],
+  });
+}
+/** The world with another servisan in its place, taken in at Rp 0 to be checked first. */
+async function toCheck(w: World): Promise<World> {
+  const { ticketId, customerId } = await open(w, {
+    device: OTHER_PHONE,
+    quoteLines: [{ ...LABOUR, amount: 0 }],
+  });
+  return Object.assign(w, { ticketId, customerId });
+}
+/** The waiting price of that name, for a pick or a no. */
+async function offeredLine(w: World, description: string): Promise<Fields> {
+  const [ticket] = (await w.repair('owner').query('getTicket', { ticketId: w.ticketId })).rows;
+  const line = ticket.quoteLines.find(
+    (one: { description: string }) => one.description === description,
+  );
+  return { ticketId: w.ticketId, lineId: line.id };
+}
 const types = does('setRepairTypes', 'counter', () => ({
   repairTypes: ['battery'],
   grades: { battery: 'original' },
@@ -587,6 +624,31 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   ),
   'the price changed after it was cancelled': async (w) => (await cancel(w), change(w)),
   'the price changed after it went home': async (w) => (await collected(w), change(w)),
+  'prices offered to pick from': async (w) => (await toCheck(w), choices(w)),
+  'prices offered by a technician': async (w) => (await toCheck(w), choices(w, 'technician')),
+  'prices offered on a priced servisan': (w) => choices(w),
+  'prices offered twice': async (w) => (await toCheck(w), await choices(w), choices(w)),
+  'one of the prices offered picked': async (w) => {
+    await toCheck(w);
+    await choices(w);
+    return w.repair('counter').run('applyProposal', {
+      ...(await offeredLine(w, 'Ganti layar (KW)')),
+      customerAgreed: true,
+    });
+  },
+  'a second price picked': async (w) => {
+    await toCheck(w);
+    await choices(w);
+    const other = await offeredLine(w, 'Ganti layar (Original)');
+    const picked = await offeredLine(w, 'Ganti layar (KW)');
+    await w.repair('counter').run('applyProposal', { ...picked, customerAgreed: true });
+    return w.repair('counter').run('applyProposal', { ...other, customerAgreed: true });
+  },
+  'every price offered declined': async (w) => {
+    await toCheck(w);
+    await choices(w);
+    return w.repair('counter').run('declineProposal', await offeredLine(w, 'Ganti layar (KW)'));
+  },
   'a price proposed': (w) => propose(w),
   'a price proposed by the counter': (w) => propose(w, {}, 'counter'),
   'a discount proposed': (w) => propose(w, { kind: 'discount', amount: -10_000 }),

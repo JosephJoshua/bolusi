@@ -160,6 +160,8 @@ once claims blamed on it and pieces dead before they served are far more than us
 
 **Price lines:** `intake` at opening; a technician's proposal or a counter
 change waiting for the customer is `proposed`, then `applied` or `declined`.
+Lines with the same `choice_id` are prices the customer picks one from: applying one declines the
+others, and declining one declines them all.
 A proposal holds back the handover of a repaired phone, not of a cancelled one.
 A `proposed` line also says whether the customer was asked about it (`asked_at`) or
 an automatic message about it failed (`ask_failed`); asking them clears the failure.

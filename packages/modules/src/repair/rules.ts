@@ -109,6 +109,7 @@ import type {
   intakeOptionsChangedPayload,
   quoteChangedPayload,
   quoteCorrectedPayload,
+  priceChoicesOfferedPayload,
   quoteChangeProposedPayload,
   quoteProposalDeclinedPayload,
   phonesCheckedPayload,
@@ -132,6 +133,7 @@ import {
   type TicketStepFacts,
   type TicketStepName,
 } from './machine.js';
+import { choicesOpen } from './price-choices.js';
 import { pricesForModels, type PriceRow } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
 import { openTrip, sameOutsideJobs, type TripEvent } from './outside-jobs.js';
@@ -277,6 +279,8 @@ export const REPAIR_REFUSALS = defineRefusals(
     'closureNotFound',
     'closureCancelled',
     'noteNotYours',
+    'choicesNotYours',
+    'choicesOnlyUnpriced',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -2310,6 +2314,58 @@ export const quoteChangeProposedRule: Rule = async (op, ctx) => {
   checkTotal(ticket.quoteTotal, line.amount);
   await requireNotBelowCharged(db, op, ticket, line.amount, op.type);
   await requireFreshLine(db, ticket, line.lineId, op.type);
+};
+
+/**
+ * A few prices the customer picks one from: only for a servisan that charges nothing yet, by the
+ * counter or a technician, each repair type with the terms the owner gave it.
+ */
+export const priceChoicesOfferedRule: Rule = async (op, { db, holdsPermission }) => {
+  const { choices } = payloadOf<Payload<typeof priceChoicesOfferedPayload>>(op);
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'price', ticket, op.type);
+  if (
+    !(await holdsPermission(op.userId, REPAIR_PERMISSION.quoteChange)) &&
+    !(await holdsPermission(op.userId, REPAIR_PERMISSION.work))
+  ) {
+    throw refuse('choicesNotYours', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: REPAIR_PERMISSION.work },
+      message: `user ${op.userId} neither prices nor repairs phones`,
+    });
+  }
+  const lines = await db
+    .selectFrom('repairQuoteLines')
+    .select(['amount', 'status'])
+    .where('ticketId', '=', ticket.id)
+    .where('storeId', '=', storeOf(op))
+    .execute();
+  const quoteLines = lines.map((line) => ({
+    amount: Number(line.amount),
+    status: line.status as QuoteLineStatus,
+  }));
+  if (!choicesOpen({ claimOfTicketId: ticket.claimOfTicketId, quoteLines })) {
+    throw invalidTransition(
+      ticket,
+      op.type,
+      'choicesOnlyUnpriced',
+      `servisan ${ticket.id} already has a price, or one waiting`,
+    );
+  }
+  for (const { lineId } of choices) await requireFreshLine(db, ticket, lineId, op.type);
+  const types = choices.flatMap(({ repairType }) => (repairType === null ? [] : [repairType]));
+  if (types.length === 0) return;
+  const row = await db
+    .selectFrom('repairTickets')
+    .select('repairTypesJson')
+    .where('id', '=', ticket.id)
+    .executeTakeFirstOrThrow();
+  const { lists } = await readIntakeOptionSettings(db, op.tenantId, storeOf(op));
+  requireRepairTypeTerms(
+    types,
+    await termVersions(db, op, lists),
+    JSON.parse(row.repairTypesJson) as RecordedRepairType[],
+  );
 };
 
 /**

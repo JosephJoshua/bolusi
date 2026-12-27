@@ -15,6 +15,7 @@
     "markedRepaired": "Selesai dikerjakan",
     "ticketCancelled": "Servisan dibatalkan",
     "quoteChangeProposed": "Teknisi mengajukan perubahan harga",
+    "priceChoicesOffered": "Pilihan harga ditawarkan",
     "quoteChanged": "Harga diubah",
     "quoteProposalDeclined": "Perubahan harga ditolak",
     "deviceReturned": "HP diserahkan",
@@ -107,6 +108,9 @@
     "waitForParts": "Tunggu sparepart",
     "reassign": "Ganti teknisi",
     "agreeApply": "Setuju",
+    "saveChoices": "Simpan pilihan",
+    "pickChoice": "Gunakan harga ini",
+    "declineChoices": "Tidak jadi semua",
     "assignShort": "Pilih",
     "reassignShort": "Ganti",
     "backToTicket": "Kembali ke servisan",
@@ -436,7 +440,9 @@
       "agreed": "Disetujui pelanggan",
       "declined": "Ditolak pelanggan",
       "notAgreed": "Belum dikonfirmasi pelanggan",
-      "proposed": "Menunggu persetujuan pelanggan"
+      "proposed": "Menunggu persetujuan pelanggan",
+      "choice": "Menunggu pilihan pelanggan",
+      "notPicked": "Tidak dipilih"
     },
     "total": "Total",
     "addRow": "Tambah biaya",
@@ -490,7 +496,12 @@
     "correctLower": "Harga turun, perlu persetujuan pemilik atau Manajer.",
     "correctReason": "Salah ketik",
     "correctAsk": "Harga salah ketik?",
-    "correctPick": "Harga mana yang salah?"
+    "correctPick": "Harga mana yang salah?",
+    "choicesAsk": "Tawarkan 2 atau 3 pilihan harga",
+    "choicesTitle": "Pilihan harga",
+    "choicesHint": "Isi 2 atau 3 harga. Pelanggan pilih satu.",
+    "choiceName": "Pilihan {number}",
+    "choicesPick": "Pelanggan pilih yang mana?"
   },
   "problem": {
     "complaint": "Keluhan belum diisi.",
@@ -607,6 +618,7 @@
     "messagesOff": "Pelanggan tidak lagi dikabari otomatis.",
     "unrepairable": "Ditandai tidak bisa diperbaiki. HP siap diambil.",
     "priceCorrected": "Harga diperbaiki.",
+    "choicesOffered": "Pilihan harga disimpan. Tanya pelanggan pilih yang mana.",
     "readyByChanged": "Estimasi selesai: {date}.",
     "readyByUnknown": "Estimasi selesai: belum pasti.",
     "noteAdded": "Catatan disimpan.",
@@ -627,6 +639,9 @@
     "priceLine": "Isi keterangan, jumlah, dan alasan.",
     "priceDescription": "Isi keterangan dulu.",
     "priceAmount": "Isi jumlahnya dulu.",
+    "choicesTwo": "Isi minimal 2 harga.",
+    "choicesHalf": "Isi nama dan harga setiap pilihan.",
+    "choicesMost": "Paling banyak 3 pilihan.",
     "belowList": "Jadikan diskon atau kembalikan harga.",
     "belowListRestore": "Kembalikan ke daftar harga.",
     "cancelFee": "Isi biayanya dulu.",
@@ -1112,7 +1127,9 @@
     "downPaymentMethodShort": "Pembayaran ini lebih kecil dari pengurangannya. Ubah satu per satu.",
     "priceNotCorrectable": "Harga ini tidak bisa diperbaiki.",
     "priceCorrectedSince": "Harga ini sudah berubah. Periksa lagi, lalu perbaiki.",
-    "noteNotYours": "Hanya petugas servisan yang bisa menulis catatan."
+    "noteNotYours": "Hanya petugas servisan yang bisa menulis catatan.",
+    "choicesNotYours": "Hanya kasir atau teknisi yang bisa menawarkan pilihan harga.",
+    "choicesOnlyUnpriced": "Servisan ini sudah punya harga, jadi tidak bisa ditawari pilihan."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1143,6 +1160,8 @@
     "refund": "DP dikembalikan: {amount}",
     "newTotal": "Total menjadi {amount}.",
     "askAgree": "Bolehkah kami melanjutkan?",
+    "priceChoices": "Halo {name}, ini pilihan harga untuk servisan HP {device}.",
+    "askPick": "Anda pilih yang mana?",
     "thanks": "Terima kasih.",
     "sendLink": "Kirim link status",
     "received": "Halo {name}, HP {device} sudah kami terima untuk diperbaiki.",
@@ -1312,7 +1331,13 @@
       "failed": "Jawaban gagal dikirim. Periksa internet Anda, lalu coba lagi.",
       "newTotal": "Total baru",
       "storeTitle": "Perubahan harga",
-      "allAgreed": "Total jika semua disetujui"
+      "allAgreed": "Total jika semua disetujui",
+      "pickTitle": "Pilih satu harga",
+      "pick": "Pilih",
+      "confirmPick": "Pilih {name}, {amount}?",
+      "pickYes": "Ya, pilih ini",
+      "none": "Tidak jadi semua",
+      "confirmNone": "Tolak semua pilihan ini?"
     },
     "money": {
       "title": "Biaya",

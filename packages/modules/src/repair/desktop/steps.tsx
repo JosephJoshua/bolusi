@@ -119,6 +119,7 @@ import {
   usePriceCorrection,
   type PriceChangeDone,
 } from '../price-change.js';
+import { useDecideChoice, useOfferPrices } from '../offer-prices.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
   cancelFeeText,
@@ -2019,6 +2020,7 @@ export function PriceChangeDialog({
   onAsked,
   onReduce,
   onCorrect = null,
+  onOffer = null,
   onClose,
 }: Omit<StepDialogProps, 'onDone'> & {
   readonly onDone: (said: PriceChangeDone) => void;
@@ -2033,6 +2035,8 @@ export function PriceChangeDialog({
   readonly onReduce?: ((amount: number) => void) | undefined;
   /** Opens the correction of a price already on it instead; null with none to put right. */
   readonly onCorrect?: (() => void) | null;
+  /** Opens the offer of a few prices to pick from; null once the servisan has a price. */
+  readonly onOffer?: (() => void) | null;
 }): React.JSX.Element {
   const [kind, setKind] = useState<PriceKind>('part');
   const [description, setDescription] = useState('');
@@ -2133,6 +2137,16 @@ export function PriceChangeDialog({
               className="-my-2 -ml-2 self-start"
               onClick={() => leave.leaveFor(onCorrect)}
               data-testid={`${testId}.correct`}
+            />
+          )}
+          {onOffer === null ? null : (
+            <Button
+              label={tn('repair.price.choicesAsk')}
+              variant="text"
+              size="sm"
+              className="-my-2 -ml-2 self-start"
+              onClick={() => leave.leaveFor(onOffer)}
+              data-testid={`${testId}.offer`}
             />
           )}
           {form.listed.length === 0 ? null : (
@@ -2501,6 +2515,152 @@ export function ProposalDialog({
       </StepDialog>
       {leave.confirm}
     </>
+  );
+}
+
+/** Two or three prices for the customer to pick from, a grade to a row or each named by hand. */
+export function OfferPricesDialog({
+  ticketId,
+  stale,
+  onDone,
+  onClose,
+}: StepDialogProps): React.JSX.Element {
+  const form = useOfferPrices(ticketId, onDone);
+  const leave = useLeaveGuard(stale === null && form.dirty, onClose);
+  const testId = 'repair.desk.offerPrices';
+  const blocked = !form.complete || stale !== null;
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.price.choicesTitle')}
+        runner={form.runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        testId={testId}
+        note={
+          form.small === null
+            ? form.hint
+            : { id: `${testId}.question`, text: form.small.text, tone: 'question' }
+        }
+        footer={
+          form.small !== null ? (
+            <SmallPriceAnswers
+              small={form.small}
+              busy={form.runner.busy}
+              disabled={blocked}
+              testId={testId}
+            />
+          ) : (
+            <>
+              <CancelButton onClick={leave.requestClose} />
+              <Button
+                label={tn('repair.action.saveChoices')}
+                variant="primary"
+                onClick={form.submit}
+                busy={form.runner.busy}
+                disabled={blocked}
+                data-testid={`${testId}.submit`}
+              />
+            </>
+          )
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div>
+            {form.title === null ? null : (
+              <p className="text-body font-semibold text-text">{form.title}</p>
+            )}
+            <p className="text-body text-text-muted">{tn('repair.price.choicesHint')}</p>
+          </div>
+          {form.loading
+            ? null
+            : form.fields.map((field, index) => (
+                <div
+                  key={field.key}
+                  className={
+                    field.label === null ? 'grid grid-cols-[minmax(0,1fr)_180px] gap-4' : undefined
+                  }
+                >
+                  {field.label !== null ? null : (
+                    <TextField
+                      label={tn('repair.price.choiceName', { number: index + 1 })}
+                      value={field.name}
+                      onChange={(event) => form.setName(field.key, event.target.value)}
+                      maxLength={200}
+                      autoFocus={index === 0}
+                      data-testid={`${testId}.${field.key}.name`}
+                    />
+                  )}
+                  <MoneyField
+                    label={field.label ?? tn('repair.price.amount')}
+                    value={field.amount}
+                    onChange={(amount) => form.setAmount(field.key, amount)}
+                    data-testid={`${testId}.${field.key}.amount`}
+                  />
+                </div>
+              ))}
+        </div>
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+/** Which of the prices offered the customer picks, or none of them. */
+export function PickPriceDialog({
+  ticketId,
+  stale,
+  choices,
+  total,
+  onDone,
+  onClose,
+}: StepDialogProps & {
+  readonly choices: readonly QuoteLineRow[];
+  /** The agreed total now, which the picked price is added to. */
+  readonly total: number;
+}): React.JSX.Element {
+  const form = useDecideChoice({ ticketId, choices, total }, onDone);
+  return (
+    <StepDialog
+      title={tn('repair.price.choicesPick')}
+      runner={form.runner}
+      stale={stale}
+      onRequestClose={onClose}
+      testId="repair.desk.pickPrice"
+      footer={
+        <>
+          <Button
+            label={tn('repair.action.declineChoices')}
+            onClick={form.declineAll}
+            disabled={form.runner.busy || stale !== null}
+            data-testid="repair.desk.pickPrice.none"
+          />
+          <Button
+            label={tn('repair.action.pickChoice')}
+            variant="primary"
+            onClick={form.agree}
+            busy={form.runner.busy}
+            disabled={form.pickedId === null || stale !== null}
+            data-testid="repair.desk.pickPrice.agree"
+          />
+        </>
+      }
+    >
+      <ChoiceList
+        label={tn('repair.price.choicesPick')}
+        options={form.options.map((option) => ({
+          value: option.id,
+          label: option.label,
+          detail: option.amount,
+        }))}
+        value={form.pickedId}
+        onChange={form.pick}
+        testId="repair.desk.pickPrice.choice"
+      />
+      {form.totalLine === null ? null : (
+        <p className="tabular mt-4 font-semibold text-text">{form.totalLine}</p>
+      )}
+    </StepDialog>
   );
 }
 

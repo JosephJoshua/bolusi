@@ -124,6 +124,8 @@ export interface RepairQuoteLinesTable {
   typedAmount: number | null;
   /** All that corrections took off it, which a discount limit counts; null while none did. */
   loweredBy: number | null;
+  /** The offer it is one of, when the customer picks one of a few prices; null for any other line. */
+  choiceId: string | null;
 }
 
 export interface RepairTicketPhotosTable {

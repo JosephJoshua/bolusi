@@ -162,6 +162,7 @@ import {
   lastCall,
   ticketNotes,
 } from '../ticket-view.js';
+import { choicesOpen, choicesWith, waitingAmount, waitingDecisions } from '../price-choices.js';
 import {
   ActionErrorBanner,
   DownPaymentRows,
@@ -218,6 +219,8 @@ import {
   PriceChangeStep,
   PriceCorrectionStep,
   PriceToCorrectStep,
+  OfferPricesStep,
+  PickPriceStep,
   ProposalStep,
   ClaimReasonStep,
   RepairTypesStep,
@@ -438,6 +441,8 @@ export function TicketDetail({
     setDone(ta('approvals.done.asked'));
   };
   const correction = priceToCorrect(ticket?.quoteLines ?? []);
+  const offer =
+    ticket !== undefined && choicesOpen(ticket) ? () => setStep({ kind: 'offerPrices' }) : null;
   const stepProps = {
     chrome,
     ticketId,
@@ -686,6 +691,7 @@ export function TicketDetail({
           {...stepProps}
           mode="change"
           onCorrect={correction === null ? null : () => setStep(correction)}
+          onOffer={offer}
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
           total={ticket?.quoteTotal ?? 0}
           onDone={(said) => {
@@ -701,6 +707,7 @@ export function TicketDetail({
         <PriceChangeStep
           {...stepProps}
           mode="propose"
+          onOffer={offer}
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
           total={ticket?.quoteTotal ?? 0}
           // The new line sits lower on the page, so the press is answered in words.
@@ -709,6 +716,16 @@ export function TicketDetail({
             setDone(tn(said));
           }}
           onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
+        />
+      );
+    case 'offerPrices':
+      return (
+        <OfferPricesStep
+          {...stepProps}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.choicesOffered'));
+          }}
         />
       );
     case 'pickPrice':
@@ -741,6 +758,15 @@ export function TicketDetail({
         />
       );
     case 'proposal':
+      if (step.line.choiceId !== null) {
+        return (
+          <PickPriceStep
+            {...stepProps}
+            choices={choicesWith(step.line, ticket?.quoteLines ?? [])}
+            total={ticket?.quoteTotal ?? 0}
+          />
+        );
+      }
       return (
         <ProposalStep
           {...stepProps}
@@ -1886,7 +1912,8 @@ export function TicketDetail({
   }
 
   function renderPrice(row: TicketDetailRow, action: ReactNode): React.JSX.Element {
-    const pending = row.quoteLines.filter((line) => line.status === 'proposed');
+    const pending = waitingDecisions(row.quoteLines);
+    const adds = waitingAmount(row.quoteLines);
     // A proposal can only be decided while the ticket is open; on a closed one it is history.
     const deciding = actions.includes('decidePrice');
     // The bottom action already opens the first proposal; per-line buttons only when there are more.
@@ -1925,7 +1952,7 @@ export function TicketDetail({
                   {corrected}
                 </Text>
               )}
-              {line.status === 'proposed' && perLine ? (
+              {perLine && pending.includes(line) ? (
                 <View style={styles.lineAction}>
                   <TextButton
                     label={tn('repair.action.decidePrice')}
@@ -2033,11 +2060,11 @@ export function TicketDetail({
             />
           </View>
         )}
-        {!deciding || pending.length === 0 ? null : (
+        {!deciding || adds === null ? null : (
           // The total is what the customer agreed to; what a decision would add is said, not summed.
           <Text style={styles.lineWarning} testID={`${testID}.pendingTotal`}>
             {tn('repair.price.pendingTotal', {
-              amount: formatMoney(pending.reduce((sum, line) => sum + line.amount, 0)),
+              amount: formatMoney(adds),
             })}
           </Text>
         )}

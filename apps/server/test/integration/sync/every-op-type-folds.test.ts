@@ -1274,8 +1274,16 @@ function journey(world: ChainWorld): OpSpec[] {
       ...onTicket(type, payload),
       entityId: hopelessTicket,
     });
+    const toCheck = opened(hopelessTicket, formatTicketNumber(world.deviceId, 5), id(0x2e7));
     return [
-      opened(hopelessTicket, formatTicketNumber(world.deviceId, 5), id(0x2e7)),
+      // Taken in at Rp 0 to be checked first, then priced by the customer's pick.
+      {
+        ...toCheck,
+        payload: {
+          ...toCheck.payload,
+          quoteLines: [{ lineId: id(0x2e7), kind: 'labour', description: 'Cek dulu', amount: 0 }],
+        },
+      },
       // Another store's phone: taken in by the same command that opens its servisan.
       {
         type: 'repair.store_job_taken',
@@ -1284,6 +1292,30 @@ function journey(world: ChainWorld): OpSpec[] {
         payload: { fromStoreId: OTHER_STORE, ticketId: hopelessTicket },
       },
       { ...on('repair.ticket_claimed', { from: null }), schemaVersion: 2 },
+      on('repair.price_choices_offered', {
+        choices: [
+          {
+            lineId: id(0x2f8),
+            description: 'Ganti layar (Original)',
+            amount: 850_000,
+            repairType: screen,
+          },
+          { lineId: id(0x2f9), description: 'Lem layar', amount: 100_000, repairType: null },
+        ],
+      }),
+      {
+        ...on('repair.quote_changed', {
+          lineId: id(0x2f8),
+          kind: 'part',
+          description: 'Ganti layar (Original)',
+          amount: 850_000,
+          reason: 'Ganti layar (Original)',
+          customerAgreed: true,
+          fromProposal: true,
+          waitsForCustomer: false,
+        }),
+        schemaVersion: 2,
+      },
       on('repair.work_photos_added', { stage: 'before', photos: [photo(7)] }),
       { ...on('repair.work_started', {}), schemaVersion: 2 },
       on('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
@@ -3852,7 +3884,8 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
       outcome: 'cancelled',
       location: 'returned',
       downPayment: null,
-      repairTypesJson: '[]',
+      // The grade of the price the customer picked.
+      repairTypesJson: expect.stringContaining('"item":"original"'),
     },
     ...[6, 7].map((counter) => ({
       ticketNumber: formatTicketNumber(world.deviceId, counter),

@@ -106,6 +106,8 @@ import {
   markWaitingForPartsInput,
   openTicketHandler,
   openTicketInput,
+  offerPriceChoicesHandler,
+  offerPriceChoicesInput,
   proposeQuoteChangeHandler,
   proposeQuoteChangeInput,
   recordDownPaymentHandler,
@@ -486,6 +488,11 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.work,
       input: proposeQuoteChangeInput,
       handler: proposeQuoteChangeHandler,
+    },
+    offerPriceChoices: {
+      permission: REPAIR_PERMISSION.read,
+      input: offerPriceChoicesInput,
+      handler: offerPriceChoicesHandler,
     },
     changeQuote: {
       permission: REPAIR_PERMISSION.quoteChange,

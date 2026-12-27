@@ -28,6 +28,8 @@ import {
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
   MAX_RECEIPT_NOTE,
+  PRICE_CHOICES_MAX,
+  PRICE_CHOICES_MIN,
   REPAIR_TICKET_ENTITY,
   SLIP_KINDS,
   WORK_PHOTOS_MAX,
@@ -1294,6 +1296,55 @@ export async function proposeQuoteChangeHandler(
       }),
     ],
     result: { ticketId: ticket.id, lineId },
+  };
+}
+
+export const offerPriceChoicesInput = z
+  .object({
+    ticketId: z.string().min(1),
+    choices: z
+      .array(
+        z
+          .object({
+            description: zRequiredText(200),
+            amount: zAmountInput.positive(),
+            /** The repair type and grade it settles; null where the price names none. */
+            repairType: z.object({ item: z.string(), grade: z.string() }).strict().nullable(),
+          })
+          .strict(),
+      )
+      .min(PRICE_CHOICES_MIN)
+      .max(PRICE_CHOICES_MAX),
+  })
+  .strict();
+
+/** Offer the customer two or three prices to pick from; none counts until they pick. */
+export async function offerPriceChoicesHandler(
+  input: z.output<typeof offerPriceChoicesInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  const offered = storeIntakeOptions(await loadIntakeOptions(ctx));
+  const choices = input.choices.map(({ description, amount, repairType }) => ({
+    lineId: ctx.newId(),
+    description,
+    amount,
+    repairType:
+      repairType === null
+        ? null
+        : repairTypesOrRefuse(
+            recordRepairTypes(
+              [repairType.item],
+              offered.repairTypes,
+              ticket.repairTypes,
+              { [repairType.item]: repairType.grade },
+              offered.grades,
+            ),
+          )[0]!,
+  }));
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.priceChoicesOffered, { choices })],
+    result: { ticketId: ticket.id },
   };
 }
 

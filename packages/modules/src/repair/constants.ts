@@ -103,6 +103,7 @@ export const REPAIR_OP = {
    */
   unrepairableMarked: 'repair.unrepairable_marked',
   quoteChangeProposed: 'repair.quote_change_proposed',
+  priceChoicesOffered: 'repair.price_choices_offered',
   quoteChanged: 'repair.quote_changed',
   quoteProposalDeclined: 'repair.quote_proposal_declined',
   /** A mistyped price put right on its own line (Koreksi harga). */
@@ -496,6 +497,10 @@ export type QuoteLineKind = (typeof QUOTE_LINE_KINDS)[number];
  * toward the total; `proposed` lines are a technician's suggestion awaiting the cashier; `declined`
  * proposals stay visible but never count.
  */
+/** How many prices a customer may be offered to pick one from. */
+export const PRICE_CHOICES_MIN = 2;
+export const PRICE_CHOICES_MAX = 3;
+
 export const QUOTE_LINE_STATUSES = ['intake', 'applied', 'proposed', 'declined'] as const;
 export type QuoteLineStatus = (typeof QUOTE_LINE_STATUSES)[number];
 

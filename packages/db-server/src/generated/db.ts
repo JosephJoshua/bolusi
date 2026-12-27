@@ -2014,6 +2014,7 @@ export interface RepairQuoteLines {
   amount: Int8;
   askedAt: Int8 | null;
   askFailed: string | null;
+  choiceId: string | null;
   createdAt: Int8;
   createdBy: string;
   customerAgreed: number | null;

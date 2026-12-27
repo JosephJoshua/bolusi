@@ -1837,7 +1837,9 @@ export type TicketStep =
         | 'reopenCancelled'
         | 'changeReadyBy'
         | 'addNote'
-        | 'logCall';
+        | 'logCall'
+        /** Two or three prices for the customer to pick from. */
+        | 'offerPrices';
     }
   | { readonly kind: 'proposal'; readonly lineId: string }
   /** `was`: what the line counted at when the step opened. */
@@ -1868,6 +1870,7 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   changePrice: ['changePrice'],
   correctPrice: ['changePrice'],
   proposePrice: ['proposePrice'],
+  offerPrices: ['changePrice', 'proposePrice'],
   handover: ['handover'],
   correctDetails: ['correctDetails'],
   undoHandover: ['undoHandover'],

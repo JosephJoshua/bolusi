@@ -2887,8 +2887,16 @@ stay out of the everyday screens and read simply. Intake is no longer than befor
 - **A note on a customer.** One text on their page in Pelanggan, written by whoever takes phones in and
   read by everyone who reads the customer. It shows when they are picked at an intake and on their
   servisan. Nothing shows until there is one, and it never reaches the customer.
+- **Two or three prices to choose from.** For a servisan that charges nothing yet, "Tawarkan 2 atau 3
+  pilihan harga" sits in "Ubah harga" (and in a technician's "Ajukan tambahan biaya"). A repair done in part grades
+  shows a row for each grade, filled from Daftar harga where the store has a price; any other is typed
+  by name. Each price is for the whole servisan. The customer picks one at the counter, by WhatsApp or
+  on their status page. The pick becomes the price and sets the part grade, so the warranty and the
+  slip follow it; the others are off, and "Tidak jadi semua" turns them all down.
+  Nothing counts until the pick. A warranty claim and a servisan with a price have no choices.
 - The server is released before the apps: `repair.ready_by_changed`, `repair.note_added`,
-  `repair.customer_called`, `repair.other_phone_set` and `repair.customer_noted` are new, and `repair.device_returned` is v4.
+  `repair.customer_called`, `repair.other_phone_set`, `repair.customer_noted` and
+  `repair.price_choices_offered` are new, and `repair.device_returned` is v4.
 
 ## Closing a store (2026-12-27)
 

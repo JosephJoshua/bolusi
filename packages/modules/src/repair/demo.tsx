@@ -137,6 +137,7 @@ import { demoPrices } from './price-demo.js';
 import { LEARN_PAGES, putAwayMark } from './learn-pages.js';
 import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
 import { priceGaps } from './price-gaps.queries.js';
+import { withPickedType, type PriceChoice } from './price-choices.js';
 import type { PriceRow } from './price-rows.js';
 import { phoneKey } from './device-models.js';
 import type { DetailChange } from './applier.js';
@@ -229,6 +230,7 @@ import {
   judgeIntakePrice,
   judgeJoin,
   judgeClaimReason,
+  judgeChoices,
   judgeCorrection,
   judgePrice,
   judgeRename,
@@ -553,6 +555,7 @@ const HISTORY_ONLY: ReadonlySet<string> = new Set([
   REPAIR_OP.otherPhoneSet,
   REPAIR_OP.messagesAgreedSet,
   REPAIR_OP.quoteChangeProposed,
+  REPAIR_OP.priceChoicesOffered,
   REPAIR_OP.quoteProposalDeclined,
   REPAIR_OP.priceChangeAsked,
   REPAIR_OP.partGradesChecked,
@@ -584,6 +587,7 @@ function line(
     approved: false,
     typedAmount: null,
     loweredBy: 0,
+    choiceId: null,
     ...extra,
   };
 }
@@ -3153,6 +3157,50 @@ export function demoRepairRuntime(
       judgeLine(input, false);
       return priceLine(input, 'proposed', 'repair.quote_change_proposed');
     },
+    offerPriceChoices: (input) => {
+      const t = find(String(input['ticketId']));
+      const choices = (
+        input['choices'] as {
+          description: string;
+          amount: number;
+          repairType: { item: string; grade: string } | null;
+        }[]
+      ).map(({ description, amount, repairType }) => ({
+        lineId: `choice-${t.id}-${String(t.quoteLines.length)}-${description}`,
+        description,
+        amount,
+        repairType:
+          repairType === null
+            ? null
+            : recordedTypes(
+                [repairType.item],
+                { [repairType.item]: repairType.grade },
+                t.repairTypes,
+              )[0]!,
+      }));
+      judgeChoices(judged(), t);
+      const choiceId = `choices-${t.id}-${String(t.events.length)}`;
+      const at = clock.tick();
+      return update(
+        t.id,
+        REPAIR_OP.priceChoicesOffered,
+        {
+          quoteLines: [
+            ...t.quoteLines,
+            ...choices.map((choice) =>
+              line('part', choice.description, choice.amount, {
+                id: choice.lineId,
+                status: 'proposed',
+                createdBy: actor.userId,
+                createdAt: at,
+                choiceId,
+              }),
+            ),
+          ],
+        },
+        { choices },
+      );
+    },
     // Not agreed yet: the change waits for the customer, like a proposal.
     changeQuote: (input) => {
       judgeLine(input, true);
@@ -3853,8 +3901,32 @@ export function demoRepairRuntime(
     detail: Readonly<Record<string, unknown>>,
   ) {
     const decided = { ...decision, decidedBy: actor.userId, decidedAt: clock.tick() };
-    const quoteLines = t.quoteLines.map((l) => (l.id === lineId ? { ...l, ...decided } : l));
-    update(t.id, kind, { quoteLines }, detail);
+    const choiceId = t.quoteLines.find((l) => l.id === lineId)?.choiceId ?? null;
+    const quoteLines = t.quoteLines.map((l) =>
+      l.id === lineId
+        ? { ...l, ...decided }
+        : choiceId !== null && l.choiceId === choiceId && l.status === 'proposed'
+          ? // The other prices to pick from: a pick is a no to them, a no is one to them all.
+            {
+              ...l,
+              ...decided,
+              status: 'declined' as const,
+              customerAgreed: null,
+              amount: l.amount,
+              description: l.description,
+              decisionNote: decided.status === 'declined' ? (decided.decisionNote ?? '') : '',
+            }
+          : l,
+    );
+    const picked =
+      decided.status !== 'applied'
+        ? null
+        : (t.events
+            .filter((event) => event.kind === REPAIR_OP.priceChoicesOffered)
+            .flatMap((event) => event.detail['choices'] as readonly PriceChoice[])
+            .find((choice) => choice.lineId === lineId)?.repairType ?? null);
+    const repairTypes = picked === null ? t.repairTypes : withPickedType(t.repairTypes, picked);
+    update(t.id, kind, { quoteLines, repairTypes }, detail);
     return { ticketId: t.id, lineId };
   }
 

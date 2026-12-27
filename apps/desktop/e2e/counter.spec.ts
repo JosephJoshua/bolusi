@@ -950,6 +950,26 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await dialog.getByTestId('repair.desk.price.change.listed.screen|original').click();
   await expect(input('repair.desk.price.change.description')).toHaveValue('Ganti layar (Original)');
   await shoot(page, { path: 'e2e/artifacts/price-change-listed.png' });
+  // Or two or three prices, one of which the customer picks.
+  await input('repair.desk.price.change.description').fill('');
+  await input('repair.desk.price.change.amount').fill('');
+  await dialog.getByTestId('repair.desk.price.change.offer').click();
+  await expect(input('repair.desk.offerPrices.original.amount')).toHaveValue('450.000');
+  await shoot(page, { path: 'e2e/artifacts/choices-offer.png' });
+  await input('repair.desk.offerPrices.oem.amount').fill('');
+  await input('repair.desk.offerPrices.kw.amount').fill('250000');
+  await page.getByTestId('repair.desk.offerPrices.submit').click();
+  await expect(page.getByTestId('repair.desk.ticket.price')).toContainText(
+    'Menunggu pilihan pelanggan',
+  );
+  await shoot(page, { path: 'e2e/artifacts/choices-waiting.png' });
+  await page.getByRole('button', { name: 'Konfirmasi harga' }).first().click();
+  const pick = page.getByTestId('repair.desk.pickPrice');
+  await pick.getByText('Ganti layar (KW)').click();
+  await shoot(page, { path: 'e2e/artifacts/choices-pick.png' });
+  await page.getByTestId('repair.desk.pickPrice.agree').click();
+  await expect(page.getByTestId('repair.desk.ticket.total')).toHaveText('Rp\u00A0250.000');
+  await shoot(page, { path: 'e2e/artifacts/choices-picked.png' });
 });
 
 test('a price is added to the total, more DP is taken, and a lower DP names the wrong payment', async () => {

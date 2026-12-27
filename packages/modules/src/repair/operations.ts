@@ -33,6 +33,7 @@ import {
   messageFailedApplier,
   messagesAgreedSetApplier,
   priceChangeAskedApplier,
+  priceChoicesOfferedApplier,
   storeMessagesChangedApplier,
   bookingArrivedApplier,
   bookingRequestedApplier,
@@ -102,6 +103,8 @@ import {
   MAX_REVIEW_DAYS,
   MAX_REVIEW_LINK,
   MAX_ASKED_LINES,
+  PRICE_CHOICES_MAX,
+  PRICE_CHOICES_MIN,
   MESSAGE_ABOUT,
   MAX_LATE_DAYS,
   MAX_MESSAGE_LIMIT,
@@ -182,6 +185,7 @@ import {
   messageFailedRule,
   messagesAgreedSetRule,
   priceChangeAskedRule,
+  priceChoicesOfferedRule,
   bookingArrivedRule,
   bookingCancelledRule,
   storeClosureCancelledRule,
@@ -769,6 +773,31 @@ export const quoteChangeProposedPayload = zQuoteLineDraft
   .extend({ reason: z.string().trim().min(1).max(MAX_TEXT) })
   .strict();
 
+/**
+ * A few prices for a servisan that charges nothing yet, of which the customer picks one: each with
+ * the repair type it settles, at its part grade (null where the price names none).
+ */
+export const priceChoicesOfferedPayload = z
+  .object({
+    choices: z
+      .array(
+        z
+          .object({
+            lineId: zUuidV7,
+            description: zQuoteLineDraft.shape.description,
+            amount: zAmount.positive(),
+            repairType: zRecordedRepairType.nullable(),
+          })
+          .strict(),
+      )
+      .min(PRICE_CHOICES_MIN)
+      .max(PRICE_CHOICES_MAX)
+      .refine((choices) => new Set(choices.map((c) => c.lineId)).size === choices.length, {
+        message: 'a price is listed twice',
+      }),
+  })
+  .strict();
+
 export const quoteChangedPayloadV1 = zQuoteLineDraft
   .extend({
     reason: z.string().trim().min(1).max(MAX_TEXT),
@@ -1334,6 +1363,17 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     apply: quoteChangeProposedApplier,
     rule: quoteChangeProposedRule,
     permission: REPAIR_PERMISSION.work,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.priceChoicesOffered]: {
+    schemaVersion: 1,
+    payload: priceChoicesOfferedPayload,
+    reversal: 'Reversed by repair.quote_proposal_declined on one of its lines.',
+    apply: priceChoicesOfferedApplier,
+    rule: priceChoicesOfferedRule,
+    // The counter and the technician both offer them; the rule checks for either.
+    permission: REPAIR_PERMISSION.read,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
   },

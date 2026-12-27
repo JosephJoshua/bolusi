@@ -911,6 +911,7 @@ describe('an open step after the ticket changed elsewhere', () => {
     approved: false,
     typedAmount: null,
     loweredBy: 0,
+    choiceId: null,
   });
   const row = (ticket: Partial<StepTicket> = {}): StepTicket => ({
     outcome: 'received',

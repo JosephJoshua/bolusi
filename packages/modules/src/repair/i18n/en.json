@@ -15,6 +15,7 @@
     "markedRepaired": "Marked repaired",
     "ticketCancelled": "Repair cancelled",
     "quoteChangeProposed": "Price change proposed",
+    "priceChoicesOffered": "Price choices offered",
     "quoteChanged": "Price changed",
     "quoteProposalDeclined": "Price change declined",
     "deviceReturned": "Device handed back",
@@ -107,6 +108,9 @@
     "waitForParts": "Mark waiting for parts",
     "reassign": "Change technician",
     "agreeApply": "Agrees",
+    "saveChoices": "Save choices",
+    "pickChoice": "Use this price",
+    "declineChoices": "None of these",
     "assignShort": "Choose",
     "reassignShort": "Change",
     "backToTicket": "Back to the repair",
@@ -436,7 +440,9 @@
       "agreed": "Customer agreed",
       "declined": "Declined",
       "notAgreed": "Customer not asked yet",
-      "proposed": "Waiting for the customer"
+      "proposed": "Waiting for the customer",
+      "choice": "Waiting for the customer to pick",
+      "notPicked": "Not picked"
     },
     "total": "Total",
     "addRow": "Add a price line",
@@ -490,7 +496,12 @@
     "correctLower": "Lowering a price needs the owner’s or a manager’s approval.",
     "correctReason": "Typed wrong",
     "correctAsk": "Price typed wrong?",
-    "correctPick": "Which price is wrong?"
+    "correctPick": "Which price is wrong?",
+    "choicesAsk": "Offer 2 or 3 prices to pick from",
+    "choicesTitle": "Price choices",
+    "choicesHint": "Fill in 2 or 3 prices. The customer picks one.",
+    "choiceName": "Choice {number}",
+    "choicesPick": "Which one does the customer pick?"
   },
   "problem": {
     "complaint": "Enter the complaint.",
@@ -607,6 +618,7 @@
     "messagesOff": "The customer no longer gets automatic updates.",
     "unrepairable": "Marked as beyond repair. The customer can collect the phone.",
     "priceCorrected": "Price fixed.",
+    "choicesOffered": "Price choices saved. Ask the customer which one they pick.",
     "readyByChanged": "Ready: {date}.",
     "readyByUnknown": "Ready: not sure yet.",
     "noteAdded": "Note saved.",
@@ -627,6 +639,9 @@
     "priceLine": "Fill in the description, amount and reason.",
     "priceDescription": "Fill in the description first.",
     "priceAmount": "Fill in the amount first.",
+    "choicesTwo": "Fill in at least 2 prices.",
+    "choicesHalf": "Fill in the name and price of each choice.",
+    "choicesMost": "At most 3 choices.",
     "belowList": "Make it a discount or put the price back.",
     "belowListRestore": "Put the list price back.",
     "cancelFee": "Enter the fee first.",
@@ -1112,7 +1127,9 @@
     "downPaymentMethodShort": "This payment is smaller than the reduction. Change them one at a time.",
     "priceNotCorrectable": "This price can’t be corrected.",
     "priceCorrectedSince": "This price has changed. Check it, then correct it again.",
-    "noteNotYours": "Only repair staff can write a note."
+    "noteNotYours": "Only repair staff can write a note.",
+    "choicesNotYours": "Only the cashier or a technician can offer price choices.",
+    "choicesOnlyUnpriced": "This repair already has a price, so choices cannot be offered."
   },
   "paper": {
     "title": "Slip paper",
@@ -1143,6 +1160,8 @@
     "refund": "Down payment returned: {amount}",
     "newTotal": "New total: {amount}.",
     "askAgree": "May we go ahead?",
+    "priceChoices": "Hello {name}, these are the price choices for the repair of your {device}.",
+    "askPick": "Which one do you pick?",
     "thanks": "Thank you.",
     "sendLink": "Send status link",
     "received": "Hi {name}, we have received your {device} for repair.",
@@ -1312,7 +1331,13 @@
       "failed": "Your answer was not sent. Check your internet connection, then try again.",
       "newTotal": "New total",
       "storeTitle": "Price changes",
-      "allAgreed": "Total if you agree to all"
+      "allAgreed": "Total if you agree to all",
+      "pickTitle": "Pick one price",
+      "pick": "Pick",
+      "confirmPick": "Pick {name}, {amount}?",
+      "pickYes": "Yes, pick this",
+      "none": "None of these",
+      "confirmNone": "Decline all of these choices?"
     },
     "money": {
       "title": "Cost",

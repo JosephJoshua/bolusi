@@ -238,13 +238,21 @@ export function lineWaits(
 /** What a price line's status is, and why, under its amount. */
 export function lineCaption(
   line: QuoteLineRow,
-  ticket: Pick<TicketDetailRow, 'outcome' | 'location'>,
+  ticket: Pick<TicketDetailRow, 'outcome' | 'location' | 'quoteLines'>,
 ): string {
+  // One of a few prices offered: another of them was picked, or none yet.
+  const otherPicked =
+    line.choiceId !== null &&
+    ticket.quoteLines.some((one) => one.choiceId === line.choiceId && one.status === 'applied');
   const status = tn(
     lineWaits(line, ticket)
-      ? 'repair.price.status.proposed'
+      ? line.choiceId === null
+        ? 'repair.price.status.proposed'
+        : 'repair.price.status.choice'
       : line.status === 'declined'
-        ? 'repair.price.status.declined'
+        ? otherPicked
+          ? 'repair.price.status.notPicked'
+          : 'repair.price.status.declined'
         : line.customerAgreed === true
           ? 'repair.price.status.agreed'
           : 'repair.price.status.notAgreed',

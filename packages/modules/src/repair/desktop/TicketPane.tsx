@@ -197,6 +197,8 @@ import {
   PriceCorrectionDialog,
   PriceToCorrectDialog,
   PrintDialog,
+  OfferPricesDialog,
+  PickPriceDialog,
   ProposalDialog,
   ClaimReasonDialog,
   RepairTypesDialog,
@@ -215,6 +217,7 @@ import {
   LogCallDialog,
   ChangeReadyByDialog,
 } from './steps.js';
+import { choicesOpen, choicesWith, waitingAmount, waitingDecisions } from '../price-choices.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
 
 type Step =
@@ -1198,7 +1201,8 @@ export function TicketPane({
   }
 
   function renderPrice(row: TicketDetailRow): React.JSX.Element {
-    const pending = row.quoteLines.filter((line) => line.status === 'proposed');
+    const pending = waitingDecisions(row.quoteLines);
+    const adds = waitingAmount(row.quoteLines);
     const deciding = actions.includes('decidePrice');
     const notCharged = repairNotCharged(row);
     const moneyActions = ticketMoneyActions(row, runtime.hasPermission);
@@ -1239,7 +1243,7 @@ export function TicketPane({
                       {corrected}
                     </p>
                   )}
-                  {line.status === 'proposed' && deciding && pending.length > 1 ? (
+                  {deciding && pending.length > 1 && pending.includes(line) ? (
                     <Button
                       label={tn('repair.action.decidePrice')}
                       variant="text"
@@ -1330,11 +1334,11 @@ export function TicketPane({
             />
           </div>
         ) : null}
-        {!deciding || pending.length === 0 ? null : (
+        {!deciding || adds === null ? null : (
           <p className="flex items-center gap-1 text-small font-semibold text-warning">
             <TriangleAlert size={14} aria-hidden />
             {tn('repair.price.pendingTotal', {
-              amount: formatMoney(pending.reduce((sum, line) => sum + line.amount, 0)),
+              amount: formatMoney(adds),
             })}
           </p>
         )}
@@ -1566,6 +1570,7 @@ export function TicketPane({
   function renderStep(row: TicketDetailRow): React.JSX.Element | null {
     const common = { ticketId, stale, onClose: closeStep };
     const correction = priceToCorrect(row.quoteLines);
+    const offer = choicesOpen(row) ? () => setStep({ kind: 'offerPrices' }) : null;
     switch (step.kind) {
       case 'none':
         return null;
@@ -1754,6 +1759,7 @@ export function TicketPane({
             {...common}
             mode="change"
             onCorrect={correction === null ? null : () => setStep(correction)}
+            onOffer={offer}
             discounted={discountsStanding(row.quoteLines)}
             total={row.quoteTotal}
             onDone={finishStep}
@@ -1766,11 +1772,16 @@ export function TicketPane({
           <PriceChangeDialog
             {...common}
             mode="propose"
+            onOffer={offer}
             discounted={discountsStanding(row.quoteLines)}
             total={row.quoteTotal}
             onDone={finishStep}
             onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
           />
+        );
+      case 'offerPrices':
+        return (
+          <OfferPricesDialog {...common} onDone={() => finishStep('repair.done.choicesOffered')} />
         );
       case 'pickPrice':
         return (
@@ -1795,6 +1806,16 @@ export function TicketPane({
           />
         );
       case 'proposal':
+        if (step.line.choiceId !== null) {
+          return (
+            <PickPriceDialog
+              {...common}
+              choices={choicesWith(step.line, row.quoteLines)}
+              total={row.quoteTotal}
+              onDone={() => finishStep(undefined)}
+            />
+          );
+        }
         return (
           <ProposalDialog
             {...common}
