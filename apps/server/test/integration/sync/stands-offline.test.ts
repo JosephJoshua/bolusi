@@ -477,6 +477,66 @@ test('someone who left is paid the last months they worked, for a year and no lo
   expect(await flags()).toEqual([]);
 });
 
+const thrTerms: OpSpec = {
+  type: 'pay.thr_terms_set',
+  entityType: 'pay_employee',
+  entityId: STAFF,
+  payload: { holiday: 'waisak', startDay: '2024-03-01' },
+};
+/** A THR in cash for a holiday on 1 October, and its side of Kas. */
+const thrCash = (n: number, amount: number, note: string | null = null): OpSpec[] => [
+  {
+    type: 'pay.extra_recorded',
+    entityType: 'pay_extra',
+    entityId: id(n),
+    payload: {
+      kind: 'thr',
+      userId: STAFF,
+      amount,
+      account: 'cash',
+      holiday: 'waisak',
+      holidayDay: '2024-10-01',
+      note,
+    },
+  },
+  {
+    type: 'money.salary_paid',
+    entityType: 'money_entry',
+    entityId: id(n),
+    payload: { amount, account: 'cash' },
+  },
+];
+
+test('the THR of someone who left counts to their last day, within 30 days of the holiday', async () => {
+  const s = await store(7515);
+  await s.pushPc(1, [terms(2_400_000)]);
+  expect(await s.pushPc(2, [thrTerms])).toEqual(['accepted']);
+  // Their last day is 2 September: six months worked, the holiday 29 days later.
+  await staffLeaves(s, -8 * 24 * 60);
+  await pcReadsStaff(s, 11);
+  expect((await s.pushPc(12, thrCash(0x22, 1_400_000)))[0]).toBe('pay.refusal.thrChangedNote');
+  expect(await s.pushPc(13, thrCash(0x23, 1_200_000))).toEqual(ACCEPTED);
+});
+
+test('a THR handed over by a device that had not heard they left stands as it counted it', async () => {
+  const s = await store(7517);
+  // Six months by the holiday, five by the day they leave.
+  const since = { ...thrTerms, payload: { holiday: 'waisak', startDay: '2024-03-15' } };
+  await s.pushPc(1, [terms(2_400_000), since]);
+  await pcReadsStaff(s, 2);
+  await staffLeaves(s, 5);
+  expect(await s.pushPc(10, thrCash(0x21, 1_200_000))).toEqual(ACCEPTED);
+});
+
+test('the THR of someone who left longer before the holiday is nothing without a note', async () => {
+  const s = await store(7516);
+  await s.pushPc(1, [terms(2_400_000), thrTerms]);
+  await staffLeaves(s, -12 * 24 * 60);
+  await pcReadsStaff(s, 3);
+  expect((await s.pushPc(10, thrCash(0x21, 1_200_000)))[0]).toBe('pay.refusal.thrChangedNote');
+  expect(await s.pushPc(11, thrCash(0x22, 1_200_000, 'Kebijakan toko'))).toEqual(ACCEPTED);
+});
+
 const bonusCash = (n: number): OpSpec[] => [
   {
     type: 'pay.extra_recorded',

@@ -18,6 +18,7 @@ import {
   thrAmount,
   thrDeadline,
   thrDue,
+  thrStillOwed,
 } from '../src/pay/thr.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -66,6 +67,30 @@ describe('the THR rule', () => {
       paidFor: [],
       ...over,
     });
+
+  test('someone who left is owed the THR of a holiday within 30 days, on the months they worked', () => {
+    const terms = { holiday: 'natal', startDay: '2026-05-20' } as const;
+    const left = (lastDay: string, today = '2026-12-10') => due({ terms, today, lastDay });
+    expect(left('2026-11-25')).toMatchObject({
+      day: '2026-12-25',
+      months: 6,
+      amount: 1_500_000,
+      remind: true,
+    });
+    // One day earlier it is over 30 days before the holiday.
+    expect(left('2026-11-24')).toBeNull();
+    // Never one of a year they were gone in, nor longer than a month after the holiday.
+    expect(left('2026-11-25', '2027-01-24')).toMatchObject({ day: '2026-12-25', late: true });
+    expect(left('2026-11-25', '2027-01-25')).toBeNull();
+    expect(
+      due({ terms, today: '2026-12-10', lastDay: '2026-11-25', paidFor: ['2026-12-25'] }),
+    ).toBeNull();
+    // The day after the holiday counts nothing more than the holiday itself.
+    expect(left('2027-01-20', '2027-01-21')).toMatchObject({ months: 7 });
+    expect(thrStillOwed({ lastDay: '2026-11-25', elsewhere: false }, '2027-01-24')).toBe(true);
+    expect(thrStillOwed({ lastDay: '2026-11-25', elsewhere: false }, '2027-01-25')).toBe(false);
+    expect(thrStillOwed({ lastDay: '2026-11-25', elsewhere: true }, '2026-12-01')).toBe(false);
+  });
 
   test('is reminded from three weeks before its deadline, and late after it', () => {
     expect(due({})).toMatchObject({ day: '2026-12-25', deadline: '2026-12-18', remind: false });

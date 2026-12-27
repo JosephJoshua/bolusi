@@ -666,6 +666,7 @@ function PersonPane({
     name,
     former,
     setsTerms,
+    setsThr,
     waiting,
     refused,
     offersKasbon,
@@ -711,7 +712,7 @@ function PersonPane({
           },
         ]
       : []),
-    ...(statement !== null && setsTerms && statement.thrTerms !== null
+    ...(statement !== null && setsThr && statement.thrTerms !== null
       ? [
           {
             key: 'thrTerms',
@@ -887,7 +888,7 @@ function PersonPane({
                 {statement === null || !showsExtras(statement, can) ? null : (
                   <Extras
                     statement={statement}
-                    onSet={setsTerms ? () => setTask({ kind: 'thrTerms', terms: null }) : undefined}
+                    onSet={setsThr ? () => setTask({ kind: 'thrTerms', terms: null }) : undefined}
                     onThr={
                       can.manage && thrPayable(statement.thrDue, now())
                         ? () =>

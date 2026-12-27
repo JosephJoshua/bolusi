@@ -30,7 +30,7 @@ import {
   type CashOutPlaces,
 } from './approval-copy.js';
 import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/approval-copy.js';
-import { kasbonWith, salaryNow } from '../pay/forms.js';
+import { departedOf, kasbonWith, salaryNow } from '../pay/forms.js';
 import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
 import { approvalBeyondLimit, type ApprovalDescription } from '../approvals/copy.js';
@@ -2615,8 +2615,14 @@ async function readThrToPay(
   ) {
     return null;
   }
-  const { rows } = await pay.query('thrToPay', { at: now });
-  return rows.filter((row) => pay.colleagueHasPermission(row.userId, PAY_PERMISSION.own));
+  const former = await pay.formerStaff();
+  const departed = departedOf(former, now);
+  const { rows } = await pay.query('thrToPay', { at: now, departed });
+  return rows.filter(
+    (row) =>
+      departed[row.userId] !== undefined ||
+      pay.colleagueHasPermission(row.userId, PAY_PERMISSION.own),
+  );
 }
 
 /** Customers past their bon's due date or above their limit, the longest overdue first. */

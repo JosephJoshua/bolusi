@@ -5,6 +5,7 @@ import type { ReadonlyProjectionDb } from '@bolusi/core';
 import { storeDayOf } from '@bolusi/schemas';
 
 import { salaryAt } from './bpjs-records.js';
+import type { Departed } from './payday.js';
 import type { PayDatabase } from './schema.js';
 import {
   extrasFor,
@@ -69,13 +70,18 @@ export async function standingThr(
   return rows.map((row) => ({ id: row.id, holidayDay: row.holidayDay ?? '' }));
 }
 
-/** The next THR someone is to be paid as of `at` (thr.ts `thrDue`). */
+/**
+ * The next THR someone is to be paid as of `at` (thr.ts `thrDue`). The store someone moved to pays
+ * theirs, not the one they left.
+ */
 export async function thrDueAt(
   db: Db,
   scope: Scope,
   userId: string,
   at: number,
+  departed: Departed | null = null,
 ): Promise<ThrDue | null> {
+  if (departed?.elsewhere === true) return null;
   const set = await thrTermsAt(db, scope, userId, at);
   if (set === null) return null;
   return thrDue({
@@ -84,6 +90,7 @@ export async function thrDueAt(
     salary: await salaryAt(db, scope, userId, at),
     today: storeDayOf(at),
     paidFor: (await standingThr(db, scope, userId)).map((row) => row.holidayDay),
+    lastDay: departed?.lastDay ?? null,
   });
 }
 

@@ -51,10 +51,11 @@ import {
 import { payAbilities, type PayAbilities } from './access.js';
 import { kasbonPlan, type KasbonPlan } from './advances.js';
 import { formerStillListed } from './leavers.js';
-import { addMonths, monthsById, type PayMonthDue } from './payday.js';
+import { addMonths, departedBy, type Departed, monthsById, type PayMonthDue } from './payday.js';
 import {
   NO_EXTRAS,
   thrDayInRange,
+  thrStillOwed,
   type ExtraKind,
   type PayoutExtras,
   type ThrDue,
@@ -321,6 +322,16 @@ function awayOf(people: readonly PayPerson[]): Record<string, StaffAway[]> {
   );
 }
 
+/** How each of `people` who no longer works here left, by id, as the pay queries take it. */
+export function departedOf(people: readonly PayPerson[], at: number): Record<string, Departed> {
+  return Object.fromEntries(
+    people.flatMap((person) => {
+      const departed = departedBy(person, at);
+      return departed === null ? [] : [[person.id, departed] as const];
+    }),
+  );
+}
+
 /** The month Gaji is open on and each person's own, the same on the list and on a person's page. */
 async function readPayMonth(
   rt: PayRuntime,
@@ -360,6 +371,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
         at,
         months: monthsById(due),
         away: awayOf([...people, ...former]),
+        departed: departedOf(former, at),
       })
     ).rows[0]!;
     const byId = new Map(board.people.map((row) => [row.userId, row]));
@@ -467,6 +479,7 @@ export function usePersonPay(userId: string, now: () => number) {
       const [people, former] = [await payeesOf(rt), await rt.formerStaff()];
       const month = monthsById(await readPayMonth(rt, people, former, at))[userId];
       const away = [...people, ...former].find((person) => person.id === userId)?.away;
+      const departed = departedOf(former, at)[userId];
       return {
         kind: 'statement',
         statement: (
@@ -475,6 +488,7 @@ export function usePersonPay(userId: string, now: () => number) {
             at,
             ...(month ? { month } : {}),
             ...(away ? { away: [...away] } : {}),
+            ...(departed ? { departed } : {}),
           })
         ).rows[0]!,
       };
@@ -507,6 +521,11 @@ export function usePersonPay(userId: string, now: () => number) {
     former: leftPerson !== null,
     /** Salary and commission are set for active staff only; the server refuses them otherwise. */
     setsTerms: can.manage && left.status === 'ready' && leftPerson === null,
+    /** Their holiday and first day of work too, while someone who left may still be owed a THR. */
+    setsThr:
+      can.manage &&
+      left.status === 'ready' &&
+      (leftPerson === null || thrStillOwed(departedBy(leftPerson, now()), storeDayOf(now()))),
     waiting: shown,
     /** The reader's own request for them that an owner turned down in the last week. */
     refused: refused.status === 'ready' ? refused.data : null,

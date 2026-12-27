@@ -87,11 +87,17 @@ import { settledExtras, standingThr, thrTermsAt } from './extras-records.js';
 import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
 import { taxMonthAt, yearPayouts } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
-import { addMonths, LEAVER_PAYABLE_MONTHS, monthEnd, PAYABLE_MONTHS_BACK } from './payday.js';
+import {
+  addMonths,
+  awayAllMonth,
+  departedBy,
+  LEAVER_PAYABLE_MONTHS,
+  PAYABLE_MONTHS_BACK,
+} from './payday.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
-import { monthsWorked, sameHoliday, thrAmount, thrDayInRange, type ExtraKind } from './thr.js';
+import { sameHoliday, thrDayInRange, thrFor, type ExtraKind } from './thr.js';
 
 type Rule = OpRule<PayDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -696,13 +702,14 @@ async function lastMonthsHere(
   if (!MONTH_PATTERN.test(month) || month < addMonths(oldest, -PAYABLE_MONTHS_BACK)) return false;
   if (month > storeMonth(op.timestamp)) return false;
   if (await ctx.holdsPermission(userId, PAY_PERMISSION.own, { uses: false })) return false;
-  if (ctx.goneSince === undefined) return true;
-  const start = (of: string): number => monthEnd(addMonths(of, -1));
+  if (ctx.whereabouts === undefined) return true;
+  const left = departedBy(await ctx.whereabouts(userId), op.timestamp)?.lastDay.slice(0, 7);
+  // They left by the second month after it, but not before it, nor over a year ago.
   return (
-    // They left by the second month after it, but not before it began, nor over a year ago.
-    (await ctx.goneSince(userId, monthEnd(addMonths(month, PAYABLE_MONTHS_BACK)))) &&
-    !(await ctx.goneSince(userId, start(month))) &&
-    !(await ctx.goneSince(userId, start(oldest)))
+    left !== undefined &&
+    left >= month &&
+    left >= oldest &&
+    left <= addMonths(month, PAYABLE_MONTHS_BACK)
   );
 }
 
@@ -841,7 +848,8 @@ export const paidRule: Rule = async (op, ctx) => {
     payload.salary === 0 &&
     !(await ctx.holdsPermission(payload.userId, PAY_PERMISSION.own, { uses: false })) &&
     (set.length === 0 ||
-      (await ctx.goneSince?.(payload.userId, monthEnd(addMonths(payload.month, -1)))) !== false);
+      ctx.whereabouts === undefined ||
+      awayAllMonth((await ctx.whereabouts(payload.userId)).away, payload.month));
   // The month's own salary, or today's when it was changed since: anything between is a cut with a note.
   const most = Math.max(current, ...set);
   const least = unsalaried ? 0 : Math.min(current, ...set);
@@ -1022,7 +1030,8 @@ export const payoutVoidedRule: Rule = async (op, { db }) => {
 
 export const thrTermsSetRule: Rule = async (op, ctx) => {
   requireOther(op, op.entityId);
-  await requireStaff(ctx, op.entityId);
+  // Someone who just left may still be owed a THR.
+  await requirePayee(ctx, op, op.entityId);
   const { startDay } = payloadOf<{ startDay: string }>(op);
   if (startDay <= storeDayOf(op.timestamp)) return;
   throw refuse('startDayAhead', {
@@ -1076,7 +1085,25 @@ export const extraRecordedRule: Rule = async (op, ctx) => {
     });
   }
   const salary = await salaryAt(db, scopeOf(op), userId, op.timestamp);
-  const due = thrAmount(salary, monthsWorked(set.terms.startDay, holidayDay));
+  const of = (lastDay: string | null): number =>
+    thrFor({ salary, startDay: set.terms.startDay, day: holidayDay, lastDay }).amount;
+  // A device cannot read here when someone left: its form went by its staff list, and the server
+  // works it out again.
+  if (
+    ctx.whereabouts === undefined &&
+    !(await ctx.holdsPermission(userId, PAY_PERMISSION.own, { uses: false }))
+  ) {
+    return;
+  }
+  const departed = departedBy((await ctx.whereabouts?.(userId)) ?? {}, op.timestamp);
+  const due = of(departed?.elsewhere === false ? departed.lastDay : null);
+  // Handed over by a device that had not heard they left, at what it was with them still here.
+  if (
+    payload.amount === of(null) &&
+    (await ctx.heldUntilLeaving?.(userId, PAY_PERMISSION.own)) === true
+  ) {
+    return;
+  }
   if (payload.amount !== due && (payload.note ?? '').trim() === '') {
     await refuseUnlessUnheard(
       ctx,

@@ -65,6 +65,7 @@ import { monthOf } from './queries.js';
 import { NO_MONTH_PAY, type MonthPay } from './bpjs-records.js';
 import {
   awayAllMonth,
+  departedBy,
   monthEnd,
   monthsLeftUnpaid,
   payMonthDue,
@@ -472,12 +473,15 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     extras.filter((row) => row.userId === id && row.kind === 'thr' && row.voidedAt === null);
   const thrDueOf = (id: string, at: number): ThrDue | null => {
     const set = thrTerms.get(id);
-    if (set === undefined) return null;
+    const left = (options.former ?? []).find((person) => person.id === id);
+    const departed = left === undefined ? null : departedBy(left, at);
+    if (set === undefined || departed?.elsewhere === true) return null;
     return thrDue({
       ...set,
       salary: termsOf(id)?.salary ?? 0,
       today: storeDayOf(at),
       paidFor: paidThr(id).map((row) => row.holidayDay ?? ''),
+      lastDay: departed?.lastDay ?? null,
     });
   };
   const paidInFull = (days: number, revenue: number, cost: number | null): DemoPaidWork => {

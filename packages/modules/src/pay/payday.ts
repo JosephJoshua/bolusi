@@ -2,7 +2,8 @@
 // days in some months, and comes a few days early in others, so a payday is paid by whichever payout
 // is for its month, on whatever day that was handed over.
 
-import { storeDayOf, type StaffAway } from '@bolusi/schemas';
+import { storeDayOf, zStoreDay, type StaffAway } from '@bolusi/schemas';
+import { z } from 'zod';
 
 /** The last day of any month: 31 in the setting is "akhir bulan". */
 export const PAYDAY_MONTH_END = 31;
@@ -99,6 +100,25 @@ export function awayAllMonth(away: readonly StaffAway[] | undefined, month: stri
     ({ from, to }) =>
       storeDayOf(from) < `${month}-01` && (to === null || storeDayOf(to).slice(0, 7) > month),
   );
+}
+
+/** Someone who no longer works at a store: their last day, and whether another store has them now. */
+export const zDeparted = z.object({ lastDay: zStoreDay, elsewhere: z.boolean() }).strict();
+export type Departed = z.output<typeof zDeparted>;
+
+/** How someone left the store by `at` (their whereabouts as the server tells them), if they did. */
+export function departedBy(
+  who: { readonly away?: readonly StaffAway[] | undefined } & {
+    readonly excused?: readonly StaffAway[] | undefined;
+  },
+  at: number,
+): Departed | null {
+  const left = leftAt(who.away);
+  if (left === null || left > at) return null;
+  return {
+    lastDay: storeDayOf(left),
+    elsewhere: (who.excused ?? []).some(({ to }) => to === null),
+  };
 }
 
 /** When someone who works at the store no longer left it; null while they work there. */

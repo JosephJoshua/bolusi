@@ -673,6 +673,7 @@
     "forHoliday": "Holiday",
     "basisFull": "One month’s salary",
     "basisPart": "{months} of 12 months worked",
+    "lastDay": "last day {day}",
     "dueBy": "Due by {date}.",
     "late": "Late. It was due {date}.",
     "next": "Next THR: {holiday}",

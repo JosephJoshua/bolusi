@@ -53,6 +53,7 @@ import { holidayOf, openExtras, settledExtras, thrDueAt, thrTermsAt } from './ex
 import { lastPayRecord } from './leavers.js';
 import {
   dueMonth,
+  zDeparted,
   NO_PAY_HISTORY,
   payMonthDue,
   monthsLeftUnpaid,
@@ -193,6 +194,9 @@ async function historiesOf(
   );
 }
 
+/** Whoever no longer works at the store, by id (`departedBy`). */
+const departedById = z.record(z.string(), zDeparted);
+
 export const payMonthDueInput = z
   .object({
     userIds: z.array(zUuid).max(500),
@@ -235,6 +239,7 @@ export const payPeopleInput = z
     /** The month each person's figures are for (`payMonthDue`); the one `at` falls in if left out. */
     months: z.record(z.string(), z.string().regex(MONTH_PATTERN)).optional(),
     away: awayById.optional(),
+    departed: departedById.optional(),
   })
   .strict();
 
@@ -429,7 +434,7 @@ async function payPeopleHandler(
         ? NO_EXTRAS
         : await openExtras(qctx.db, scopeOf(qctx), userId, at, month),
       thrSet: (await thrTermsAt(qctx.db, scopeOf(qctx), userId, at)) !== null,
-      thrDue: await thrDueAt(qctx.db, scopeOf(qctx), userId, at),
+      thrDue: await thrDueAt(qctx.db, scopeOf(qctx), userId, at, input.departed?.[userId]),
       lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, {
         earned,
         sold,
@@ -486,6 +491,7 @@ export const payPersonInput = z
     month: z.string().regex(MONTH_PATTERN).optional(),
     /** When they did not work at this store: a month spent away is not left to pay. */
     away: z.array(StaffAwaySchema).optional(),
+    departed: zDeparted.optional(),
   })
   .strict();
 
@@ -771,7 +777,7 @@ async function payPersonHandler(
         : NO_EXTRAS,
     given: await givenTo(qctx, input.userId, payouts),
     thrTerms: (await thrTermsAt(qctx.db, scope, input.userId, at))?.terms ?? null,
-    thrDue: await thrDueAt(qctx.db, scope, input.userId, at),
+    thrDue: await thrDueAt(qctx.db, scope, input.userId, at, input.departed),
   };
   return { rows: [statement], nextCursor: null };
 }
@@ -1348,7 +1354,9 @@ export const openingKasbonsQuery = {
 
 // ── thrToPay ───────────────────────────────────────────────────────────────────────────────────
 
-export const thrToPayInput = z.object({ at: z.number().int().nonnegative() }).strict();
+export const thrToPayInput = z
+  .object({ at: z.number().int().nonnegative(), departed: departedById.optional() })
+  .strict();
 
 /** One person's THR an owner is reminded of. */
 export interface ThrToPayRow extends ThrDue {
@@ -1381,7 +1389,7 @@ export const thrToPayQuery = {
     );
     const rows: ThrToPayRow[] = [];
     for (const { userId } of people) {
-      const due = await thrDueAt(qctx.db, scope, userId, input.at);
+      const due = await thrDueAt(qctx.db, scope, userId, input.at, input.departed?.[userId]);
       if (due?.remind === true) rows.push({ userId, name: names.get(userId) ?? null, ...due });
     }
     return {

@@ -673,6 +673,7 @@
     "forHoliday": "Hari raya",
     "basisFull": "Satu bulan gaji",
     "basisPart": "{months} dari 12 bulan kerja",
+    "lastDay": "terakhir kerja {day}",
     "dueBy": "Paling lambat dibayar {date}.",
     "late": "Terlambat dibayar. Batasnya {date}.",
     "next": "THR berikutnya: {holiday}",

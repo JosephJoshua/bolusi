@@ -2,7 +2,8 @@
 // someone who has worked a year by their religious holiday, a twelfth of it for each whole month
 // before that, from one month on; paid in full at the latest seven days before the holiday. The
 // owner picks each person's holiday and first day of work once, and may change the amount with a
-// note. A bonus is an amount and a reason, paid on any day or with the next month's pay.
+// note. Someone who left is paid for a holiday within 30 days of their last day, on the months they
+// worked. A bonus is an amount and a reason, paid on any day or with the next month's pay.
 //
 // Platform-free and pure: the rule, the queries and both apps' forms work out the same figures here.
 import { addStoreDays, storeMonth } from '@bolusi/schemas';
@@ -26,6 +27,8 @@ export const THR_DEADLINE_DAYS = 7;
 export const THR_REMIND_DAYS = 21;
 /** A holiday this long past with no THR paid was paid outside Bolusi, or never will be. */
 export const THR_PAST_DAYS = 30;
+/** Someone who left is still owed the THR of a holiday within this many days of their last day. */
+export const THR_LEAVER_DAYS = 30;
 /** Two THR closer together than this are for one holiday, whichever date each device had for it. */
 const SAME_HOLIDAY_DAYS = 180;
 /** The holiday a THR names is at most this far from the day it is paid. */
@@ -97,6 +100,33 @@ export function thrAmount(salary: number, months: number): number {
   return months >= 12 ? salary : Math.ceil((salary * months) / 12);
 }
 
+/**
+ * What the rule gives for the holiday on `day`: on the months worked by then, or by `lastDay` for
+ * who left, who is owed nothing for a holiday over `THR_LEAVER_DAYS` later.
+ */
+export function thrFor(input: {
+  readonly salary: number;
+  readonly startDay: string;
+  readonly day: string;
+  readonly lastDay: string | null;
+}): { readonly months: number; readonly amount: number } {
+  const { salary, startDay, day, lastDay } = input;
+  if (lastDay !== null && day > addStoreDays(lastDay, THR_LEAVER_DAYS)) {
+    return { months: 0, amount: 0 };
+  }
+  const months = monthsWorked(startDay, lastDay !== null && lastDay < day ? lastDay : day);
+  return { months, amount: thrAmount(salary, months) };
+}
+
+/** Whether someone who left may still be owed a THR on `today`: never by the store they moved from. */
+export function thrStillOwed(
+  departed: { readonly lastDay: string; readonly elsewhere: boolean } | null,
+  today: string,
+): boolean {
+  if (departed === null || departed.elsewhere) return false;
+  return today <= addStoreDays(departed.lastDay, THR_LEAVER_DAYS + THR_PAST_DAYS);
+}
+
 /** Whether two THR are for the same holiday. */
 export function sameHoliday(a: string, b: string): boolean {
   return Math.abs(Date.parse(a) - Date.parse(b)) < SAME_HOLIDAY_DAYS * DAY_MS;
@@ -121,8 +151,10 @@ export interface ThrDue extends ThrTerms {
   /** The holiday's date may still move (`holidayEstimated`). */
   readonly estimated: boolean;
   readonly deadline: string;
-  /** Whole months worked by the holiday. */
+  /** Whole months worked by the holiday, or by their last day. */
   readonly months: number;
+  /** The last day of someone who left, which their months are counted to; null while they work here. */
+  readonly lastDay: string | null;
   /** What the rule gives on their salary now. */
   readonly amount: number;
   /** Near enough, or past, to remind an owner. */
@@ -144,27 +176,31 @@ export function thrDue(input: {
   readonly today: string;
   /** The holidays their THR that stand were for. */
   readonly paidFor: readonly string[];
+  /** The last day of someone who left; null while they work here. */
+  readonly lastDay?: string | null;
 }): ThrDue | null {
-  const { terms, since, salary, today, paidFor } = input;
+  const { terms, since, salary, today, paidFor, lastDay = null } = input;
   if (salary <= 0) return null;
   const earliest = addStoreDays(today, -THR_PAST_DAYS);
+  const of = (day: string) => thrFor({ salary, startDay: terms.startDay, day, lastDay });
+  const until = lastDay === null ? null : addStoreDays(lastDay, THR_LEAVER_DAYS);
   let day = holidayFrom(terms.holiday, earliest > since ? earliest : since);
   while (
     day !== null &&
-    (monthsWorked(terms.startDay, day) < 1 || paidFor.some((paid) => sameHoliday(paid, day!)))
+    (until === null || day <= until) &&
+    (of(day).months < 1 || paidFor.some((paid) => sameHoliday(paid, day!)))
   ) {
     day = holidayFrom(terms.holiday, addStoreDays(day, 1));
   }
-  if (day === null) return null;
+  if (day === null || (until !== null && day > until)) return null;
   const deadline = thrDeadline(day);
-  const months = monthsWorked(terms.startDay, day);
   return {
     ...terms,
     day,
     estimated: holidayEstimated(terms.holiday, day),
     deadline,
-    months,
-    amount: thrAmount(salary, months),
+    ...of(day),
+    lastDay,
     remind: deadline >= since && today >= addStoreDays(deadline, -THR_REMIND_DAYS),
     late: today > deadline,
   };

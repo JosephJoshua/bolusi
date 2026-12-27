@@ -25,6 +25,7 @@ import {
   isDayOff,
   clockTimes,
   everExpected,
+  departedBy,
   formerStillListed,
   inNight,
   lateTallies,
@@ -235,6 +236,12 @@ async function payRows(
     userIds: people.map((one) => one.id),
     at: when.at,
     away: Object.fromEntries([...whereabouts].map(([id, one]) => [id, [...(one.away ?? [])]])),
+    departed: Object.fromEntries(
+      former.flatMap(({ id }) => {
+        const departed = departedBy(whereabouts.get(id) ?? {}, when.at);
+        return departed === null ? [] : [[id, departed]];
+      }),
+    ),
   });
   const names = new Map(people.map((one) => [one.id, one.name]));
   const left = new Set(former.map((one) => one.id));
@@ -244,7 +251,9 @@ async function payRows(
   return page.rows[0]!.people.flatMap((one): EntryOf[] => {
     const given = extras.get(one.userId) ?? [];
     const thr =
-      when.current && !left.has(one.userId) ? thrToPay(one.thrDue, one.thrSet, now) : null;
+      when.current && (!left.has(one.userId) || one.thrDue !== null)
+        ? thrToPay(one.thrDue, one.thrSet, now)
+        : null;
     const salary =
       then === null
         ? (one.paid?.salary ?? one.salary)

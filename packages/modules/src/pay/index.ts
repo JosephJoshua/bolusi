@@ -93,6 +93,7 @@ export { clocksNow, inNight, shiftRange, withWorkDay } from './shifts.js';
 export { clockFar, clockTimeOff } from './attendance-check.js';
 export { standsKey } from './stands-flags.js';
 export { kasbonOverpaid } from './advances.js';
+export { departedBy, type Departed } from './payday.js';
 export { formerStillListed } from './leavers.js';
 export { commissionOverpaid } from './commission.js';
 export type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';

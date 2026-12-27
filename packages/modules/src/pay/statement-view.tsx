@@ -762,10 +762,12 @@ export function thrFacts(due: ThrDue): {
   return {
     holiday: `${holidayName(due.holiday)}, ${due.estimated ? tpay('pay.thr.about', { day }) : day}`,
     amount: formatMoney(due.amount),
-    basis:
+    basis: [
       due.months >= 12
         ? tpay('pay.thr.basisFull')
         : tpay('pay.thr.basisPart', { months: due.months }),
+      ...(due.lastDay === null ? [] : [tpay('pay.thr.lastDay', { day: thrDay(due.lastDay) })]),
+    ].join(' · '),
   };
 }
 
