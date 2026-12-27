@@ -134,6 +134,7 @@
     "approvalWaiting": "Awaiting approval",
     "searchHint": "Name, phone, ticket, IMEI, model",
     "title": "Repairs",
+    "moreViews": "More lists",
     "view": {
       "active": "In progress",
       "mine": "Mine",

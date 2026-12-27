@@ -26,6 +26,7 @@ import { useCallback, useEffect, useRef } from 'react';
 
 import { ChipRow, useRevealInRow } from './ChipRow.js';
 import { CountBadge } from './CountBadge.js';
+import { Icon } from './Icon.js';
 import { OptionGrid, type GridOption } from './OptionGrid.js';
 import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
@@ -53,6 +54,8 @@ export interface SegmentedControlProps<V extends string> {
    * the screen edges, so a pill cut off at the edge shows there are more to swipe to.
    */
   readonly bleed?: boolean | undefined;
+  /** `scroll` only: a last pill that opens the options seldom picked, in a `Sheet` of the screen's. */
+  readonly more?: { readonly label: string; readonly onPress: () => void } | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -120,6 +123,7 @@ function PillRow<V extends string>({
   size = 'regular',
   bleed = false,
   grow = false,
+  more,
   testID = 'ui.segmented',
 }: SegmentedControlProps<V> & {
   readonly layout: 'scroll' | 'inline';
@@ -185,7 +189,42 @@ function PillRow<V extends string>({
       testID={testID}
     >
       {items}
+      {more === undefined ? null : <MorePill {...more} testID={`${testID}.more`} />}
     </ChipRow>
+  );
+}
+
+function MorePill({
+  label,
+  onPress,
+  testID,
+}: {
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const reveal = useRevealInRow();
+  const box = useRef<{ x: number; width: number } | null>(null);
+  const revealAcross = useCallback(() => {
+    if (reveal !== null && box.current !== null) reveal(box.current.x, box.current.width, true);
+  }, [reveal]);
+  const coached = useCoachTarget(testID, { revealAcross });
+  return (
+    <Pressable
+      ref={coached}
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      onLayout={({ nativeEvent: { layout } }) => {
+        box.current = { x: layout.x, width: layout.width };
+      }}
+      hitSlop={{ top: COMPACT_SLOP, bottom: COMPACT_SLOP }}
+      style={[styles.compactOption, { backgroundColor: color.surface, borderColor: color.border }]}
+    >
+      <Text style={[styles.compactLabel, { color: color.text }]}>{label}</Text>
+      <Icon name="expand" size={sizes.iconChip} color={color.textMuted} />
+    </Pressable>
   );
 }
 

@@ -13,6 +13,15 @@ export async function toServisan(page: Page): Promise<void> {
   await expect(board).toBeVisible();
 }
 
+/** Opens one of the board's lists, from under "Lainnya" where it waits there. */
+export async function openView(page: Page, view: string): Promise<void> {
+  const pill = page.getByTestId(`repair.board.views.${view}`).filter({ visible: true }).first();
+  const more = page.getByTestId('repair.board.views.more').filter({ visible: true }).first();
+  await expect(more).toBeVisible();
+  if (!(await pill.isVisible())) await more.click();
+  await pill.click();
+}
+
 /** Reads one kind of Perlu dicek alone, picked by its pill as the person would. */
 export async function readKind(page: Page, kind: string, title: string): Promise<void> {
   const pill = page.getByTestId(`attention.kinds.${kind}`);

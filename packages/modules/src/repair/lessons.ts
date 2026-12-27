@@ -1352,6 +1352,7 @@ const check: Lesson = {
   missed: 'repair.practice.missedHint',
   screens: [
     press('shell-tabs.repair', 'repair.lesson.tell.tab'),
+    press('repair.board.views.more', 'repair.lesson.tell.more'),
     press('repair.board.views.inStore', 'repair.lesson.check.view'),
     press('repair.board.check.start', 'repair.lesson.check.start'),
     {

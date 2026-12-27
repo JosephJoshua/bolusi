@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { toServisan } from './shell';
+import { toServisan, openView } from './shell';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 
@@ -45,7 +45,7 @@ test('intake asks before anything is sent automatically', async ({ page }) => {
 test('a message that did not arrive waits in Perlu dikabari with its reason', async ({ page }) => {
   const shoot = (name: string) => check(page, 'whatsapp', name);
   await open(page, 'counter');
-  await tap(page, 'repair.board.views.remind');
+  await openView(page, 'remind');
   await expect(page.getByTestId('repair.board.row.t-4')).toContainText('Pesan tidak terkirim');
   await shoot('not-delivered-list');
   await tap(page, 'repair.board.row.t-4');
@@ -61,7 +61,7 @@ test('the limit used up asks the counter to tell the customer, which takes them 
 }) => {
   const shoot = (name: string) => check(page, 'whatsapp', name);
   await open(page, 'counter');
-  await tap(page, 'repair.board.views.remind');
+  await openView(page, 'remind');
   await tap(page, 'repair.board.row.t-2');
   const untold = page.getByTestId('repair.ticket.untold').first();
   await expect(untold).toContainText('Batas biaya WhatsApp bulan ini habis');
@@ -76,7 +76,7 @@ test('the limit used up asks the counter to tell the customer, which takes them 
 test('what the customer wrote back is read on the servisan', async ({ page }) => {
   const shoot = (name: string) => check(page, 'whatsapp', name);
   await open(page, 'counter');
-  await tap(page, 'repair.board.views.remind');
+  await openView(page, 'remind');
   await tap(page, 'repair.board.row.t-2');
   const replies = page.getByTestId('repair.ticket.replies').first();
   await expect(replies).toContainText('Kemarin baterainya');

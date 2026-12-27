@@ -24,7 +24,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
 import { pointerAway } from './pointer.js';
-import { navButton, openPlace, toBoard, openFoundItem } from './sidebar.js';
+import { navButton, openPlace, toBoard, openFoundItem, openView } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
@@ -100,6 +100,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
 
     // Di toko and the check of the phones on the shelves.
+    await page.getByTestId('repair.desk.board.views.more').click();
+    await expect(page.getByTestId('repair.desk.board.views.inStore')).toBeVisible();
+    await check(`more-lists-${size}`);
     await page.getByTestId('repair.desk.board.views.inStore').click();
     await expect(page.getByTestId('repair.desk.board.check.start')).toBeVisible();
     await check(`in-store-${size}`);
@@ -108,7 +111,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`phone-check-${size}`);
     await page.getByTestId('repair.desk.check').getByRole('button', { name: 'Kembali' }).click();
     // The customers due a reminder, and those due a review ask, each list on its own tab.
-    await page.getByTestId('repair.desk.board.views.remind').click();
+    await openView(page, 'remind');
     await expect(page.getByText('Agustina Rumbiak').first()).toBeVisible();
     // How long the phone waited and which reminder is due, even where the date column folds away.
     await expect(page.getByTestId('repair.desk.board.due').first()).toContainText(
@@ -148,7 +151,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('repair.desk.board.views.late').click();
     await expect(page.getByText(/^Terlambat \d+ hari$/).first()).toBeVisible();
     await check(`board-late-${size}`);
-    await page.getByTestId('repair.desk.board.views.review').click();
+    await openView(page, 'review');
     await expect(page.getByText('Yakob Tabuni').first()).toBeVisible();
     await check(`board-review-${size}`);
     await page.getByTestId('repair.desk.board.views.active').click();
@@ -2412,7 +2415,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('inventory.desk.table').waitFor();
 
     // Parts sitting still: how long each has sat, and "Jangan dipesan lagi" for the ticked ones.
-    await page.getByTestId('inventory.desk.views').getByText('Lama tidak keluar').click();
+    await openView(page, 'slow', 'inventory.desk.views');
     await expect(page.locator('[data-testid^="inventory.desk.table.fact."]').first()).toHaveText(
       /Belum\Wpernah\Wkeluar|Tidak\Wkeluar\Wsejak/u,
     );
@@ -2423,7 +2426,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
       '1 barang tidak dipesan lagi.',
     );
-    await page.getByTestId('inventory.desk.views').getByText('Tidak dipesan lagi').click();
+    await openView(page, 'notOrdered', 'inventory.desk.views');
     await expect(page.locator('[data-testid^="inventory.desk.table.fact."]')).toHaveCount(1);
     await check(`not-ordered-${size}`);
 

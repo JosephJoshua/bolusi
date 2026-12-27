@@ -301,6 +301,12 @@ setting).
   made of. Axis amounts are short (`formatShortAmount`, "1,2 jt"), figures
   never. Blue is ours, grey the comparison; red or amber only for something to
   act on, always with words.
+- **Few choices in sight, the rare ones one press away** (owner, 2026-12-27: "are you sure it's
+  not turning into a feature clutter"). A list shows at most five everyday views; the rest wait
+  under "Lainnya" (`splitViews`), and one comes forward by itself while it is open or while its
+  count says something waits. What is set up once, or opened less than weekly, goes in "Lainnya",
+  in Pengaturan or at the end of its page, never above the day's work. Before adding a view, a
+  button or a row, say who uses it and how often: that decides where it goes.
 - When a screen needs something these do not cover, build a reusable
   component in `packages/ui` (with a gallery entry), not a screen-local hack.
 - Flows, not modals or CRUD: each task is a full-screen step with a back arrow

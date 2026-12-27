@@ -61,6 +61,7 @@ import {
   rowBalance,
   assignsInBulk,
   boardSort,
+  boardTabs,
   boardViewLabel,
   boardViews,
   checksPhones,
@@ -121,6 +122,7 @@ import {
   type OnFilterStep,
 } from '../../screen-kit/screens/list-tools.js';
 import { listDownload, readEveryPage } from '../../screen-kit/sheet.js';
+import { MoreSheet } from '../../screen-kit/screens/views.js';
 import type { ReminderStep } from '../reminders.js';
 
 const PAGE = 50;
@@ -229,6 +231,7 @@ export function RepairBoard({
   const can = useMemo(() => readerAbilities(runtime), [runtime]);
   const next = useNextTicket(onOpenTicket);
   const [teamOpen, setTeamOpen] = useState(false);
+  const [moreViews, setMoreViews] = useState(false);
   // A kept view this user may not see (a colleague took the phone over) is not offered.
   const kept =
     heldView !== null && heldView !== undefined && boardViews(can, true).includes(heldView)
@@ -496,6 +499,17 @@ export function RepairBoard({
   }, [query, searching, incomingFound, narrowed, narrow, setView, view, onOpenSyncStatus]);
 
   const loaded = query.status === 'ready' ? query.data : null;
+  const views = boardTabs(
+    can,
+    view,
+    {
+      pickup: loaded?.pickup ?? null,
+      remind: loaded?.remind ?? null,
+      late: loaded?.late ?? null,
+      unassigned: loaded?.unassigned ?? null,
+    },
+    loaded?.asksReviews ?? false,
+  );
   // On the open work alone: over a list picked for something else it only pushes that down, and the
   // count on Janji stays in sight.
   const showsBookings =
@@ -664,6 +678,17 @@ export function RepairBoard({
             onClose={() => setTeamOpen(false)}
             testID={`${testID}.teamSheet`}
           />
+        ) : moreViews ? (
+          <MoreSheet
+            title={tn('repair.board.moreViews')}
+            moves={views.more.map(({ value, label }) => ({
+              key: value,
+              label,
+              onPress: () => setView(value),
+            }))}
+            onClose={() => setMoreViews(false)}
+            testID={`${testID}.views`}
+          />
         ) : null
       }
       testID={testID}
@@ -703,25 +728,19 @@ export function RepairBoard({
       {searching ? null : (
         <View style={styles.views}>
           <SegmentedControl
-            options={boardViews(can, loaded?.asksReviews ?? false).map((value) => {
-              const label = boardViewLabel(value, {
-                pickup: loaded?.pickup ?? null,
-                remind: loaded?.remind ?? null,
-                late: loaded?.late ?? null,
-                unassigned: loaded?.unassigned ?? null,
-              });
-              return { value, label: tn(label.key), count: label.count };
-            })}
+            options={views.shown}
             value={view}
             // One compact row that scrolls sideways and runs to the screen edges: the cut-off pill
             // at the edge shows there are more queues, and the list keeps the screen.
             size="compact"
             layout="scroll"
             bleed
-            onChange={(next) => {
-              setView(next);
-              setPages(1);
-            }}
+            onChange={setView}
+            more={
+              views.more.length === 0
+                ? undefined
+                : { label: tn('repair.action.more'), onPress: () => setMoreViews(true) }
+            }
             testID={`${testID}.views`}
           />
         </View>

@@ -22,6 +22,7 @@ import {
   acceptsRupiahText as acceptsRupiahTextUpTo,
   parseRupiah as parseRupiahUpTo,
 } from '../shared/rupiah.js';
+import { splitViews, type SplitViews } from '../shared/split-views.js';
 import type { PartUse } from '../inventory/part-use.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
@@ -220,10 +221,41 @@ export function boardViews(can: RepairAbilities, asksReviews = false): readonly 
     if (view === 'cancelled') return can.follows;
     if (view === 'uncollected' || view === 'remind') return flagsUncollected(can);
     if (view === 'missing') return flagsMissing(can);
+    // Nobody gives a servisan to someone who repairs nothing, so theirs would always be empty.
+    if (view === 'mine') return can.work;
     // Whoever takes in phones messages customers; the list shows once the store has a review link.
     if (view === 'review') return can.intake && asksReviews;
     return true;
   });
+}
+
+/** The lists opened now and then: they wait under "Lainnya", so the day's own stay few. */
+const RARE_BOARD_VIEWS: ReadonlySet<BoardView> = new Set([
+  'remind',
+  'uncollected',
+  'inStore',
+  'outside',
+  'missing',
+  'returned',
+  'review',
+  'cancelled',
+]);
+
+/** The board's lists in view and those under "Lainnya", each with its name and count. */
+export function boardTabs(
+  can: RepairAbilities,
+  view: BoardView,
+  counts: BoardCounts,
+  asksReviews = false,
+): SplitViews<{ readonly value: BoardView; readonly label: string; readonly count?: number }> {
+  return splitViews(
+    boardViews(can, asksReviews).map((value) => {
+      const { key, count } = boardViewLabel(value, counts);
+      return { value, label: tn(key), ...(count === undefined ? {} : { count }) };
+    }),
+    RARE_BOARD_VIEWS,
+    view,
+  );
 }
 
 /** The lists whose servisan can still go to a technician, so many may be ticked and given at once. */

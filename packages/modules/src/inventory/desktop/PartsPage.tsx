@@ -65,6 +65,7 @@ import {
   NO_FILTER,
   STOCK_VIEW_KEY,
   listInput,
+  RARE_STOCK_VIEWS,
   stockViews,
   type GoodsOwner,
   useFilterChoices,
@@ -83,6 +84,7 @@ import { requestedFact, requestedParts } from '../transfers/request-forms.js';
 import { archiveManyMessage } from '../elsewhere-view.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
+import { splitViews } from '../../shared/split-views.js';
 import { PartDialog } from './dialogs.js';
 import { ArchiveItemsDialog, MoveItemsDialog } from './ItemsBulk.js';
 import { MAX_SHEET_ITEMS, nextToPrice, type PricedItem } from '../price-sheet.js';
@@ -228,6 +230,17 @@ export function PartsPage({
     `desk.parts:${scope}:${String(reloadNonce)}`,
   );
   const loaded = query.status === 'ready' ? query.data : null;
+  const tabs = splitViews(
+    views.map((value) => ({
+      value,
+      label: ti(STOCK_VIEW_KEY[value]),
+      ...(value === 'belowZero' && (loaded?.belowZero ?? 0) > 0
+        ? { count: loaded!.belowZero }
+        : {}),
+    })),
+    RARE_STOCK_VIEWS,
+    shownFilter.stock,
+  );
   const stale = loaded !== null && loaded.scope !== scope;
 
   // Ticked items for a bulk step, for whoever manages the list or prints labels; cleared whenever the list shown
@@ -603,13 +616,12 @@ export function PartsPage({
             {/* The views stay while searching: a search looks within the view that is open. */}
             <div className="px-6">
               <Tabs<PartFilter>
-                items={views.map((value) => ({
-                  value,
-                  label: ti(STOCK_VIEW_KEY[value]),
-                  ...(value === 'belowZero' && (loaded?.belowZero ?? 0) > 0
-                    ? { count: loaded!.belowZero }
-                    : {}),
-                }))}
+                items={tabs.shown}
+                more={
+                  tabs.more.length === 0
+                    ? undefined
+                    : { label: ti('inventory.list.more'), items: tabs.more }
+                }
                 value={shownFilter.stock}
                 onChange={(stock) => update({ stock })}
                 label={ti('inventory.list.title')}

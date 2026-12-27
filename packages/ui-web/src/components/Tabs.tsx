@@ -4,6 +4,7 @@
 // more behind it fades, and the chosen tab is brought into sight. Wrapped onto a second row they
 // read as two separate sets of tabs (Joseph, 2026-11-28).
 import { clsx } from 'clsx';
+import { ChevronDown } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -12,6 +13,8 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
+
+import { Menu } from './Menu.js';
 
 export interface TabItem<T extends string> {
   readonly value: T;
@@ -26,12 +29,15 @@ export function Tabs<T extends string>({
   value,
   onChange,
   label,
+  more,
   testId,
 }: {
   readonly items: readonly TabItem<T>[];
   readonly value: T;
   readonly onChange: (value: T) => void;
   readonly label: string;
+  /** The views seldom opened, in a menu after the tabs. */
+  readonly more?: { readonly label: string; readonly items: readonly TabItem<T>[] } | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const refs = useRef(new Map<T, HTMLButtonElement>());
@@ -64,13 +70,13 @@ export function Tabs<T extends string>({
   }, [value, layoutKey]);
 
   // Which edges have tabs past them, so each can fade to say the row goes on.
-  const [more, setMore] = useState({ start: false, end: false });
+  const [past, setPast] = useState({ start: false, end: false });
   const updateEdges = useCallback((): void => {
     const el = list.current;
     if (el === null) return;
     const start = el.scrollLeft > 1;
     const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    setMore((last) => (last.start === start && last.end === end ? last : { start, end }));
+    setPast((last) => (last.start === start && last.end === end ? last : { start, end }));
   }, []);
   // The chosen tab in sight, clear of the fade, whenever it changes or the row is resized (an
   // open servisan narrows the board).
@@ -129,9 +135,8 @@ export function Tabs<T extends string>({
     onChange(next.value);
     refs.current.get(next.value)?.focus();
   };
-  return (
-    // The rule under the tabs is a shadow on the frame, so it stays put while the tabs scroll.
-    <div className="relative min-w-0 shadow-[inset_0_-1px_0_var(--b-border)]">
+  const row = (
+    <div className="relative min-w-0">
       <div
         role="tablist"
         aria-label={label}
@@ -190,7 +195,7 @@ export function Tabs<T extends string>({
         )}
       </div>
       {(['start', 'end'] as const).map((side) =>
-        more[side] ? (
+        past[side] ? (
           <span
             key={side}
             aria-hidden
@@ -205,6 +210,33 @@ export function Tabs<T extends string>({
             }}
           />
         ) : null,
+      )}
+    </div>
+  );
+  return (
+    // The rule under the tabs is a shadow on the frame, so it stays put while the tabs scroll.
+    <div className="flex min-w-0 shadow-[inset_0_-1px_0_var(--b-border)]">
+      {row}
+      {more === undefined ? null : (
+        <Menu
+          align="start"
+          trigger={
+            <button
+              type="button"
+              data-testid={testId === undefined ? undefined : `${testId}.more`}
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-body font-semibold text-text-muted transition-colors hover:text-text"
+            >
+              {more.label}
+              <ChevronDown size={16} aria-hidden />
+            </button>
+          }
+          items={more.items.map((item) => ({
+            key: item.value,
+            label: item.label,
+            onSelect: () => onChange(item.value),
+            testId: testId === undefined ? undefined : `${testId}.${item.value}`,
+          }))}
+        />
       )}
     </div>
   );
