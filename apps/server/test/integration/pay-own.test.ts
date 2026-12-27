@@ -50,7 +50,7 @@ async function setup() {
         storeId: storeA,
         userId,
         salary: BigInt(salary),
-        commissionPercent: null,
+        commissionTenths: null,
         setBy: p.ownerUserId,
         setAt: now,
       })

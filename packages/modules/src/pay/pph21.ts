@@ -104,6 +104,93 @@ export interface TaxYearSoFar {
   readonly withheld: number;
 }
 
+/** What someone earned in the first `months` months of a year, before their PPh 21 was counted. */
+export interface TaxOpening {
+  readonly months: number;
+  readonly gross: number;
+  /** Their own JHT and JP held back. */
+  readonly pension: number;
+  readonly held: number;
+}
+
+/** An opening as one share for each of its months, so one paid with PPh 21 counted is not in twice. */
+export function openingMonths(year: string, opening: TaxOpening) {
+  const share = (total: number, index: number): number =>
+    Math.floor((total * (index + 1)) / opening.months) -
+    Math.floor((total * index) / opening.months);
+  return Array.from({ length: opening.months }, (_, index) => ({
+    month: `${year}-${String(index + 1).padStart(2, '0')}`,
+    gross: share(opening.gross, index),
+    pension: share(opening.pension, index),
+    held: share(opening.held, index),
+  }));
+}
+
+/** What an owner may still enter of a year that PPh 21 counts only from a later month on. */
+export interface TaxOpeningAsk {
+  readonly year: string;
+  /** The months worked before the first one PPh 21 counts. */
+  readonly months: number;
+  /** What Bolusi recorded as paid for them. */
+  readonly gross: number;
+  /** What an owner entered before; null until then. */
+  readonly set: TaxOpening | null;
+}
+
+/** The months whose years to ask about: `month`'s, and last year's while its December is unpaid. */
+export function openingMonthsAsked(month: string, unpaid: readonly string[]): readonly string[] {
+  const december = `${Number(month.slice(0, 4)) - 1}-12`;
+  return unpaid.includes(december) ? [month, december] : [month];
+}
+
+/**
+ * The months of `month`'s year before PPh 21 was first counted, for someone here since `startDay`.
+ * Null when it counted them all, or once December's pay settled the year.
+ */
+export function openingAsk(input: {
+  readonly month: string;
+  readonly startDay: string | null;
+  /** The oldest month still to be paid. While no pay stands, PPh 21 is first counted for it. */
+  readonly unpaid: string | null;
+  /** The year's pay that stands, here and at other stores. */
+  readonly paid: readonly {
+    readonly month: string;
+    readonly taxed: boolean;
+    readonly gross: number;
+  }[];
+  readonly set: TaxOpening | null;
+}): TaxOpeningAsk | null {
+  const year = input.month.slice(0, 4);
+  const numberOf = (month: string): number => Number(month.slice(5, 7));
+  const paid = input.paid.filter((row) => row.month.startsWith(`${year}-`));
+  if (paid.some((row) => numberOf(row.month) === 12)) return null;
+  const taxed = paid.filter((row) => row.taxed).map((row) => numberOf(row.month));
+  const untaxed = paid.filter((row) => !row.taxed);
+  const { unpaid } = input;
+  const next =
+    unpaid !== null && unpaid < input.month && unpaid.startsWith(`${year}-`)
+      ? numberOf(unpaid)
+      : numberOf(input.month);
+  const first =
+    taxed.length > 0
+      ? Math.min(...taxed)
+      : untaxed.length > 0
+        ? Math.max(...untaxed.map((row) => numberOf(row.month))) + 1
+        : next;
+  const start = input.startDay?.slice(0, 7) ?? '';
+  const from = start > `${year}-01` ? (start.startsWith(year) ? numberOf(start) : 13) : 1;
+  const months = Math.min(first, 12) - from;
+  if (months <= 0) return null;
+  return {
+    year,
+    months,
+    gross: untaxed
+      .filter((row) => numberOf(row.month) < first)
+      .reduce((sum, row) => sum + row.gross, 0),
+    set: input.set,
+  };
+}
+
 export const NO_TAX_YEAR: TaxYearSoFar = { months: 0, gross: 0, pension: 0, withheld: 0 };
 
 /** The year's tax as the A1 slip reports it. */

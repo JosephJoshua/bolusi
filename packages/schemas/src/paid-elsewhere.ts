@@ -33,6 +33,17 @@ export const PaidElsewhereSchema = z.object({
   ),
   thr: z.array(z.object({ holiday: z.string(), startDay: z.string(), setAt: zMsEpoch })),
   paid: z.array(zPaidThere),
+  /** What an owner there entered as earned before their PPh 21 was counted, by when it was set. */
+  openings: z.array(
+    z.object({
+      year: z.string(),
+      months: z.number().int().min(0).max(11),
+      gross: zAmount,
+      pension: zAmount,
+      held: zAmount,
+      setAt: zMsEpoch,
+    }),
+  ),
   /** The holidays a THR was paid for there, as days. */
   thrDays: z.array(z.string()),
 });

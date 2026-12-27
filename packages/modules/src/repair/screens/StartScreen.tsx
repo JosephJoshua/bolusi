@@ -67,6 +67,8 @@ export interface StartScreenProps {
   readonly now: () => number;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
+  /** What this person should do before any job (clock in), over them; absent when nothing. */
+  readonly reminder?: ReactNode;
   /** An unfinished intake waits on this device: Terima HP carries on with it. */
   readonly intakeWaiting?: boolean | undefined;
   readonly onJob: (job: StartJob) => void;
@@ -95,6 +97,7 @@ function StartPage({
   now,
   syncChip,
   avatar,
+  reminder,
   intakeWaiting = false,
   onJob,
   onOpenTicket,
@@ -137,6 +140,7 @@ function StartPage({
       scrollable
       syncChip={syncChip}
       avatar={avatar}
+      banner={reminder}
       testID={TEST_ID}
     >
       <View style={styles.page}>

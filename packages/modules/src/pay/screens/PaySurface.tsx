@@ -16,9 +16,11 @@ import {
 } from '../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 
+import type { BpjsTerms } from '../bpjs.js';
 import { nextPayMonth, usePersonName, type PayUndo, type StoreRates } from '../forms.js';
 import { tpay } from '../i18n.js';
-import type { BpjsSettingRow, PayStatement } from '../queries.js';
+import type { BpjsSettingRow, KasbonStatement, PayStatement } from '../queries.js';
+import type { TaxOpeningAsk } from '../pph21.js';
 import { monthText, nameWhole } from '../statement-view.js';
 import type { ThrDue, ThrTerms } from '../thr.js';
 
@@ -26,6 +28,8 @@ import { PayList } from './PayList.js';
 import { NoPersonOpen, PersonPay } from './PayScreens.js';
 import {
   AdjustStep,
+  KasbonCutStep,
+  TaxOpeningStep,
   BonusStep,
   KasbonStep,
   PayMonthStep,
@@ -50,9 +54,20 @@ type View =
       readonly at: number;
     }
   | { readonly kind: 'terms'; readonly userId: string; readonly statement: PayStatement }
-  | { readonly kind: 'storeCommission'; readonly current: StoreRates }
+  | {
+      readonly kind: 'storeCommission';
+      readonly current: StoreRates;
+      readonly bpjs: BpjsSettingRow | null;
+    }
   | { readonly kind: 'bpjs'; readonly current: BpjsSettingRow }
   | { readonly kind: 'adjust'; readonly userId: string; readonly owed: number }
+  | { readonly kind: 'cut'; readonly userId: string; readonly kasbon: KasbonStatement }
+  | {
+      readonly kind: 'taxOpening';
+      readonly userId: string;
+      readonly ask: TaxOpeningAsk;
+      readonly bpjs: BpjsTerms | null;
+    }
   | {
       readonly kind: 'thrTerms';
       readonly userId: string;
@@ -184,7 +199,7 @@ export function PaySurface({
         setView({ kind: 'person', userId });
       }}
       onGiveKasbon={() => setView({ kind: 'kasbon', userId: null })}
-      onSetCommission={(current) => setView({ kind: 'storeCommission', current })}
+      onSetCommission={(current, bpjs) => setView({ kind: 'storeCommission', current, bpjs })}
       onSetBpjs={(current) => setView({ kind: 'bpjs', current })}
       onSetThr={(row) =>
         setView({ kind: 'thrTerms', userId: row.person.id, terms: null, fromList: true })
@@ -211,6 +226,10 @@ export function PaySurface({
         onAdjust={(statement) =>
           setView({ kind: 'adjust', userId: view.userId, owed: statement.commission.owed })
         }
+        onTaxOpening={(ask, bpjs) =>
+          setView({ kind: 'taxOpening', userId: view.userId, ask, bpjs })
+        }
+        onKasbonCut={(kasbon) => setView({ kind: 'cut', userId: view.userId, kasbon })}
         onThrTerms={(terms) => setView({ kind: 'thrTerms', userId: view.userId, terms })}
         onThr={(due, statement) => setView({ kind: 'thr', userId: view.userId, due, statement })}
         onBonus={(statement) => setView({ kind: 'bonus', userId: view.userId, statement })}
@@ -319,6 +338,9 @@ export function PaySurface({
           <StoreCommissionStep
             chrome={chrome}
             current={view.current}
+            onSetBpjs={
+              view.bpjs === null ? undefined : () => setView({ kind: 'bpjs', current: view.bpjs! })
+            }
             onDone={() => done({ kind: 'list' }, tpay('pay.storeCommission.done'))}
             onCancel={() => setView({ kind: 'list' })}
             onRegisterDiscardGuard={registerGuard}
@@ -342,6 +364,31 @@ export function PaySurface({
             name={name(view.userId)}
             owed={view.owed}
             onDone={() => done(home(view.userId), tpay('pay.adjust.done'))}
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'taxOpening':
+        return (
+          <TaxOpeningStep
+            chrome={chrome}
+            userId={view.userId}
+            name={name(view.userId)}
+            ask={view.ask}
+            bpjs={view.bpjs}
+            onDone={() => done(home(view.userId), tpay('pay.taxOpening.done'))}
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'cut':
+        return (
+          <KasbonCutStep
+            chrome={chrome}
+            userId={view.userId}
+            name={name(view.userId)}
+            kasbon={view.kasbon}
+            onDone={() => done(home(view.userId), tpay('pay.kasbon.cutDone'))}
             onCancel={cancel}
             onRegisterDiscardGuard={registerGuard}
           />

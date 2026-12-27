@@ -50,13 +50,23 @@ export const BUILT_IN_CATEGORIES: Readonly<Record<CategoryKind, readonly string[
 };
 
 /**
+ * The cost of paying BPJS and PPh 21 over: joins the list when either is turned on (pay
+ * commands.ts), and is on it while either is (`savedCategories`), so a business without them never
+ * sees it. Pembukuan reads it as settling what was
+ * held back of pay.
+ */
+export const STAFF_DUES_CATEGORY = 'bpjs';
+
+/**
  * Built-ins an app from before them does not know: a list it saves over the untouched built-ins
  * comes without them, and loses no name anyone gave.
  */
-const ADDED_LATER: readonly string[] = ['rent', 'bank', 'interest'];
+const ADDED_LATER: readonly string[] = ['rent', 'bank', 'interest', STAFF_DUES_CATEGORY];
 
 export function isBuiltIn(kind: CategoryKind, id: string): boolean {
-  return BUILT_IN_CATEGORIES[kind].includes(id);
+  return (
+    BUILT_IN_CATEGORIES[kind].includes(id) || (kind === 'expense' && id === STAFF_DUES_CATEGORY)
+  );
 }
 
 /** The list as saved, or the built-ins while the owner has saved none. */

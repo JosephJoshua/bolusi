@@ -50,6 +50,8 @@ import {
 } from '../forms.js';
 import { tpay } from '../i18n.js';
 import type { KasbonStatement, PayStatement } from '../queries.js';
+import type { BpjsTerms } from '../bpjs.js';
+import type { TaxOpeningAsk } from '../pph21.js';
 import {
   correctionsOf,
   dayText,
@@ -59,6 +61,7 @@ import {
   kasbonLines,
   kasbonOverNotice,
   commissionBeforeText,
+  salaryLessText,
   monthFigures,
   monthPayable,
   monthPayout,
@@ -82,6 +85,7 @@ import {
   whenText,
   kasbonFact,
 } from '../statement-view.js';
+import { usePaySlip, type PaySlipActions } from '../slip-output.js';
 import type { ThrDue, ThrTerms } from '../thr.js';
 import { REPAIR_DOCUMENT_KIND } from '../../repair/money-document.js';
 import { RecordPressRow } from '../../screen-kit/screens/record-name.js';
@@ -100,6 +104,8 @@ export interface PersonPayProps {
   readonly onRepay: (balance: number) => void;
   readonly onTerms: (statement: PayStatement) => void;
   readonly onAdjust: (statement: PayStatement) => void;
+  readonly onKasbonCut: (kasbon: KasbonStatement) => void;
+  readonly onTaxOpening: (ask: TaxOpeningAsk, bpjs: BpjsTerms | null) => void;
   readonly onThrTerms: (terms: ThrTerms | null) => void;
   readonly onThr: (due: ThrDue, statement: PayStatement) => void;
   readonly onBonus: (statement: PayStatement) => void;
@@ -120,6 +126,8 @@ export function PersonPay({
   onRepay,
   onTerms,
   onAdjust,
+  onKasbonCut,
+  onTaxOpening,
   onThrTerms,
   onThr,
   onBonus,
@@ -146,6 +154,7 @@ export function PersonPay({
   const [moreOpen, setMoreOpen] = useState(false);
   const statement =
     pay.status === 'ready' && pay.data.kind === 'statement' ? pay.data.statement : null;
+  const paySlip = usePaySlip(statement);
   const kasbon = pay.status === 'ready' ? kasbonOf(pay.data) : null;
   const over = kasbonOverNotice(userId, kasbon, can);
   const title = name ?? tpay('pay.place.title');
@@ -163,6 +172,16 @@ export function PersonPay({
           },
         ]
       : []),
+    ...(kasbon !== null && kasbon.balance > 0 && can.manage
+      ? [
+          {
+            key: 'cut',
+            label: tpay('pay.kasbon.cutTitle'),
+            danger: false,
+            onPress: () => onKasbonCut(kasbon),
+          },
+        ]
+      : []),
     ...(statement !== null && can.manage
       ? [
           {
@@ -170,6 +189,17 @@ export function PersonPay({
             label: tpay('pay.person.adjust'),
             danger: false,
             onPress: () => onAdjust(statement),
+          },
+        ]
+      : []),
+    ...(statement !== null && can.manage && statement.taxOpening !== null
+      ? [
+          {
+            key: 'taxOpening',
+            label: tpay('pay.taxOpening.title'),
+            danger: false,
+            onPress: () =>
+              onTaxOpening(statement.taxOpening!, statement.bpjsOn ? statement.bpjsTerms : null),
           },
         ]
       : []),
@@ -318,6 +348,8 @@ export function PersonPay({
             onCancel={withdraw.cancel}
             testID={`${testID}.withdrawConfirm`}
           />
+        ) : paySlip.slip !== null ? (
+          <PaySlipSheet slip={paySlip.slip} />
         ) : moreOpen ? (
           <Sheet
             title={tpay('pay.person.more')}
@@ -381,6 +413,7 @@ export function PersonPay({
             {statement === null ? null : (
               <MonthSummary
                 statement={statement}
+                onSlip={paySlip.open}
                 onTerms={setsTerms ? () => onTerms(statement) : undefined}
                 testID={testID}
               />
@@ -416,7 +449,11 @@ export function PersonPay({
               <TaxYearSection statement={statement} testID={`${testID}.taxYear`} />
             )}
             {statement === null ? null : (
-              <PayoutsSection statement={statement} testID={`${testID}.payouts`} />
+              <PayoutsSection
+                statement={statement}
+                onSlip={paySlip.open}
+                testID={`${testID}.payouts`}
+              />
             )}
           </>
         )}
@@ -432,11 +469,14 @@ export function PersonPay({
 function MonthSummary({
   statement,
   onTerms,
+  onSlip,
   own = false,
   testID,
 }: {
   readonly statement: PayStatement;
   readonly onTerms?: (() => void) | undefined;
+  /** Opens the paid month's "Slip gaji"; absent where this device makes no paper. */
+  readonly onSlip: PaySlipActions['open'];
   /** Read by the person themselves ("Gaji saya"). */
   readonly own?: boolean;
   readonly testID: string;
@@ -444,6 +484,7 @@ function MonthSummary({
   const accountName = usePayAccountNames();
   const month = monthText(statement.month);
   const figures = monthFigures(statement);
+  const less = salaryLessText(statement);
   const paid = monthPayout(statement);
   const before = commissionBeforeText(statement);
   return (
@@ -497,7 +538,8 @@ function MonthSummary({
           )}
           <Rows style={styles.parts}>
             <AmountRow
-              label={tpay('pay.person.salary')}
+              label={tpay(less === null ? 'pay.person.salary' : 'pay.payout.salary')}
+              detail={less ?? undefined}
               value={figures.salary}
               testID={`${testID}.salary`}
             />
@@ -543,6 +585,14 @@ function MonthSummary({
             <Text style={styles.meta} testID={`${testID}.before`}>
               {before}
             </Text>
+          )}
+          {paid === null || onSlip === undefined ? null : (
+            <TextButton
+              label={tpay('pay.slip.open')}
+              edge="start"
+              onPress={() => onSlip(paid)}
+              testID={`${testID}.slip`}
+            />
           )}
         </>
       )}
@@ -959,7 +1009,7 @@ function AdjustmentRows({
             who={[by(row.createdBy)]}
             at={row.createdAt}
             amount={row.amount}
-            voided={null}
+            voided={row.voidReason}
             testID={`${testID}.${row.id}`}
           />
         ))}
@@ -1001,9 +1051,11 @@ function TaxYearSection({
 
 function PayoutsSection({
   statement,
+  onSlip,
   testID,
 }: {
   readonly statement: PayStatement;
+  readonly onSlip: PaySlipActions['open'];
   readonly testID: string;
 }): React.JSX.Element | null {
   const by = useStaffName();
@@ -1032,6 +1084,14 @@ function PayoutsSection({
                 <Text style={styles.partValue}>{formatMoney(part.amount)}</Text>
               </View>
             ))}
+            {onSlip === undefined || row.voidReason !== null ? null : (
+              <TextButton
+                label={tpay('pay.slip.open')}
+                edge="start"
+                onPress={() => onSlip(row)}
+                testID={`${testID}.${row.id}.slip`}
+              />
+            )}
           </HistoryRow>
         ))}
       </Rows>
@@ -1039,7 +1099,47 @@ function PayoutsSection({
   );
 }
 
-/** Shown beside the list on a wide screen before anyone is picked. */
+/** The paid month's slip: sent as a PDF, or printed. */
+function PaySlipSheet({
+  slip,
+}: {
+  readonly slip: NonNullable<PaySlipActions['slip']>;
+}): React.JSX.Element {
+  return (
+    <Sheet
+      title={slip.title}
+      closeLabel={t('core.action.close')}
+      onClose={slip.close}
+      testID="pay.slip"
+    >
+      <View style={styles.slip}>
+        {slip.problem === null && slip.done === null ? null : (
+          <Banner
+            variant={slip.problem === null ? 'info' : 'danger'}
+            message={slip.problem ?? slip.done ?? ''}
+            testID="pay.slip.said"
+          />
+        )}
+        {slip.pdf === null ? null : (
+          <Button
+            label={slip.pdf.label}
+            disabled={slip.busy}
+            onPress={slip.pdf.make}
+            testID="pay.slip.pdf"
+          />
+        )}
+        <Button
+          label={tpay('pay.slip.print')}
+          variant="secondary"
+          disabled={slip.busy}
+          onPress={slip.print}
+          testID="pay.slip.print"
+        />
+      </View>
+    </Sheet>
+  );
+}
+
 /** What "Gaji saya" lets its reader do: read, nothing else. */
 const READ_ONLY: PayAbilities = {
   view: true,
@@ -1068,10 +1168,12 @@ export function OwnPay({
   testID = 'pay.own',
 }: OwnPayProps): React.JSX.Element {
   const { pay, retry } = useOwnPay(now);
+  const paySlip = usePaySlip(pay.status === 'ready' ? pay.data : null);
   return (
     <AppShell
       scrollable
       title={tpay('pay.own.title')}
+      overlay={paySlip.slip === null ? undefined : <PaySlipSheet slip={paySlip.slip} />}
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       onBack={onBack}
@@ -1084,7 +1186,7 @@ export function OwnPay({
         </View>
       ) : pay.status === 'ready' ? (
         <>
-          <MonthSummary statement={pay.data} own testID={testID} />
+          <MonthSummary statement={pay.data} own onSlip={paySlip.open} testID={testID} />
           {pay.data.given.length === 0 ? null : (
             // What was given; a THR still to come is the owner's to decide and tell.
             <ExtrasSection statement={{ ...pay.data, thrDue: null }} testID={`${testID}.extras`} />
@@ -1100,7 +1202,7 @@ export function OwnPay({
             />
           )}
           <TaxYearSection statement={pay.data} testID={`${testID}.taxYear`} />
-          <PayoutsSection statement={pay.data} testID={`${testID}.payouts`} />
+          <PayoutsSection statement={pay.data} onSlip={paySlip.open} testID={`${testID}.payouts`} />
         </>
       ) : (
         <ErrorState
@@ -1116,11 +1218,13 @@ export function OwnPay({
   );
 }
 
+/** Shown beside the list on a wide screen before anyone is picked. */
 export function NoPersonOpen({ testID = 'pay.noPerson' }: { readonly testID?: string }) {
   return <EmptyState title={tpay('pay.board.pickOne')} testID={testID} />;
 }
 
 const styles = StyleSheet.create({
+  slip: { gap: space.sm, paddingBottom: space.lg },
   over: { marginBottom: space.lg },
   setTerms: { marginTop: space.md, alignItems: 'flex-start' },
   unset: {

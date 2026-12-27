@@ -237,6 +237,7 @@ const paid = (salary: number): PaidElsewhere => ({
   bpjs: [],
   thr: [],
   paid: [],
+  openings: [],
   thrDays: [],
 });
 

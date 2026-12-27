@@ -69,3 +69,18 @@ test('sideways on a tablet the prompt and the pad share one midline', async ({ p
   await expect(page.getByTestId('approval-ask-pad')).toBeVisible();
   await shoot(page, 'approval-pin', 'tablet-ask');
 });
+
+test('a main owner who forgot their PIN makes a new one on their own phone', async ({ page }) => {
+  await page.goto('/?screen=pin&state=lockedOutOwnPhone');
+  await shoot(page, 'approval-pin', 'forgotten-locked');
+  await page.getByTestId('pin-replace-forgotten').click();
+  await shoot(page, 'approval-pin', 'forgotten-password');
+  await page.getByTestId('forgotten-pin-password').locator('input').fill('bukan ini');
+  await page.getByTestId('forgotten-pin-next').click();
+  await shoot(page, 'approval-pin', 'forgotten-new');
+  for (const digit of '418273418273') {
+    await page.getByTestId(`forgotten-pin-pad.key.${digit}`).click();
+  }
+  await expect(page.getByText('Kata sandi salah.')).toBeVisible();
+  await shoot(page, 'approval-pin', 'forgotten-wrong');
+});

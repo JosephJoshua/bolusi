@@ -42,6 +42,14 @@ test('a Kasir opens on Mulai; each job opens on itself and comes back', async ({
   await tap(page, 'shell-tabs.start');
 });
 
+test('Mulai says who has not clocked in yet, and opens Absen', async ({ page }) => {
+  await page.goto('/?screen=repair&state=counter');
+  const line = page.getByTestId('pay.clockReminder');
+  await expect(line).toContainText('Belum absen hari ini');
+  await line.getByRole('button', { name: 'Absen', exact: true }).click();
+  await expect(page.getByTestId('pay.clock').first()).toBeVisible();
+});
+
 test('Barang datang lists what is on the way, and counting one in takes it off', async ({
   page,
 }) => {

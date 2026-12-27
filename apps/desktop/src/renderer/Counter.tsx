@@ -47,6 +47,7 @@ import {
   GajiPage,
   AttendancePage,
   ClockAsk,
+  ClockReminder,
   ClockDialog,
   OwnPayDialog,
   PayRuntimeProvider,
@@ -803,7 +804,6 @@ function CounterPages({
   // Approvals waiting for this person, counted on Perlu dicek from every page.
   const requestsWaiting = useRequestsWaiting(repair);
   // Other modules' pages (a stock count sheet, a sale's invoice) print as the slips do: this PC's printer and paper.
-  const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const saleReceipts = useMemo(() => receiptPrinter(repair), [repair]);
   const [openPart, setOpenPart] = useState<{ readonly itemId: string } | undefined>(undefined);
   const [partsList, setPartsList] = useTableView<PartsView>('inventory.parts', partsView, {
@@ -871,7 +871,11 @@ function CounterPages({
   };
   // Tim: Absensi for owners and Manajer, Gaji for whoever reads pay or keeps kasbon, and Karyawan
   // for whoever looks after colleagues. Salary paid out still posts to Kas.
-  const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
+  const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
+  const pay = useMemo(
+    () => payRuntimeOf(repair, nameOf, documentPrinter, !inBrowser),
+    [repair, nameOf, documentPrinter, inBrowser],
+  );
   const showsPay = shows(placesShown, 'team', 'pay');
   const showsStaff = shows(placesShown, 'team', 'staff');
   const showsAudit = shows(placesShown, 'team', 'audit');
@@ -2239,6 +2243,17 @@ function CounterPages({
           tasks={sectionsOf(placesShown, 'start')}
           name={person.name}
           now={Date.now}
+          reminder={
+            !inBrowser && showsClock ? (
+              <PayRuntimeProvider runtime={pay}>
+                <ClockReminder
+                  key={person.userId}
+                  now={Date.now}
+                  onClock={() => setClockOpen(true)}
+                />
+              </PayRuntimeProvider>
+            ) : undefined
+          }
           intakeWaiting={restoredDraft !== null}
           onJob={openStartJob}
           onOpenTicket={openTicket}

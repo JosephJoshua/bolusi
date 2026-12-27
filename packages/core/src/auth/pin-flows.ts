@@ -60,6 +60,7 @@ import {
   hashNewPin,
   type CanonicalRef,
   type PinVerifier,
+  type PinVerifierMaterial,
 } from './verifier.js';
 
 // ── strict input parsers (Zod's behaviour, without importing Zod — 08 §3.3) ──────────────────────
@@ -515,6 +516,31 @@ export async function clearPinLockoutFlow<DB>(
     await writePinAttempt(deps.db, cleared);
     return outcome;
   });
+}
+
+/**
+ * A main owner who forgot their PIN makes a new one on their own phone or browser (owner decision
+ * 2026-12-27). `send` proves them to the server, which alone may accept it; only then does this
+ * device take the PIN, at the place the server gave it, with nothing left waiting from the old one.
+ */
+export async function replaceForgottenPin<DB>(
+  deps: Pick<PinFlowDeps<DB>, 'db' | 'crypto' | 'kdfParams' | 'deviceId'>,
+  input: { readonly userId: string; readonly newPin: string },
+  send: (verifier: PinVerifierMaterial) => Promise<CanonicalRef>,
+): Promise<void> {
+  assertNewPin(input.newPin);
+  const material = await hashNewPin(
+    deps.crypto,
+    utf8ToBytes(input.newPin),
+    deps.kdfParams ?? DEFAULT_KDF_PARAMS,
+    deps.crypto.randomBytes(PIN_KDF_BOUNDS.saltBytes),
+  );
+  const asOf = await send(material);
+  await deletePendingVerifiers(deps.db, input.userId);
+  await writeVerifier(deps.db, input.userId, { ...material, asOf });
+  await withAttemptLock(attemptLockKey(input.userId, deps.deviceId), () =>
+    writePinAttempt(deps.db, resetForNewVerifier(input.userId, deps.deviceId)),
+  );
 }
 
 /**

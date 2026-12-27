@@ -29,7 +29,7 @@ import {
   describeRepairApproval,
   type CashOutPlaces,
 } from './approval-copy.js';
-import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/approval-copy.js';
+import { describePayApproval, isOwnDayApproval, type KasbonAsked } from '../pay/approval-copy.js';
 import { departedOf, kasbonWith, salaryNow } from '../pay/forms.js';
 import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
@@ -3391,7 +3391,7 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
             .join(' · ')
         : ticket !== null
           ? ticketLine(ticket)
-          : ((isClockApproval(request) ? description.title : request.targetName) ??
+          : ((isOwnDayApproval(request) ? description.title : request.targetName) ??
             (request.kind in repairApprovalKinds
               ? t('core.errors.NOT_ON_DEVICE')
               : request.subject === null
@@ -3399,9 +3399,9 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
                 : [description.title, ...description.notes].join(' · '))),
     // The reason is what the owner decides on, so it reads in text colour, not with who and when.
     note: request.reason,
-    // A forgotten clock is its own person's ask, named in what it is about already.
+    // A forgotten clock or leave is its own person's ask, named in what it is about already.
     meta: metaLine(
-      isClockApproval(request) ? null : request.requestedByName,
+      isOwnDayApproval(request) ? null : request.requestedByName,
       request.requestedAt,
       readAt,
     ),

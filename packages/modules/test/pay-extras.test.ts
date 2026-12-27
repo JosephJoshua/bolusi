@@ -411,6 +411,7 @@ describe('what the server holds them to', () => {
         ptkp: [],
         bpjs: [],
         thr: [],
+        openings: [],
         thrDays: [],
         paid: [
           { month: '2026-12', pay: true, wage: 0, gross: 10_000_000, pension: 0, held: -850_000 },

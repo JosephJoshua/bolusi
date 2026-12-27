@@ -11,6 +11,8 @@ export const PAY_MODULE_ID = 'pay' as const;
 
 /** One employee's pay terms at one store: their salary and their commission rate. Id = user id. */
 export const PAY_EMPLOYEE_ENTITY = 'pay_employee' as const;
+/** Someone's kasbon as a whole, by their user id. */
+export const PAY_KASBON_ENTITY = 'pay_kasbon' as const;
 /** A store's commission setting. Id = store id. */
 export const PAY_STORE_ENTITY = 'pay_store' as const;
 /** The business's BPJS setting. Id = tenant id. */
@@ -48,6 +50,8 @@ export const PAY_TABLE = {
   repayments: 'pay_repayments',
   payouts: 'pay_payouts',
   adjustments: 'pay_adjustments',
+  kasbonCuts: 'pay_kasbon_cuts',
+  taxOpenings: 'pay_tax_openings',
   thrTerms: 'pay_thr_terms',
   extras: 'pay_extras',
   attendance: 'pay_attendance',
@@ -72,7 +76,11 @@ export const PAY_OP = {
   taxSet: 'pay.tax_set',
   /** An owner sets someone's PTKP status. */
   taxTermsSet: 'pay.tax_terms_set',
+  /** An owner enters what someone earned, and had held back, earlier in the year. */
+  taxOpeningSet: 'pay.tax_opening_set',
   advanceGranted: 'pay.advance_granted',
+  /** An owner changes what comes off someone's pay each month for the kasbon they owe now. */
+  kasbonCutSet: 'pay.kasbon_cut_set',
   /** Kasbon back into Kas, off a payout (`salary`), or written off by an owner. */
   advanceSettled: 'pay.advance_settled',
   /** A repayment cancelled: with its payout, or one recorded by mistake. */
@@ -83,6 +91,8 @@ export const PAY_OP = {
   salaryPaid: 'pay.salary_paid',
   payoutVoided: 'pay.payout_voided',
   commissionAdjusted: 'pay.commission_adjusted',
+  /** A commission correction made by mistake, taken away before a payout counted it. */
+  adjustmentVoided: 'pay.adjustment_voided',
   /** An owner sets whose holiday someone's THR goes with, and their first day of work. */
   thrTermsSet: 'pay.thr_terms_set',
   /** THR paid, or a bonus: paid now, or waiting for the next month's pay. */
@@ -126,6 +136,8 @@ export const PAY_APPROVAL_KIND = {
   advance: 'pay.advance',
   /** Someone's own forgotten clock in or out, asked of whoever keeps Absensi. */
   clockCorrection: 'pay.clockCorrection',
+  /** Someone's own cuti, izin, sakit or libur, asked of whoever keeps Absensi. */
+  leave: 'pay.leave',
 } as const;
 
 export const PAY_PERMISSION = {
@@ -151,8 +163,21 @@ export const PAY_PERMISSION = {
 export const SALARY_REPAYMENT = 'salary' as const;
 export const WRITTEN_OFF = 'written_off' as const;
 
-/** The highest commission rate, in percent. */
+/** The highest commission rate, in percent. A rate has one decimal at most ("7,5"). */
 export const MAX_COMMISSION_PERCENT = 100;
+/** A rate as an op carries it, which holds no fractions: a whole number, or "7.5". */
+export type WrittenPercent = number | string;
+export function percentWritten(percent: number | null): WrittenPercent | null {
+  return percent === null || Number.isInteger(percent) ? percent : String(percent);
+}
+/** A rate as the records hold it, in whole tenths of a percent: projections hold no fractions. */
+export function tenthsOf(percent: WrittenPercent | null): number | null {
+  return percent === null ? null : Math.round(Number(percent) * 10);
+}
+/** The rate a record holds, in percent. */
+export function percentStored(tenths: number | null): number | null {
+  return tenths === null ? null : Number(tenths) / 10;
+}
 /** The largest rupiah amount one pay record may carry. */
 export const MAX_PAY_AMOUNT = 10_000_000_000;
 export const MAX_PAY_NOTE = 500;

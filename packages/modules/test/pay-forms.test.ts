@@ -77,16 +77,18 @@ async function statementOf(h: RepairHarness, month?: string): Promise<PayStateme
 }
 
 describe('a percent typed', () => {
-  test('keeps its comma and is refused, never read as ten times as much', () => {
+  test('keeps its comma, never read as ten times as much, with one digit after it', () => {
     expect(percentTyped('7,5')).toBe('7,5');
     expect(percentTyped('7,5 %')).toBe('7,5');
-    expect(percentOf('7,5')).toBeNull();
-    expect(percentOf('7.5')).toBeNull();
-    expect(percentMissing('7,5')).toBe('pay.terms.percentWhole');
-    expect(percentMissing('7,')).toBe('pay.terms.percentWhole');
+    expect(percentOf('7,5')).toBe(7.5);
+    expect(percentOf('7.5')).toBe(7.5);
+    for (const text of ['7,', '7,25', '7,5,1']) {
+      expect(percentOf(text), text).toBeNull();
+      expect(percentMissing(text), text).toBe('pay.terms.percentDecimals');
+    }
   });
 
-  test('is a whole one from 1 to 100, as the record takes', () => {
+  test('is up to 100, as the record takes', () => {
     expect(percentOf('10')).toBe(10);
     expect(percentMissing('100')).toBeNull();
     for (const text of ['', '0', '101']) {
@@ -227,7 +229,7 @@ describe('a cancel', () => {
 
     const writeOff = items.find((item) => item.undo.kind === 'writeOff')!.undo;
     expect(plain(undoCopy(writeOff).title)).toContain('Rp 400.000');
-    expect(undoCopy(writeOff).message).toContain('tidak bisa dibatalkan');
+    expect(undoCopy(writeOff).message).toContain('tidak ditagih lagi');
   });
 
   test('of a month’s pay names the month', () => {

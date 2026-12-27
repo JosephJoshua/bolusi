@@ -83,6 +83,7 @@ export {
   lateText,
   leaveKindText,
   lateTallies,
+  workTallies,
   elsewhereText,
   type AttendanceDay,
   type ElsewhereDay,

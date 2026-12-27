@@ -76,6 +76,12 @@ const MATRIX: readonly Row[] = [
   { screen: 'pin', state: 'notChecked', testId: 'pin-pad.message' },
   { screen: 'pin', state: 'delayed', testId: 'pin-pad.message' },
   { screen: 'pin', state: 'lockedOut', testId: 'pin-locked-out' },
+  {
+    screen: 'pin',
+    state: 'lockedOutOwnPhone',
+    testId: 'pin-replace-forgotten',
+    text: 'Buat PIN baru',
+  },
   { screen: 'pin', state: 'needsFirstPin', testId: 'pin-needs-first', text: 'Belum ada PIN' },
 
   // First PIN for a colleague with none, and the owner's staff PIN list (with a locked colleague).

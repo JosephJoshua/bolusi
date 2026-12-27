@@ -24,6 +24,7 @@ import { sql } from 'kysely';
 
 import { categoryLabels, dayStart } from '../ai/catalog.js';
 import { equipmentOf, stockJournalOf } from '../ai/profit.js';
+import { ledgerLines, STAFF_DUES } from './ledger.js';
 import { notasWithoutOrder, paidToGudangs } from './accountant.js';
 import { profitStores, seesEachPay, seesPay } from './profit.js';
 import { DAY_MS, type ReportScope } from './tables.js';
@@ -112,6 +113,7 @@ const ORDER: readonly ReportTerm[] = [
   'acct.supplierNet',
   'acct.gudangNet',
   'acct.loans',
+  'acct.staffDues',
   'acct.customerDeposits',
   'acct.capital',
   'acct.draw',
@@ -131,6 +133,7 @@ const isProfit = (account: string): boolean => account.startsWith('line.');
 /** The journal's account of a ledger line: a drawer's or bank's own, else a term. */
 function accountOf(account: string, documentKind: string | null): string {
   if (account === CASH_ACCOUNT) return 'acct.cash';
+  if (account === STAFF_DUES) return 'acct.staffDues';
   if (account.startsWith('account:')) return account;
   if (account === SYSTEM_ACCOUNT.receivable && documentKind === DEPOSIT_DOCUMENT_KIND) {
     return 'acct.customerDeposits';
@@ -138,24 +141,6 @@ function accountOf(account: string, documentKind: string | null): string {
   const line = PROFIT_ACCOUNTS.get(account);
   if (line !== undefined) return `line.${line}`;
   return (ACCOUNT_OF as Readonly<Record<string, ReportTerm>>)[account] ?? 'acct.unexplained';
-}
-
-/** Kas's lines and the owners', with the document each is on. */
-function documentLines(db: TenantDb) {
-  const columns = [
-    'storeId',
-    'entryId',
-    'account',
-    'at',
-    'debit',
-    'credit',
-    'documentKind',
-  ] as const;
-  return db
-    .selectFrom('moneyLines')
-    .select(columns)
-    .unionAll(db.selectFrom('moneyOwnerLines').select(columns))
-    .as('l');
 }
 
 /** The entries by key, each account's amounts on it added up. */
@@ -302,7 +287,7 @@ export async function journalOf(db: TenantDb, scope: ReportScope): Promise<Repor
   const book = new Book();
 
   const opening = await db
-    .selectFrom(documentLines(db))
+    .selectFrom(ledgerLines())
     .select(['account', 'documentKind', sql<string>`SUM(debit - credit)`.as('balance')])
     .where('storeId', 'in', ids)
     .where('at', '<', String(fromMs))
@@ -319,10 +304,11 @@ export async function journalOf(db: TenantDb, scope: ReportScope): Promise<Repor
   const costNames = await categoryLabels(db, 'expense');
   const incomeNames = await categoryLabels(db, 'income');
   const lines = await db
-    .selectFrom(documentLines(db))
+    .selectFrom(ledgerLines())
     .leftJoin('moneyEntries as e', 'e.id', 'l.entryId')
     .leftJoin('moneyOwnerEntries as o', 'o.id', 'l.entryId')
     .select([
+      'l.id',
       'l.storeId',
       'l.entryId',
       'l.account',
@@ -352,7 +338,8 @@ export async function journalOf(db: TenantDb, scope: ReportScope): Promise<Repor
     .execute();
   for (const row of lines) {
     const at = Number(row.at);
-    const kind = row.kind ?? '';
+    // A payout wholly held back took nothing from Kas, so Kas has no record of it.
+    const kind = row.kind ?? (row.id.includes(':held') ? 'salary_paid' : '');
     const monthly = payTogether && PAY_KINDS.has(kind);
     const summed = monthly || (daily && DAILY_KINDS.has(kind));
     const day = storeDayOf(at);

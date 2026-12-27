@@ -527,6 +527,12 @@ function PinGate({
       row={session?.pinRows[user.id] ?? null}
       onSubmit={submit}
       onSwitchUser={onBack}
+      onReplaceForgotten={
+        session?.personal === true
+          ? (password, newPin) =>
+              client.call<void>('session.replaceForgottenPin', user.id, password, newPin)
+          : undefined
+      }
     />
   );
 }

@@ -309,9 +309,17 @@ export function demoApprovals(options: {
     },
   };
 
+  /** As the queries show it (queries.ts `readable`): their own, or of a kind open to them. */
+  const readable = (request: DemoRequest): boolean => {
+    const { read } = kindOf(request.kind);
+    return read === undefined || request.requestedBy === actor().userId || actor().can(read);
+  };
   /** Newest first; asked at one moment, the last one asked. */
   const listed = (input: Input): readonly ApprovalRow[] => {
-    const rows = [...requests].sort((a, b) => b.requestedAt - a.requestedAt).map(rowOf);
+    const rows = requests
+      .filter(readable)
+      .sort((a, b) => b.requestedAt - a.requestedAt)
+      .map(rowOf);
     if (input['mine'] === true) return rows.filter((row) => row.mine);
     const targetId = input['targetId'];
     return typeof targetId === 'string'
@@ -320,7 +328,11 @@ export function demoApprovals(options: {
   };
   const queries: Readonly<Record<string, (input: Input) => readonly unknown[]>> = {
     approvalRequests: listed,
-    approvalRequest: (input) => [rowOf(find(input))],
+    approvalRequest: (input) => {
+      const request = find(input);
+      if (!readable(request)) throw new DomainError('ENTITY_NOT_FOUND');
+      return [rowOf(request)];
+    },
     approvalBasis: (given) => {
       const kind = kindOf(String(given['kind']));
       const input = inputOf(kind, given['input']);

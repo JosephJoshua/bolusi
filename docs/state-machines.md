@@ -34,8 +34,8 @@ and state both ways.
 
 Cancelling pay records is one table too, `pay/machine.ts` (`payCancelRefusal`):
 a kasbon only while all of it is still owed, an installment only with its
-payout, never a write-off, payouts newest first, and nothing whose drawer was
-counted and settled after it. A THR or bonus a month's pay took with it goes only after
+payout, a commission correction only until a payout counted it, payouts newest
+first, and nothing whose drawer was counted and settled after it. A THR or bonus a month's pay took with it goes only after
 that pay is cancelled. A payment in Kas stays once its money went back
 or its Titipan was spent (`paymentVoidLock`); the rows carry the lock as
 `voidLock`, so Kas hides Batalkan where the server would refuse.
@@ -183,7 +183,7 @@ stateDiagram-v2
 
 Kinds: repair discount, cancel, cancel fee, charged cancel fee, Bayar nanti, DP
 fix; money void, refund, cash out, reduce charge; pay kasbon; a forgotten clock
-(only for oneself; approving adds it to Absensi). One waiting request
+or leave (only for oneself; approving adds it to Absensi). One waiting request
 per decision and record. `closed` is not stored: a waiting request whose record
 moved on reads as closed and the server refuses answering it. So does one whose
 decision can never be made any more (a handover undo after its day, or once a claim

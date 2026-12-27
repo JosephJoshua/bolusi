@@ -15,7 +15,15 @@ import type { PayStatement } from '../src/pay/queries.js';
 import { NO_EXTRAS } from '../src/pay/thr.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
-const NOTHING: PaidElsewhere = { salary: 0, ptkp: [], bpjs: [], thr: [], paid: [], thrDays: [] };
+const NOTHING: PaidElsewhere = {
+  salary: 0,
+  ptkp: [],
+  bpjs: [],
+  thr: [],
+  paid: [],
+  openings: [],
+  thrDays: [],
+};
 
 describe('BPJS of a month two stores pay', () => {
   const setting = { on: true, rates: BPJS_DEFAULT_RATES } as const;

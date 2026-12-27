@@ -42,8 +42,9 @@ import { storeSpots } from './attendance-check.js';
 import { clocksAround } from './clock-records.js';
 import { PAY_PERMISSION } from './constants.js';
 import type { PayDatabase } from './schema.js';
-import { zWorkWeek, type ScheduleSet } from './schedule.js';
+import type { ScheduleSet } from './schedule.js';
 import { clocksNow, clocksWithin, openDays, shiftRange, type ShiftClock } from './shifts.js';
+import { schedulesOf } from './work-days-records.js';
 
 type Qctx = QueryContext<PayDatabase>;
 
@@ -180,22 +181,6 @@ async function startsOf(qctx: Qctx): Promise<StartTimeSet[]> {
     from: Number(row.setAt),
     startMinutes: row.startMinutes === null ? null : Number(row.startMinutes),
     graceMinutes: Number(row.graceMinutes),
-  }));
-}
-
-async function schedulesOf(qctx: Qctx): Promise<ScheduleSet[]> {
-  const rows = await qctx.db
-    .selectFrom('paySchedules')
-    .select(['userId', 'weekJson', 'setAt'])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId ?? '')
-    .orderBy('setAt')
-    .orderBy('id')
-    .execute();
-  return rows.map((row) => ({
-    userId: row.userId,
-    from: Number(row.setAt),
-    week: zWorkWeek.parse(JSON.parse(row.weekJson)),
   }));
 }
 

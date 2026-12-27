@@ -57,7 +57,7 @@ export async function seedAppRecords(
         id: id(),
         userId,
         salary: String(PAY.salaries[i]!),
-        commissionPercent: null,
+        commissionTenths: null,
         setAt: long,
         setBy: owner,
       })),

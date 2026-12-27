@@ -22,7 +22,7 @@ import { outsideCosts } from '../repair/outside-jobs.js';
 import type { RepairDatabase } from '../repair/schema.js';
 import { SALE_SINK_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import type { SalesDatabase } from '../sales/schema.js';
-import { PAY_OP } from './constants.js';
+import { PAY_OP, percentStored, tenthsOf } from './constants.js';
 import type { PayDatabase } from './schema.js';
 
 /** Any reader over the tables commission reads: a rule's projection or a query's. */
@@ -117,7 +117,7 @@ export function commissionOf(earning: Earning, cost: number | null): number | nu
 
 /** Commission on a profit at a percentage: whole rupiah, rounded down; nothing on a loss. */
 export function commissionOn(profit: number, percent: number): number {
-  return profit <= 0 ? 0 : Math.floor((profit * percent) / 100);
+  return profit <= 0 ? 0 : Math.floor((profit * tenthsOf(percent)!) / 1000);
 }
 
 /**
@@ -132,7 +132,7 @@ export async function earnedServisan(
   const storeRates: Rate[] = (
     await db
       .selectFrom('payStoreRates')
-      .select(['setAt', 'commissionPercent', 'id'])
+      .select(['setAt', 'commissionTenths', 'id'])
       .where('tenantId', '=', scope.tenantId)
       .where('storeId', '=', scope.storeId)
       .orderBy('setAt')
@@ -140,7 +140,7 @@ export async function earnedServisan(
       .execute()
   ).map((row) => ({
     at: Number(row.setAt),
-    percent: row.commissionPercent === null ? null : Number(row.commissionPercent),
+    percent: percentStored(row.commissionTenths),
   }));
   if (!storeRates.some((rate) => rate.percent !== null)) return [];
 
@@ -160,7 +160,7 @@ export async function earnedServisan(
 
   let termsQuery = db
     .selectFrom('payTerms')
-    .select(['userId', 'setAt', 'commissionPercent', 'id'])
+    .select(['userId', 'setAt', 'commissionTenths', 'id'])
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .orderBy('setAt')
@@ -173,7 +173,7 @@ export async function earnedServisan(
     const list = ownRates.get(row.userId) ?? [];
     list.push({
       at: Number(row.setAt),
-      percent: row.commissionPercent === null ? null : Number(row.commissionPercent),
+      percent: percentStored(row.commissionTenths),
     });
     ownRates.set(row.userId, list);
   }
@@ -248,7 +248,7 @@ export async function earnedSales(
   const rates: Rate[] = (
     await db
       .selectFrom('payStoreSalesRates')
-      .select(['setAt', 'commissionPercent', 'id'])
+      .select(['setAt', 'commissionTenths', 'id'])
       .where('tenantId', '=', scope.tenantId)
       .where('storeId', '=', scope.storeId)
       .orderBy('setAt')
@@ -256,7 +256,7 @@ export async function earnedSales(
       .execute()
   ).map((row) => ({
     at: Number(row.setAt),
-    percent: row.commissionPercent === null ? null : Number(row.commissionPercent),
+    percent: percentStored(row.commissionTenths),
   }));
   if (!rates.some((rate) => rate.percent !== null)) return [];
 
@@ -360,6 +360,7 @@ export async function commissionBalance(
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .where('userId', '=', userId)
+    .where('voidedAt', 'is', null)
     .where('createdAt', '<=', until)
     .execute();
   const paid = await db

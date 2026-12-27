@@ -14,6 +14,7 @@ import { sendDueSummaries } from '../../../src/ai/summary-push.js';
 import {
   InMemorySyncCoalescer,
   NO_LIVE_CONNECTIONS,
+  sendAccountNews,
   sendConflictSurfaced,
   sendDeviceAlert,
   sendDeviceRequested,
@@ -439,6 +440,44 @@ test('a browser waiting for approval tells who may approve it there, not the ask
     .execute();
   await sendDeviceRequested(deps(), { tenantId: owner.tenantId, requestId });
   expect(sentTokens()).toEqual([]);
+});
+
+test('news about an account reaches its own other devices; a forgotten PIN replaced, the other owners too', async () => {
+  const anna = await h.seedDevice('acc-anna');
+  const at = { tenantId: anna.tenantId, storeId: anna.storeId };
+  const annaPc = await h.seedDeviceInTenant('acc-anna-pc', at);
+  const owner = await h.seedDeviceInTenant('acc-owner', at);
+  const staff = await h.seedDeviceInTenant('acc-staff', at);
+  const tokens = {
+    anna: expoToken('acc-anna-tok'),
+    annaPc: expoToken('acc-anna-pc-tok'),
+    owner: expoToken('acc-owner-tok'),
+    staff: expoToken('acc-staff-tok'),
+  };
+  for (const [ctx, userId, token] of [
+    [anna, anna.userId, tokens.anna],
+    [annaPc, anna.userId, tokens.annaPc],
+    [owner, owner.userId, tokens.owner],
+    [staff, staff.userId, tokens.staff],
+  ] as const) {
+    await h.seedPushToken({
+      tenantId: ctx.tenantId,
+      deviceId: ctx.deviceId,
+      userId,
+      token,
+      personal: true,
+    });
+  }
+  await h.grantPermissions({ ...at, userId: owner.userId }, ['auth.user_edit']);
+
+  const news = { tenantId: anna.tenantId, userId: anna.userId, deviceId: anna.deviceId };
+  await sendAccountNews(deps(), { ...news, kind: 'pinChanged' });
+  expect(sentTokens()).toEqual([tokens.annaPc]);
+  expect(validateComposedPush(port.allSent[0]!.push).success).toBe(true);
+
+  port = new FakePushPort();
+  await sendAccountNews(deps(), { ...news, kind: 'pinRecovered' });
+  expect(sentTokens()).toEqual([tokens.annaPc, tokens.owner].sort());
 });
 
 test('a revoked device / a device with no token receives nothing', async () => {

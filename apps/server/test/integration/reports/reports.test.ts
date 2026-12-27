@@ -18,6 +18,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { findOwing, findRepairs } from '../../../src/ai/records.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
+import { payInCosts } from '../../../src/reports/profit.js';
 import {
   asPerson,
   makeIdentityHarness,
@@ -349,6 +350,127 @@ test('rent paid for months ahead is a cost of each month, and until then the sto
   });
   expect(JSON.stringify(opened)).toContain('Sewa ruko');
   expect(JSON.stringify(opened)).toContain('-100000');
+});
+
+test('BPJS and PPh 21 held back of pay are a cost when paid and a debt until paid over', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, line, report } = await setup();
+  const staff = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Budi',
+    storeIds: [storeA],
+    roleKeys: ['technician'],
+  });
+  const by = { tenantId: p.tenantId, storeId: storeA, createdBy: p.ownerUserId };
+  const entry = async (id: string, at: number, amount: number, more: object) => {
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        ...by,
+        id,
+        amount: String(amount),
+        createdAt: String(at),
+        kind: 'cash_moved',
+        ...more,
+      })
+      .execute();
+  };
+  const payout = async (at: number, paid: number, voidedAt: number | null, held: object) => {
+    const id = uuidv7(at);
+    await h.idb.db
+      .insertInto('payPayouts')
+      .values({
+        ...by,
+        id,
+        userId: staff,
+        month: '2026-11',
+        salary: '3000000',
+        commission: '0',
+        deduction: '0',
+        paid: String(paid),
+        account: 'cash',
+        createdAt: String(at),
+        voidedAt: voidedAt === null ? null : String(voidedAt),
+        voidedBy: voidedAt === null ? null : p.ownerUserId,
+        ...held,
+      })
+      .execute();
+    await entry(id, at, paid, { kind: 'salary_paid', account: 'cash' });
+    await line(storeA, 'salaries', at, paid, 0, null, id);
+    await line(storeA, 'cash', at, 0, paid, null, id);
+    if (voidedAt !== null) {
+      await line(storeA, 'salaries', at, 0, paid, null, id);
+      await line(storeA, 'cash', at, paid, 0, null, id);
+    }
+  };
+  await payout(NOV15, 2_800_000, null, { bpjs: '120000', bpjsStore: '300000', pph21: '80000' });
+  // Cancelled: owes nothing.
+  await payout(NOV15 + DAY, 2_800_000, NOV15 + 2 * DAY, { bpjs: '120000', pph21: '80000' });
+  // Nothing held back: only what was paid.
+  await payout(NOV15 + 3 * DAY, 1_500_000, null, {});
+  const DEC2 = NOV15 + 17 * DAY;
+  const paidOver = uuidv7(DEC2);
+  await entry(paidOver, DEC2, 420_000, {
+    subKind: 'expense',
+    reason: 'Setor BPJS',
+    drawer: 'cash',
+    category: 'bpjs',
+  });
+  await line(storeA, 'expense', DEC2, 420_000, 0, null, paidOver);
+  await line(storeA, 'cash', DEC2, 0, 420_000, null, paidOver);
+
+  const read = async (id: string, from: string, to: string, open?: object) => {
+    const res = await report(p.ownerUserId, {
+      report: id,
+      from,
+      to,
+      storeId: storeA,
+      ...(open === undefined ? {} : { open }),
+    });
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+  const value = (tables: ReportRes['tables'], term: string) =>
+    tables.flatMap((table) => table.rows).find((row) => row.term === term)?.values[0] ?? 0;
+  for (const [from, to, pay, owed, costs, wages] of [
+    ['2026-11-01', '2026-11-30', -4_800_000, 500_000, 0, -4_300_000],
+    ['2026-12-01', '2026-12-31', 0, 80_000, -420_000, 0],
+  ] as const) {
+    const profit = (await read('profit', from, to)).tables;
+    expect(value(profit, 'line.salaries'), to).toBe(pay);
+    expect(value(profit, 'line.costs'), to).toBe(0);
+    expect(value((await read('balance', from, to)).tables, 'debt.staffDues'), to).toBe(owed);
+    const flows = (await read('cashflow', from, to)).tables;
+    expect(value(flows, 'flow.costs'), to).toBe(costs);
+    expect(value(flows, 'flow.salaries'), to).toBe(wages);
+    // `report` checks its jurnal against it.
+    const trial = (await read('accountant', from, to)).tables;
+    expect(value(trial, 'acct.unexplained'), to).toBe(0);
+  }
+  // The records behind the figure come to it, each with what it held back.
+  const opened = await read('profit', '2026-11-01', '2026-11-30', {
+    table: 'profit',
+    column: 'amount',
+    row: 'salaries',
+  });
+  expect(opened.tables[0]!.rows.map((row) => row.values.at(-1))).toStrictEqual([
+    -1_500_000, -3_300_000,
+  ]);
+
+  // Paid over more than was held back: theirs to set off, never a debt below nothing.
+  const DEC3 = DEC2 + DAY;
+  const extra = uuidv7(DEC3);
+  await entry(extra, DEC3, 100_000, { subKind: 'expense', drawer: 'cash', category: 'bpjs' });
+  await line(storeA, 'expense', DEC3, 100_000, 0, null, extra);
+  await line(storeA, 'cash', DEC3, 0, 100_000, null, extra);
+  const { tables } = await read('balance', '2026-12-01', '2026-12-31');
+  expect(value(tables, 'debt.staffDues')).toBe(0);
+  expect(value(tables, 'asset.staffDues')).toBe(20_000);
+  // Whoever does not see pay reads the same Harta, without what it is for.
+  const unnamed = payInCosts(tables);
+  expect(value(unnamed, 'asset.other')).toBe(20_000);
+  expect(JSON.stringify(unnamed)).not.toContain('staffDues');
+  expect(unnamed.map((table) => table.total)).toEqual(tables.map((table) => table.total));
 });
 
 test('Perbandingan toko sets each store beside the period before; a Manajer sees no profit', async () => {

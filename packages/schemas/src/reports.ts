@@ -256,6 +256,10 @@ export const REPORT_TERMS = [
   'asset.advances',
   /** Store costs paid for months still to come (rent a year ahead). */
   'asset.prepaid',
+  /** More paid over for BPJS and PPh 21 than was held back of pay. */
+  'asset.staffDues',
+  /** The same for someone who does not see pay. */
+  'asset.other',
   'asset.stock',
   /** Damaged parts set aside as Rusak: still worth their cost until written off or returned. */
   'asset.rusak',
@@ -272,6 +276,10 @@ export const REPORT_TERMS = [
   'debt.suppliers',
   /** Parts counted in from an order whose bill is not recorded yet. */
   'debt.unbilled',
+  /** BPJS and PPh 21 held back of pay, with the store's own share, not paid over yet. */
+  'debt.staffDues',
+  /** The same for someone who does not see pay. */
+  'debt.other',
   'debt.loans',
   'debt.deposits',
   /** Money customers left with the stores to buy from later (Titipan). */
@@ -322,6 +330,9 @@ export const REPORT_TERMS = [
   'acct.gudangOwed',
   'acct.suppliers',
   'acct.unbilled',
+  'acct.staffDues',
+  /** The same for someone who does not see pay. */
+  'acct.other',
   'acct.loans',
   'acct.deposits',
   'acct.customerDeposits',

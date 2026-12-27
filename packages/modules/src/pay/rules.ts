@@ -72,6 +72,7 @@ import { commissionShown, type CommissionRange } from './commission-limit.js';
 import {
   MONTH_PATTERN,
   PAY_APPROVAL_KIND,
+  PAY_ADJUSTMENT_ENTITY,
   PAY_ADVANCE_ENTITY,
   PAY_LEAVE_ENTITY,
   PAY_CLOCK_CORRECTION_ENTITY,
@@ -87,11 +88,19 @@ import { bpjsMonthAt, monthSalaries } from './bpjs-records.js';
 import type { PersonScope } from './elsewhere.js';
 import { settledExtras, standingThr, thrSalaryAt, thrTermsAt } from './extras-records.js';
 import { handedOverTax, heldTax, settlesYear, type TaxMethod } from './pph21.js';
-import { handedTaxAt, taxMonthAt, yearRecords, type Gone } from './pph21-records.js';
+import {
+  handedTaxAt,
+  settledElsewhere,
+  taxMonthAt,
+  yearRecords,
+  yearSettled,
+  type Gone,
+} from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
 import {
   addMonths,
   awayAllMonth,
+  leftBy,
   departedBy,
   LEAVER_PAYABLE_MONTHS,
   PAYABLE_MONTHS_BACK,
@@ -122,7 +131,10 @@ export const PAY_REFUSALS = defineRefusals(
     'payoutNotFound',
     'alreadyVoided',
     'drawerSettled',
-    'writeOffStands',
+    'adjustmentPaid',
+    'adjustmentNotFound',
+    'noKasbon',
+    'taxOpeningYear',
     'newerPayout',
     'monthPaid',
     'bonusNotOpen',
@@ -475,6 +487,40 @@ export const bpjsTermsSetRule: Rule = async (op, ctx) => {
 export const taxSetRule: Rule = bpjsSetRule;
 
 export const taxTermsSetRule: Rule = bpjsTermsSetRule;
+
+/**
+ * What someone earned earlier in a year: for a year that is still open, this one or, until its
+ * December is paid, the one before.
+ */
+export const taxOpeningSetRule: Rule = async (op, ctx) => {
+  requireOther(op, op.entityId);
+  await requireStaff(ctx, op.entityId);
+  const { year } = payloadOf<{ year: string }>(op);
+  const now = Number(storeMonth(op.timestamp).slice(0, 4));
+  const scope = personScopeOf(op, ctx);
+  const open =
+    (Number(year) === now || Number(year) === now - 1) &&
+    !(await yearSettled(ctx.db, scope, op.entityId, year)) &&
+    !(await settledElsewhere(scope, op.entityId, year));
+  if (!open) {
+    throw refuse('taxOpeningYear', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'year', issue: 'settled, or not this year' },
+    });
+  }
+};
+
+/** A new monthly cut is for a kasbon someone owes, and never set by them. */
+export const kasbonCutSetRule: Rule = async (op, ctx) => {
+  requireOther(op, op.entityId);
+  const { balance } = await advanceBalance(ctx.db, scopeOf(op), op.entityId);
+  if (balance <= 0) {
+    throw refuse('noKasbon', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'userId', issue: 'owes no kasbon' },
+    });
+  }
+};
 
 /** What a person was handed out as kasbon that the op's device had not heard of. */
 async function unheardAdvances(
@@ -866,15 +912,20 @@ export const paidRule: Rule = async (op, ctx) => {
   const current = await currentSalary(db, op, payload.userId);
   const set = await monthSalaries(db, scopeOf(op), payload.userId, payload.month);
   // Someone who left is paid what still falls to them for a month they earned no salary in.
-  const unsalaried =
+  const gone =
     payload.salary === 0 &&
-    !(await ctx.holdsPermission(payload.userId, PAY_PERMISSION.own, { uses: false })) &&
-    (set.length === 0 ||
-      ctx.whereabouts === undefined ||
-      awayAllMonth((await ctx.whereabouts(payload.userId)).away, payload.month));
+    !(await ctx.holdsPermission(payload.userId, PAY_PERMISSION.own, { uses: false }));
+  const away = gone ? (await ctx.whereabouts?.(payload.userId))?.away : undefined;
+  // A device's own check knows no leaving date: the server judges what its form worked out.
+  const undated = gone && ctx.whereabouts === undefined;
+  const noneEarned = gone && (set.length === 0 || undated || awayAllMonth(away, payload.month));
+  // Paid no day of the month they left in, they get no BPJS either; the note says why.
+  const unsalaried = undated
+    ? payload.bpjs === 0 && payload.bpjsStore === 0
+    : noneEarned || (gone && leftBy(away, payload.month));
   // The month's own salary, or today's when it was changed since: anything between is a cut with a note.
   const most = Math.max(current, ...set);
-  const least = unsalaried ? 0 : Math.min(current, ...set);
+  const least = noneEarned ? 0 : Math.min(current, ...set);
   if (payload.salary > most) {
     await refuseUnlessUnheard(
       ctx,
@@ -1246,6 +1297,38 @@ export const commissionAdjustedRule: Rule = async (op, ctx) => {
       details: { field: 'amount', issue: 'not zero' },
     });
   }
+};
+
+/** A correction of this store that no payout since has counted. */
+export const adjustmentVoidedRule: Rule = async (op, { db }) => {
+  const adjustment = await db
+    .selectFrom('payAdjustments')
+    .select(['userId', 'createdAt', 'voidedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (adjustment === undefined) {
+    throw refuse('adjustmentNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PAY_ADJUSTMENT_ENTITY, entityId: op.entityId },
+    });
+  }
+  requireOther(op, adjustment.userId);
+  const payout = await db
+    .selectFrom('payPayouts')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('userId', '=', adjustment.userId)
+    .where('voidedAt', 'is', null)
+    .where('createdAt', '>=', Number(adjustment.createdAt))
+    .limit(1)
+    .executeTakeFirst();
+  requireCancel(op, PAY_ADJUSTMENT_ENTITY, 'adjustment', {
+    voidedAt: adjustment.voidedAt === null ? null : Number(adjustment.voidedAt),
+    paid: payout !== undefined,
+  });
 };
 
 // ── leave ──────────────────────────────────────────────────────────────────────────────────────

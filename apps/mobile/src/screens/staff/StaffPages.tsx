@@ -56,6 +56,7 @@ import {
   placeChoice,
   placeNote,
   placesLeft,
+  ownNameProblem,
   PROBLEM_KEY,
   readOnlyText,
   staffChange,
@@ -542,6 +543,73 @@ export function ReadOnlyPage({
           </View>
         )}
         <Text style={styles.status}>{readOnlyText(target)}</Text>
+      </View>
+    </StaffShell>
+  );
+}
+
+export function OwnNamePage({
+  directory,
+  own,
+  onBack,
+  onSave,
+}: {
+  readonly directory: StaffDirectory;
+  readonly own: StaffMember;
+  readonly onBack: () => void;
+  readonly onSave: (name: string) => Promise<void>;
+}): React.JSX.Element {
+  const [name, setName] = useState(own.name);
+  const [attempted, setAttempted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
+  const problem = attempted ? ownNameProblem(name, own, directory) : null;
+  const save = (): void => {
+    setAttempted(true);
+    if (busy || ownNameProblem(name, own, directory) !== null) return;
+    if (name.trim() === own.name) {
+      onBack();
+      return;
+    }
+    setBusy(true);
+    setFailure(null);
+    onSave(name.trim()).catch((error: unknown) => {
+      setBusy(false);
+      setFailure(staffAdminFailure(error));
+    });
+  };
+  return (
+    <StaffShell
+      title={t('auth.staff.ownTitle')}
+      scrollable
+      onBack={() => (busy ? undefined : onBack())}
+      banner={
+        failure === null ? undefined : (
+          <Banner
+            variant={failure === 'offline' ? 'warning' : 'danger'}
+            message={t(FAILURE_KEY[failure])}
+            testID="staff-own-failure"
+          />
+        )
+      }
+      bottomAction={
+        <Button label={t('auth.staff.save')} onPress={save} busy={busy} testID="staff-own-save" />
+      }
+    >
+      <View style={styles.form}>
+        <TextInput
+          label={t('auth.staff.name')}
+          value={name}
+          onChangeText={(next) => {
+            setFailure(null);
+            setName(next);
+          }}
+          autoCapitalize="words"
+          autoCorrect={false}
+          errorMessage={problem === null ? undefined : t(PROBLEM_KEY[problem])}
+          disabled={busy}
+          testID="staff-own-name"
+        />
       </View>
     </StaffShell>
   );

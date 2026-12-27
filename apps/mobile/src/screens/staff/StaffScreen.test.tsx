@@ -133,10 +133,9 @@ describe('the list', () => {
     expect(texts).not.toContain(t('auth.staff.loadFailed'));
   });
 
-  test('a store owner cannot open themselves or another owner', async () => {
+  test('a store owner cannot open another owner', async () => {
     const { screen } = setup();
     await flush();
-    expect(isUnwired(screen.get(`staff-member-${ME.id}`))).toBe(true);
     expect(isUnwired(screen.get(`staff-member-${PEER.id}`))).toBe(true);
     expect(isUnwired(screen.get(`staff-member-${BUDI.id}`))).toBe(false);
   });
@@ -165,11 +164,27 @@ describe('the list', () => {
     }
   });
 
-  test('a main owner can open another owner, still not themselves', async () => {
+  test('a main owner can open another owner', async () => {
     const { screen } = setup({ actor: { userId: ME.id, tenantAdmin: true } });
     await flush();
     expect(isUnwired(screen.get(`staff-member-${PEER.id}`))).toBe(false);
-    expect(isUnwired(screen.get(`staff-member-${ME.id}`))).toBe(true);
+  });
+
+  test('an owner changes their own name, and nothing else of theirs', async () => {
+    const { screen, props, press, type } = setup();
+    await flush();
+    press(`staff-member-${ME.id}`);
+    expect(screen.query('staff-edit-form')).toBeNull();
+    type('staff-own-name.field', 'Budi');
+    press('staff-own-save');
+    expect(textsIn(screen.get('staff-screen')).join(' ')).toContain(
+      t('auth.staff.problem.nameTaken'),
+    );
+    type('staff-own-name.field', ' Paulus Wenda ');
+    press('staff-own-save');
+    await flush();
+    expect(vi.mocked(props.onUpdate).mock.calls).toEqual([[ME.id, { name: 'Paulus Wenda' }]]);
+    expect(screen.query('staff-notice')).not.toBeNull();
   });
 
   test('only the owner here: the empty state, with the add action', async () => {

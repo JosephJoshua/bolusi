@@ -53,5 +53,10 @@ it('asks once a day whoever signed in with a PIN and has not clocked in, and ope
   await switchTo('Andi Pratama');
   await switchTo('Siti Rahayu');
   expect(screen.queryByTestId('pay.desk.clockAsk')).toBeNull();
+
+  // Mulai keeps saying so, with the way to Absen, until she has clocked in.
+  fireEvent.click(screen.getByTestId('nav.start'));
+  fireEvent.click(await screen.findByTestId('pay.desk.clockReminder'));
+  await screen.findByTestId('pay.desk.clock');
   // The whole app switches people four times: as the other whole-app tests, past the 5 s default.
 }, 20_000);

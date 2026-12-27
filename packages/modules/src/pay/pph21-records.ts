@@ -18,6 +18,8 @@ import {
   type TaxedBefore,
   type TaxFigures,
   type TaxMethod,
+  openingMonths,
+  type TaxOpening,
   type TaxYearSoFar,
 } from './pph21.js';
 import type { PayDatabase } from './schema.js';
@@ -129,6 +131,11 @@ export async function taxYearSoFar(
     })),
     ...elsewhere.map((row) => ({ ...row, month: row.pay ? row.month : null })),
   ];
+  const paid = new Set([...taxed.flatMap((row) => row.month ?? []), ...(month ? [month] : [])]);
+  const opening = await taxOpeningOf(db, scope, userId, year);
+  if (opening !== null) {
+    taxed.push(...openingMonths(year, opening).filter((row) => !paid.has(row.month)));
+  }
   // A month two stores paid is one month; the one being paid counts itself.
   const months = new Set(taxed.flatMap((row) => row.month ?? []));
   if (month !== null) months.delete(month);
@@ -141,6 +148,42 @@ export async function taxYearSoFar(
     }),
     { ...NO_TAX_YEAR, months: months.size },
   );
+}
+
+/** What an owner last entered as earned in `year` before PPh 21 was counted, at any store. */
+export async function taxOpeningOf(
+  db: Db,
+  scope: Scope,
+  userId: string,
+  year: string,
+): Promise<TaxOpening | null> {
+  const row = await db
+    .selectFrom('payTaxOpenings')
+    .select(['months', 'gross', 'pension', 'held', 'setAt'])
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('year', '=', year)
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  const last = lastSet(
+    row === undefined
+      ? null
+      : {
+          year,
+          months: Number(row.months),
+          gross: Number(row.gross),
+          pension: Number(row.pension),
+          held: Number(row.held),
+          setAt: Number(row.setAt),
+        },
+    (await scope.paidElsewhere(userId))?.openings.filter((opening) => opening.year === year),
+    Infinity,
+  );
+  if (last === null || last.months === 0) return null;
+  const { months, gross, pension, held } = last;
+  return { months, gross, pension, held };
 }
 
 /** Someone's THR and bonus handed over in `year` with their PPh 21 held back. */
@@ -258,7 +301,7 @@ export async function yearSettled(
 
 /**
  * The records that settle someone's `year`, cancelled ones too: the payouts for its months, and the
- * THR and bonus taxed as they were handed over.
+ * THR and bonus taxed as they were handed over, and what was entered as earned before them.
  */
 export async function yearRecords(
   db: Db,
@@ -276,7 +319,15 @@ export async function yearRecords(
     .where('month', '<=', `${year}-12`)
     .execute();
   const extras = await taxedExtras(db, scope, userId, year).select('id').execute();
-  return [...rows, ...extras].map((row) => row.id);
+  const openings = await db
+    .selectFrom('payTaxOpenings')
+    .select('id')
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('year', '=', year)
+    .execute();
+  return [...rows, ...extras, ...openings].map((row) => row.id);
 }
 
 /**
