@@ -2704,6 +2704,19 @@ function journey(world: ChainWorld): OpSpec[] {
     // approvals: a colleague asks for a discount three times; it is rejected, withdrawn, approved
     ...approvals(),
     {
+      type: 'repair.quote_corrected',
+      entityType: 'repair_ticket',
+      entityId: cancelledTicket,
+      payload: {
+        lineId: id(0x210),
+        description: 'LCD',
+        was: 650_000,
+        amount: 600_000,
+        reason: 'Salah ketik',
+        customerAgreed: false,
+      },
+    },
+    {
       type: 'repair.ticket_cancelled',
       entityType: 'repair_ticket',
       entityId: cancelledTicket,

@@ -103,6 +103,24 @@ export function describeRepairApproval(
       ],
     };
   }
+  if (row.kind === REPAIR_APPROVAL_KIND.correctPrice) {
+    const [was, amount] = [Number(input['was'] ?? 0), Number(input['amount'] ?? 0)];
+    const total = row.status === 'waiting' ? row.subject?.total : undefined;
+    return {
+      title: row.subject?.line ?? tn('repair.price.correctTitle'),
+      namedByTitle: true,
+      amount: tn('repair.approval.fromTo', { from: formatMoney(was), to: formatMoney(amount) }),
+      notes:
+        total === undefined
+          ? []
+          : [
+              tn('repair.approval.discountTotal', {
+                total: formatMoney(total),
+                after: formatMoney(total + amount - was),
+              }),
+            ],
+    };
+  }
   if (row.kind === REPAIR_APPROVAL_KIND.payLater) {
     return {
       title: tn('repair.approval.payLaterDebt'),

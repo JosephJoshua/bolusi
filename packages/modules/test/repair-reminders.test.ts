@@ -6,8 +6,12 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
 
-import { REPAIR_OP } from '../src/repair/constants.js';
-import { boardFilter, boardSort, type BoardDue } from '../src/repair/flows.js';
+import {
+  DEFAULT_PICKUP_REMINDER_DAYS,
+  DEFAULT_UNCOLLECTED_DAYS,
+  REPAIR_OP,
+} from '../src/repair/constants.js';
+import { boardFilter, boardSort, uncollectedBefore, type BoardDue } from '../src/repair/flows.js';
 import {
   DEFAULT_REMINDER_SETTINGS,
   parseReminderDraft,
@@ -110,6 +114,35 @@ describe('pickup reminders', () => {
     // Past the not-collected flag it leaves this list for "Belum diambil".
     h.advance(60 * DAY);
     expect(await view(h, 'remind')).toEqual([]);
+  });
+
+  test('the last reminder still comes when its day is also the not-collected day', async () => {
+    const h = await harness(7111);
+    const { ticketId } = await openTicket(h);
+    await repair(h, ticketId, 1);
+    h.advance(29 * DAY);
+    await remind(h, ticketId);
+    const listed = async () => {
+      const page = await h.query(
+        'listTickets',
+        {
+          filter: boardFilter(
+            'remind',
+            h.cashierId,
+            uncollectedBefore(DEFAULT_UNCOLLECTED_DAYS, h.now()),
+            { ...due(h), pickupDays: DEFAULT_PICKUP_REMINDER_DAYS },
+          ),
+          sort: boardSort('remind'),
+        },
+        h.cashierId,
+      );
+      return page.rows.map((row: { id: string }) => row.id);
+    };
+    expect(await listed()).toEqual([]);
+    h.advance(DAY + 60_000);
+    expect(await listed()).toEqual([ticketId]);
+    h.advance(3 * DAY);
+    expect(await listed()).toEqual([]);
   });
 
   test('only phones ready to collect, with a number to message, are listed', async () => {
