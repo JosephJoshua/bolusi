@@ -15,13 +15,14 @@ import {
   space,
   type,
 } from '@bolusi/ui';
+import { joinFactsWhole } from '@bolusi/i18n';
 import { StyleSheet, View } from 'react-native';
 
 import { QuantityStepper } from '../../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
 import { useReceiveTransfer } from '../../transfers/actions.js';
-import { receivableLines, storeName } from '../../transfers/form.js';
+import { otherStoreId, receivableLines, storeName } from '../../transfers/form.js';
 import { stillToCome } from '../../transfers/state.js';
 import { useStores } from '../../transfers/stores.js';
 import { brokenCaption, receiveCaption } from '../../transfers/view.js';
@@ -65,6 +66,9 @@ export function ReceiveTransferStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      <Text style={styles.from}>
+        {joinFactsWhole([storeName(stores, otherStoreId(transfer)), transfer.transferNumber])}
+      </Text>
       <Rows>
         {receivableLines(transfer).map((line) => {
           const toCome = stillToCome(line);
@@ -158,6 +162,7 @@ export function ReceiveTransferStep({
 }
 
 const styles = StyleSheet.create({
+  from: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   noteField: { marginTop: space.xl },
   broken: { marginTop: space.md, gap: space.md },
   hint: { ...type.bodySm, color: color.textMuted },

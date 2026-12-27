@@ -19,13 +19,14 @@ import {
 import type { PlaceSections } from '@bolusi/modules/repair';
 import { LearnHere } from '@bolusi/modules/repair/screens';
 import {
+  ArrivalsScreen,
   PurchasingRuntimeProvider,
   PurchasingSurface,
   tp,
   type PurchasingRuntime,
 } from '@bolusi/modules/purchasing/screens';
 import type { PartFilter } from '@bolusi/modules/inventory';
-import type { BelanjaTab, OrderDraft } from '@bolusi/modules/purchasing';
+import { EMPTY_ORDER, type BelanjaTab, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   usePlaceOpen,
   useReturnToOpener,
@@ -43,7 +44,8 @@ import { StyleSheet, View } from 'react-native';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
-type Section = PlaceSections['items'];
+/** The place's sections, and Barang datang, opened over them from Mulai. */
+type Section = PlaceSections['items'] | 'arrivals';
 
 /** What another place may open here: one stock view, or the orders. */
 export type ItemsOpenTarget =
@@ -66,6 +68,7 @@ export type ItemsOpenTarget =
       /** One supplier's bill (a card in the chat). */
       readonly billId?: string | undefined;
     }
+  | { readonly section: 'arrivals' }
   | { readonly section: 'opname'; readonly show?: OpnameShow }
   | {
       readonly section: 'transfers';
@@ -110,7 +113,7 @@ export interface ItemsHomeProps {
   /** Stock other stores asked this one for and wait on, counted on Kiriman. */
   readonly requestsAsked?: number | undefined;
   /** The sections the place map shows here, Stok first. */
-  readonly sections: readonly Section[];
+  readonly sections: readonly PlaceSections['items'][];
 }
 
 export function ItemsHome({
@@ -134,7 +137,7 @@ export function ItemsHome({
   const [picked, setPicked] = useState<Section>('stock');
   // A section taken away (a grant changed) falls back to the stock.
   const section: Section =
-    (picked === 'orders' && !buys) ||
+    ((picked === 'orders' || picked === 'arrivals') && !buys) ||
     (picked === 'transfers' && !moves) ||
     (picked === 'opname' && !counts)
       ? 'stock'
@@ -145,12 +148,14 @@ export function ItemsHome({
     orders: null,
     transfers: null,
     opname: null,
+    arrivals: null,
   });
   const guards = useRef<Record<Section, DiscardGuard | null>>({
     stock: null,
     orders: null,
     transfers: null,
     opname: null,
+    arrivals: null,
   });
   const registerStockStep = useCallback(
     (step: PlaceStep | null) => setSteps((all) => ({ ...all, stock: step })),
@@ -171,6 +176,10 @@ export function ItemsHome({
     (step: PlaceStep | null) => setSteps((all) => ({ ...all, opname: step })),
     [],
   );
+  const registerArrivalsStep = useCallback(
+    (step: PlaceStep | null) => setSteps((all) => ({ ...all, arrivals: step })),
+    [],
+  );
   const registerOpnameGuard = useCallback((guard: DiscardGuard | null) => {
     guards.current.opname = guard;
   }, []);
@@ -182,10 +191,12 @@ export function ItemsHome({
   }, []);
 
   // An ask turns to its section and hands the section what to show.
+  const [blankOrder, setBlankOrder] = useState<PlaceOpen<OrderDraft> | null>(null);
   const openedFrom = useRef<Section | null>(null);
   usePlaceOpen(open, (target) => {
     openedFrom.current = open?.within === true ? section : null;
     setPicked(target.section);
+    setBlankOrder(null);
   });
   const showStock = useMemo(
     () =>
@@ -280,6 +291,13 @@ export function ItemsHome({
         : null,
     [open],
   );
+
+  const returnRef = useRef(onReturn);
+  returnRef.current = onReturn;
+  const leaveArrivals = useCallback(() => {
+    setPicked('stock');
+    returnRef.current?.();
+  }, []);
 
   const step = steps[section];
   useReturnToOpener(
@@ -376,7 +394,7 @@ export function ItemsHome({
               onRegisterDiscardGuard={registerOrdersGuard}
               showOrders={showOrders}
               showOrder={showOrder}
-              showNewOrder={showNewOrder}
+              showNewOrder={blankOrder ?? showNewOrder}
               showSupplier={showSupplier}
               showReturn={showReturn}
               showClaims={showClaims}
@@ -385,6 +403,17 @@ export function ItemsHome({
               openRecord={openRecord}
             />
           </Shown>
+          {section === 'arrivals' ? (
+            <ArrivalsScreen
+              chrome={chrome}
+              onBack={leaveArrivals}
+              onNewOrder={() => {
+                setPicked('orders');
+                setBlankOrder({ nonce: Date.now(), target: EMPTY_ORDER });
+              }}
+              onRegisterPlaceStep={registerArrivalsStep}
+            />
+          ) : null}
         </PurchasingRuntimeProvider>
       ) : null}
       {moves ? (

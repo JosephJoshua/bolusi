@@ -74,7 +74,10 @@ import {
   type RoleChange,
   type StaffControls,
 } from '@bolusi/device/bootstrap/staff';
-import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
+import {
+  createFetchElsewhereDays,
+  createFetchOwnPay,
+} from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchAssistant,
@@ -116,6 +119,7 @@ import {
   type ChatKept,
   type PackedChatState,
 } from '@bolusi/device/models/chat/pack';
+import type { OverviewOpen } from '@bolusi/device/models/assistant/overview';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import {
   createFetchAutomaticStatus,
@@ -181,6 +185,7 @@ import {
   isVideoMime,
   type AiFindingVerdict,
   type ChartSpec,
+  type ChatOverseeSearchAsk,
   type ChatSearchAsk,
   type ChatPresenceRequest,
   type ChatSyncRequest,
@@ -562,6 +567,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     personSession,
     ...fetchOptions,
   });
+  const elsewhereDaysFor = createFetchElsewhereDays({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
 
   let app: Bootstrapped | null = null;
   let chatCaches: ChatCache | null = null;
@@ -852,6 +863,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       },
       qris: qrisFor,
       ownPay: ownPayFor,
+      elsewhereDays: elsewhereDaysFor,
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
@@ -1842,6 +1854,8 @@ export function createCoreHost(deps: CoreHostDeps) {
       before: number,
       limit: number,
     ) => chatFor(userId).overseeHistory(conversationId, before, limit),
+    'chat.overseeSearch': (userId: string, request: ChatOverseeSearchAsk) =>
+      chatFor(userId).overseeSearch(request),
     'chat.active': (userId: string, active: boolean) => chatFor(userId).active(active),
     'chat.typing': (userId: string, conversationId: string, typing: boolean) =>
       chatFor(userId).typing(conversationId, typing),
@@ -1969,6 +1983,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
     'assistant.overview': (userId: string, period: OverviewPeriod, storeId: string | null) =>
       overviewFor(userId).overview(period, storeId),
+    'assistant.overviewRecords': (
+      userId: string,
+      period: OverviewPeriod,
+      storeId: string | null,
+      figure: OverviewOpen,
+    ) => overviewFor(userId).overviewRecords(period, storeId, figure),
     'assistant.report': (
       userId: string,
       report: ReportId,
@@ -2115,6 +2135,8 @@ export function createCoreHost(deps: CoreHostDeps) {
       untyped(payFor(userId).run)(knownName(payModule.commands, name), input, commandFrom(from)),
     'pay.staff': (userId: string) => payFor(userId).staff(),
     'pay.formerStaff': (userId: string) => payFor(userId).formerStaff(),
+    'pay.elsewhereDays': (userId: string, month: string) =>
+      payFor(userId).elsewhereDays?.(month) ?? null,
     'pay.own': (userId: string, at: number) =>
       payFor(userId).own?.(at) ?? Promise.resolve({ ok: false, reason: 'failed' } as const),
     // Price categories and what each customer buys at.

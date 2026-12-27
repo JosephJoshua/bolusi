@@ -455,6 +455,7 @@ test("December's pay still to come early in January is what Bayar gaji pays, its
     hasPermission: () => true,
     limitOf: () => null,
     rolesHeld: () => [],
+    paidElsewhere: () => Promise.resolve(null),
   };
   const read = async (month: string) => {
     const statement = (

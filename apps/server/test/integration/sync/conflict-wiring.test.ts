@@ -40,6 +40,7 @@ import {
   testUnitOf,
   testPlacesOf,
   testAnyStore,
+  testIsDecision,
   testCheckRule,
   testPermissionOf,
   testScopeOf,
@@ -207,6 +208,7 @@ function threadTestDeps(
     scopeOf: testScopeOf((type) => knownTypes.has(type)),
     // The production rule per type (a test-only type declares none).
     checkRule: testCheckRule,
+    isDecision: testIsDecision,
     permissionOf: testPermissionOf((type) => knownTypes.has(type)),
     otherStoreOf: testOtherStoreOf,
     unitOf: testUnitOf,

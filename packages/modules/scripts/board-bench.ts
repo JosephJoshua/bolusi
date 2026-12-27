@@ -101,6 +101,7 @@ async function main(): Promise<void> {
       hasPermission: () => true,
       limitOf: () => null,
       rolesHeld: () => [],
+      paidElsewhere: () => Promise.resolve(null),
       search: device.search,
     };
     const { listTickets, searchTickets } = repairModule.queries;

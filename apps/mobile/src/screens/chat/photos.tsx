@@ -22,6 +22,8 @@ export function ChatPhoto({
   load,
   full = false,
   arriving = false,
+  lost = false,
+  lostSaid = false,
   testID,
 }: {
   readonly photo: ChatPhotoItem;
@@ -30,16 +32,25 @@ export function ChatPhoto({
   readonly full?: boolean;
   /** The device that sent it is still uploading it. */
   readonly arriving?: boolean;
+  /** It never will be there: that device stopped trying. */
+  readonly lost?: boolean;
+  /** The place it is in says itself that it is lost. */
+  readonly lostSaid?: boolean;
   readonly testID: string;
 }): React.JSX.Element {
   return (
     <ThumbnailView
       state={useStaffChatPhoto(load, photo, arriving)}
       full={full}
-      words={{
-        unavailable: t('auth.chat.photo.unavailable'),
-        mismatch: t('auth.chat.photo.mismatch'),
-      }}
+      lost={lost}
+      words={
+        lost && lostSaid
+          ? undefined
+          : {
+              unavailable: t(lost ? 'auth.chat.photo.lost' : 'auth.chat.photo.unavailable'),
+              mismatch: t('auth.chat.photo.mismatch'),
+            }
+      }
       testID={testID}
     />
   );
@@ -52,6 +63,7 @@ const PHOTOS_SHOWN = 4;
 export function ChatPhotoGrid({
   photos,
   arriving,
+  lost,
   load,
   onOpen,
   onLongPress,
@@ -60,6 +72,8 @@ export function ChatPhotoGrid({
   readonly photos: readonly ChatPhotoItem[];
   /** Those the device that sent them is still uploading. */
   readonly arriving: readonly string[];
+  /** Those of them that never will be there. */
+  readonly lost: readonly string[];
   readonly load: ThumbnailLoader;
   readonly onOpen: (index: number) => void;
   readonly onLongPress?: (() => void) | undefined;
@@ -89,6 +103,8 @@ export function ChatPhotoGrid({
             photo={photo}
             load={load}
             arriving={arriving.includes(photo.mediaId)}
+            lost={lost.includes(photo.mediaId)}
+            lostSaid
             testID={`${testID}.${index}.photo`}
           />
           {more > 0 && index === shown.length - 1 ? (

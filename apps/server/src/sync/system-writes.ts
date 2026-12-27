@@ -49,6 +49,7 @@ export function systemRuleContext(
     holdsPermission: () => Promise.resolve(false),
     rolesOf: () => Promise.resolve([]),
     withinLimit: () => Promise.resolve(false),
+    paidElsewhere: () => Promise.resolve(null),
     storeKind: (storeId) => storeKindIn(db, storeId),
     sha256: (data) => crypto.sha256(data),
   };

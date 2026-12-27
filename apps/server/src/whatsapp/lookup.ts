@@ -9,7 +9,7 @@ import { formatPhone } from '@bolusi/i18n';
 import { whatsAppNumber } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
-import { inTime, SearchTooLong } from '../chat/lookup.js';
+import { inTime, SearchTooLong } from '../chat/in-time.js';
 import { hasWord, hasWordExactly, matchLoosely } from '../chat/service.js';
 
 /** Who is asking: `storeIds` are the stores whose customers they receive. */

@@ -25,7 +25,13 @@ const PC = 'apps/desktop/src/renderer';
 
 /** The files that draw each screen (`AppScreen`): the phone's, then the PC's. */
 const SCREEN_FILES = {
-  start: [[`${MODULES}/repair/screens/StartScreen.tsx`], [`${MODULES}/repair/desktop/Start.tsx`]],
+  start: [
+    [
+      `${MODULES}/repair/screens/StartScreen.tsx`,
+      `${MODULES}/purchasing/screens/ArrivalsScreen.tsx`,
+    ],
+    [`${MODULES}/repair/desktop/Start.tsx`, `${MODULES}/purchasing/desktop/ArrivalsPage.tsx`],
+  ],
   attention: [
     [
       `${MODULES}/repair/screens/AttentionList.tsx`,

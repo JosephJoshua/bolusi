@@ -1006,6 +1006,17 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   // Today's cards lead, each said against last Monday.
   await expect(page.getByTestId('assistant-comparison-payments')).toContainText('Senin lalu');
   await check(page, 'screens', 'beranda-today');
+  // A figure opens the records it counts, and a store's row under it only that store's.
+  const openFigure = async (testID: string, says: string, name: string) => {
+    await page.getByTestId(testID).scrollIntoViewIfNeeded();
+    await page.getByTestId(testID).click();
+    await expect(page.getByTestId('beranda-records')).toContainText(says);
+    await expect(page.getByTestId('beranda-records-r0')).toBeVisible();
+    await check(page, 'screens', name);
+    await page.getByTestId('beranda-records.close').click();
+  };
+  await openFigure('assistant-open-payments', '3 catatan', 'beranda-records');
+  await openFigure('assistant-aside-open', '4 catatan', 'beranda-records-late');
   await page.getByTestId('assistant-figure-owed').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('assistant-aside-owed')).toContainText('lewat jatuh tempo');
   await check(page, 'screens', 'beranda-owed');
@@ -1026,7 +1037,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   // One store's cards only.
   await page.getByTestId('beranda-store').getByText('Toko Sorong Kota').click();
   await expect(page.getByTestId('assistant-figure-cash')).not.toContainText('Toko Abepura');
-  await expect(page.getByTestId('assistant-aside-payments')).toHaveText(
+  await expect(page.getByTestId('assistant-aside-payments')).toContainText(
     'Rp\u00a0150.000 dikembalikan ke pelanggan',
   );
   // This device's own store: each card opens the list it counts.
@@ -1041,7 +1052,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await expect(page.getByTestId('beranda-unpriced')).toContainText(/Konektor cas Type-\u2060?C/);
   await page.getByTestId('beranda-unpriced').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-price');
-  await expect(page.getByTestId('beranda-open-open')).toHaveText('Lihat yang terlambat');
+  await expect(page.getByTestId('beranda-open-open')).toHaveText('Buka Servisan');
   await page.getByTestId('beranda-open-open').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-open');
   await page

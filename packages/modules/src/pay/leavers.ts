@@ -104,17 +104,23 @@ export async function lastPayRecord(
 
 /**
  * Whether someone no longer active is still listed in Gaji: they worked here (`last`, from
- * `lastPayRecord`), and kasbon is still owed, commission is owed either way, a bonus
+ * `lastPayRecord`), and a month's salary or kasbon is still owed, commission is owed either way, a bonus
  * waits for their last pay, or they left recently
  * enough that a last payout may be due.
  */
 export function formerStillListed(
   last: number | null,
-  owed: { readonly kasbon: number; readonly commission: number; readonly bonus?: number },
+  owed: {
+    readonly kasbon: number;
+    readonly commission: number;
+    readonly bonus?: number;
+    readonly salary: boolean;
+  },
   at: number,
 ): boolean {
   if (last === null) return false;
   return (
+    owed.salary ||
     owed.kasbon > 0 ||
     owed.commission !== 0 ||
     (owed.bonus ?? 0) > 0 ||

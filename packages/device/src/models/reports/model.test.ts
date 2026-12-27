@@ -7,6 +7,7 @@ import { expect, test } from 'vitest';
 
 import { demoRecords, demoReport, withDemoJournal } from './demo.js';
 import {
+  offeredFigure,
   openableFigures,
   reportPeriodFor,
   reportPeriods,
@@ -237,6 +238,11 @@ test('a row opens each list once, those with something first; records read when 
 
   const staff = reportModel(demoReport('staff', range, null, '2026-11-30')).tables[0]!;
   const person = staff.rows.find((one) => one.key === 't1')!;
+  // How many discounts opens the list their amounts open, under the name that list is offered by.
+  const howMany = staff.columns.find((column) => column.id === 'discountCount')!;
+  expect(
+    offeredFigure({ table: staff, column: howMany, row: person, total: false }).column.id,
+  ).toBe('discounts');
   // Yohanis: discounts, cancels and Rusak first; the figures that are nothing after.
   expect(openableFigures(staff, person).map((column) => column.id)).toStrictEqual([
     'discounts',

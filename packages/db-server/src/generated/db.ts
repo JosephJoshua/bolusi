@@ -987,6 +987,13 @@ export interface MediaChunks {
   tenantId: string;
 }
 
+export interface MediaGivenUp {
+  deviceId: string;
+  givenUpAt: Int8;
+  mediaId: string;
+  tenantId: string;
+}
+
 export interface MediaReads {
   deviceId: string;
   mediaId: string;
@@ -1270,6 +1277,7 @@ export interface PayExtras {
   id: string;
   kind: string;
   note: string | null;
+  pph21: Int8 | null;
   storeId: string;
   tenantId: string;
   userId: string;
@@ -1282,12 +1290,14 @@ export interface PayLeaves {
   createdAt: Int8;
   createdBy: string;
   fromDay: string;
+  fromMinutes: number | null;
   id: string;
   kind: string;
   note: string | null;
   storeId: string;
   tenantId: string;
   toDay: string;
+  toMinutes: number | null;
   userId: string;
   voidedAt: Int8 | null;
   voidedBy: string | null;
@@ -2903,6 +2913,7 @@ export interface DB {
   logRestores: LogRestores;
   media: Media;
   mediaChunks: MediaChunks;
+  mediaGivenUp: MediaGivenUp;
   mediaReads: MediaReads;
   moneyAccounts: MoneyAccounts;
   moneyCategories: MoneyCategories;

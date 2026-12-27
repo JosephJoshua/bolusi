@@ -12,7 +12,7 @@ import { formatPhone } from '@bolusi/i18n';
 import { REPAIR_PERMISSION, whatsAppNumber } from '@bolusi/modules/repair';
 import { z } from 'zod';
 
-import { SearchTooLong } from '../chat/lookup.js';
+import { SearchTooLong } from '../chat/in-time.js';
 import { searchWords } from '../chat/service.js';
 import {
   chatPartners,

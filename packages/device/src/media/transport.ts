@@ -213,6 +213,10 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaCl
       });
     },
 
+    async givenUp(mediaId): Promise<void> {
+      await jsonRequest<unknown>(`/v1/media/${mediaId}/given-up`, { method: 'POST' });
+    },
+
     download: (mediaId): Promise<Uint8Array> =>
       timed(async (signal) => {
         const person = config.personSession?.() ?? null;

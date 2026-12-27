@@ -1903,24 +1903,43 @@ export function demoRecords(
     case 'late60':
     case 'lateMore': {
       columns.push({ id: open.column, unit: 'rupiah', compares: false });
-      const at = figureAt(open.column);
+      const figure = figureAt(open.column);
       const bills = (source?.rows ?? [])
         .filter((one) => open.row === '' || one.key === open.row)
         .flatMap((one) => {
-          const value = one.values[at] ?? 0;
+          const value = one.values[figure] ?? 0;
           if (value === 0) return [];
           return split(value, value >= 1_000_000 ? [2, 1] : [1]).map((part) => ({
             part,
             name: one.label,
           }));
         });
-      rows = bills.map(({ part, name }, i) =>
-        record(i, `INV-${String(5531 - i * 40)}`, [part], open.row === '' ? name : null),
-      );
+      const late = { late30: 6, late60: 41, lateMore: 73 }[open.column as string] ?? 0;
+      rows = bills.map(({ part, name }, i) => {
+        const bill = record(
+          i,
+          `INV-${String(5531 - i * 40)}`,
+          [part],
+          open.row === '' ? name : null,
+        );
+        return late === 0
+          ? bill
+          : // Billed two weeks before it fell due.
+            {
+              ...bill,
+              values: [at(i) - (late + i + 14) * 86_400_000, part],
+              lateDays: late + i,
+            };
+      });
       break;
     }
     case 'sold':
     case 'income': {
+      if (open.table === 'stores') {
+        columns.push({ id: 'income', unit: 'rupiah', compares: false });
+        rows = split(cell, [45, 30, 25]).map((value, i) => record(i, ticket(i), [value]));
+        break;
+      }
       if (open.table === 'technicians') {
         columns.push({ id: 'income', unit: 'rupiah', compares: false });
         rows = split(cell, [3, 5, 2]).map((value, i) => record(i, ticket(i), [value], phones[i]!));
@@ -2029,6 +2048,11 @@ export function demoRecords(
         rows = [{ ...late, values: [start - 3 * 86_400_000, cell] }];
         break;
       }
+      if (open.table === 'cashflow') {
+        columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+        rows = split(cell, [45, 30, 25]).map((value, i) => record(i, ticket(i), [value]));
+        break;
+      }
       if (open.table === 'profit' || open.table === 'costs') {
         // The records add up to the line they open, as the server's do.
         columns.push({ id: 'amount', unit: 'rupiah', compares: false });
@@ -2043,7 +2067,10 @@ export function demoRecords(
         break;
       }
       columns.push({
-        id: open.column === 'discounts' || open.column === 'payments' ? open.column : 'amount',
+        id:
+          open.column === 'discounts' || open.column === 'payments' || open.column === 'profit'
+            ? open.column
+            : 'amount',
         unit: 'rupiah',
         compares: false,
       });

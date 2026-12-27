@@ -45,6 +45,7 @@ import { monthBefore, storeDayOf } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
 import { readQuery, staffOf } from '../ai/app-reads.js';
+import { paidElsewhereReader } from '../identity/paid-elsewhere.js';
 import { dayStart, standingBills } from '../ai/catalog.js';
 import { heldPartsAt } from '../ai/profit.js';
 
@@ -254,6 +255,7 @@ async function payToCome(
       limitOf: () => null,
       rolesHeld: () => [],
     };
+    const scope = { tenantId, storeId, paidElsewhere: paidElsewhereReader(db, storeId) };
     const { payPeople } = payModule.queries;
     const asked = { userIds: staff, at: now };
     const { people } = (await readQuery(db, payPeople, asked, reader)).rows[0]!;
@@ -305,7 +307,7 @@ async function payToCome(
       const taken = { bonus: 0, handed: 0 };
       for (const day of days) {
         const month = monthPaidOn(day);
-        const open = await openExtras(db as never, { tenantId, storeId }, userId, now, month);
+        const open = await openExtras(db as never, scope, userId, now, month);
         const extras = {
           ids: open.ids,
           bonus: open.bonus - taken.bonus,
@@ -315,7 +317,7 @@ async function payToCome(
         taken.handed = open.handed;
         const pay =
           (
-            await monthPays(db as never, { tenantId, storeId }, userId, {
+            await monthPays(db as never, scope, userId, {
               month,
               at: now,
               away: whereabouts.get(userId)?.away,
@@ -330,7 +332,7 @@ async function payToCome(
           // The payday's own month's: December settles its year, whenever it is looked at.
           tax: await taxContextAt(
             db as never,
-            { tenantId, storeId },
+            scope,
             userId,
             now,
             month,

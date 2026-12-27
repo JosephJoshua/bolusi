@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { ConflictsPort } from '../money/count-changes.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
+import { receivesGoods } from '../purchasing/constants.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 import { forOwnPhone, type Lesson } from './lesson.js';
 import { lessonsFor, lessonsHere } from './lessons.js';
@@ -128,6 +129,7 @@ export function usePracticeProgress(userId: string): {
       hasPermission,
       servisan: true,
       sells: hasPermission(SALES_PERMISSION.sell),
+      receivesGoods: receivesGoods({ hasPermission }, { hasPermission }),
       countsDrawer: hasPermission(MONEY_PERMISSION.countCash),
     }),
     hasPermission,

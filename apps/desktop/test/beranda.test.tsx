@@ -3,8 +3,9 @@ import { demoOverview } from '@bolusi/device/models/assistant/demo-overview';
 import { overviewModel } from '@bolusi/device/models/assistant/overview';
 import { initI18n } from '@bolusi/i18n';
 import type { OverviewPeriod } from '@bolusi/schemas';
+import { LeftAsProvider, RecordOpenerProvider } from '@bolusi/modules/screen-kit';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BerandaPage } from '../src/renderer/assistant/BerandaPage.js';
@@ -52,6 +53,94 @@ describe('Beranda', () => {
     expect(screen.getByTestId('desktop.beranda.ask')).toBeTruthy();
     expect(ai.charts).toHaveBeenCalled();
     expect(ai.latestSummary).toHaveBeenCalled();
+  });
+});
+
+describe('a figure of a card', () => {
+  const opened = vi.fn();
+  const demo = createDemoAssistantControls();
+  /** Each record kept in this PC's store: the demo's are nobody's. */
+  const controls = {
+    ...demo,
+    overviewRecords: async (...asked: Parameters<typeof demo.overviewRecords>) => {
+      const res = await demo.overviewRecords(...asked);
+      if (!('overview' in res)) return res;
+      const tables = res.overview.tables.map((table) => ({
+        ...table,
+        rows: table.rows.map((row) => ({
+          ...row,
+          record: { kind: 'repair.ticket', id: row.key, at: 0 },
+        })),
+      }));
+      return { ...res, overview: { ...res.overview, tables } };
+    },
+  };
+  const onOpenProfit = vi.fn();
+  /** The page inside what the app keeps above it, so leaving it and coming back can be tried. */
+  const app = (there: boolean) => (
+    <LeftAsProvider personId="owner">
+      <RecordOpenerProvider value={{ kinds: ['repair.ticket'], open: opened }}>
+        <TooltipProvider>
+          {there ? (
+            <BerandaPage
+              controls={controls}
+              live={{ changes: undefined, offline: false }}
+              onAsk={() => undefined}
+              onOpen={() => undefined}
+              onOpenSummary={() => undefined}
+              onOpenProfit={onOpenProfit}
+            />
+          ) : null}
+        </TooltipProvider>
+      </RecordOpenerProvider>
+    </LeftAsProvider>
+  );
+  const card = async (id: string) =>
+    within(await screen.findByTestId(`desktop.beranda.card.${id}`));
+  const dialog = () => screen.findByTestId('desktop.beranda.records');
+
+  it('lists the records it counts, for the whole and for one row, adding up to it', async () => {
+    render(app(true));
+    const payments = await card('payments');
+    const total = within(payments.getByTestId('desktop.beranda.card.payments.total'));
+    const amount = total.getByRole('button').textContent!;
+    fireEvent.click(total.getByRole('button'));
+    const list = within(await dialog());
+    expect((await list.findByTestId('desktop.beranda.records.total')).textContent).toBe(
+      `3 catatan${amount}`,
+    );
+    fireEvent.click(list.getByRole('button', { name: 'Tutup' }));
+
+    fireEvent.click(payments.getByRole('button', { name: /^Toko Abepura/ }));
+    expect((await dialog()).textContent).toContain('Pembayaran masuk · Toko Abepura');
+  });
+
+  it('opens a record this device keeps, and is still open on the way back', async () => {
+    const view = render(app(true));
+    const waiting = await card('open');
+    fireEvent.click(waiting.getByRole('button', { name: /^Yakob Tabuni/ }));
+    const list = within(await dialog());
+    const [record] = await list.findAllByRole('button', { name: /^K-/ });
+    fireEvent.click(record!);
+    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ kind: 'repair.ticket' }));
+    view.rerender(app(false));
+    view.rerender(app(true));
+    expect((await dialog()).textContent).toContain('Yakob Tabuni');
+    // Closed there, it stays closed the next time.
+    fireEvent.click(within(await dialog()).getByRole('button', { name: 'Tutup' }));
+    view.rerender(app(false));
+    view.rerender(app(true));
+    await card('open');
+    expect(screen.queryByTestId('desktop.beranda.records')).toBeNull();
+  });
+
+  it('opens Laporan from Laba rugi', async () => {
+    render(app(true));
+    const profit = await card('profit');
+    fireEvent.click(
+      within(profit.getByTestId('desktop.beranda.card.profit.total')).getByRole('button'),
+    );
+    expect(onOpenProfit).toHaveBeenCalledOnce();
   });
 });
 

@@ -55,6 +55,7 @@ const DEVICE_OWN = new Set([
   'user_work',
   'users_directory',
   'visited_people',
+  'paid_elsewhere',
 ]);
 
 let h: SyncHarness;

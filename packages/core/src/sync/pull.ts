@@ -60,6 +60,7 @@ import {
 } from '../oplog/bookkeeping.js';
 import { clearHeldText, isClearedOp, restoreClearedOp, type DeviceReads } from './device-reads.js';
 import type { ClockPort } from '../runtime/ports.js';
+import { replacePaidElsewhere } from './paid-elsewhere.js';
 import { readDeviceRegistry, replaceDeviceRegistry, type DeviceRegistryEntry } from './devices.js';
 import {
   purgeLostOps,
@@ -178,6 +179,8 @@ export interface PulledBatch {
   readonly newestOpAt: number | null;
   readonly serverTime: number;
   readonly hasMore: boolean;
+  /** What this store's people were paid at the other stores changed (paid-elsewhere.ts). */
+  readonly paidElsewhereChanged: boolean;
 }
 
 export interface PullPhaseResult {
@@ -303,7 +306,7 @@ export async function runPullPhase<DB>(deps: PullPhaseDeps<DB>): Promise<PullPha
     if (outcome.unsendable) await deps.own?.onUnsendable();
     serverTime = parsed.envelope.serverTime;
     batches += 1;
-    reportBatch(deps, parsed, outcome.applied);
+    reportBatch(deps, parsed, outcome);
     return parsed.envelope.hasMore;
   };
 
@@ -406,6 +409,7 @@ interface BatchOutcome {
   readonly released: number;
   readonly requeued: boolean;
   readonly unsendable: boolean;
+  readonly paidElsewhereChanged: boolean;
 }
 
 /**
@@ -554,7 +558,14 @@ async function applyBatchAtomically<DB>(
       );
     }
 
-    // 6. The cursor — in the same atom as everything above. A catch-up page moves the catch-up's own
+    // 6. What the store's people were paid at the other stores, whole on every last page: none for a
+    //    device that may not read pay.
+    const paidElsewhereChanged =
+      !catchUp && !parsed.envelope.hasMore
+        ? await replacePaidElsewhere(deps.db, 'main', parsed.envelope.paidElsewhere ?? {})
+        : false;
+
+    // 7. The cursor — in the same atom as everything above. A catch-up page moves the catch-up's own
     //    cursor and ends it when the server has no more; the normal cursor stays where it is.
     const timing = {
       lastPullAt: deps.clock.now(),
@@ -589,7 +600,7 @@ async function applyBatchAtomically<DB>(
       await writeSyncState(deps.db, { backfill: next, ...timing });
     }
 
-    return { applied, quarantined, released, ...own };
+    return { applied, quarantined, released, paidElsewhereChanged, ...own };
   });
 
   // Surfacing happens AFTER the commit: a quarantine the transaction rolled back is not a fact, and
@@ -846,7 +857,7 @@ function insertPulledOp<DB>(
 function reportBatch<DB>(
   deps: PullPhaseDeps<DB>,
   parsed: { envelope: Omit<PullResponse, 'ops'>; ops: ParsedOp[] },
-  applied: number,
+  { applied, paidElsewhereChanged }: BatchOutcome,
 ): void {
   if (deps.onBatchCommitted === undefined) return;
   let oldestOpAt: number | null = null;
@@ -864,6 +875,7 @@ function reportBatch<DB>(
       newestOpAt,
       serverTime: parsed.envelope.serverTime,
       hasMore: parsed.envelope.hasMore,
+      paidElsewhereChanged,
     });
   } catch {
     // Progress is display only; it must never fail a pull that already committed.

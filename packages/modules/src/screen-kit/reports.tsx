@@ -41,13 +41,14 @@ export function useReport<O, R extends string, F extends string>(
    * and the pick stands for the next report that does.
    */
   periodFor: (report: R, period: string) => string,
+  initialStore: string | null = null,
 ): Report<O, R, F> {
   const [report, setReport] = useState<R>(initialReport);
   const loadReport = useCallback(
     (picked: string, storeId: string | null) => load(report, periodFor(report, picked), storeId),
     [load, periodFor, report],
   );
-  const overview = useOverview<O, string, F>(loadReport, initialPeriod, null);
+  const overview = useOverview<O, string, F>(loadReport, initialPeriod, null, initialStore);
   return { ...overview, period: periodFor(report, overview.period), report, setReport };
 }
 
@@ -76,8 +77,10 @@ export function useReportRecords<K, O, F extends string>(
   ) => Promise<
     { readonly kind: 'listed'; readonly overview: O; readonly at: number } | { readonly kind: F }
   >,
+  /** Open from the start: come back to from one of its records. */
+  initial: K | null = null,
 ): ReportRecords<K, O, F> {
-  const [figure, setFigure] = useState<K | null>(null);
+  const [figure, setFigure] = useState<K | null>(initial);
   const [asked, setAsked] = useState(0);
   const [state, setState] = useState<RecordsState<O, F> | null>(null);
   useEffect(() => {
@@ -104,6 +107,18 @@ export function useReportRecords<K, O, F extends string>(
   return { figure, open: setFigure, close, state, reload };
 }
 
+/** Where Laporan opens (`useHandOver`): left by its own list as it opens a record, or by Beranda. */
+export interface ReportsHandOver<K, S> {
+  readonly report: string;
+  readonly period: string;
+  readonly storeId: string | null;
+  readonly stores: S;
+  readonly figure: K | null;
+}
+
+/** The key it is left under. */
+export const REPORTS_HAND_OVER = 'reports.open';
+
 /** What a report table's Excel sheet is written from, as the device model words it. */
 export interface ReportSheetTable {
   readonly title: string;
@@ -128,6 +143,7 @@ export function tableFirst<T extends { readonly id: string }>(
 
 interface ReportSheetRow {
   readonly label: string;
+  readonly late?: string | null;
   readonly detail: string | null;
   readonly cells: readonly { readonly value: number | null }[];
 }
@@ -152,7 +168,8 @@ export function reportDownload(table: ReportSheetTable, file: ReportFile): ListD
           {
             kind: 'text' as const,
             header: table.detailHeader,
-            value: (row: ReportSheetRow) => row.detail,
+            value: (row: ReportSheetRow) =>
+              [row.late, row.detail].filter((part) => part != null).join(' · ') || null,
           },
         ]),
     ...table.columns.map((column, index): SheetColumn<ReportSheetRow> => {

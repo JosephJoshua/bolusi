@@ -407,8 +407,19 @@ for (const [width, height] of [
     await expect(all.getByTestId('desktop.chat.all.pick')).toBeVisible();
     await expect(all.getByTestId('desktop.chat.all.row.deleted').first()).toBeVisible();
     await check(page, `all-list-${size}`);
+    // Words are searched in what was edited away too; "Pesan dihapus" lists the deleted ones.
+    await all.getByTestId('desktop.chat.all.search').fill('280 ribu');
+    await expect(all.getByTestId('desktop.chat.find')).toHaveCount(1);
+    await expect(all.getByTestId('desktop.chat.find.note')).toContainText('Sebelum diedit');
+    await check(page, `all-search-${size}`);
+    await all.getByTestId('desktop.chat.all.search').fill('');
+    await all.getByTestId('desktop.chat.all.deletedOnly').click();
+    await all.getByTestId('desktop.chat.find').filter({ hasText: 'tanpa dicatat' }).click();
+    await expect(all.getByTestId('desktop.chat.all.room')).toContainText('tanpa dicatat');
+    await check(page, `all-deleted-${size}`);
+    await all.getByTestId('desktop.chat.all.deletedOnly').click();
     await all.getByTestId('desktop.chat.all.search').fill('citra');
-    await all.getByText('Ani Wijayanti dan Citra Rumbiak').click();
+    await all.getByText('Ani Wijayanti dan Citra Rumbiak').first().click();
     const read = all.getByTestId('desktop.chat.all.room');
     await expect(read).toContainText('Satu saya bawa dulu tanpa dicatat, besok saya ganti.');
     await expect(read.getByTestId('desktop.chat.removed')).toContainText('Dihapus');

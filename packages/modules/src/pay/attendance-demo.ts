@@ -16,6 +16,7 @@ import {
   type Spot,
   type SpotSet,
 } from './attendance.js';
+import type { ElsewhereDay, ElsewhereDays } from './attendance-days.js';
 import type {
   AttendanceRead,
   AttendanceSetting,
@@ -135,7 +136,20 @@ export function demoAttendance(options: {
   const lastOpen = openDayBefore(today, 1);
   const missedDay = openDayBefore(today, 3);
   const sickFrom = openDayBefore(missedDay, 3);
+  // Siti works at two stores, and was at the other one the open day before the last.
+  const elsewhereDay = openDayBefore(today, 2);
+  const elsewhere: ElsewhereDay | null =
+    options.practising === true || elsewhereDay < monthStart
+      ? null
+      : {
+          userId: 'u-siti',
+          day: storeDayOf(elsewhereDay),
+          store: 'Toko Sanggeng',
+          inAt: elsewhereDay + (7 * 60 + 55) * MINUTE,
+          leave: null,
+        };
   const away = (userId: string, day: number): boolean =>
+    (userId === elsewhere?.userId && day === elsewhereDay) ||
     (userId === 'u-budi' && day >= sickFrom && day <= sickFrom + DAY) ||
     (userId === 'u-maria' && day === missedDay);
   const leaves: LeaveRow[] = [
@@ -145,6 +159,7 @@ export function demoAttendance(options: {
       kind: 'sakit',
       fromDay: storeDayOf(sickFrom),
       toDay: storeDayOf(sickFrom + DAY),
+      hours: null,
       note: 'Demam, ada surat dokter',
       createdBy: 'u-andi',
       createdAt: sickFrom + 9 * 60 * MINUTE,
@@ -457,6 +472,10 @@ export function demoAttendance(options: {
         kind: input['kind'] as LeaveKind,
         fromDay,
         toDay,
+        hours:
+          input['fromMinutes'] == null || input['toMinutes'] == null
+            ? null
+            : { from: Number(input['fromMinutes']), to: Number(input['toMinutes']) },
         note: (input['note'] as string | null | undefined) ?? null,
         createdBy: actor().userId,
         createdAt: now + (ticks += 1) * MINUTE,
@@ -482,5 +501,12 @@ export function demoAttendance(options: {
     corrections
       .filter((clock) => clock.userId === userId && clock.kind === kind)
       .map((clock) => clock.at);
-  return { queries, commands, addedOn, clocksOf };
+  /** Who also works at another store, and since when: always. */
+  const worksElsewhere = (userId: string): boolean => userId === elsewhere?.userId;
+  /** Their days there in a month, as the server tells them. */
+  const elsewhereDays = (month: string): ElsewhereDays => ({
+    userIds: elsewhere === null ? [] : [elsewhere.userId],
+    days: elsewhere?.day.startsWith(month) === true ? [elsewhere] : [],
+  });
+  return { queries, commands, addedOn, clocksOf, worksElsewhere, elsewhereDays };
 }

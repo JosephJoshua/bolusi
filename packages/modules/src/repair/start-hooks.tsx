@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useCashDrawer } from '../money/drawers.js';
 import { countToday } from '../money/kas.js';
 import { useMoneyQuery } from '../money/runtime.js';
+import { countArrivals } from '../purchasing/arrivals.js';
 import { useTick } from '../screen-kit/index.js';
 import {
   boardFilter,
@@ -28,6 +29,7 @@ export const START_JOB_KEYS: Readonly<
   receive: { label: 'repair.start.receive', hint: 'repair.start.receiveHint' },
   handover: { label: 'repair.start.handover', hint: 'repair.start.handoverHint' },
   sell: { label: 'repair.start.sell', hint: 'repair.start.sellHint' },
+  arrived: { label: 'repair.start.arrived', hint: 'repair.start.arrivedHint' },
   closeKas: { label: 'repair.start.closeKas', hint: 'repair.start.closeKasHint' },
 };
 
@@ -102,6 +104,18 @@ export function useReadyToCollect(): number | null {
       (await rt.query('countTickets', { filter: boardFilter('pickup', rt.userId, 0) })).rows[0]
         ?.count ?? 0,
     'start:pickup',
+  );
+  return query.status === 'ready' ? query.data : null;
+}
+
+/** How many deliveries the store waits for; null while it loads. */
+export function useExpectedArrivals(): number | null {
+  const query = useRepairQuery(
+    async ({ purchasing, inventory }) =>
+      purchasing === undefined || inventory === undefined
+        ? 0
+        : countArrivals(purchasing, inventory),
+    'start:arrivals',
   );
   return query.status === 'ready' ? query.data : null;
 }

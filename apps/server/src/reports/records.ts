@@ -13,7 +13,7 @@ import {
   type ReportTerm,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import { INVENTORY_PERMISSION, isStockLine } from '@bolusi/modules/inventory';
+import { INVENTORY_PERMISSION, ITEM_RECORD_KIND, isStockLine } from '@bolusi/modules/inventory';
 import {
   BANK_FEE_KIND,
   MONEY_PERMISSION,
@@ -22,12 +22,20 @@ import {
   wornDown,
   type ProfitLine,
 } from '@bolusi/modules/money';
-import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
-import { REPAIR_PERMISSION, keptCustomerSql } from '@bolusi/modules/repair';
-import { SALES_PERMISSION, type CartEmptiedPayload } from '@bolusi/modules/sales';
+import {
+  BILL_RECORD_KIND,
+  PURCHASING_PERMISSION,
+  SUPPLIER_RECORD_KIND,
+} from '@bolusi/modules/purchasing';
+import { REPAIR_DOCUMENT_KIND, REPAIR_PERMISSION, keptCustomerSql } from '@bolusi/modules/repair';
+import {
+  SALES_DOCUMENT_KIND,
+  SALES_PERMISSION,
+  type CartEmptiedPayload,
+} from '@bolusi/modules/sales';
 import { sql, type SelectQueryBuilder } from 'kysely';
 
-import { MOVED_MONEY, standingBills } from '../ai/catalog.js';
+import { MOVED_MONEY, standingBills, type StandingBill } from '../ai/catalog.js';
 import {
   equipmentOf,
   partFlows,
@@ -38,8 +46,9 @@ import {
 import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
 import { groupBy } from '../group-by.js';
+import { cashflowRecords } from './cashflow-records.js';
 import { NO_CATEGORY, profitStores, seesPay } from './profit.js';
-import { AGES, ageOf, customersInDebt } from './reports.js';
+import { AGES, INCOME_LINES, ageOf, customersInDebt } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
@@ -58,7 +67,7 @@ import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 type Open = NonNullable<ReportReq['open']>;
 
 /** One record behind a figure. */
-interface Found {
+export interface Found {
   readonly key: string;
   /** Null for what has no moment of its own (`sinceClose`, `pay`). */
   readonly at: number | null;
@@ -69,11 +78,16 @@ interface Found {
   readonly store: string;
   readonly person: string | null;
   readonly what?: string | null;
+  /** How many days past its day it was; nothing where it was not. */
+  readonly lateDays?: number;
   /** One per figure column of the list. */
   readonly values: readonly (number | null)[];
+  /** The record it opens, and the store that keeps it; absent for what has no page. */
+  readonly opens?:
+    { readonly kind: string; readonly id: string; readonly storeId: string } | null | undefined;
 }
 
-interface Listed {
+export interface Listed {
   readonly figures: readonly ReportColumn[];
   readonly found: readonly Found[];
 }
@@ -88,11 +102,13 @@ export interface ProfitBooks {
 /** The person of a record Bolusi made itself: no name of anyone is empty. */
 const BY_BOLUSI = '';
 /** Who made a record, by the `users` row joined as `u`. */
-const personName = sql<string | null>`CASE WHEN u.is_system THEN ${BY_BOLUSI} ELSE u.name END`;
+export const personName = sql<
+  string | null
+>`CASE WHEN u.is_system THEN ${BY_BOLUSI} ELSE u.name END`;
 
 const NONE = 'none';
 /** One more than shown, to know the list was cut. */
-const LIMIT = REPORT_MAX_RECORDS + 1;
+export const LIMIT = REPORT_MAX_RECORDS + 1;
 
 function inPeriod<DB, TB extends keyof DB, O>(
   query: SelectQueryBuilder<DB, TB, O>,
@@ -104,8 +120,29 @@ function inPeriod<DB, TB extends keyof DB, O>(
     .where(sql.ref(column), '<', String(period.beforeMs));
 }
 
-const rupiah = (id: ReportColumn['id']): ReportColumn => ({ id, unit: 'rupiah', compares: false });
-const count = (id: ReportColumn['id']): ReportColumn => ({ id, unit: 'count', compares: false });
+export const rupiah = (id: ReportColumn['id']): ReportColumn => ({
+  id,
+  unit: 'rupiah',
+  compares: false,
+});
+export const count = (id: ReportColumn['id']): ReportColumn => ({
+  id,
+  unit: 'count',
+  compares: false,
+});
+
+/** The document a Kas record is for: a servisan, a sale, a customer's Titipan. */
+export const documentOf = (row: {
+  readonly storeId: string | null;
+  readonly documentKind: string | null;
+  readonly documentId: string | null;
+}): Found['opens'] =>
+  row.documentKind === null || row.documentId === null || row.storeId === null
+    ? null
+    : { kind: row.documentKind, id: row.documentId, storeId: row.storeId };
+
+const ticketOf = (id: string, storeId: string) => ({ kind: REPAIR_DOCUMENT_KIND, id, storeId });
+const saleOf = (id: string, storeId: string) => ({ kind: SALES_DOCUMENT_KIND, id, storeId });
 
 /** The stores of the report where the person holds `permission`. */
 async function readableIds(scope: ReportScope, permission: string): Promise<string[]> {
@@ -135,6 +172,8 @@ async function payments(db: TenantDb, scope: ReportScope, open: Open): Promise<L
       'e.createdAt as at',
       'e.amount',
       'e.documentLabel',
+      'e.documentKind',
+      'e.documentId',
       personName.as('person'),
     ])
     .where('e.storeId', 'in', ids)
@@ -155,6 +194,7 @@ async function payments(db: TenantDb, scope: ReportScope, open: Open): Promise<L
       at: Number(row.at),
       label: row.documentLabel ?? '',
       ...(row.documentLabel === null ? { term: 'record.payment' as const } : {}),
+      opens: documentOf(row),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       values: [Number(row.amount)],
@@ -223,6 +263,7 @@ async function tickets(
       key: row.id,
       at: Number(row.at),
       label: row.ticketNumber,
+      opens: ticketOf(row.id, row.storeId),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       what: `${row.deviceBrand} ${row.deviceModel}`.trim(),
@@ -287,6 +328,8 @@ async function kasBy(
       sql<string>`${sql.ref(atColumn)}`.as('at'),
       'e.amount',
       'e.documentLabel',
+      'e.documentKind',
+      'e.documentId',
       personName.as('person'),
     ])
     .where('e.storeId', 'in', ids);
@@ -313,6 +356,7 @@ async function kasBy(
       at: Number(row.at),
       label: row.documentLabel ?? '',
       ...(row.documentLabel === null ? { term: 'record.kas' as const } : {}),
+      opens: documentOf(row),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       values: [Number(row.amount)],
@@ -359,6 +403,7 @@ async function salesBy(
             .leftJoin('users as u', (join) => join.on(sql<boolean>`u.id = ${person}`))
             .select([
               'r.id',
+              's.id as saleId',
               's.storeId',
               's.saleNumber',
               'r.returnedAt as at',
@@ -382,6 +427,7 @@ async function salesBy(
             .leftJoin('users as u', (join) => join.on(sql<boolean>`u.id = ${person}`))
             .select([
               's.id',
+              's.id as saleId',
               's.storeId',
               's.saleNumber',
               sql<string>`${sql.ref(atColumn[which])}`.as('at'),
@@ -407,6 +453,7 @@ async function salesBy(
       key: row.id,
       at: Number(row.at),
       label: row.saleNumber,
+      opens: saleOf(row.saleId, row.storeId),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       what: row.reason,
@@ -510,6 +557,7 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
     .leftJoin('users as u', 'u.id', 'r.returnedBy')
     .select([
       'r.id',
+      'r.saleId',
       'r.amount',
       'r.returnedAt as at',
       's.storeId',
@@ -558,6 +606,7 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
       key: `${row.saleId}:${String(row.position)}`,
       at: Number(row.at),
       label: row.saleNumber,
+      opens: saleOf(row.saleId, row.storeId),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       what: row.name,
@@ -567,6 +616,7 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
       key: `${row.id}:${row.itemId}`,
       at: Number(row.at),
       label: row.saleNumber,
+      opens: saleOf(row.saleId, row.storeId),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       what: row.name,
@@ -622,7 +672,7 @@ async function stockBy(
     .selectFrom('inventoryMovements as m')
     .leftJoin('inventoryItems as i', 'i.id', 'm.itemId')
     .leftJoin('users as u', 'u.id', 'm.userId')
-    .select(['m.id', 'm.storeId', 'm.at', 'm.qty', 'i.name', 'u.name as person'])
+    .select(['m.id', 'm.storeId', 'm.itemId', 'm.at', 'm.qty', 'i.name', 'u.name as person'])
     .where('m.storeId', 'in', ids);
   query = inPeriod(query, 'm.at', scope.now);
   query =
@@ -637,6 +687,7 @@ async function stockBy(
       key: row.id,
       at: Number(row.at),
       label: row.name ?? '',
+      opens: { kind: ITEM_RECORD_KIND, id: row.itemId, storeId: row.storeId },
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       values: [Math.abs(Number(row.qty))],
@@ -970,6 +1021,38 @@ async function profitLines(
   return { figures: [rupiah('amount')], found: [...rest, ...found].slice(0, LIMIT) };
 }
 
+/** Lines of Laba rugi ('' every one) as Perbandingan toko counts them: one store's, or every store's. */
+async function storeProfit(
+  db: TenantDb,
+  scope: ReportScope,
+  open: Open,
+  lines: readonly string[],
+): Promise<Listed> {
+  const at =
+    open.row === ''
+      ? scope
+      : { ...scope, storeIds: scope.storeIds.filter((id) => id === open.row) };
+  const listed: Listed[] = [];
+  for (const row of lines) {
+    listed.push(
+      await profitLines(
+        db,
+        at,
+        { table: 'profit', column: 'amount', row },
+        { stretches: [scope.now] },
+      ),
+    );
+  }
+  const found = listed.flatMap((one) => one.found);
+  return {
+    figures: [rupiah(open.column)],
+    found:
+      listed.length === 1
+        ? found
+        : found.sort((a, b) => (b.at ?? Infinity) - (a.at ?? Infinity)).slice(0, LIMIT),
+  };
+}
+
 /** The records of Laba rugi's line (or of every one) in one stretch; `all` leaves none out. */
 async function profitRecords(
   db: TenantDb,
@@ -1242,6 +1325,7 @@ async function repairIncome(db: TenantDb, scope: ReportScope, open: Open): Promi
       key: row.id,
       at: Number(row.at),
       label: row.ticketNumber,
+      opens: ticketOf(row.id, row.storeId),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       what: `${row.deviceBrand} ${row.deviceModel}`.trim(),
@@ -1263,6 +1347,7 @@ async function owed(db: TenantDb, scope: ReportScope, open: Open): Promise<Liste
     .slice(0, LIMIT);
   const keys = owing.map((one) => one.key);
   const names = new Map<string, string>();
+  const tickets = new Set<string>();
   if (keys.length > 0) {
     for (const ticket of await db
       .selectFrom('repairTickets')
@@ -1270,6 +1355,7 @@ async function owed(db: TenantDb, scope: ReportScope, open: Open): Promise<Liste
       .where('id', 'in', keys)
       .execute()) {
       names.set(ticket.id, ticket.ticketNumber);
+      tickets.add(ticket.id);
     }
     for (const sale of await db
       .selectFrom('salesSales')
@@ -1286,6 +1372,11 @@ async function owed(db: TenantDb, scope: ReportScope, open: Open): Promise<Liste
       at: one.firstAt,
       label: names.get(one.key) ?? '',
       ...(names.has(one.key) ? {} : { term: 'record.kas' as const }),
+      opens: tickets.has(one.key)
+        ? ticketOf(one.key, one.storeId)
+        : names.has(one.key)
+          ? saleOf(one.key, one.storeId)
+          : null,
       store: scope.stores.get(one.storeId) ?? '',
       person: null,
       values: [one.owed],
@@ -1297,9 +1388,8 @@ async function owed(db: TenantDb, scope: ReportScope, open: Open): Promise<Liste
 async function bills(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
   const ids = await storesWith(scope, PURCHASING_PERMISSION.bills);
   const at = Math.min(scope.now.beforeMs, scope.nowMs);
-  const lateness = (bill: { readonly dueOn: number | null }) => {
-    const late =
-      bill.dueOn === null || bill.dueOn + DAY_MS > at ? 0 : Math.floor((at - bill.dueOn) / DAY_MS);
+  const lateness = (bill: StandingBill) => {
+    const late = daysLate(bill, at);
     return late === 0 ? 'notDue' : late <= 30 ? 'late30' : late <= 60 ? 'late60' : 'lateMore';
   };
   const standing = (await standingBills(db, ids, scope.now.beforeMs))
@@ -1307,6 +1397,32 @@ async function bills(db: TenantDb, scope: ReportScope, open: Open): Promise<List
     .filter((bill) => open.column === 'owed' || lateness(bill) === open.column)
     .sort((a, b) => a.billedOn - b.billedOn || (a.id < b.id ? -1 : 1))
     .slice(0, LIMIT);
+  return billsListed(db, scope.stores, standing, {
+    figure: open.column,
+    at,
+    oneSupplier: open.row !== '',
+  });
+}
+
+/** How many days past its due date a bill was at a moment. */
+const daysLate = ({ dueOn }: StandingBill, at: number): number =>
+  dueOn === null ? 0 : Math.max(0, Math.floor((at - dueOn) / DAY_MS));
+
+/** Supplier bills as records, those past their day saying by how much, each with its supplier unless the list is one supplier's. */
+export async function billsListed(
+  db: TenantDb,
+  stores: ReadonlyMap<string, string>,
+  standing: readonly StandingBill[],
+  {
+    figure,
+    at,
+    oneSupplier,
+  }: {
+    readonly figure: ReportColumn['id'];
+    readonly at: number;
+    readonly oneSupplier: boolean;
+  },
+): Promise<Listed> {
   const supplierIds = [...new Set(standing.map((bill) => bill.supplierId))];
   const suppliers =
     supplierIds.length === 0
@@ -1321,14 +1437,19 @@ async function bills(db: TenantDb, scope: ReportScope, open: Open): Promise<List
           ).map((one) => [one.id, one.name] as const),
         );
   return {
-    figures: [rupiah(open.column)],
+    figures: [rupiah(figure)],
     found: standing.map((bill) => ({
       key: bill.id,
       at: bill.billedOn,
       label: bill.billNumber,
-      store: scope.stores.get(bill.storeId) ?? '',
+      // Titip jual is no bill of its own: it opens its supplier.
+      opens: bill.id.startsWith('consignment:')
+        ? { kind: SUPPLIER_RECORD_KIND, id: bill.supplierId, storeId: bill.storeId }
+        : { kind: BILL_RECORD_KIND, id: bill.id, storeId: bill.storeId },
+      store: stores.get(bill.storeId) ?? '',
       person: null,
-      what: open.row === '' ? (suppliers.get(bill.supplierId) ?? null) : null,
+      lateDays: daysLate(bill, at),
+      what: oneSupplier ? null : (suppliers.get(bill.supplierId) ?? null),
       values: [bill.owed],
     })),
   };
@@ -1355,6 +1476,7 @@ async function returned(db: TenantDb, scope: ReportScope, open: Open): Promise<L
       ...('row' in claim && (open.table !== 'returnReasons' || open.row === '')
         ? { term: `return.${claim.row}` as const }
         : {}),
+      opens: ticketOf(ticket.id, ticket.storeId),
       store: scope.stores.get(ticket.storeId) ?? '',
       person: null,
       what: `${ticket.brand} ${ticket.model}`.trim(),
@@ -1406,7 +1528,11 @@ async function listOf(
     case 'amount':
       return open.table === 'profit' || open.table === 'costs'
         ? profitLines(db, scope, open, books)
-        : payments(db, scope, open);
+        : open.table === 'cashflow'
+          ? cashflowRecords(db, scope, open, books.comesTo ?? 0)
+          : payments(db, scope, open);
+    case 'profit':
+      return storeProfit(db, scope, open, ['']);
     case 'returned':
       return tickets(db, scope, open, 'returned');
     case 'cancelled':
@@ -1428,7 +1554,9 @@ async function listOf(
     case 'income':
       return open.table === 'technicians'
         ? repairIncome(db, scope, open)
-        : saleLines(db, scope, open);
+        : open.table === 'stores'
+          ? storeProfit(db, scope, open, INCOME_LINES)
+          : saleLines(db, scope, open);
     case 'unpaid':
     case 'records':
       return owed(db, scope, open);
@@ -1461,11 +1589,10 @@ export async function recordsOf(
   scope: ReportScope,
   open: Open,
   books: ProfitBooks,
+  deviceStoreId: string | null,
 ): Promise<{ readonly table: ReportTable; readonly cut: boolean }> {
   if (!drillable(open.table, open.column)) throw new ApiError('VALIDATION_FAILED');
   const listed = await listOf(db, scope, open, books);
-  const shown = listed.found.slice(0, REPORT_MAX_RECORDS);
-  const cut = listed.found.length > REPORT_MAX_RECORDS;
   // What the figure's row already names (its store, its person) is not repeated on each record.
   const oneStore =
     scope.storeIds.length === 1 ||
@@ -1475,6 +1602,25 @@ export async function recordsOf(
     (open.table === 'staff' || open.table === 'technicians' || open.table === 'cashiers') &&
     open.row !== '';
   const oneThing = open.table === 'items' && open.row !== '';
+  return recordsTable(listed, { oneStore, onePerson, oneThing, deviceStoreId });
+}
+
+/** What a list's title already names, so its records do not repeat it. */
+interface Named {
+  readonly oneStore: boolean;
+  readonly onePerson: boolean;
+  readonly oneThing: boolean;
+  /** The asking device's store: only its records open there. */
+  readonly deviceStoreId: string | null;
+}
+
+/** Records as one table, the first `REPORT_MAX_RECORDS` of them, with what they add up to. */
+export function recordsTable(
+  listed: Listed,
+  { oneStore, onePerson, oneThing, deviceStoreId }: Named,
+): { readonly table: ReportTable; readonly cut: boolean } {
+  const shown = listed.found.slice(0, REPORT_MAX_RECORDS);
+  const cut = listed.found.length > REPORT_MAX_RECORDS;
   const rows: ReportRow[] = shown.map((found) => {
     const detail = [
       oneThing ? null : (found.what ?? null),
@@ -1489,6 +1635,10 @@ export async function recordsOf(
       ...(found.term === undefined ? {} : { term: found.term }),
       ...(detail === '' ? {} : { detail }),
       ...(found.person === BY_BOLUSI && !onePerson ? { automatic: true } : {}),
+      ...((found.lateDays ?? 0) > 0 ? { lateDays: found.lateDays! } : {}),
+      ...(found.opens != null && found.opens.storeId === deviceStoreId
+        ? { record: { kind: found.opens.kind, id: found.opens.id } }
+        : {}),
       values: [found.at, ...found.values],
       before: [null, ...found.values.map(() => null)],
     };

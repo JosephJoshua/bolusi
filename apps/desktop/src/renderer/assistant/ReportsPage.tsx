@@ -11,6 +11,7 @@ import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   reportPeriodFor,
   reportPeriods,
+  offeredFigure,
   openableFigures,
   reportFigureTitle,
   reportByYear,
@@ -48,10 +49,12 @@ import {
   type MonthForm,
   type TaxForm,
   type JournalBook,
-  type ReportRecords,
+  REPORTS_HAND_OVER,
+  type ReportsHandOver,
+  useHandOver,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/desktop/day-field';
-import { REPORT_MAX_RECORDS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   Banner,
   Button,
@@ -80,6 +83,8 @@ import { TaxPaymentList } from '@bolusi/modules/money/desktop';
 import { clsx } from 'clsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { RecordsDialog } from './RecordsDialog.js';
+
 const TEST_ID = 'desktop.reports';
 
 export function ReportsPage({
@@ -102,6 +107,8 @@ export function ReportsPage({
   readonly hasPermission: (permissionId: string) => boolean;
 }): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
+  const [opened, leaveAs] =
+    useHandOver<ReportsHandOver<ReportFigure, ReportModel['stores']>>(REPORTS_HAND_OVER);
   const wholeMonths = paysAsOneTotal({ hasPermission });
   const periodFor = useCallback(
     (id: ReportId, period: string) => reportPeriodFor(id, period, undefined, wholeMonths),
@@ -109,12 +116,13 @@ export function ReportsPage({
   );
   const report = useReport<ReportModel, ReportId, ChartsFailure>(
     load,
-    first,
-    'thisMonth',
+    (opened?.report as ReportId | undefined) ?? first,
+    opened?.period ?? 'thisMonth',
     periodFor,
+    opened?.storeId ?? null,
   );
   // The store switch offers what the report for every store covered, kept while one is shown.
-  const [stores, setStores] = useState<ReportModel['stores']>([]);
+  const [stores, setStores] = useState<ReportModel['stores']>(opened?.stores ?? []);
   useEffect(() => {
     if (report.storeId === null && report.state.kind === 'listed') {
       setStores(report.state.overview.stores);
@@ -126,15 +134,30 @@ export function ReportsPage({
   const months = reportMonths(storeDayOf(Date.now()));
   const [pickingDays, setPickingDays] = useState(false);
   const period = reportPeriodOf(report.period);
+  /** The row's other figures that open, to switch to over the list. */
+  const figuresOf = (figure: ReportFigure) => ({
+    options: openableFigures(figure.table, figure.row).map((column) => ({
+      value: column.id as string,
+      label: column.header,
+    })),
+    value: figure.column.id as string,
+    onChange: (id: string) => {
+      const column = figure.table.columns.find((one) => one.id === id);
+      if (column !== undefined) records.open({ ...figure, column });
+    },
+  });
   const loadRecords = useCallback(
     (figure: ReportFigure) =>
       load(report.report, report.period, report.storeId, reportOpenOf(figure)),
     [load, report.report, report.period, report.storeId],
   );
-  const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
+  const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(
+    loadRecords,
+    opened?.figure ?? null,
+  );
   // The last report stays while the next loads: its rows are not the new store's or days' to open.
   const openFigure = (figure: ReportFigure) => {
-    if (report.state.kind === 'listed') records.open(figure);
+    if (report.state.kind === 'listed') records.open(offeredFigure(figure));
   };
   const monthForm = useMonthForm(controls.month, report.reload);
   const taxForm = useTaxForm(controls.tax, shown?.tax?.settings ?? null, report.reload);
@@ -338,7 +361,22 @@ export function ReportsPage({
           </div>
         </div>
         {records.figure === null || shown === null ? null : (
-          <RecordsDialog figure={records.figure} records={records} range={shown.range} />
+          <RecordsDialog
+            title={reportFigureTitle(records.figure)}
+            about={records.figure.table.asOf ?? shown.range}
+            records={records}
+            figures={figuresOf(records.figure)}
+            onLeave={() =>
+              leaveAs({
+                report: report.report,
+                period: report.period,
+                storeId: report.storeId,
+                stores,
+                figure: records.figure,
+              })
+            }
+            testId={`${TEST_ID}.records`}
+          />
         )}
         <MonthDialog form={monthForm} />
         {pickingDays ? (
@@ -581,186 +619,6 @@ function MonthDialog({ form }: { readonly form: MonthForm }): React.JSX.Element 
             data-testid={`${TEST_ID}.monthDialog.reason`}
           />
         )}
-      </div>
-    </Dialog>
-  );
-}
-
-/**
- * The records behind one figure, newest first: each one's number or name, when, where and who, and
- * its own figures. The row's other figures that open sit above to switch to.
- */
-function RecordsDialog({
-  figure,
-  records,
-  range,
-}: {
-  readonly figure: ReportFigure;
-  readonly records: ReportRecords<ReportFigure, ReportModel, ChartsFailure>;
-  readonly range: string;
-}): React.JSX.Element {
-  const others = openableFigures(figure.table, figure.row);
-  const listed = records.state?.kind === 'listed' ? records.state.records : null;
-  const table = listed?.tables[0] ?? null;
-  const title = reportFigureTitle(figure);
-  const download = useListDownload(
-    table === null || listed === null
-      ? null
-      : reportDownload(table, {
-          title,
-          range: figure.table.asOf ?? range,
-          store: reportStoreText(listed),
-          cut: listed.cut,
-        }),
-    false,
-  );
-  const testId = `${TEST_ID}.records`;
-  return (
-    <Dialog
-      open
-      onRequestClose={records.close}
-      title={title}
-      description={figure.table.asOf ?? range}
-      closeLabel={t('core.action.close')}
-      size="lg"
-      testId={testId}
-    >
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          {others.length > 1 ? (
-            <div className="min-w-0 flex-1">
-              <Tabs
-                items={others.map((column) => ({ value: column.id, label: column.header }))}
-                value={figure.column.id}
-                onChange={(id) => {
-                  const column = others.find((one) => one.id === id);
-                  if (column !== undefined) records.open({ ...figure, column });
-                }}
-                label={title}
-                testId={`${testId}.figures`}
-              />
-            </div>
-          ) : (
-            <span />
-          )}
-          {download === null || table === null || table.rows.length === 0 ? null : (
-            <Button
-              edge="end"
-              variant="text"
-              icon={FileDown}
-              label={download.label}
-              disabled={download.busy}
-              onClick={download.start}
-              data-testid={`${testId}.download`}
-            />
-          )}
-        </div>
-        {records.state === null || records.state.kind === 'loading' ? (
-          <Skeleton className="h-48" />
-        ) : records.state.kind !== 'listed' ? (
-          <Banner
-            tone={records.state.kind === 'offline' ? 'warning' : 'danger'}
-            icon={records.state.kind === 'offline' ? WifiOff : CircleAlert}
-            message={t(`auth.reports.failure.${records.state.kind}`)}
-            action={
-              <Button
-                variant="text"
-                label={t('auth.charts.retry')}
-                onClick={records.reload}
-                data-testid={`${testId}.retry`}
-              />
-            }
-          />
-        ) : table === null || table.rows.length === 0 ? (
-          <p className="text-body text-text-muted">{t('auth.reports.recordsEmpty')}</p>
-        ) : (
-          <div className="rounded-sm border border-border bg-surface">
-            <table className="w-full border-collapse text-body">
-              <thead className="sticky top-0">
-                <tr className="border-b border-border bg-surface-alt">
-                  {[table.label, table.columns[0]!].map((column) => (
-                    <th
-                      key={column.id}
-                      scope="col"
-                      className="px-3 py-2 text-left text-small font-semibold text-text-muted"
-                    >
-                      {column.header}
-                    </th>
-                  ))}
-                  <th
-                    scope="col"
-                    className="px-3 py-2 text-left text-small font-semibold text-text-muted"
-                  >
-                    {table.detailHeader}
-                  </th>
-                  {table.columns.slice(1).map((column) => (
-                    <th
-                      key={column.id}
-                      scope="col"
-                      className="px-3 py-2 text-right text-small font-semibold text-text-muted"
-                    >
-                      {column.header}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {table.rows.map((row, index) => (
-                  <tr
-                    key={row.key}
-                    className={clsx(index < table.rows.length - 1 && 'border-b border-border')}
-                    data-testid={`${testId}.${row.key}`}
-                  >
-                    {/* A record's number is a code: never split at its hyphen. Names wrap. */}
-                    <th
-                      scope="row"
-                      className={clsx(
-                        'px-3 py-2 text-left align-top font-normal',
-                        row.label.includes(' ') ? 'min-w-48' : 'whitespace-nowrap',
-                      )}
-                    >
-                      {holdLastWord(row.label)}
-                    </th>
-                    <td className="px-3 py-2 align-top whitespace-nowrap tabular-nums text-text-muted">
-                      {row.cells[0]?.text}
-                    </td>
-                    <td className="px-3 py-2 align-top text-text-muted">{row.detail}</td>
-                    {row.cells.slice(1).map((cell, cellIndex) => (
-                      <td
-                        key={cellIndex}
-                        className="px-3 py-2 text-right align-top whitespace-nowrap tabular-nums"
-                      >
-                        {cell.text}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-              {table.total === null ? null : (
-                <tfoot>
-                  <tr className="border-t-2 border-border bg-surface-alt">
-                    <th scope="row" colSpan={3} className="px-3 py-2 text-left font-semibold">
-                      {t('auth.reports.recordsCount', { count: table.rows.length })}
-                    </th>
-                    {table.total.cells.slice(1).map((cell, cellIndex) => (
-                      <td
-                        key={cellIndex}
-                        className="px-3 py-2 text-right align-top font-semibold whitespace-nowrap tabular-nums"
-                      >
-                        {cell.text}
-                      </td>
-                    ))}
-                  </tr>
-                </tfoot>
-              )}
-            </table>
-          </div>
-        )}
-        {listed?.cut === true ? (
-          <p className="text-small text-text-muted">
-            {t('auth.reports.recordsCut', { count: REPORT_MAX_RECORDS })}
-          </p>
-        ) : null}
       </div>
     </Dialog>
   );

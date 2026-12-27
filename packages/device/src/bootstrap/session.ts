@@ -421,10 +421,17 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
    * session. These only show/hide an entry; core re-checks in the flow, so a wrongly-shown entry fails
    * closed. One helper for both owner gates (unlock / reset) — CLAUDE.md §2.8.
    */
-  const decisionPermissions = deps.app.registry.permissions
-    .all()
-    .filter((entry) => entry.decision === true)
-    .map((entry) => entry.id);
+  const { permissions, operations } = deps.app.registry;
+  const decisionPermissions = [
+    ...permissions
+      .all()
+      .filter((entry) => entry.decision === true)
+      .map((entry) => entry.id),
+    ...operations
+      .types()
+      .filter((type) => operations.decisionFor(type))
+      .flatMap((type) => operations.permissionFor(type) ?? []),
+  ];
   // Whose own phone this is (null: shared). Read at start and with each refresh of the roster: a
   // phone enrolled as someone's own learns it only once enrolment has finished.
   let personalUserId: string | null | undefined;

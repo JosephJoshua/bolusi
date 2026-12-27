@@ -12,14 +12,19 @@ import {
 } from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
-import type {
-  OverviewModel,
-  OverviewPlace,
-  UnpricedParts,
+import {
+  openedFigure,
+  type OpenedFigure,
+  type OverviewCardModel,
+  type OverviewModel,
+  type OverviewPlace,
+  type UnpricedParts,
 } from '@bolusi/device/models/assistant/overview';
+import type { RecordsModel } from '@bolusi/device/models/reports/model';
 import { formatTime, t } from '@bolusi/i18n';
 import {
   useAheadHeadline,
+  useFigureRecords,
   useKeepFresh,
   useLoaded,
   useLeftAs,
@@ -30,7 +35,7 @@ import {
 } from '@bolusi/modules/screen-kit';
 import { windowFront } from '@bolusi/modules/screen-kit/desktop/front';
 import { useKeptPane } from '@bolusi/modules/screen-kit/desktop/kept-pane';
-import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
+import { OVERVIEW_PERIODS, type OverviewFigure, type OverviewPeriod } from '@bolusi/schemas';
 import {
   Banner,
   Button,
@@ -53,6 +58,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { AheadCard } from './AheadPage.js';
 import { FigureCard } from './FigureCard.js';
+import { RecordsDialog } from './RecordsDialog.js';
 
 const TEST_ID = 'desktop.beranda';
 
@@ -67,6 +73,7 @@ export function BerandaPage({
   onOpen,
   onOpenSummary,
   onOpenAhead,
+  onOpenProfit,
 }: {
   readonly controls: OverviewControls;
   /** What tells the open page to count again (keep-fresh.tsx). */
@@ -84,6 +91,8 @@ export function BerandaPage({
   readonly onOpenSummary: (day: string) => void;
   /** Opens Perkiraan uang; absent for someone who may not read it, whose page has no card of it. */
   readonly onOpenAhead?: (() => void) | undefined;
+  /** Opens Laporan on Laba rugi; absent for someone who may not read it. */
+  readonly onOpenProfit?: (() => void) | undefined;
 }): React.JSX.Element {
   const ai = assistant ?? NO_AI_PARTS;
   const summary = useLoaded<LatestSummary, ChartsFailure>(ai.latestSummary);
@@ -107,6 +116,28 @@ export function BerandaPage({
     overview.state.kind === 'listed' || overview.state.kind === 'loading'
       ? null
       : overview.state.kind;
+  const figures = useFigureRecords<OpenedFigure, OverviewPeriod, RecordsModel, ChartsFailure>(
+    controls.overviewRecords,
+    overview.period,
+    overview.storeId,
+  );
+  /** What a figure of a card opens; the last cards stay while the next load, but do not open. */
+  const opensOf =
+    (card: OverviewCardModel) =>
+    (figure: OverviewFigure, row: string | null): (() => void) | undefined => {
+      if (overview.state.kind !== 'listed') return undefined;
+      if (card.id === 'profit') {
+        if (onOpenProfit === undefined || figure === 'aside') return undefined;
+        const at = stores.some((store) => store.id === row) ? row : overview.storeId;
+        return () => {
+          figures.leaveForProfit(at, stores);
+          onOpenProfit();
+        };
+      }
+      const store = stores.find((one) => one.id === overview.storeId)?.name ?? null;
+      const opened = openedFigure(card, figure, row, store);
+      return opened === null ? undefined : () => figures.records.open(opened);
+    };
   const pane = useRef<HTMLDivElement>(null);
   useKeptPane(pane, 'overview.scroll', shown !== null);
   const readFailure = overviewFailed ?? chartsFailure(charts.state);
@@ -241,6 +272,7 @@ export function BerandaPage({
                   comparison={card.comparison}
                   aside={card.aside}
                   legend={card.legend}
+                  onOpen={opensOf(card)}
                   asideAction={
                     card.unpriced === null ? null : (
                       <Unpriced
@@ -311,6 +343,15 @@ export function BerandaPage({
           ) : null}
         </div>
       </div>
+      {figures.records.figure === null ? null : (
+        <RecordsDialog
+          title={figures.records.figure.title}
+          about={figures.records.figure.about}
+          records={figures.records}
+          onLeave={figures.leave}
+          testId={`${TEST_ID}.records`}
+        />
+      )}
       <ConfirmDialog
         open={removing !== null}
         title={t('auth.charts.removeTitle')}

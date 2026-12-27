@@ -20,6 +20,7 @@ import {
   type ChatDayResponse,
   type ChatHistoryResponse,
   type ChatOverseeResponse,
+  type ChatOverseeSearchAsk,
   type ChatOverseenHistoryResponse,
   type ChatPeopleResponse,
   type ChatPresence,
@@ -72,6 +73,8 @@ export interface ChatTransport {
     before: number,
     limit: number,
   ): Promise<ChatAnswer<ChatOverseenHistoryResponse>>;
+  /** What fits among all of them, deleted messages and earlier texts too. */
+  overseeSearch(request: ChatOverseeSearchAsk): Promise<ChatAnswer<ChatOverseenHistoryResponse>>;
   /** The app is in front of the person now, or they just left it. */
   active(active: boolean): Promise<ChatAnswer<ChatTold>>;
   /** The person types in the conversation, or stopped. */
@@ -159,6 +162,7 @@ export function createChatTransport(
           `/all/${conversationId}/messages?before=${before}&limit=${limit}`,
           zChatOverseenHistoryResponse,
         ),
+      overseeSearch: (request) => call('/all/search', zChatOverseenHistoryResponse, request),
       active: (active) => call('/active', zChatTold, { active }),
       typing: (conversationId, typing) => call('/typing', zChatTold, { conversationId, typing }),
       presence: (request, gone) =>

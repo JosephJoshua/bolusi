@@ -2,7 +2,15 @@
 // it was scrolled, a question half typed. Opening something else unmounts the screen, so the app
 // holds these above it (`LeftAsProvider`) for as long as it runs. They are one person's: a lock keeps
 // them, and somebody else signing in on the shared device starts with none.
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { ReactNode } from 'react';
 
 type Held = Map<string, unknown>;
@@ -38,6 +46,20 @@ export function useLeftAs<T>(key: string | null, initial: T): readonly [T, (next
     [held, key],
   );
   return [value, set];
+}
+
+/**
+ * What a screen is opened with once: a list leaves itself here as it opens one of its records, so
+ * back finds it open again, and a page leaves where another opens. Opened any other way, nothing.
+ */
+export function useHandOver<T>(key: string): readonly [T | null, (value: T) => void] {
+  const held = useContext(LeftAsContext);
+  const [given] = useState<T | null>(() => (held?.get(key) as T | undefined) ?? null);
+  useEffect(() => {
+    held?.delete(key);
+  }, [held, key]);
+  const leave = useCallback((value: T) => void held?.set(key, value), [held, key]);
+  return [given, leave];
 }
 
 /** Where a page was scrolled to, read as it opens and told as it scrolls, without drawing again. */

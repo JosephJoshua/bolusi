@@ -1340,12 +1340,18 @@
     "refunded": "{amount} given back to customers",
     "late": "{count} late",
     "low": "{count} to order",
+    "aside": {
+      "refunded": "Money given back to customers",
+      "late": "Late repairs",
+      "returned": "Repairs picked up",
+      "low": "Parts to order",
+      "overdue": "Overdue bills"
+    },
     "open": {
       "kas": "Open Cash",
       "history": "See cash day by day",
       "kasAt": "Open Cash at {store}",
       "board": "Open Repairs",
-      "late": "See the late ones",
       "parts": "Open Barang",
       "low": "See what to order",
       "bills": "Open supplier bills"
@@ -1871,7 +1877,10 @@
         "pay": "Pay is not shown",
         "sinceClose": "Changed after the month was closed",
         "nota": "Bill without an order",
-        "gudangToOwner": "Gudang payment to the owner"
+        "gudangToOwner": "Gudang payment to the owner",
+        "before": "Already in the drawer",
+        "keptDrawer": "Restricted drawer, not itemised",
+        "gudangPaid": "Paid to Gudang"
       },
       "automatic": "Done by Bolusi itself",
       "otherCustomers": "Other customers",
@@ -1897,6 +1906,7 @@
     "times": "{count} times",
     "returned": "{count} returned",
     "recordsCount": "{count} records",
+    "late": "{count, plural, one {# day late} other {# days late}}",
     "recordsCut": "Only the latest {count} records are shown.",
     "recordsEmpty": "No records.",
     "openRecords": "See records",
@@ -2275,6 +2285,10 @@
       "deleted": "This message was deleted.",
       "forwardGone": "The original message is no longer there."
     },
+    "lost": {
+      "mine": "{what} could not be sent. Send it again as a new message.",
+      "other": "{what} could not be sent."
+    },
     "retry": "Send again",
     "discard": "Discard",
     "notDone": {
@@ -2462,6 +2476,7 @@
       "remove": "Remove photo",
       "failed": "The photo could not be added. Try again.",
       "unavailable": "Photo not here yet",
+      "lost": "Photo not sent",
       "mismatch": "Photo is damaged",
       "open": "Open photo",
       "position": "{index} of {total}",
@@ -2570,10 +2585,11 @@
       "deletedCount": "{count} deleted",
       "deletedAt": "Deleted {when}",
       "editedAt": "Before the edit {when}",
-      "search": "Search a person or a group",
+      "search": "Search names or messages",
       "none": "No conversations yet",
       "noneHint": "Staff conversations show here once there are messages.",
-      "noMatch": "No conversation with that name",
+      "deletedOnly": "Deleted messages",
+      "searchOffline": "No internet. Connect first to search messages.",
       "offlineTitle": "Not connected to the internet",
       "offlineHint": "This list shows once this device is connected to the internet.",
       "failedTitle": "The conversations could not be loaded",
@@ -2649,12 +2665,13 @@
       "title": "Forward to",
       "submit": "Forward",
       "count": "Forward ({count})",
-      "need": "Choose at least one chat.",
-      "room": "{count} chats at most.",
-      "search": "Search chats",
+      "need": "Choose at least one.",
+      "room": "{count} at most.",
+      "search": "Search chats or names",
       "chosen": "Chosen: {names}",
-      "empty": "No chat matches.",
-      "done": "Message forwarded."
+      "empty": "Nothing matches.",
+      "done": "Message forwarded.",
+      "people": "Not chatted with yet"
     },
     "pins": {
       "removed": "Unpinned.",
