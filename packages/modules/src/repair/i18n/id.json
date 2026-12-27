@@ -135,12 +135,12 @@
     "title": "Servisan",
     "viewHint": {
       "remind": "Pelanggan yang perlu dihubungi hari ini",
-      "uncollected": "HP selesai yang belum dijemput",
+      "uncollected": "HP selesai yang sudah lama belum diambil",
       "inStore": "Semua HP yang ada di rak",
       "outside": "HP yang dikirim ke tempat servis lain",
       "missing": "Tidak ada di rak saat dicek",
       "returned": "HP yang sudah dibawa pulang",
-      "review": "Bisa dimintai ulasan",
+      "review": "Pelanggan yang bisa dimintai ulasan",
       "cancelled": "Servisan yang tidak jadi"
     },
     "moreViews": "Daftar lainnya",

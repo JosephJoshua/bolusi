@@ -22,6 +22,7 @@ export function LearnHere({ page }: { readonly page: LearnPage }): React.JSX.Ele
         <Text style={styles.label}>
           {tn('repair.practice.learnHere', { title: tn(here.lesson.title) })}
         </Text>
+        <Icon name="chevron" size={size.iconInline} color={color.info} />
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -49,12 +50,12 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.sm,
     minHeight: touch.min,
     paddingLeft: space.md,
     paddingVertical: space.sm,
   },
-  label: { ...type.bodyBold, color: color.info, flex: 1 },
+  label: { ...type.bodyBold, color: color.info, flexShrink: 1 },
   close: { width: touch.min, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
 });
