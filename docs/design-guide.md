@@ -238,6 +238,10 @@ who sees them; both apps draw from it:
   stays away. On the PC the sentence stands in a bubble beside the control. The helper's picture
   carries a speaker badge: it says each sentence aloud, and a press repeats it or turns it off.
   Screens open links and share only through `openLink` / `shareText`, which practice holds back.
+  A page people open rarely (Belanja, Kiriman, Stok opname, Absensi, Gaji, Karyawan) offers its own
+  lesson in one blue line at the top, until that person has done it or closed it, and leaving the
+  lesson comes back to the page (`repair/learn-pages.ts`). A new rarely opened page gets its lesson
+  there, not a help text of its own.
 - **Beranda**: Perlu dicek | Ringkasan | Laporan. Owners open here. Perlu dicek is one
   list ranked in three groups (`repair/attention-rank.tsx`): what waits on the person, oldest
   first; money and stock that may be lost, most rupiah first; then the rest. A request opens

@@ -2276,6 +2276,7 @@
     "offerHint": "Practise first in a practice store. Money and stock in the real store stay safe.",
     "offerYes": "Start learning",
     "offerLater": "Later",
+    "learnHere": "Learn: {title}",
     "progress": "{done} of {count} lessons done",
     "progressNone": "Has not practised yet",
     "atStore": "At the store",

@@ -168,11 +168,13 @@ const SCREEN_FILES = {
     [
       `${MODULES}/repair/screens/Lessons.tsx`,
       `${MODULES}/repair/screens/PracticeOffer.tsx`,
+      `${MODULES}/repair/screens/LearnHere.tsx`,
       `${MODULES}/repair/screens/PracticeBar.tsx`,
     ],
     [
       `${MODULES}/repair/desktop/Lessons.tsx`,
       `${MODULES}/repair/desktop/PracticeOffer.tsx`,
+      `${MODULES}/repair/desktop/LearnHere.tsx`,
       `${MODULES}/repair/desktop/PracticeBar.tsx`,
       `${MODULES}/repair/desktop/LessonCoach.tsx`,
     ],

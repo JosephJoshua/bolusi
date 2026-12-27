@@ -17,6 +17,7 @@ import {
   type OpnameShow,
 } from '@bolusi/modules/inventory/screens';
 import type { PlaceSections } from '@bolusi/modules/repair';
+import { LearnHere } from '@bolusi/modules/repair/screens';
 import {
   PurchasingRuntimeProvider,
   PurchasingSurface,
@@ -340,6 +341,7 @@ export function ItemsHome({
           bleed={options.length > 3}
           testID="items.sections"
         />
+        {section === 'stock' ? null : <LearnHere page={section} />}
       </View>
     ) : undefined;
   const title = ti('inventory.list.title');

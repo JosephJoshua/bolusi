@@ -2276,6 +2276,7 @@
     "offerHint": "Berlatih dulu di toko latihan. Uang dan barang di toko asli tetap aman.",
     "offerYes": "Mulai belajar",
     "offerLater": "Nanti saja",
+    "learnHere": "Belajar: {title}",
     "progress": "{done} dari {count} latihan selesai",
     "progressNone": "Belum mulai berlatih",
     "atStore": "Di toko",

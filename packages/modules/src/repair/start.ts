@@ -2,6 +2,8 @@
 // follows from what the person may do, so a made role gets its own; both apps draw the same list.
 import { LATE_OUTCOMES, REPAIR_PERMISSION } from './constants.js';
 import { boardFilter } from './flows.js';
+import type { LearnPage } from './learn-pages.js';
+import type { LessonId } from './lesson.js';
 import type { ListTicketsInput } from './queries.js';
 
 /**
@@ -61,4 +63,6 @@ export interface PracticeStart extends PracticeWork {
   readonly chats: boolean;
   /** This device is the person's own phone, not one of the store's. */
   readonly ownPhone: boolean;
+  /** Opened from the page a lesson is about: it opens on that lesson, and leaving goes back there. */
+  readonly from?: { readonly page: LearnPage; readonly lesson: LessonId } | undefined;
 }
