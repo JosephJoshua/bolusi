@@ -16,6 +16,7 @@
     "vite.config.ts",
     "vite.app.config.ts",
     "phone-screens.ts",
+    "phone-modules.d.ts",
     "subset-font.d.ts",
     "vitest.config.ts"
   ]
