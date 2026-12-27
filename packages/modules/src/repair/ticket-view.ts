@@ -13,6 +13,7 @@ import type { ThumbnailRef } from '@bolusi/schemas';
 import {
   HANDOVER_PHOTO_SLOTS,
   RELEASE_PHOTO_SLOT,
+  RELEASE_SIGNATURE_SLOT,
   SENT_OUT_PHOTO_PREFIX,
   REPAIR_OP,
 } from './constants.js';
@@ -97,6 +98,8 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
     case 'cancel':
     case 'undoHandover':
     case 'changeCancelFee':
+    case 'giveToShop':
+      return { kind: 'step', step: { kind: 'release' } };
     case 'release':
     case 'markLost':
     case 'reopenCancelled':
@@ -179,7 +182,14 @@ export type OpenTicketStep =
   /** Steps that do not follow the servisan's state (printing, parts, approvals, money). */
   | {
       readonly kind:
-        'print' | 'takePart' | 'putBackPart' | 'approval' | 'refund' | 'reduce' | 'receive';
+        | 'print'
+        | 'takePart'
+        | 'takeFromPhone'
+        | 'putBackPart'
+        | 'approval'
+        | 'refund'
+        | 'reduce'
+        | 'receive';
     };
 
 /**
@@ -200,6 +210,7 @@ export function openStepStale(
     case 'none':
     case 'print':
     case 'takePart':
+    case 'takeFromPhone':
     case 'putBackPart':
     case 'approval':
     case 'refund':
@@ -352,18 +363,21 @@ export function ticketPhotos(row: TicketDetailRow): TicketPhoto[] {
           },
         ];
   });
-  const releasedPhoto = photoInSlot(row, RELEASE_PHOTO_SLOT);
-  const released =
-    releasedPhoto === null
+  const released = [RELEASE_PHOTO_SLOT, RELEASE_SIGNATURE_SLOT].flatMap((slot) => {
+    const photo = photoInSlot(row, slot);
+    return photo === null
       ? []
       : [
           {
-            key: RELEASE_PHOTO_SLOT,
-            label: tn('repair.photo.released'),
+            key: slot,
+            label: tn(
+              slot === RELEASE_PHOTO_SLOT ? 'repair.photo.released' : 'repair.handover.signature',
+            ),
             group: tn('repair.photo.released'),
-            photo: releasedPhoto,
+            photo,
           },
         ];
+  });
   return [...intake, ...work, ...sentOut, ...handover, ...released].map(({ photo, ...rest }) => ({
     ...rest,
     ref: photoThumbnailRef(photo),

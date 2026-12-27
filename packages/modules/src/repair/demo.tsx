@@ -58,6 +58,7 @@ import {
 } from '../index.js';
 import { permissionsFor, PRESET_ROLE_ABILITIES, ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
 import { demoClock } from '../shared/demo-clock.js';
+import { releasableFrom } from './machine.js';
 import { judgedPort, type DemoCommands } from '../shared/demo-judge.js';
 import { demoRefill } from './demo-refused.js';
 import { repairModule } from './manifest.js';
@@ -107,6 +108,7 @@ import {
   DEFAULT_UNCOLLECTED_DAYS,
   REVIEW_WINDOW_DAYS,
   RELEASE_PHOTO_SLOT,
+  RELEASE_SIGNATURE_SLOT,
   sentOutPhotoSlot,
   IN_PROGRESS_OUTCOMES,
   REPAIR_CONFLICT_KEY,
@@ -3539,15 +3541,26 @@ export function demoRepairRuntime(
     },
     releaseDevice: (input) => {
       const t = find(String(input['ticketId']));
-      demoStep('release', { ...t, waitedFrom: uncollectedBefore(uncollectedLimit, clock.now()) });
+      const signature = (input['signature'] ?? null) as MediaRef | null;
+      demoStep('release', {
+        ...t,
+        waitedFrom: releasableFrom(
+          signature !== null,
+          uncollectedBefore(uncollectedLimit, clock.now()),
+        ),
+      });
       return update(
         t.id,
         'repair.device_released',
         {
           location: 'released',
-          photos: [...t.photos, photoRow(RELEASE_PHOTO_SLOT, input['photo'] as MediaRef)],
+          photos: [
+            ...t.photos,
+            photoRow(RELEASE_PHOTO_SLOT, input['photo'] as MediaRef),
+            ...(signature === null ? [] : [photoRow(RELEASE_SIGNATURE_SLOT, signature)]),
+          ],
         },
-        { reason: String(input['reason']) },
+        { reason: String(input['reason']), ...(signature === null ? {} : { givenUp: true }) },
       );
     },
     sendDeviceOut: (input) => {
@@ -4118,6 +4131,11 @@ export function demoRepairRuntime(
       if (t.technicianId !== who.userId && !who.permissions.includes(P.assign) && !corrects) {
         throw REPAIR_REFUSALS.refuse('partsNotYours', { code: 'PERMISSION_DENIED' });
       }
+      return t.ticketNumber;
+    },
+    donorPhone: (ticketId) => {
+      const t = find(ticketId);
+      demoStep('salvage', t);
       return t.ticketNumber;
     },
     subscribe: (listener) => {

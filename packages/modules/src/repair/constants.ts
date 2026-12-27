@@ -487,6 +487,8 @@ export function sentOutPhotoSlot(mediaId: string): string {
 
 /** The photo of a released phone, as the owner let it go. */
 export const RELEASE_PHOTO_SLOT = 'released';
+/** The customer's signature giving a phone up to the shop, on the same release. */
+export const RELEASE_SIGNATURE_SLOT = 'released_signature';
 
 /** The largest rupiah amount one price line may carry, either way. */
 export const MAX_LINE_AMOUNT = 1_000_000_000_000;

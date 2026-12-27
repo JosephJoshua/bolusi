@@ -108,6 +108,7 @@ import {
   canChangeClaimReason,
   canSetRepairTypes,
   canTakeParts,
+  donorPhone,
   canUseParts,
   partUse,
   claimIntakeDraft,
@@ -201,6 +202,7 @@ import { ti } from '../../inventory/i18n.js';
 import type { UsedPartRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { awaitedPart } from '../awaited-part.js';
+import { PartsFromPhoneSection, TakeFromPhoneStep } from '../../inventory/screens/FromPhone.js';
 import { PutBackStep, TakePartStep, UsedPartsSection } from '../../inventory/screens/UsedParts.js';
 import { WrongGradeSection } from './WrongGradeSection.js';
 import {
@@ -265,6 +267,7 @@ type Step =
   | { readonly kind: 'outsidePrice'; readonly job: OutsideJob }
   | { readonly kind: 'print' }
   | { readonly kind: 'takePart' }
+  | { readonly kind: 'takeFromPhone' }
   | { readonly kind: 'putBackPart'; readonly part: UsedPartRow }
   | { readonly kind: 'approval'; readonly requestId: string }
   | { readonly kind: 'refund' }
@@ -856,6 +859,24 @@ export function TicketDetail({
           }}
         />
       );
+    case 'takeFromPhone': {
+      const phone = ticket === undefined ? null : donorPhone(ticket);
+      if (ticket === undefined || phone === null || runtime.inventory === undefined) break;
+      return (
+        <InventoryRuntimeProvider runtime={runtime.inventory}>
+          <TakeFromPhoneStep
+            chrome={chrome}
+            phone={phone}
+            device={{ brand: ticket.deviceBrand, model: ticket.deviceModel }}
+            onCancel={closeStep}
+            onDone={() => {
+              closeStep();
+              setDone(ti('inventory.fromPhone.done'));
+            }}
+          />
+        </InventoryRuntimeProvider>
+      );
+    }
     case 'takePart':
     case 'putBackPart': {
       const inventory = runtime.inventory;
@@ -1375,6 +1396,7 @@ export function TicketDetail({
     // Beside the technician's name the verb alone says it: "Pilih" or "Ganti".
     const shortAssignKey: RepairKey =
       row.technicianId === null ? 'repair.action.assignShort' : 'repair.action.reassignShort';
+    const donor = donorPhone(row);
     const contextual = (action: TicketAction, edge?: 'end'): ReactNode =>
       besideFact(action, row) && actions.includes(action) && primary !== action ? (
         <TextButton
@@ -1883,6 +1905,13 @@ export function TicketDetail({
                     onOpenPart={onOpenPart}
                     testID={`${testID}.parts`}
                   />
+                  {donor === null ? null : (
+                    <PartsFromPhoneSection
+                      phone={donor}
+                      onTake={() => setStep({ kind: 'takeFromPhone' })}
+                      testID={`${testID}.fromPhone`}
+                    />
+                  )}
                 </InventoryRuntimeProvider>
               )}
             </>

@@ -287,18 +287,28 @@ export function useUndoHandover(ticketId: string, onDone: () => void, onAsked: (
 
 /**
  * Lepas HP (owners): let go of a finished phone nobody collected, with why and a photo of it as it
- * leaves the shelf.
+ * leaves the shelf. `givenUp`: its customer gives it to the shop and signs for it, which is why.
  */
-export function useReleaseDevice(ticketId: string, onDone: () => void) {
+export function useReleaseDevice(ticketId: string, givenUp: boolean, onDone: () => void) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
   const [photo, setPhoto] = useState<MediaRef | null>(null);
-  const complete = reason.trim() !== '' && photo !== null;
+  const [signature, setSignature] = useState<MediaRef | null>(null);
+  const why = givenUp ? tn('repair.release.givenReason') : reason;
+  const missing =
+    why.trim() === ''
+      ? tn('repair.hint.reason')
+      : photo === null
+        ? tn('repair.release.photoNeeded')
+        : givenUp && signature === null
+          ? tn('repair.hint.handoverSignature')
+          : null;
+  const complete = missing === null;
   const submit = (): void => {
-    if (!complete) return;
+    if (!complete || photo === null) return;
     void runner
-      .run(() => runtime.run('releaseDevice', { ticketId, reason, photo }))
+      .run(() => runtime.run('releaseDevice', { ticketId, reason: why, photo, signature }))
       .then((result) => {
         if (result !== undefined) onDone();
       });
@@ -309,8 +319,11 @@ export function useReleaseDevice(ticketId: string, onDone: () => void) {
     setReason,
     photo,
     setPhoto,
+    signature,
+    setSignature,
+    missing,
     complete,
-    dirty: reason.trim() !== '' || photo !== null,
+    dirty: reason.trim() !== '' || photo !== null || signature !== null,
     submit,
   };
 }

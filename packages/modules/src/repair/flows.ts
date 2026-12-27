@@ -70,8 +70,9 @@ import {
   type IntakeOption,
   type IntakeOptionLists,
 } from './intake-options.js';
+import type { DonorPhone } from '../inventory/queries.js';
 import { belowList } from './listed-quote.js';
-import { standingOf, stepAllowed } from './machine.js';
+import { releasableFrom, standingOf, stepAllowed } from './machine.js';
 import { choiceWaits } from './price-choices.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SCREEN_LOCK_KINDS, decodeScreenLock, encodeScreenLock } from './screen-lock.js';
@@ -818,6 +819,13 @@ export function partUse(ticket: Pick<TicketSummaryRow, 'id' | 'ticketNumber'>): 
   return { kind: 'repair_ticket', id: ticket.id, label: ticket.ticketNumber };
 }
 
+/** The phone as stock names it once the shop may keep it (Lepas HP); null for every other servisan. */
+export function donorPhone(
+  ticket: Pick<TicketSummaryRow, 'id' | 'ticketNumber' | 'location'>,
+): DonorPhone | null {
+  return stepAllowed('salvage', ticket) ? { id: ticket.id, label: ticket.ticketNumber } : null;
+}
+
 export type TicketAction =
   | 'decidePrice'
   | 'claim'
@@ -837,6 +845,8 @@ export type TicketAction =
   | 'undoHandover'
   | 'changeCancelFee'
   | 'release'
+  /** The customer gives the phone to the shop: Lepas HP before the store's days, signed. */
+  | 'giveToShop'
   | 'markLost'
   | 'reopenCancelled'
   | 'changeReadyBy'
@@ -933,6 +943,11 @@ export function ticketActions(
     stepAllowed('release', { ...ticket, waitedFrom: uncollectedBefore(uncollectedLimit, now) })
   ) {
     actions.push('release');
+  } else if (
+    can.release &&
+    stepAllowed('release', { ...ticket, waitedFrom: releasableFrom(true, now) })
+  ) {
+    actions.push('giveToShop');
   }
   if (can.release && stepAllowed('markLost', ticket)) actions.push('markLost');
   // A step already asked of someone else waits on the page, where its asker may take it back:
@@ -1021,13 +1036,14 @@ export function finishedRepair(ticket: {
  */
 export const FINAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
   'release',
+  'giveToShop',
   'cancel',
   'undoHandover',
   'markLost',
 ]);
 
-/** HP hilang waits in the menu only: the end of the page keeps one red link, not a stack of them. */
-const MENU_ONLY_FINALS: ReadonlySet<TicketAction> = new Set(['markLost']);
+/** The rare ones wait in the menu only: the end of the page keeps one red link, not a stack of them. */
+const MENU_ONLY_FINALS: ReadonlySet<TicketAction> = new Set(['giveToShop', 'markLost']);
 
 /** The final moves offered, for the menu or for the end of the page. */
 export function finalActions(
@@ -1885,7 +1901,7 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   correctDetails: ['correctDetails'],
   undoHandover: ['undoHandover'],
   changeCancelFee: ['changeCancelFee'],
-  release: ['release'],
+  release: ['release', 'giveToShop'],
   markLost: ['markLost'],
   reopenCancelled: ['reopenCancelled'],
   changeReadyBy: ['changeReadyBy'],

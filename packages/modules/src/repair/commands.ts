@@ -1705,7 +1705,13 @@ export async function undoHandoverHandler(
 }
 
 export const releaseDeviceInput = z
-  .object({ ticketId: z.string().min(1), reason: zRequiredText(500), photo: zMediaRef })
+  .object({
+    ticketId: z.string().min(1),
+    reason: zRequiredText(500),
+    photo: zMediaRef,
+    /** The customer's, when they gave the phone to the shop: then it need not have waited. */
+    signature: zMediaRef.nullable().default(null),
+  })
   .strict();
 
 /**
@@ -1722,6 +1728,7 @@ export async function releaseDeviceHandler(
       ticketOp(ctx, ticket.id, REPAIR_OP.deviceReleased, {
         reason: input.reason,
         photo: input.photo,
+        signature: input.signature,
       }),
     ],
     result: { ticketId: ticket.id },

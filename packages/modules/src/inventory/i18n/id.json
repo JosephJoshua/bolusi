@@ -296,7 +296,8 @@
     "consignmentOut": "Diambil kembali oleh {source}",
     "returnUndone": "Hasil retur {return} dibatalkan",
     "transferOutRusak": "Barang rusak dikirim lewat {transfer}",
-    "transferInRusak": "Barang rusak diterima dari {transfer}"
+    "transferInRusak": "Barang rusak diterima dari {transfer}",
+    "fromPhone": "Diambil dari HP {phone}"
   },
   "stepper": {
     "decrease": "Kurangi",
@@ -1564,5 +1565,14 @@
     "transfer": "Kiriman {number}",
     "opname": "Stok opname {number}",
     "items": "{name} + {count} lainnya"
+  },
+  "fromPhone": {
+    "title": "Sparepart dari HP ini",
+    "take": "Ambil",
+    "takeTitle": "Ambil sparepart dari HP",
+    "takeAction": "Masukkan ke stok",
+    "hint": "Sparepart yang masih bagus masuk ke stok toko. Pilih barang bekas supaya tidak tercampur dengan yang baru.",
+    "none": "Belum ada yang diambil.",
+    "done": "Sparepart masuk ke stok."
   }
 }

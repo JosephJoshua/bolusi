@@ -296,7 +296,8 @@
     "consignmentOut": "Taken back by {source}",
     "returnUndone": "Return result {return} undone",
     "transferOutRusak": "Broken items sent on {transfer}",
-    "transferInRusak": "Broken items received from {transfer}"
+    "transferInRusak": "Broken items received from {transfer}",
+    "fromPhone": "Taken from phone {phone}"
   },
   "stepper": {
     "decrease": "Fewer",
@@ -1564,5 +1565,14 @@
     "transfer": "Transfer {number}",
     "opname": "Stock opname {number}",
     "items": "{name} + {count} more"
+  },
+  "fromPhone": {
+    "title": "Parts from this phone",
+    "take": "Take",
+    "takeTitle": "Take a part from the phone",
+    "takeAction": "Add to stock",
+    "hint": "A part that still works goes into the store’s stock. Pick an item for used parts so it does not mix with new ones.",
+    "none": "Nothing taken yet.",
+    "done": "Part added to stock."
   }
 }

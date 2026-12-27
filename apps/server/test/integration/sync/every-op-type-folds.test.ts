@@ -95,6 +95,8 @@ function forTenantOn(handle: Kysely<DB>): ForTenant {
 const CONSIGNED_PAYOUT = 12_000;
 
 const RELEASED_AT = 1_726_000_000_000 + 46 * 86_400_000;
+/** Lepas HP and what follows it: the journey's last ops, judged on that day. */
+const RELEASED_OPS = 2;
 
 /** Recorded in the command of the change just before it, though the two are no unit. */
 const WITH_PREVIOUS: ReadonlySet<string> = new Set([
@@ -3588,7 +3590,24 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'repair_ticket',
       entityId: cancelledTicket,
       timestamp: RELEASED_AT,
-      payload: { reason: 'Tidak diambil', photo: photo(16) },
+      schemaVersion: 2,
+      payload: { reason: 'Tidak diambil', photo: photo(16), signature: null },
+    },
+    // A battery out of it into stock, now that the phone is the shop's.
+    {
+      type: 'inventory.stock_received',
+      entityType: 'inventory_movement',
+      entityId: id(0x9fa),
+      timestamp: RELEASED_AT + 1,
+      payload: {
+        itemId: part,
+        qty: 1,
+        source: {
+          kind: 'donor_phone',
+          id: cancelledTicket,
+          label: formatTicketNumber(world.deviceId, 2),
+        },
+      },
     },
   ];
 }
@@ -3810,7 +3829,11 @@ async function foldJourney(): Promise<ChainWorld> {
   const ops = [builder.genesis(), ...signAsCommands(builder, journey(world))];
 
   const identity = await provenIdentity(db, world);
-  const result = await processPushBatch(productionDeps(), identity, ops.slice(0, -1 - GUDANG_OPS));
+  const result = await processPushBatch(
+    productionDeps(),
+    identity,
+    ops.slice(0, -RELEASED_OPS - GUDANG_OPS),
+  );
   // Harga kirim is written only at a Gudang: the store is one for these two.
   await db
     .updateTable('stores')
@@ -3820,13 +3843,13 @@ async function foldJourney(): Promise<ChainWorld> {
   const atGudang = await processPushBatch(
     productionDeps(),
     identity,
-    ops.slice(-1 - GUDANG_OPS, -1),
+    ops.slice(-RELEASED_OPS - GUDANG_OPS, -RELEASED_OPS),
   );
   await db.updateTable('stores').set({ kind: 'store' }).where('id', '=', world.storeId).execute();
   const released = await processPushBatch(
     productionDeps(RELEASED_AT + 60_000),
     identity,
-    ops.slice(-1),
+    ops.slice(-RELEASED_OPS),
   );
 
   const refused = [...result.results, ...atGudang.results, ...released.results]

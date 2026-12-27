@@ -50,6 +50,7 @@ import {
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   RELEASE_PHOTO_SLOT,
+  RELEASE_SIGNATURE_SLOT,
   sentOutPhotoSlot,
   REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
@@ -1998,10 +1999,22 @@ export const handoverReversedApplier: ProjectionApplier<RepairDatabase> = async 
  * (`settleHandover`); its history keeps why, and the photo stays on the servisan.
  */
 export const deviceReleasedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
-  const { reason, photo } = payloadOf<{ reason: string; photo: MediaRef }>(op);
-  await recordEvent(db, op, { reason });
+  const {
+    reason,
+    photo,
+    signature = null,
+  } = payloadOf<{ reason: string; photo: MediaRef; signature?: MediaRef | null }>(op);
+  await recordEvent(db, op, { reason, ...(signature === null ? {} : { givenUp: true }) });
   await settleHandover(db, op.entityId, storeIdOf(op), op.timestamp);
-  await insertPhotos(db, op, [[RELEASE_PHOTO_SLOT, photo]], true);
+  await insertPhotos(
+    db,
+    op,
+    [
+      [RELEASE_PHOTO_SLOT, photo],
+      ...(signature === null ? [] : ([[RELEASE_SIGNATURE_SLOT, signature]] as const)),
+    ],
+    true,
+  );
 };
 
 /** Servis di luar: who has the phone, with a photo of it as it left. The work has started. */

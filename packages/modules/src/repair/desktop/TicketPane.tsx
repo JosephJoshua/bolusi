@@ -63,6 +63,7 @@ import {
   canChangeClaimReason,
   canSetRepairTypes,
   canTakeParts,
+  donorPhone,
   canUseParts,
   takePartIsCorrection,
   claimIntakeDraft,
@@ -176,6 +177,7 @@ import { tsales } from '../../sales/i18n.js';
 import { useTicketDebt } from '../ticket-debt.js';
 import type { OutsideJob } from '../outside-jobs.js';
 import { useOutsideJobs } from '../outside-pay.js';
+import { PartsFromPhoneSection } from '../../inventory/desktop/FromPhone.js';
 import { TakePartDialog, UsedPartsSection } from '../../inventory/desktop/UsedParts.js';
 import { ti } from '../../inventory/i18n.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
@@ -1568,6 +1570,7 @@ export function TicketPane({
   function renderParts(row: TicketDetailRow): React.JSX.Element | null {
     const inventory = runtime.inventory;
     if (inventory === undefined || !inventory.hasPermission(INVENTORY_PERMISSION.read)) return null;
+    const donor = donorPhone(row);
     return (
       <InventoryRuntimeProvider runtime={inventory}>
         <UsedPartsSection
@@ -1582,6 +1585,14 @@ export function TicketPane({
           onOpenPart={onOpenPart}
           testId="repair.desk.ticket.parts"
         />
+        {donor === null ? null : (
+          <PartsFromPhoneSection
+            phone={donor}
+            device={{ brand: row.deviceBrand, model: row.deviceModel }}
+            onDone={setDone}
+            testId="repair.desk.ticket.fromPhone"
+          />
+        )}
       </InventoryRuntimeProvider>
     );
   }

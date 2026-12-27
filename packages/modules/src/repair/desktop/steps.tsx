@@ -1220,12 +1220,14 @@ export function ReleaseDeviceDialog({
   onDone,
   onClose,
 }: StepDialogProps & {
-  /** Whole days the phone waited uncollected, for the explanation; null while not read. */
+  /** Whole days the phone waited uncollected; null when its customer gives it to the shop. */
   readonly waited: number | null;
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const release = useReleaseDevice(ticketId, onDone);
-  const { runner, reason, setReason, photo, setPhoto, complete, submit } = release;
+  const givenUp = waited === null;
+  const release = useReleaseDevice(ticketId, givenUp, onDone);
+  const { runner, reason, setReason, photo, setPhoto, signature, complete, submit } = release;
+  const signatureState = usePhotoState(signature === null ? null : capturedThumbnailRef(signature));
   const leave = useLeaveGuard(stale === null && release.dirty, onClose);
   const photoState = usePhotoState(photo === null ? null : capturedThumbnailRef(photo));
   const media = useCapture(runner);
@@ -1239,8 +1241,12 @@ export function ReleaseDeviceDialog({
   return (
     <>
       <StepDialog
-        title={tn('repair.release.title')}
-        description={waited === null ? undefined : tn('repair.release.explain', { days: waited })}
+        title={tn(givenUp ? 'repair.action.giveToShop' : 'repair.release.title')}
+        description={
+          waited === null
+            ? tn('repair.release.givenExplain')
+            : tn('repair.release.explain', { days: waited })
+        }
         runner={runner}
         stale={stale}
         onRequestClose={leave.requestClose}
@@ -1261,14 +1267,16 @@ export function ReleaseDeviceDialog({
         }
       >
         <div className="flex flex-col gap-4">
-          <TextArea
-            label={tn('repair.release.reason')}
-            placeholder={tn('repair.release.reasonHint')}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            autoFocus
-            data-testid="repair.desk.release.reason"
-          />
+          {givenUp ? null : (
+            <TextArea
+              label={tn('repair.release.reason')}
+              placeholder={tn('repair.release.reasonHint')}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              autoFocus
+              data-testid="repair.desk.release.reason"
+            />
+          )}
           <div className="grid grid-cols-2 gap-4">
             <CaptureTile
               label={tn('repair.release.photo')}
@@ -1278,6 +1286,30 @@ export function ReleaseDeviceDialog({
               onCapture={takePhoto}
               testId="repair.desk.release.photo"
             />
+            {givenUp ? (
+              <CaptureTile
+                label={tn('repair.handover.signature')}
+                actionLabel={tn(
+                  signature === null ? 'repair.handover.sign' : 'repair.handover.signAgain',
+                )}
+                state={signature === null ? null : signatureState}
+                labels={photoLabels()}
+                icon={Signature}
+                whole
+                onCapture={() =>
+                  void media
+                    .capture(() =>
+                      runtime.captureSignature({ title: tn('repair.handover.signature') }),
+                    )
+                    .then((captured) => {
+                      if (captured !== undefined && captured !== null) {
+                        release.setSignature(captured.mediaRef);
+                      }
+                    })
+                }
+                testId="repair.desk.release.signature"
+              />
+            ) : null}
           </div>
         </div>
       </StepDialog>

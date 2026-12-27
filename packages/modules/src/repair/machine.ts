@@ -102,6 +102,7 @@ export interface TicketStepFacts {
   /**
    * Lepas HP: finished before `waitedFrom` (the store's not-collected line), and a customer's own
    * phone: one another store sent (`forStore`) goes back to that store, or is recorded lost.
+   * One its customer gave to the shop waits for nothing (`releasableFrom`).
    */
   readonly release: TicketStanding & {
     readonly forStore: object | null;
@@ -112,6 +113,8 @@ export interface TicketStepFacts {
   readonly sendOut: TicketStanding;
   /** The phone sent out is back. */
   readonly takeBack: TicketStanding;
+  /** Taking parts out of the phone into stock: only once the shop may keep it. */
+  readonly salvage: Pick<TicketStanding, 'location'>;
   /** HP hilang. */
   readonly markLost: TicketStanding;
 }
@@ -309,6 +312,10 @@ const GUARDS: {
     (t.readyAt !== null && t.readyAt < t.waitedFrom
       ? null
       : { reason: 'notUncollected', why: 'not waited long enough' }),
+  salvage: (t) =>
+    t.location === 'released'
+      ? null
+      : { reason: 'phoneNotOurs', why: 'the phone was not let go of' },
   // A finished phone is reopened first: there is nothing left for anyone else to repair.
   sendOut: (t) => openIn(t, IN_PROGRESS_OUTCOMES) ?? atHand(t),
   takeBack: (t) =>
@@ -316,6 +323,11 @@ const GUARDS: {
   // Whoever repairs it elsewhere may lose it too.
   markLost: inStore,
 };
+
+/** The time a phone must have been ready before to be let go: any, once its customer gave it up. */
+export function releasableFrom(givenUp: boolean, uncollectedFrom: number): number {
+  return givenUp ? Number.POSITIVE_INFINITY : uncollectedFrom;
+}
 
 /** Why the servisan's state refuses `step`, or null when its state allows it. */
 export function stepRefusal<S extends TicketStepName>(

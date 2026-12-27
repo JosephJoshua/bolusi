@@ -943,6 +943,11 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   ),
   'let go before it waited long enough': async (w) => (await repaired(w), release(w)),
   'let go before it was finished': (w) => release(w),
+  'given to the shop by its customer': async (w) => (
+    await repaired(w),
+    release(w, { signature: photo(w) })
+  ),
+  'given to the shop before it was finished': (w) => release(w, { signature: photo(w) }),
   lost: (w) => lose(w),
   'lost, said by the counter': (w) => lose(w, {}, 'counter'),
   'lost after it went home': async (w) => (await collected(w), lose(w)),

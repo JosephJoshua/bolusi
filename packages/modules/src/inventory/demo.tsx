@@ -128,6 +128,8 @@ export interface DemoInventoryOptions {
     actor: DemoInventoryActor,
     action: PartUseCheck['action'],
   ) => string;
+  /** The demo's say over a dead phone, as repair's rule: throws unless the shop may keep it. */
+  readonly donorPhone: (ticketId: string) => string;
   readonly subscribe: (listener: () => void) => () => void;
   readonly notify: () => void;
   /** Takes the sell prices an import names, as the sales module keeps them. */
@@ -714,7 +716,7 @@ export interface DemoConsignment {
 }
 
 export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInventoryRuntime {
-  const { now, actor, checkUse, clock = demoClock(now) } = options;
+  const { now, actor, checkUse, donorPhone, clock = demoClock(now) } = options;
   let ids = 0;
   const newId = (prefix: string): string => `${prefix}-${String((ids += 1))}`;
   /** The cause a move into Rusak names; the forms always send one. */
@@ -757,7 +759,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     before?: { readonly at: number; readonly id: string },
   ): number | null => {
     const last = movements
-      .filter((m) => m.itemId === itemId && costs.has(m.id))
+      .filter((m) => m.itemId === itemId && costs.has(m.id) && m.useKind !== 'donor_phone')
       .filter((m) => before === undefined || byTime(m, before) < 0)
       .filter(
         (m) =>
@@ -1165,9 +1167,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           (one) => one.kind === 'reversed' && one.itemId === itemId && one.useId === m.useId,
         ),
     );
+  /** Parts moved for a servisan, not the parts taken out of its phone (`donor_phone`). */
+  const ofUse = <M extends { readonly useKind: string | null }>(rows: readonly M[]) =>
+    rows.filter((m) => m.useKind === 'repair_ticket');
+  const usedOn = (useId: string) => ofUse(movements).filter((m) => m.useId === useId);
   const outOn = (itemId: string, useId: string): number =>
-    -movements
-      .filter((m) => m.itemId === itemId && m.useId === useId)
+    -usedOn(useId)
+      .filter((m) => m.itemId === itemId)
       .reduce((sum, m) => sum + m.qty, 0);
   /** As the queries' `lower(name)`: letter by letter, not as a dictionary. */
   const byName = (a: { readonly name: string }, b: { readonly name: string }): number => {
@@ -1387,12 +1393,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     useCost: (input) => {
       require(I.readCost);
       const useId = String(input['useId']);
-      const rows: UseCostRow[] = [
-        ...new Set(movements.filter((m) => m.useId === useId).map((m) => m.itemId)),
-      ]
+      const rows: UseCostRow[] = [...new Set(usedOn(useId).map((m) => m.itemId))]
         .map((itemId) => {
           const { own, fold } = costed(itemId);
-          return { itemId, name: find(itemId).name, ...costOnUse(own, fold, useId) };
+          return { itemId, name: find(itemId).name, ...costOnUse(ofUse(own), fold, useId) };
         })
         .filter((row) => row.out > 0)
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -1535,9 +1539,15 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         .sort(byName);
       return page(fitting);
     },
+    partsFromPhone: (input) =>
+      page(
+        fromPhone(String(input['phoneId']))
+          .sort((a, b) => a.at - b.at)
+          .map((m) => ({ itemId: m.itemId, name: find(m.itemId).name, at: m.at })),
+      ),
     partsForUse: (input) => {
       const useId = String(input['useId']);
-      const onUse = newestFirst(movements.filter((m) => m.useId === useId));
+      const onUse = newestFirst(usedOn(useId));
       const used: UsedPartRow[] = [...new Set(onUse.map((m) => m.itemId))]
         .map((itemId) => {
           const item = find(itemId);
@@ -1665,6 +1675,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     }
     return target;
   };
+  const fromPhone = (phoneId: string) =>
+    movements.filter(
+      (m) => m.kind === 'received' && m.useKind === 'donor_phone' && m.useId === phoneId,
+    );
   const productOf = (input: Input): string | null =>
     (input['productId'] as string | null | undefined) ?? null;
   /** A store sends to others, never to itself. */
@@ -1975,6 +1989,27 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         }),
       };
     },
+    takeFromPhone: (input) => {
+      require(I.receive);
+      const item = findStocked(String(input['itemId']));
+      const phone = input['phone'] as { id: string; label: string };
+      const refusal = ownershipRefusal(item.consignedBy ?? null, { step: 'buy' });
+      if (refusal !== null) throw INVENTORY_REFUSALS.refuse(refusal, { code: 'VALIDATION_FAILED' });
+      if (donorPhone(phone.id) !== phone.label) {
+        throw INVENTORY_REFUSALS.refuse('wrongSource', { code: 'VALIDATION_FAILED' });
+      }
+      if (fromPhone(phone.id).some((m) => m.itemId === item.id)) {
+        throw INVENTORY_REFUSALS.refuse('alreadyRecorded', { code: 'VALIDATION_FAILED' });
+      }
+      const movementId = record(item.id, 'received', 1, {
+        useKind: 'donor_phone',
+        useId: phone.id,
+        useLabel: phone.label,
+      });
+      // The server prices it: it cost the shop nothing.
+      setCost(movementId, 0);
+      return { movementId };
+    },
     priceStock: (input) => {
       require(I.receive);
       const movementId = String(input['movementId']);
@@ -2121,7 +2156,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (transfer === undefined || transfer.direction !== 'out') return page([]);
       return page(
         transfer.lines.map((line) => {
-          const average = averageOf(line.itemId);
+          // What a piece was worth as it left, whatever the shelf's average is now.
+          const sent = movements.find(
+            (m) => m.kind === 'sent' && m.useId === transferId && m.itemId === line.itemId,
+          );
+          const average =
+            sent === undefined ? null : (costed(line.itemId).fold.at.get(sent.id) ?? null);
           const categoryId = find(line.itemId).categoryId;
           const percent = categoryId === null ? null : (markups.get(categoryId) ?? null);
           const setPrice = linePrices.get(`${transferId}:${line.itemId}`) ?? null;
@@ -2349,10 +2389,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       }),
     // As `supplierFaultStock`; the made-up store does not hold the other stores' deliveries.
     demoCostOfUse: (useId: string): number | null => {
-      const ids = new Set(movements.filter((m) => m.useId === useId).map((m) => m.itemId));
+      const ids = new Set(usedOn(useId).map((m) => m.itemId));
       return [...ids].reduce<number | null>((total, itemId) => {
         const { own, fold } = costed(itemId);
-        const { cost } = costOnUse(own, fold, useId);
+        const { cost } = costOnUse(ofUse(own), fold, useId);
         return total === null || cost === null ? null : total + cost;
       }, 0);
     },

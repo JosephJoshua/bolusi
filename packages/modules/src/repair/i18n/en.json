@@ -134,7 +134,8 @@
     "customerAgreed": "Customer agreed",
     "changeReadyBy": "Change ready date",
     "addNote": "Write a note",
-    "logCall": "Record a call"
+    "logCall": "Record a call",
+    "giveToShop": "Customer gives us the phone"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -1140,7 +1141,9 @@
     "noteNotYours": "Only repair staff can write a note.",
     "choicesNotYours": "Only the cashier or a technician can offer price choices.",
     "choicesOnlyUnpriced": "This repair already has a price, so choices cannot be offered.",
-    "choicesWaiting": "The customer has not picked a price yet. Record their pick first."
+    "choicesWaiting": "The customer has not picked a price yet. Record their pick first.",
+    "phoneNotOurs": "This phone does not belong to the store yet.",
+    "onePartEach": "Take one of each part."
   },
   "paper": {
     "title": "Slip paper",
@@ -1320,7 +1323,7 @@
       "ready": "Please bring the slip when you collect it.",
       "cancelled": "You can collect your phone at the store.",
       "returned": "Collected {date}",
-      "released": "The phone was not collected in time. Please contact the store.",
+      "released": "This phone was not taken back. Contact the store with any questions.",
       "lost": "We are sorry, your phone cannot be found at the store. Please contact the store to settle this.",
       "readyDue": "Bring the slip and {amount} when you collect it.",
       "priceFirst": "You can collect the phone once the price change below is settled.",
@@ -2159,7 +2162,9 @@
     "reasonHint": "For example: customer unreachable since March",
     "photo": "Phone photo",
     "photoNeeded": "Take a photo of the phone first.",
-    "done": "Phone released."
+    "done": "Phone released.",
+    "givenExplain": "The customer gives this phone to the store and signs for it. It cannot be handed over again and anything already paid stays with the store.",
+    "givenReason": "The customer gave the phone to the store"
   },
   "late": {
     "title": "Late work",

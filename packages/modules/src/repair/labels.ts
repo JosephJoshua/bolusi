@@ -418,6 +418,7 @@ const ACTION_KEY: Readonly<Record<TicketAction, RepairKey>> = {
   undoHandover: 'repair.action.undoHandover',
   changeCancelFee: 'repair.action.changeCancelFee',
   release: 'repair.action.release',
+  giveToShop: 'repair.action.giveToShop',
   markLost: 'repair.action.markLost',
   reopenCancelled: 'repair.action.reopenCancelled',
   changeReadyBy: 'repair.action.changeReadyBy',

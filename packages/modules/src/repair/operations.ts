@@ -881,8 +881,13 @@ export const handoverReversedPayload = z
   .strict();
 
 /** Why an owner let go of a phone nobody collected, and a photo of it as it left the shelf. */
-export const deviceReleasedPayload = z
+export const deviceReleasedPayloadV1 = z
   .object({ reason: z.string().trim().min(1).max(500), photo: zMediaRef })
+  .strict();
+
+/** v2: the customer's signature when they gave the phone to the shop; null when nobody collected it. */
+export const deviceReleasedPayload = deviceReleasedPayloadV1
+  .extend({ signature: zMediaRef.nullable() })
   .strict();
 
 /** Why an owner closed a servisan as lost, and how the customer was settled, when it was. */
@@ -1488,8 +1493,9 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
   },
   [REPAIR_OP.deviceReleased]: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: deviceReleasedPayload,
+    payloadByVersion: { 1: deviceReleasedPayloadV1 },
     reversal: 'Final: the phone left the store for good. The history keeps why and its photo.',
     apply: deviceReleasedApplier,
     rule: deviceReleasedRule,

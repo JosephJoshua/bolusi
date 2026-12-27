@@ -129,6 +129,7 @@ import type {
 import {
   readyToCollect,
   servisanOpen,
+  releasableFrom,
   stepRefusal,
   type TicketStepFacts,
   type TicketStepName,
@@ -251,6 +252,8 @@ export const REPAIR_REFUSALS = defineRefusals(
     'followUpAlreadySent',
     'released',
     'notUncollected',
+    'phoneNotOurs',
+    'onePartEach',
     'otherStorePhone',
     'lost',
     'outside',
@@ -2579,10 +2582,15 @@ async function freeHandoverPermitted(
   return permit >= (await listFloorAt(ctx.db, op, device, types, since));
 }
 
+/** Its customer signed the phone over to the shop. */
+const givenUp = (op: SignedOperation): boolean =>
+  payloadOf<{ readonly signature?: unknown }>(op).signature != null;
+
 /**
  * Lepas HP (owner decision 2026-12-01): an owner lets go of a finished phone nobody collected, once
  * it has waited the store's days (the "Lama belum diambil" flag). The time is the earlier of the signing
  * phone's clock and the server's, so a clock set forward cannot make a phone wait long enough.
+ * A phone its customer gave to the shop waits for nothing: their signature stands in for the days.
  */
 export const deviceReleasedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
@@ -2597,7 +2605,11 @@ export const deviceReleasedRule: Rule = async (op, ctx) => {
   requireStep(
     ticket,
     'release',
-    { ...ticket, forStore, waitedFrom: uncollectedBefore(days, at) },
+    {
+      ...ticket,
+      forStore,
+      waitedFrom: releasableFrom(givenUp(op), uncollectedBefore(days, at)),
+    },
     op.type,
   );
 };

@@ -32,6 +32,7 @@ import {
   type RecordedWithStockSourceKind,
   RESTOCK_SOURCE_KINDS,
   RUSAK_SOURCE_KINDS,
+  type PartUseKind,
   STOCK_OWNERSHIP,
   type StockPlace,
   type StockSinkKind,
@@ -162,7 +163,7 @@ export async function outOnUse(
   db: Db,
   op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
   itemId: string,
-  useId: string,
+  use: { readonly kind: PartUseKind; readonly id: string },
 ): Promise<number> {
   const row = await db
     .selectFrom('inventoryMovements')
@@ -170,7 +171,8 @@ export async function outOnUse(
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
     .where('itemId', '=', itemId)
-    .where('useId', '=', useId)
+    .where('useKind', '=', use.kind)
+    .where('useId', '=', use.id)
     .executeTakeFirst();
   // Takes are negative, so what is out is the negated sum.
   return -Number(row?.net ?? 0);
@@ -632,7 +634,7 @@ export function itemPutBackRule(targets: PartUseTargets): Rule {
     await requireStocked(ctx.db, op, payload.itemId);
     await checkUse(targets, op, ctx, 'putBack');
     // Only what this use took can go back, so a put-back never invents stock.
-    const out = await outOnUse(ctx.db, op, payload.itemId, payload.use.id);
+    const out = await outOnUse(ctx.db, op, payload.itemId, payload.use);
     if (payload.qty > out) {
       throw refuse('moreThanTaken', {
         code: 'VALIDATION_FAILED',

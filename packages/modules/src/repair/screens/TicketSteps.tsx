@@ -1178,13 +1178,14 @@ export function ReleaseDeviceStep({
   onRegisterDiscardGuard,
   testID = 'repair.release',
 }: StepProps & {
-  /** Whole days the phone waited uncollected, for the explanation; null while not read. */
+  /** Whole days the phone waited uncollected; null when its customer gives it to the shop. */
   readonly waited: number | null;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const release = useReleaseDevice(ticketId, onDone);
-  const { runner, reason, setReason, photo, setPhoto, complete, submit } = release;
+  const givenUp = waited === null;
+  const release = useReleaseDevice(ticketId, givenUp, onDone);
+  const { runner, reason, setReason, photo, setPhoto, signature, complete, submit } = release;
   const discard = useDiscardConfirm({
     dirty: stale === null && release.dirty,
     onRegisterDiscardGuard,
@@ -1197,18 +1198,25 @@ export function ReleaseDeviceStep({
         if (captured !== undefined && captured !== null) setPhoto(captured.mediaRef);
       });
   };
+  const sign = (): void => {
+    void runner
+      .run(() => runtime.captureSignature({ title: tn('repair.handover.signature') }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null) release.setSignature(captured.mediaRef);
+      });
+  };
 
   return (
     <FlowScreen
       chrome={chrome}
-      title={tn('repair.release.title')}
+      title={tn(givenUp ? 'repair.action.giveToShop' : 'repair.release.title')}
       dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.action.release')}
       primaryVariant="destructive"
       onPrimary={submit}
       primaryDisabled={!complete}
-      primaryHint={tn(photo === null ? 'repair.release.photoNeeded' : 'repair.hint.reason')}
+      primaryHint={release.missing ?? undefined}
       overlay={discard.overlay}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -1216,19 +1224,21 @@ export function ReleaseDeviceStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      {waited === null ? null : (
-        <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
-          {tn('repair.release.explain', { days: waited })}
-        </Text>
+      <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
+        {waited === null
+          ? tn('repair.release.givenExplain')
+          : tn('repair.release.explain', { days: waited })}
+      </Text>
+      {givenUp ? null : (
+        <TextInput
+          label={tn('repair.release.reason')}
+          placeholder={tn('repair.release.reasonHint')}
+          value={reason}
+          onChangeText={setReason}
+          multiline
+          testID={`${testID}.reason`}
+        />
       )}
-      <TextInput
-        label={tn('repair.release.reason')}
-        placeholder={tn('repair.release.reasonHint')}
-        value={reason}
-        onChangeText={setReason}
-        multiline
-        testID={`${testID}.reason`}
-      />
       <View style={repairStyles.gap}>
         <TileGrid testID={`${testID}.grid`}>
           <PhotoSlot
@@ -1242,6 +1252,25 @@ export function ReleaseDeviceStep({
             onPress={takePhoto}
             testID={`${testID}.photo`}
           />
+          {givenUp ? (
+            <PhotoSlot
+              label={tn('repair.handover.signature')}
+              emptyIcon="signature"
+              image={
+                signature === null ? null : (
+                  <PhotoThumb
+                    photo={capturedThumbnailRef(signature)}
+                    testID={`${testID}.signatureThumb`}
+                  />
+                )
+              }
+              actionLabel={tn(
+                signature === null ? 'repair.handover.sign' : 'repair.handover.signAgain',
+              )}
+              onPress={sign}
+              testID={`${testID}.signature`}
+            />
+          ) : null}
         </TileGrid>
       </View>
     </FlowScreen>

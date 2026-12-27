@@ -134,7 +134,8 @@
     "customerAgreed": "Pelanggan setuju",
     "changeReadyBy": "Ubah estimasi selesai",
     "addNote": "Tulis catatan",
-    "logCall": "Catat telepon"
+    "logCall": "Catat telepon",
+    "giveToShop": "HP diberikan ke toko"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -1140,7 +1141,9 @@
     "noteNotYours": "Hanya petugas servisan yang bisa menulis catatan.",
     "choicesNotYours": "Hanya kasir atau teknisi yang bisa menawarkan pilihan harga.",
     "choicesOnlyUnpriced": "Servisan ini sudah punya harga, jadi tidak bisa ditawari pilihan.",
-    "choicesWaiting": "Pelanggan belum memilih harga. Catat pilihannya dulu."
+    "choicesWaiting": "Pelanggan belum memilih harga. Catat pilihannya dulu.",
+    "phoneNotOurs": "HP ini belum menjadi milik toko.",
+    "onePartEach": "Ambil satu dari setiap sparepart."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1320,7 +1323,7 @@
       "ready": "Mohon bawa nota saat mengambil HP.",
       "cancelled": "HP Anda bisa diambil di toko.",
       "returned": "Diambil {date}",
-      "released": "HP tidak diambil sampai batas waktu. Hubungi toko.",
+      "released": "HP ini tidak diambil kembali. Hubungi toko kalau ada pertanyaan.",
       "lost": "Mohon maaf, HP Anda tidak ditemukan. Hubungi toko untuk penyelesaiannya.",
       "readyDue": "Bawa nota dan {amount} saat mengambil HP.",
       "priceFirst": "HP bisa diambil setelah perubahan harga di bawah ini disepakati.",
@@ -2159,7 +2162,9 @@
     "reasonHint": "Contoh: pelanggan tidak bisa dihubungi sejak Maret",
     "photo": "Foto HP",
     "photoNeeded": "Ambil foto HP dulu.",
-    "done": "HP dilepas."
+    "done": "HP dilepas.",
+    "givenExplain": "Pelanggan memberikan HP ini ke toko dan tanda tangan. HP tidak bisa diambil lagi dan uang yang masuk jadi milik toko.",
+    "givenReason": "Pelanggan memberikan HP ke toko"
   },
   "late": {
     "title": "Servisan terlambat",

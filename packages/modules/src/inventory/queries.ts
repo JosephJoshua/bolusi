@@ -1630,6 +1630,49 @@ export const partsForUseQuery = {
   handler: partsForUseHandler,
 } as const;
 
+// ── partsFromPhone ─────────────────────────────────────────────────────────────────────────────
+
+/** A dead phone as stock names it: its servisan and that servisan's number. */
+export interface DonorPhone {
+  readonly id: string;
+  readonly label: string;
+}
+
+export const partsFromPhoneInput = z.object({ phoneId: z.string().min(1) }).strict();
+
+export interface PartFromPhoneRow {
+  readonly itemId: string;
+  readonly name: string;
+  readonly at: number;
+}
+
+/** The parts taken out of a dead phone into stock, in the order they came. */
+export async function partsFromPhoneHandler(
+  input: z.output<typeof partsFromPhoneInput>,
+  qctx: Qctx,
+): Promise<QueryPage<PartFromPhoneRow>> {
+  const rows = await qctx.db
+    .selectFrom('inventoryMovements as m')
+    .innerJoin('inventoryItems as i', 'i.id', 'm.itemId')
+    .select(['m.itemId', 'i.name', 'm.at'])
+    .where('m.tenantId', '=', qctx.tenantId)
+    .where('m.storeId', '=', qctx.storeId)
+    .where('m.kind', '=', 'received')
+    .where('m.useKind', '=', 'donor_phone')
+    .where('m.useId', '=', input.phoneId)
+    .orderBy('m.at')
+    .orderBy('m.id')
+    .execute();
+  return { rows: rows.map((row) => ({ ...row, at: Number(row.at) })), nextCursor: null };
+}
+
+export const partsFromPhoneQuery = {
+  name: 'partsFromPhone',
+  permission: INVENTORY_PERMISSION.read,
+  input: partsFromPhoneInput,
+  handler: partsFromPhoneHandler,
+} as const;
+
 // ── takenFieldValues ─────────────────────────────────────────────────────────────────────────────
 
 export const takenFieldValuesInput = z
