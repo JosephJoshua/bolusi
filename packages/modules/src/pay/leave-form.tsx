@@ -7,7 +7,13 @@ import { useState } from 'react';
 
 import { useActionRunner } from '../screen-kit/index.js';
 
-import { LEAVE_KINDS, LEAVE_MAX_DAYS, leaveLastDay, type LeaveKind } from './attendance.js';
+import {
+  LEAVE_KINDS,
+  LEAVE_MAX_DAYS,
+  leaveLastDay,
+  parseStartTime,
+  type LeaveKind,
+} from './attendance.js';
 import type { LeaveRow } from './attendance-queries.js';
 import { MAX_PAY_NOTE } from './constants.js';
 import { usePayRuntime, type PayPerson } from './runtime.js';
@@ -17,6 +23,10 @@ export { LEAVE_KINDS, LEAVE_MAX_DAYS, MAX_PAY_NOTE as MAX_LEAVE_NOTE };
 /** Where leave starts: today, yesterday (a sick day told the morning after), or a picked day. */
 export type LeaveStart = 'today' | 'yesterday' | 'other';
 export const LEAVE_STARTS: readonly LeaveStart[] = ['today', 'yesterday', 'other'];
+
+/** Whether leave is for whole days or, for an izin, for some hours of one. */
+export type LeaveSpan = 'days' | 'hours';
+export const LEAVE_SPANS: readonly LeaveSpan[] = ['days', 'hours'];
 
 /** A store day's moment, its noon on the store's clock. */
 function dayAt(day: string): number {
@@ -51,6 +61,18 @@ export function useLeaveForm(
   const [fromOther, setFromOther] = useState<number | null>(initialOther);
   const [daysText, setDaysText] = useState('1');
   const [note, setNote] = useState('');
+  // "Beberapa jam": an izin of part of a day, from a time until a later one.
+  const [span, setSpan] = useState<LeaveSpan>('days');
+  const [fromTime, setFromTime] = useState('');
+  const [toTime, setToTime] = useState('');
+  const byHours = kind === 'izin' && span === 'hours';
+  const fromMinutes = byHours ? parseStartTime(fromTime) : null;
+  const toMinutes = byHours ? parseStartTime(toTime) : null;
+  const badFrom = byHours && fromTime.trim() !== '' && fromMinutes === null;
+  const badTo =
+    byHours &&
+    toTime.trim() !== '' &&
+    (toMinutes === null || (fromMinutes !== null && toMinutes <= fromMinutes));
   const fromDay =
     from === 'today'
       ? today
@@ -66,18 +88,34 @@ export function useLeaveForm(
       ? ('pay.leave.missingPerson' as const)
       : fromDay === null
         ? ('pay.leave.badDate' as const)
-        : days === null
-          ? ('pay.leave.badDays' as const)
-          : null;
+        : byHours
+          ? badFrom || (badTo && toMinutes === null)
+            ? ('pay.correction.badTime' as const)
+            : badTo
+              ? ('pay.leave.badHours' as const)
+              : fromMinutes === null || toMinutes === null
+                ? ('pay.leave.missingHours' as const)
+                : null
+          : days === null
+            ? ('pay.leave.badDays' as const)
+            : null;
   const name =
     userId === null
       ? null
       : (people.find((person) => person.id === userId)?.name ?? runtime.nameOf(userId));
   const submit = (): void => {
-    if (userId === null || fromDay === null || days === null) return;
+    if (missing !== null || userId === null || fromDay === null) return;
     void runner
       .run(() =>
-        runtime.run('recordLeave', { userId, kind, fromDay, days, note: note.trim() || null }),
+        runtime.run('recordLeave', {
+          userId,
+          kind,
+          fromDay,
+          days: byHours ? 1 : (days ?? 1),
+          note: note.trim() || null,
+          fromMinutes,
+          toMinutes,
+        }),
       )
       .then((result) => {
         if (result !== undefined) onDone({ kind, name: name ?? '' });
@@ -96,6 +134,17 @@ export function useLeaveForm(
     /** The day picked for `other` (its start), null until one is. */
     fromOther,
     setFromOther,
+    /** Only an izin may be for some hours; anything else is for whole days. */
+    offersHours: kind === 'izin',
+    span,
+    setSpan,
+    byHours,
+    fromTime,
+    setFromTime,
+    badFrom,
+    toTime,
+    setToTime,
+    badTo,
     /** The days typed (on the PC) or stepped (on the phone, where they stay a number). */
     daysText,
     setDaysText,
@@ -115,6 +164,7 @@ export function useLeaveForm(
       from !== initialStart ||
       fromOther !== initialOther ||
       daysText !== '1' ||
+      byHours ||
       note !== '',
     submit,
   };

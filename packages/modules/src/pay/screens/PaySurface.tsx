@@ -19,7 +19,7 @@ import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.j
 import { nextPayMonth, usePersonName, type PayUndo, type StoreRates } from '../forms.js';
 import { tpay } from '../i18n.js';
 import type { BpjsSettingRow, PayStatement } from '../queries.js';
-import { handedTax, monthText, nameWhole } from '../statement-view.js';
+import { monthText, nameWhole } from '../statement-view.js';
 import type { ThrDue, ThrTerms } from '../thr.js';
 
 import { PayList } from './PayList.js';
@@ -368,10 +368,9 @@ export function PaySurface({
         return (
           <PayThrStep
             chrome={chrome}
-            userId={view.userId}
+            statement={view.statement}
             name={name(view.userId)}
             due={view.due}
-            tax={handedTax(view.statement, now())}
             onDone={() =>
               done(
                 home(view.userId),
@@ -386,9 +385,8 @@ export function PaySurface({
         return (
           <BonusStep
             chrome={chrome}
-            userId={view.userId}
+            statement={view.statement}
             name={name(view.userId)}
-            tax={handedTax(view.statement, now())}
             onDone={(when) =>
               done(
                 home(view.userId),

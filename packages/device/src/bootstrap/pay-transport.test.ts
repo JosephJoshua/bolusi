@@ -3,7 +3,7 @@
 import { monthOf } from '@bolusi/modules/pay';
 import { describe, expect, test, vi } from 'vitest';
 
-import { createFetchOwnPay } from './pay-transport.js';
+import { createFetchElsewhereDays, createFetchOwnPay } from './pay-transport.js';
 
 const AT = Date.UTC(2026, 10, 20, 3);
 const STATEMENT = {
@@ -96,5 +96,39 @@ describe('Gaji saya over the wire', () => {
     await ownPay(doFetch as unknown as typeof fetch, null)(AT);
     const [, init] = doFetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(Object.keys(init.headers as object)).not.toContain('X-Person-Session');
+  });
+});
+
+describe('the days at another store over the wire', () => {
+  const ask = (response: () => Promise<Response>) => {
+    const doFetch = vi.fn(response);
+    const read = createFetchElsewhereDays({
+      baseUrl: 'https://api.example.com',
+      deviceToken: () => Promise.resolve('bdt_secret'),
+      personSession: () => Promise.resolve('bps_session'),
+      fetchImpl: doFetch as unknown as typeof fetch,
+    })(
+      'u-owner',
+      's-1',
+    )('2026-12');
+    return { doFetch, read };
+  };
+
+  test('asked for one store and month, as the person', async () => {
+    const body = {
+      userIds: ['u-budi'],
+      days: [{ userId: 'u-budi', day: '2026-12-10', store: 'B', inAt: 1, leave: null }],
+    };
+    const { doFetch, read } = ask(async () => jsonResponse(200, body));
+    expect(await read).toEqual(body);
+    const [url, init] = doFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.example.com/v1/pay/elsewhere-days?storeId=s-1&month=2026-12');
+    expect(init.headers).toMatchObject({ 'X-Acting-User': 'u-owner' });
+  });
+
+  test('offline, refused or unreadable, nothing is known', async () => {
+    expect(await ask(() => Promise.reject(new TypeError('offline'))).read).toBeNull();
+    expect(await ask(async () => jsonResponse(403, {})).read).toBeNull();
+    expect(await ask(async () => jsonResponse(200, { userIds: [], days: [{}] })).read).toBeNull();
   });
 });

@@ -25,6 +25,8 @@ import {
   isDayOff,
   clockTimes,
   everExpected,
+  departedBy,
+  startTimeText,
   formerStillListed,
   inNight,
   lateTallies,
@@ -45,7 +47,6 @@ import { storeDayOf, type ChatCardRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import {
-  accountedFor,
   appReads,
   formerStaff,
   salariesAt,
@@ -68,6 +69,7 @@ import {
   type Figure,
 } from './entry-kit.js';
 import { whereaboutsAt } from '../identity/departures.js';
+import { paidElsewhereReader } from '../identity/paid-elsewhere.js';
 import { searchItems } from './records.js';
 import {
   day,
@@ -81,6 +83,7 @@ import {
   type ToolOutcome,
   type ToolRun,
 } from './tool-kit.js';
+import { elsewhereDays } from '../identity/elsewhere-days.js';
 
 const DAY_MS = 86_400_000;
 /** The longest stretch of attendance read at once. */
@@ -145,6 +148,8 @@ const holidayName = (holiday: ThrHoliday): string => tpay(`pay.thr.holiday.${hol
 interface Extra {
   readonly kind: string;
   readonly amount: number;
+  /** Held back as it was handed over; null when a month's pay counts it. */
+  readonly pph21: number | null;
   /** Null for a bonus that goes with a month's pay. */
   readonly account: string | null;
   readonly note: string | null;
@@ -164,7 +169,8 @@ function extraSaid(one: Extra, now: number): string {
       : tpay('pay.bonus.given', { reason: one.note ?? '' });
   const when =
     one.account === null ? 'ikut gaji bulanan' : `sudah dibayar ${shortDay(one.createdAt, now)}`;
-  return `${what} ${formatMoney(one.amount)}, ${when}`;
+  const held = one.pph21 ? `, potongan PPh 21 ${formatMoney(one.pph21)}` : '';
+  return `${what} ${formatMoney(one.amount)}, ${when}${held}`;
 }
 
 /** A THR this close is one to pay; one further off is only the next. */
@@ -201,7 +207,17 @@ async function extrasGiven(
   const month = dayStart(`${day.slice(0, 7)}-01`);
   const rows = await db
     .selectFrom('payExtras')
-    .select(['userId', 'kind', 'amount', 'account', 'note', 'holiday', 'holidayDay', 'createdAt'])
+    .select([
+      'userId',
+      'kind',
+      'amount',
+      'pph21',
+      'account',
+      'note',
+      'holiday',
+      'holidayDay',
+      'createdAt',
+    ])
     .where('storeId', '=', storeId)
     .where('voidedAt', 'is', null)
     .where('createdAt', '>=', String(dayStart(`${day.slice(0, 4)}-01-01`)))
@@ -210,7 +226,12 @@ async function extrasGiven(
     .execute();
   const byPerson = new Map<string, Extra[]>();
   for (const { userId, ...row } of rows) {
-    const one = { ...row, amount: Number(row.amount), createdAt: Number(row.createdAt) };
+    const one = {
+      ...row,
+      amount: Number(row.amount),
+      pph21: row.pph21 === null ? null : Number(row.pph21),
+      createdAt: Number(row.createdAt),
+    };
     if (one.kind !== 'thr' && one.createdAt < month) continue;
     byPerson.set(userId, [...(byPerson.get(userId) ?? []), one]);
   }
@@ -235,6 +256,12 @@ async function payRows(
     userIds: people.map((one) => one.id),
     at: when.at,
     away: Object.fromEntries([...whereabouts].map(([id, one]) => [id, [...(one.away ?? [])]])),
+    departed: Object.fromEntries(
+      former.flatMap(({ id }) => {
+        const departed = departedBy(whereabouts.get(id) ?? {}, when.at);
+        return departed === null ? [] : [[id, departed]];
+      }),
+    ),
   });
   const names = new Map(people.map((one) => [one.id, one.name]));
   const left = new Set(former.map((one) => one.id));
@@ -244,7 +271,9 @@ async function payRows(
   return page.rows[0]!.people.flatMap((one): EntryOf[] => {
     const given = extras.get(one.userId) ?? [];
     const thr =
-      when.current && !left.has(one.userId) ? thrToPay(one.thrDue, one.thrSet, now) : null;
+      when.current && (!left.has(one.userId) || one.thrDue !== null)
+        ? thrToPay(one.thrDue, one.thrSet, now)
+        : null;
     const salary =
       then === null
         ? (one.paid?.salary ?? one.salary)
@@ -254,7 +283,11 @@ async function payRows(
     const listed = left.has(one.userId)
       ? one.paid !== null ||
         (when.current &&
-          formerStillListed(one.lastPayRecord, { kasbon: kasbon ?? 0, commission: owed }, when.at))
+          formerStillListed(
+            one.lastPayRecord,
+            { kasbon: kasbon ?? 0, commission: owed, salary: one.salaryOwed },
+            when.at,
+          ))
       : one.paid !== null ||
         salary !== null ||
         owed !== 0 ||
@@ -345,6 +378,7 @@ async function ownPay(on: ToolRun, app: AppReads): Promise<ToolOutcome> {
     db,
     { tenantId: person.tenantId, storeId: person.storeId, userId: person.userId },
     now,
+    paidElsewhereReader(db, person.storeId),
     (await whereaboutsAt(db, person.storeId, [person.userId])).get(person.userId)?.away,
   );
   const standing = own.payouts.filter((one) => one.voidedAt === null);
@@ -416,13 +450,22 @@ function daysAbout(from: string, to: string, now: number): string {
 
 // ── attendance ──────────────────────────────────────────────────────────────────────────────
 
+/** "Sakit", or "Izin 08.00 sampai 10.00". */
+function leaveSaid({ kind, hours }: NonNullable<PersonDay['leave']>): string {
+  return hours === null
+    ? leaveKindText(kind)
+    : `${leaveKindText(kind)} ${startTimeText(hours.from)} sampai ${startTimeText(hours.to)}`;
+}
+
 /** How someone's day went, in a word or two. */
 function dayStatus(one: PersonDay): { readonly text: string; readonly alert: boolean } | null {
   if (one.late > 0) return { text: lateText(one.late), alert: true };
   if (one.unclosed) return { text: tpay('pay.attendance.unclosed'), alert: true };
-  if (one.leave !== null) return { text: leaveKindText(one.leave.kind), alert: false };
+  // An izin of some hours leaves the rest of the day to come in.
+  if (one.absent) return { text: tpay('pay.attendance.absent'), alert: true };
+  if (one.leave !== null) return { text: leaveSaid(one.leave), alert: false };
   if (one.dayOff) return { text: tpay('pay.schedule.dayOff'), alert: false };
-  return one.absent ? { text: tpay('pay.attendance.absent'), alert: true } : null;
+  return null;
 }
 
 /** How many came, and how many did not, so nobody has to be counted off a list. */
@@ -473,11 +516,7 @@ async function attendanceRows(
   const staff = paidHere.map(placed);
   const left = former.map(placed);
   const names = new Map([...left, ...staff].map((one) => [one.id, one.name]));
-  const accounted = await accountedFor(
-    on.db,
-    staff.map((one) => one.id),
-    asked,
-  );
+  const elsewhere = await elsewhereDays(on.db, storeId, asked);
   const days = attendanceDays(
     night ? { ...page.rows[0]!, clocks: clocksNow(page.rows[0]!.clocks, on.now) } : page.rows[0]!,
     (id) => names.get(id) ?? null,
@@ -488,9 +527,13 @@ async function attendanceRows(
       today,
       now: on.now,
       staff: everExpected(staff, left),
+      elsewhere,
     },
   );
   if (asked.from === asked.to) {
+    const accounted = new Set(
+      elsewhere.days.filter((one) => one.day === asked.from).map((one) => one.userId),
+    );
     const evening = days
       .filter((of) => of.day !== asked.from)
       .flatMap((of) => of.people.filter((one) => one.clocks.length > 0));
@@ -498,14 +541,13 @@ async function attendanceRows(
     const people = [
       ...evening,
       ...(days.find((of) => of.day === asked.from)?.people ?? []).filter(
-        (one) => !onShift.has(one.userId),
+        (one) => !onShift.has(one.userId) && one.elsewhere === null,
       ),
     ];
     const here = new Set(people.map((one) => one.userId));
     const others = staff.filter((one) => !here.has(one.id));
     // Today is not over: whoever has not clocked in yet is not missing, only not here yet.
-    const expected =
-      asked.from === today ? others.filter((one) => !accounted(one.id, asked.from)) : [];
+    const expected = asked.from === today ? others.filter((one) => !accounted.has(one.id)) : [];
     const off = expected.filter((one) => isDayOff(schedules, one.id, asked.from));
     const working = expected.filter((one) => !off.includes(one));
     // Nobody is waited for on a day the store is closed.
@@ -520,6 +562,9 @@ async function attendanceRows(
         facts: facts(
           clockTimes(one),
           one.unclosed && one.late > 0 ? tpay('pay.attendance.unclosed') : null,
+          one.leave?.hours && (one.absent || one.late > 0 || one.clocks.length > 0)
+            ? leaveSaid(one.leave)
+            : null,
           one.leave?.note,
         ),
       })),
@@ -547,13 +592,15 @@ async function attendanceRows(
       count: {
         came: people.filter((one) => one.clocks.length > 0).length,
         late: people.filter((one) => one.late > 0).length,
-        onLeave: people.filter((one) => one.clocks.length === 0 && one.leave !== null).length,
+        onLeave: people.filter(
+          (one) => one.clocks.length === 0 && one.leave !== null && !one.absent,
+        ).length,
         dayOff: off.length + people.filter((one) => one.dayOff).length,
         missing: people.filter((one) => one.absent).length,
         notInYet: waited.length,
       },
       elsewhere: others
-        .filter((one) => accounted(one.id, asked.from) && says(one.name, asked.name))
+        .filter((one) => accounted.has(one.id) && says(one.name, asked.name))
         .map((one) => one.name),
     };
   }
@@ -582,6 +629,7 @@ async function attendanceRows(
           ...away.map(([kind, count]) =>
             figure(`Hari ${leaveKindText(kind).toLowerCase()}`, count, 'count'),
           ),
+          figure('Izin beberapa jam', tally?.partDays ?? 0, 'count'),
         ),
       ],
     };

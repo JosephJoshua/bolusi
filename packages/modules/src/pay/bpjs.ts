@@ -96,21 +96,26 @@ function share(wage: number, rate: number): number {
 /**
  * A month's BPJS for someone on `salary`: nothing while BPJS is off or they are in no programme.
  * The wage counted is the one reported for them, else their salary, up to each programme's cap.
+ * `counted` is the wage another store already paid the month's BPJS on: only the rest is due here.
  */
 export function bpjsFigures(
   setting: BpjsSetting,
   terms: BpjsTerms | null,
   salary: number,
+  counted = 0,
 ): BpjsFigures {
   if (!setting.on || terms === null || terms.programmes.length === 0) return NO_BPJS;
-  const wage = terms.wage ?? salary;
-  const lines = BPJS_PROGRAMMES.filter((programme) => terms.programmes.includes(programme)).map(
-    (programme) => {
+  const wage = terms.wage ?? counted + salary;
+  const lines = BPJS_PROGRAMMES.filter((programme) => terms.programmes.includes(programme))
+    .map((programme) => {
       const rate = setting.rates[programme];
-      const counted = rate.cap === null ? wage : Math.min(wage, rate.cap);
-      return { programme, worker: share(counted, rate.worker), store: share(counted, rate.store) };
-    },
-  );
+      const due = (part: number): number => {
+        const upTo = (of: number): number => share(Math.min(of, rate.cap ?? of), part);
+        return Math.max(0, upTo(wage) - upTo(counted));
+      };
+      return { programme, worker: due(rate.worker), store: due(rate.store) };
+    })
+    .filter((line) => counted === 0 || line.worker + line.store > 0);
   return {
     lines,
     worker: lines.reduce((sum, line) => sum + line.worker, 0),

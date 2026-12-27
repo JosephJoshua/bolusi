@@ -9,8 +9,8 @@ import {
   keepNumbersWhole,
   t,
 } from '@bolusi/i18n';
-import { STORE_UTC_OFFSET_MS, storeDayOf, storeMonth } from '@bolusi/schemas';
-import { useMemo, useRef, useState } from 'react';
+import { STORE_UTC_OFFSET_MS, storeDayBounds, storeDayOf, storeMonth } from '@bolusi/schemas';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/index.js';
 import { listDownload, type ListDownload, type Sheet } from '../screen-kit/sheet.js';
@@ -24,6 +24,7 @@ import {
   spotText,
   startTimeText,
   type AttendanceKind,
+  type LeaveHours,
   type Spot,
 } from './attendance.js';
 import { readFarClocks, type FarClock } from './attendance-flags.js';
@@ -39,15 +40,19 @@ import {
   everExpected,
   lateTallies,
   lateText,
+  elsewhereText,
   leaveKindText,
+  startAfterLeave,
   type AttendanceDay,
+  type ElsewhereDays,
   type PersonDay,
 } from './attendance-days.js';
 import { setsAttendance } from './access.js';
 import { useAskedIn } from './clock-correction.js';
 import { tpay } from './i18n.js';
-import { wasClosed } from '../repair/store-hours.js';
-import { isDayOff, startFor } from './schedule.js';
+import { NO_HOURS_SET, wasClosed, type StoreHoursRecord } from '../repair/store-hours.js';
+import { isDayOff, startFor, storeStarts, type StoreStarts } from './schedule.js';
+import { otherStartsText } from './schedule-text.js';
 import { inNight } from './shifts.js';
 import { usePayQuery, usePayRuntime, type PayPerson, type PayRuntime } from './runtime.js';
 import { PAY_PERMISSION } from './constants.js';
@@ -84,9 +89,22 @@ export function leaveDaysText(leave: { readonly fromDay: string; readonly toDay:
       });
 }
 
-/** A day's leave as its row says it: "Sakit · demam". */
+/** "08.00 sampai 10.00". */
+export function hoursText(hours: LeaveHours): string {
+  return tpay('pay.attendance.leaveDays', {
+    from: startTimeText(hours.from),
+    to: startTimeText(hours.to),
+  });
+}
+
+/** A day's leave as its row says it: "Sakit · demam", "Izin 08.00 sampai 10.00". */
 export function leaveText(leave: LeaveRow): string {
-  return [leaveKindText(leave.kind), ...(leave.note === null ? [] : [leave.note])].join(' · ');
+  return [
+    [leaveKindText(leave.kind), ...(leave.hours === null ? [] : [hoursText(leave.hours)])].join(
+      ' ',
+    ),
+    ...(leave.note === null ? [] : [leave.note]),
+  ].join(' · ');
 }
 
 /**
@@ -205,16 +223,16 @@ export function clockFarCopy(clock: ClockRow): {
 /** "Masuk 08.00 · toleransi 10 menit"; null while no start time is set. */
 export function startLine(
   setting: Pick<AttendanceSetting, 'startMinutes' | 'graceMinutes'>,
+  /** The store's own on every weekday, which the line names where one differs. */
+  starts: StoreStarts | null = null,
 ): string | null {
-  return setting.startMinutes === null
-    ? null
-    : tpay(
-        setting.graceMinutes === 0 ? 'pay.attendance.startLineNoGrace' : 'pay.attendance.startLine',
-        {
-          time: startTimeText(setting.startMinutes),
-          grace: setting.graceMinutes,
-        },
-      );
+  if (setting.startMinutes === null) return null;
+  const others = starts === null ? null : otherStartsText(starts);
+  const time = startTimeText(setting.startMinutes);
+  return tpay(
+    setting.graceMinutes === 0 ? 'pay.attendance.startLineNoGrace' : 'pay.attendance.startLine',
+    { time: others === null ? time : `${time}, ${others}`, grace: setting.graceMinutes },
+  );
 }
 
 /** A spot on Google Maps, to check it is the store; the PC opens it outside the app. */
@@ -285,7 +303,7 @@ export function useClock(now: () => number): Clock {
     [today, runtime],
   );
   const asked = useAskedIn(at);
-  const mine = ownDay(people, runtime.userId, today, asked.inAt);
+  const mine = ownDay(people, runtime.userId, asked.inAt);
   const lastAt = mine?.clocks.at(-1)?.at ?? null;
   const next: AttendanceKind =
     mine?.inNow === true || (asked.inAt !== null && (lastAt === null || lastAt < asked.inAt))
@@ -366,18 +384,15 @@ function todayKey(at: number): string {
 
 type TodayRead = ReturnType<typeof usePayQuery<AttendanceRead>>;
 
-/** The signed-in person's day, not late while their ask to have come earlier waits, nor on leave. */
+/** The signed-in person's day, not late while their ask to have come earlier waits. */
 function ownDay(
   people: readonly PersonDay[],
   userId: string,
-  today: TodayRead,
   askedIn: number | null,
 ): PersonDay | null {
   const mine = people.find((person) => person.userId === userId);
   if (mine === undefined) return null;
-  const excused =
-    (askedIn !== null && mine.firstIn !== null && askedIn <= mine.firstIn.at) ||
-    (today.status === 'ready' && today.data.leaves.length > 0);
+  const excused = askedIn !== null && mine.firstIn !== null && askedIn <= mine.firstIn.at;
   return excused ? { ...mine, late: 0 } : mine;
 }
 
@@ -394,14 +409,25 @@ function todayInWords(
     return { status: tpay('pay.clock.inAsked', { time: formatTime(askedIn) }), start: null };
   }
   if (today.status !== 'ready') return { status: tpay('pay.clock.notYet'), start: null };
-  const { hours, schedules, starts } = today.data;
+  const { hours, schedules, starts, leaves } = today.data;
   const day = storeDayOf(at);
   if (wasClosed(hours, day)) return { status: tpay('pay.clock.closedToday'), start: null };
   if (isDayOff(schedules, userId, day)) {
     return { status: tpay('pay.schedule.todayOff'), start: null };
   }
-  const own = startFor(starts, schedules, userId, at);
-  return { status: tpay('pay.clock.notYet'), start: own === null ? null : startLine(own) };
+  const own = startFor(starts, schedules, hours, userId, at);
+  const izin = leaves.find((leave) => leave.userId === userId) ?? null;
+  return {
+    status: tpay('pay.clock.notYet'),
+    start: own === null ? null : startLine(startAfterLeave(own, izin)),
+  };
+}
+
+/** Whether a leave of the store day `at` falls in covers that moment: all day, or its hours. */
+function onLeaveAt({ hours }: LeaveRow, at: number): boolean {
+  if (hours === null) return true;
+  const minutes = Math.floor((at - storeDayBounds(at).start) / 60_000);
+  return minutes >= hours.from && minutes < hours.to;
 }
 
 // ── the ask after signing in ───────────────────────────────────────────────────────────────────
@@ -447,7 +473,7 @@ export function useClockAsk(now: () => number): {
     !asked.loading &&
     !isDayOff(today.data.schedules, runtime.userId, storeDayOf(at)) &&
     !wasClosed(today.data.hours, storeDayOf(at)) &&
-    today.data.leaves.length === 0 &&
+    !today.data.leaves.some((leave) => onLeaveAt(leave, at)) &&
     asked.inAt === null &&
     !clockedIn &&
     !askedToday.has(key);
@@ -492,6 +518,34 @@ export interface DayCheck {
   readonly check: (person: PersonDay, onDone: () => void) => (() => void) | null;
 }
 
+/**
+ * What other stores' Absensi has of this store's people in `month`, asked of the server when someone
+ * works at two (`shared`). Null until it answers, and without a connection.
+ */
+function useElsewhereDays(
+  runtime: PayRuntime,
+  month: string,
+  shared: boolean,
+  tries: number,
+): ElsewhereDays | null {
+  const [read, setRead] = useState<{
+    readonly month: string;
+    readonly days: ElsewhereDays | null;
+  } | null>(null);
+  const ask = shared ? runtime.elsewhereDays : undefined;
+  useEffect(() => {
+    if (ask === undefined) return undefined;
+    let current = true;
+    void ask(month).then((days) => {
+      if (current) setRead({ month, days });
+    });
+    return () => {
+      current = false;
+    };
+  }, [ask, month, tries]);
+  return shared && read?.month === month ? read.days : null;
+}
+
 /** A month of clocks for Gaji: the days, who came late how often, and the store's setting. */
 export function useAttendance(now: () => number) {
   const runtime = usePayRuntime();
@@ -522,6 +576,12 @@ export function useAttendance(now: () => number) {
         .then((page) => page.rows[0]?.toDay.slice(0, 7) ?? ''),
     `pay.attendance.leaveUntil.${storeDayOf(now())}`,
   );
+  const elsewhere = useElsewhereDays(
+    runtime,
+    month,
+    staff.status === 'ready' && staff.data.some((person) => person.excused !== undefined),
+    tries,
+  );
   const lastMonth =
     leaveUntil.status === 'ready' && leaveUntil.data > thisMonth ? leaveUntil.data : thisMonth;
   const today = storeDayOf(now());
@@ -539,6 +599,7 @@ export function useAttendance(now: () => number) {
               lastDay: storeDayOf(bounds.to - 1),
               today,
               ...(at === null ? {} : { now: at }),
+              elsewhere,
               staff: everExpected(
                 staff.status === 'ready' ? staff.data : [],
                 former.status === 'ready' ? former.data : [],
@@ -546,7 +607,7 @@ export function useAttendance(now: () => number) {
             },
           )
         : [],
-    [read, flags, runtime, staff, former, month, bounds.to, today, at],
+    [read, flags, runtime, staff, former, month, bounds.to, today, at, elsewhere],
   );
   const shownFilter: AttendanceFilter = filter === 'open' && !checks ? 'all' : filter;
   const shown = useMemo(
@@ -560,7 +621,10 @@ export function useAttendance(now: () => number) {
                 shownFilter === 'late'
                   ? person.late > 0
                   : shownFilter === 'away'
-                    ? person.absent || person.leave !== null
+                    ? person.absent ||
+                      // Whoever came in around an izin of some hours was not away that day.
+                      (person.leave !== null && person.leave.hours === null) ||
+                      (person.elsewhere?.leave ?? null) !== null
                     : person.open.length > 0,
               ),
             }))
@@ -622,6 +686,8 @@ export function useAttendance(now: () => number) {
       ),
     tallies: lateTallies(days),
     setting: read.status === 'ready' ? read.data.setting : null,
+    /** The store's opening hours, which its start time moves with. */
+    hours: read.status === 'ready' ? read.data.hours : NO_HOURS_SET,
     canSet: setsAttendance(runtime),
     /** The people leave may be recorded for: staff, without the reader themself. */
     leavePeople:
@@ -722,6 +788,7 @@ export function attendanceSheet(
           const notes = [
             ...(row.person.absent ? [tpay('pay.attendance.absent')] : []),
             ...(row.person.leave === null ? [] : [leaveText(row.person.leave)]),
+            ...(row.person.elsewhere === null ? [] : [elsewhereText(row.person.elsewhere)]),
             ...(row.person.dayOff ? [tpay('pay.schedule.dayOff')] : []),
             ...(row.person.unclosed ? [tpay('pay.attendance.unclosed')] : []),
             ...flagNotes(row.person),
@@ -756,7 +823,11 @@ export function parseGrace(text: string): number | null {
  * (on a phone at the store). Either may be left empty: no start time, nobody is late; no spot,
  * nothing is far.
  */
-export function useAttendanceForm(current: AttendanceSetting, onDone: () => void) {
+export function useAttendanceForm(
+  current: AttendanceSetting,
+  hours: StoreHoursRecord,
+  onDone: () => void,
+) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const initialStart = current.startMinutes === null ? '' : startTimeText(current.startMinutes);
@@ -782,6 +853,7 @@ export function useAttendanceForm(current: AttendanceSetting, onDone: () => void
           : parsedSpot !== null && !inIndonesia(parsedSpot)
             ? 'pay.attendanceSet.spotAbroad'
             : null;
+  const others = startMinutes === null ? null : otherStartsText(storeStarts(startMinutes, hours));
   const location = runtime.location;
   const useHere =
     location === undefined
@@ -814,6 +886,8 @@ export function useAttendanceForm(current: AttendanceSetting, onDone: () => void
     runner,
     start,
     setStart,
+    /** Which weekdays start at another time, as the store opens then; null when none does. */
+    startNote: others === null ? null : tpay('pay.attendanceSet.startOthers', { days: others }),
     grace,
     setGrace,
     spot,

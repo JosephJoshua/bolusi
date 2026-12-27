@@ -1,6 +1,7 @@
 // The pay screens' runtime port (04 §7), as purchasing's: screens read and write through the
 // module's commands and queries, which the platform binds over the composed runtime. Kasbon and pay
 // leave through Kas, so the store's payment accounts come from the money port beside it.
+import type { ElsewhereDays } from './attendance-days.js';
 import type { ReactNode } from 'react';
 
 import type { ModulePort } from '@bolusi/core';
@@ -48,6 +49,12 @@ export interface PayPort extends ModulePort<PayModule> {
    * colleague's pay for them). Absent where the device has no server to ask.
    */
   readonly own?: ((at: number) => Promise<OwnPayResult>) | undefined;
+  /**
+   * The days of a month this store's people came in or had leave at another store, read from the
+   * server (no device holds another store's clocks); null when it could not be. Absent where the
+   * device has no server to ask.
+   */
+  readonly elsewhereDays: ((month: string) => Promise<ElsewhereDays | null>) | undefined;
 }
 
 export interface PayRuntime extends PayPort, LiveSource {

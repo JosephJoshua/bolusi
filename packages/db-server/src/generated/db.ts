@@ -1270,6 +1270,7 @@ export interface PayExtras {
   id: string;
   kind: string;
   note: string | null;
+  pph21: Int8 | null;
   storeId: string;
   tenantId: string;
   userId: string;
@@ -1282,12 +1283,14 @@ export interface PayLeaves {
   createdAt: Int8;
   createdBy: string;
   fromDay: string;
+  fromMinutes: number | null;
   id: string;
   kind: string;
   note: string | null;
   storeId: string;
   tenantId: string;
   toDay: string;
+  toMinutes: number | null;
   userId: string;
   voidedAt: Int8 | null;
   voidedBy: string | null;

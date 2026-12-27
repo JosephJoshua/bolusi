@@ -74,7 +74,10 @@ import {
   type RoleChange,
   type StaffControls,
 } from '@bolusi/device/bootstrap/staff';
-import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
+import {
+  createFetchElsewhereDays,
+  createFetchOwnPay,
+} from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchAssistant,
@@ -562,6 +565,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     personSession,
     ...fetchOptions,
   });
+  const elsewhereDaysFor = createFetchElsewhereDays({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
 
   let app: Bootstrapped | null = null;
   let chatCaches: ChatCache | null = null;
@@ -852,6 +861,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       },
       qris: qrisFor,
       ownPay: ownPayFor,
+      elsewhereDays: elsewhereDaysFor,
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
@@ -2115,6 +2125,8 @@ export function createCoreHost(deps: CoreHostDeps) {
       untyped(payFor(userId).run)(knownName(payModule.commands, name), input, commandFrom(from)),
     'pay.staff': (userId: string) => payFor(userId).staff(),
     'pay.formerStaff': (userId: string) => payFor(userId).formerStaff(),
+    'pay.elsewhereDays': (userId: string, month: string) =>
+      payFor(userId).elsewhereDays?.(month) ?? null,
     'pay.own': (userId: string, at: number) =>
       payFor(userId).own?.(at) ?? Promise.resolve({ ok: false, reason: 'failed' } as const),
     // Price categories and what each customer buys at.

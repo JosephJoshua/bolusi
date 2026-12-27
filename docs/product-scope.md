@@ -1127,6 +1127,16 @@ with BPJS and PPh 21 comes later and builds on these records.
   no longer be paid.
 - **Someone who left (audit fixes, 2026-12-26)** is paid commission or a bonus that falls to them after
   their last month without a salary, its BPJS or a note. With nothing waiting there is nothing to pay.
+- **Moves, leavers and two stores (Joseph, 2026-12-27, "Change all eight"):**
+  Someone deactivated or moved to another store stays in the old store's Gaji until the months they
+  worked there are paid, for up to 12 months.
+  THR is worked out for someone who left within 30 days before their holiday, to their last day.
+  PPh 21, BPJS and THR count once per person: the pay of every store of the business adds up, the
+  store that pays first holds back its part and the next one the rest, and a THR is on the salaries of
+  all their stores and paid once, by any of them. A store gets the other stores' sums only on a device
+  that may read pay. Pay handed over before that device heard of the other store's is kept and shown to
+  an owner. All three stay off until an owner turns them on.
+  A THR or bonus handed over after December's pay settles the year's PPh 21 again, there and then.
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).
@@ -1677,6 +1687,12 @@ Agreed with the owner on 2026-12-10.
   nearer. A "Masuk" before 04.00 after a "Pulang" of the evening before, within 16 hours, is still
   that evening, and going home from it ends that evening until 06.00. A day off is never late, also when it was set after they came in. A forgotten clock
   someone asked for before they left can still be approved, and one of a day they worked still added.
+- **Owner's answers (Joseph, 2026-12-27, "Change all eight"):** the store's start time moves with its opening
+  hours, so on a weekday it opens an hour later, late is counted an hour later; a person's own start
+  time still comes first. An Izin may be for
+  part of a day, from one hour to another: they are not late while it lasts, and the day still counts as
+  worked. Someone at two stores is judged by the clocks of both: a day clocked at either is not "Tidak
+  masuk" at the other. A forgotten clock approved or added on a shared device asks for the approval PIN.
 
 ## Bookings and the technician queue (2026-12-16)
 

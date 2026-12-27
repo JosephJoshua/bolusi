@@ -82,6 +82,7 @@ import {
   clockCorrectionVoidedRule,
 } from './rules.js';
 import {
+  leaveHoursFit,
   zAttendanceKind,
   zGraceMinutes,
   zLeaveDays,
@@ -107,6 +108,8 @@ export const zGivenAccount = z.union([zPayOutAccount, z.literal(SYSTEM_ACCOUNT.o
 /** Or cash handed to the owner that never reached them (owners). */
 const zAdvanceAccount = z.union([zGivenAccount, z.literal(SYSTEM_ACCOUNT.ownerDraw)]);
 const zAmount = z.number().int().min(1).max(MAX_PAY_AMOUNT);
+/** PPh 21 held back; negative when the year was held back too much and is paid back. */
+export const zHeldTax = z.number().int().min(-MAX_PAY_AMOUNT).max(MAX_PAY_AMOUNT);
 const zPercent = z.number().int().min(1).max(MAX_COMMISSION_PERCENT);
 const zReason = z.string().trim().min(1).max(MAX_PAY_NOTE);
 
@@ -199,7 +202,7 @@ export const paidPayloadV2 = paidPayloadV1
  */
 export const paidPayloadV3 = paidPayloadV2
   .extend({
-    pph21: z.number().int().min(-MAX_PAY_AMOUNT).max(MAX_PAY_AMOUNT),
+    pph21: zHeldTax,
     taxGross: z.number().int().min(0).max(MAX_PAY_AMOUNT),
     taxPension: z.number().int().min(0).max(MAX_PAY_AMOUNT),
     taxMethod: z.enum(['ter', 'year']),
@@ -223,28 +226,39 @@ export const paidPayload = paidPayloadV4
 /** Whose holiday someone's THR goes with, and their first day of work. */
 export const thrTermsSetPayload = z.object({ holiday: zThrHoliday, startDay: zStoreDay }).strict();
 
+const extraFields = {
+  kind: zExtraKind,
+  userId: zUuid,
+  amount: zAmount,
+  account: zPayOutAccount.nullable(),
+  holiday: zThrHoliday.nullable(),
+  holidayDay: zStoreDay.nullable(),
+  note: zOptionalPayloadText(MAX_PAY_NOTE),
+};
+const extraNamed = (payload: z.output<z.ZodObject<typeof extraFields>>): boolean =>
+  payload.kind === 'thr'
+    ? payload.account !== null && payload.holiday !== null && payload.holidayDay !== null
+    : payload.holiday === null && payload.holidayDay === null && payload.note !== null;
+const EXTRA_NAMED = 'a THR names its holiday and is paid now; a bonus names only its reason';
+
+/** Version 1: its PPh 21 always waited for a month's pay. */
+export const extraRecordedPayloadV1 = z
+  .object(extraFields)
+  .strict()
+  .refine(extraNamed, { message: EXTRA_NAMED });
+
 /**
  * A THR for one holiday, or a bonus with its reason. Paid from an account now; a bonus may wait for
- * the next month's pay instead (null).
+ * the next month's pay instead (null). `pph21` is what was held back from one handed over when the
+ * year was settled already; null when a month's pay counts it.
  */
 export const extraRecordedPayload = z
-  .object({
-    kind: zExtraKind,
-    userId: zUuid,
-    amount: zAmount,
-    account: zPayOutAccount.nullable(),
-    holiday: zThrHoliday.nullable(),
-    holidayDay: zStoreDay.nullable(),
-    note: zOptionalPayloadText(MAX_PAY_NOTE),
-  })
+  .object({ ...extraFields, pph21: zHeldTax.nullable() })
   .strict()
-  .refine(
-    (payload) =>
-      payload.kind === 'thr'
-        ? payload.account !== null && payload.holiday !== null && payload.holidayDay !== null
-        : payload.holiday === null && payload.holidayDay === null && payload.note !== null,
-    { message: 'a THR names its holiday and is paid now; a bonus names only its reason' },
-  );
+  .refine(extraNamed, { message: EXTRA_NAMED })
+  .refine((payload) => payload.account !== null || payload.pph21 === null, {
+    message: 'a bonus waiting for a month is taxed with it',
+  });
 
 export const commissionAdjustedPayload = z
   .object({
@@ -273,16 +287,28 @@ export const attendanceSetPayload = z
   })
   .strict();
 
-/** Someone's leave: its kind, its first store day and how many days, and why, if said. */
+const leaveFields = {
+  userId: zUuid,
+  kind: zLeaveKind,
+  fromDay: zStoreDay,
+  days: zLeaveDays,
+  note: zOptionalPayloadText(MAX_PAY_NOTE),
+};
+/** Version 1: leave of whole days only. */
+export const leaveRecordedPayloadV1 = z.object(leaveFields).strict();
+
+/**
+ * Someone's leave: its kind, its first store day and how many days, and why, if said. An izin of
+ * part of a day also says from which time until which.
+ */
 export const leaveRecordedPayload = z
   .object({
-    userId: zUuid,
-    kind: zLeaveKind,
-    fromDay: zStoreDay,
-    days: zLeaveDays,
-    note: zOptionalPayloadText(MAX_PAY_NOTE),
+    ...leaveFields,
+    fromMinutes: zStartMinutes.nullable(),
+    toMinutes: zStartMinutes.nullable(),
   })
-  .strict();
+  .strict()
+  .refine(leaveHoursFit, 'hours only for an izin of one day');
 
 export const leaveVoidedPayload = z.object({}).strict();
 
@@ -497,8 +523,10 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_EMPLOYEE_ENTITY,
   },
   [PAY_OP.extraRecorded]: {
-    schemaVersion: 1,
+    // v2: says the PPh 21 held back from it.
+    schemaVersion: 2,
     payload: extraRecordedPayload,
+    payloadByVersion: { 1: extraRecordedPayloadV1 },
     reversal: 'Cancelled by pay.extra_voided.',
     apply: extraRecordedApplier,
     rule: extraRecordedRule,
@@ -541,8 +569,10 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_STORE_ATTENDANCE_ENTITY,
   },
   [PAY_OP.leaveRecorded]: {
-    schemaVersion: 1,
+    // v2: an izin may be for part of a day.
+    schemaVersion: 2,
     payload: leaveRecordedPayload,
+    payloadByVersion: { 1: leaveRecordedPayloadV1 },
     reversal: 'Taken away by pay.leave_voided.',
     apply: leaveRecordedApplier,
     rule: leaveRecordedRule,
@@ -575,6 +605,8 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
   [PAY_OP.clockCorrected]: {
     // Approved from any store: the correction asked for is a decision on a record.
     anyStore: true,
+    // The rest of `pay.attendance` is everyday work, but this makes someone present who was not seen.
+    decision: true,
     schemaVersion: 1,
     payload: clockCorrectedPayload,
     reversal: 'Taken away by pay.clock_correction_voided.',

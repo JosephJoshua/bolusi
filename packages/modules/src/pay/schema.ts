@@ -193,6 +193,11 @@ export interface PayExtrasTable {
   /** A THR's holiday (`ThrHoliday`) and its day; null for a bonus. */
   holiday: string | null;
   holidayDay: string | null;
+  /**
+   * The PPh 21 held back when it was handed over, its year settled already (negative: paid back);
+   * null when a month's pay counts it.
+   */
+  pph21: number | null;
   createdBy: string;
   createdAt: number;
   voidedBy: string | null;
@@ -256,6 +261,9 @@ export interface PayLeavesTable {
   /** Its first and last store day, `2026-12-16`: compared as text. */
   fromDay: string;
   toDay: string;
+  /** An izin of part of a day, in minutes after midnight; null for whole days. */
+  fromMinutes: number | null;
+  toMinutes: number | null;
   note: string | null;
   createdBy: string;
   createdAt: number;

@@ -33,6 +33,7 @@ import {
   LEAVE_KINDS,
   clockDistanceThen,
   type AttendanceKind,
+  type LeaveHours,
   type LeaveKind,
   type ClockPlace,
   type Spot,
@@ -125,6 +126,8 @@ export interface LeaveRow {
   readonly kind: LeaveKind;
   readonly fromDay: string;
   readonly toDay: string;
+  /** The hours an izin of part of a day covers; null for whole days. */
+  readonly hours: LeaveHours | null;
   readonly note: string | null;
   readonly createdBy: string;
   readonly createdAt: number;
@@ -229,7 +232,18 @@ async function addedClocks(
 async function leavesOf(qctx: Qctx, from: number, to: number): Promise<LeaveRow[]> {
   const rows = await qctx.db
     .selectFrom('payLeaves')
-    .select(['id', 'userId', 'kind', 'fromDay', 'toDay', 'note', 'createdBy', 'createdAt'])
+    .select([
+      'id',
+      'userId',
+      'kind',
+      'fromDay',
+      'toDay',
+      'fromMinutes',
+      'toMinutes',
+      'note',
+      'createdBy',
+      'createdAt',
+    ])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .where('voidedAt', 'is', null)
@@ -247,6 +261,10 @@ async function leavesOf(qctx: Qctx, from: number, to: number): Promise<LeaveRow[
       kind: row.kind as LeaveKind,
       fromDay: row.fromDay,
       toDay: row.toDay,
+      hours:
+        row.fromMinutes === null || row.toMinutes === null
+          ? null
+          : { from: Number(row.fromMinutes), to: Number(row.toMinutes) },
       note: row.note,
       createdBy: row.createdBy,
       createdAt: Number(row.createdAt),

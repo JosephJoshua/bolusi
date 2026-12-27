@@ -62,13 +62,18 @@ describe('demo pay', () => {
 describe('who left stays in Gaji while their pay is settled', () => {
   test('listed while kasbon or commission is owed, or for a while after their last pay', () => {
     const at = 1_000 * LEFT_RECENTLY_MS;
-    const none = { kasbon: 0, commission: 0 };
-    expect(formerStillListed(null, { kasbon: 500_000, commission: 0 }, at)).toBe(false);
+    const none = { kasbon: 0, commission: 0, salary: false };
+    expect(formerStillListed(null, { kasbon: 500_000, commission: 0, salary: false }, at)).toBe(
+      false,
+    );
     expect(formerStillListed(at - LEFT_RECENTLY_MS, none, at)).toBe(true);
     expect(formerStillListed(at - LEFT_RECENTLY_MS - 1, none, at)).toBe(false);
     const longAgo = at - 10 * LEFT_RECENTLY_MS;
-    expect(formerStillListed(longAgo, { kasbon: 1, commission: 0 }, at)).toBe(true);
-    expect(formerStillListed(longAgo, { kasbon: 0, commission: -5_000 }, at)).toBe(true);
+    expect(formerStillListed(longAgo, { ...none, salary: true }, at)).toBe(true);
+    expect(formerStillListed(longAgo, { kasbon: 1, commission: 0, salary: false }, at)).toBe(true);
+    expect(formerStillListed(longAgo, { kasbon: 0, commission: -5_000, salary: false }, at)).toBe(
+      true,
+    );
   });
 
   test('the board lists them after the active staff, marked', async () => {

@@ -13,6 +13,7 @@ import {
   type BpjsTerms,
   NO_BPJS,
 } from './bpjs.js';
+import { lastSet, monthElsewhere, type PersonScope } from './elsewhere.js';
 import { awayAllMonth, monthEnd } from './payday.js';
 import type { PayDatabase } from './schema.js';
 
@@ -37,16 +38,16 @@ export async function bpjsSettingAt(
   return Number(row.enabled) === 1 ? { on: true, rates } : { on: false, rates };
 }
 
-/** Someone's BPJS at a store as of `at`; null while an owner has set none. */
+/** Someone's BPJS as of `at`, last set at whichever store; null while an owner has set none. */
 export async function bpjsTermsAt(
   db: Db,
-  scope: { readonly tenantId: string; readonly storeId: string },
+  scope: PersonScope,
   userId: string,
   at: number,
 ): Promise<BpjsTerms | null> {
   const row = await db
     .selectFrom('payBpjsTerms')
-    .select(['programmesJson', 'wage'])
+    .select(['programmesJson', 'wage', 'setAt'])
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .where('userId', '=', userId)
@@ -54,11 +55,21 @@ export async function bpjsTermsAt(
     .orderBy('setAt', 'desc')
     .orderBy('id', 'desc')
     .executeTakeFirst();
-  if (row === undefined) return null;
-  const listed = JSON.parse(row.programmesJson) as string[];
+  const last = lastSet(
+    row === undefined
+      ? null
+      : {
+          programmes: JSON.parse(row.programmesJson) as string[],
+          wage: row.wage === null ? null : Number(row.wage),
+          setAt: Number(row.setAt),
+        },
+    (await scope.paidElsewhere(userId))?.bpjs,
+    at,
+  );
+  if (last === null) return null;
   return {
-    programmes: BPJS_PROGRAMMES.filter((programme: BpjsProgramme) => listed.includes(programme)),
-    wage: row.wage === null ? null : Number(row.wage),
+    programmes: BPJS_PROGRAMMES.filter((one: BpjsProgramme) => last.programmes.includes(one)),
+    wage: last.wage,
   };
 }
 
@@ -125,7 +136,7 @@ export const NO_MONTH_PAY: MonthPay = { salary: 0, bpjs: NO_BPJS };
  */
 export async function monthPays(
   db: Db,
-  scope: { readonly tenantId: string; readonly storeId: string },
+  scope: PersonScope,
   userId: string,
   { month, at, away }: { month: string; at: number; away: readonly StaffAway[] | undefined },
 ): Promise<readonly MonthPay[]> {
@@ -137,20 +148,23 @@ export async function monthPays(
   return Promise.all(
     salaries.map(async (salary) => ({
       salary,
-      bpjs: await bpjsMonthAt(db, scope, userId, at, salary),
+      bpjs: await bpjsMonthAt(db, scope, userId, { month, at, salary }),
     })),
   );
 }
 
-/** Someone's BPJS for a month paid at `at`: the shares on the wage reported, else on `salary`. */
+/**
+ * Someone's BPJS for `month` paid at `at`: the shares on the wage reported, else on `salary`, less
+ * what another store already paid for it.
+ */
 export async function bpjsMonthAt(
   db: Db,
-  scope: { readonly tenantId: string; readonly storeId: string },
+  scope: PersonScope,
   userId: string,
-  at: number,
-  salary: number,
+  { month, at, salary }: { month: string; at: number; salary: number },
 ): Promise<BpjsFigures> {
   const setting = await bpjsSettingAt(db, scope.tenantId, at);
   if (!setting.on) return bpjsFigures(setting, null, 0);
-  return bpjsFigures(setting, await bpjsTermsAt(db, scope, userId, at), salary);
+  const { wage } = monthElsewhere((await scope.paidElsewhere(userId)) ?? undefined, month);
+  return bpjsFigures(setting, await bpjsTermsAt(db, scope, userId, at), salary, wage);
 }

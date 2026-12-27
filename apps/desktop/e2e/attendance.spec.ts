@@ -162,5 +162,19 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.desk.schedule.person.u-siti')).toContainText(
       'Libur Senin · masuk 10.00',
     );
+    await page.keyboard.press('Escape');
+
+    // A day at the business's other store is not missing here, and an izin may be some hours.
+    await page.getByText('Masuk di Toko Sanggeng').first().scrollIntoViewIfNeeded();
+    await check(`other-store-${size}`);
+    await page.getByTestId('pay.attendance.desk.leave').click();
+    const leave = 'pay.attendance.desk.leaveForm';
+    await page.getByTestId(`${leave}.people`).getByText('Siti Rahayu').click();
+    await page.getByTestId(leave).getByText('Izin', { exact: true }).click();
+    await page.getByTestId(`${leave}.span`).getByText('Beberapa jam').click();
+    await page.getByTestId(`${leave}.fromTime`).fill('10.00');
+    await page.getByTestId(`${leave}.toTime`).fill('12.30');
+    await page.getByTestId(`${leave}.note`).fill('Antar anak ke puskesmas');
+    await check(`leave-hours-${size}`);
   });
 }
