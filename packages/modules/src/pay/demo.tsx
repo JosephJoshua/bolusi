@@ -31,6 +31,7 @@ import {
   DEFAULT_PTKP,
   NO_TAX_CONTEXT,
   NO_TAX_YEAR,
+  handedOverTax,
   taxMethodOf,
   taxYear,
   type PtkpStatus,
@@ -236,14 +237,15 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   /** PPh 21: off, as every business starts; Siti is married with one child. */
   let taxOn = false;
   const ptkps = new Map<string, PtkpStatus>([['u-siti', 'K/1']]);
-  const taxSoFar = (id: string, month: string, through: boolean): TaxYearSoFar =>
-    payouts
+  const taxSoFar = (id: string, month: string, through: boolean): TaxYearSoFar => {
+    const year = month.slice(0, 4);
+    const months = payouts
       .filter(
         (row) =>
           row.userId === id &&
           row.voidedAt === null &&
           row.taxGross > 0 &&
-          row.month.slice(0, 4) === month.slice(0, 4) &&
+          row.month.slice(0, 4) === year &&
           (through || row.month !== month),
       )
       .reduce<TaxYearSoFar>(
@@ -255,6 +257,44 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         }),
         NO_TAX_YEAR,
       );
+    return extras
+      .filter(
+        (row) =>
+          row.userId === id &&
+          row.voidedAt === null &&
+          row.pph21 !== null &&
+          monthOf(row.createdAt).slice(0, 4) === year,
+      )
+      .reduce(
+        (sum, row) => ({
+          ...sum,
+          gross: sum.gross + row.amount,
+          withheld: sum.withheld + (row.pph21 ?? 0),
+        }),
+        months,
+      );
+  };
+  /** As the server's `handedTaxAt`: how a THR or bonus handed over at `at` is taxed there and then. */
+  const taxNowOf = (id: string, at: number): TaxContext | null => {
+    const year = monthOf(at).slice(0, 4);
+    const settled = payouts.some(
+      (row) => row.userId === id && row.voidedAt === null && row.month === `${year}-12`,
+    );
+    const former = (options.former ?? []).find((person) => person.id === id);
+    const left = former === undefined ? null : departedBy(former, at);
+    const lastPaid =
+      left !== null &&
+      !left.elsewhere &&
+      unpaidMonths(storeDayOf(at), historyOf(id), taxOn).length === 0;
+    return taxOn && (settled || lastPaid)
+      ? {
+          on: true,
+          ptkp: ptkps.get(id) ?? null,
+          method: 'year',
+          sofar: taxSoFar(id, `${year}-12`, true),
+        }
+      : null;
+  };
   const taxOf = (id: string, month: string): TaxContext =>
     taxOn
       ? {
@@ -466,7 +506,11 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     extrasFor(
       month,
       extras.filter(
-        (row) => row.userId === id && row.voidedAt === null && settledIn(row.id) === null,
+        (row) =>
+          row.userId === id &&
+          row.voidedAt === null &&
+          row.pph21 === null &&
+          settledIn(row.id) === null,
       ),
     );
   const paidThr = (id: string) =>
@@ -641,9 +685,10 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       taxOn,
       ptkp: ptkps.get(id) ?? null,
       tax: taxOf(id, month),
+      taxNow: taxNowOf(id, at),
       taxYear: (() => {
         const sofar = taxSoFar(id, month, true);
-        return sofar.months === 0 ? null : taxYear(ptkps.get(id) ?? DEFAULT_PTKP, sofar);
+        return sofar.gross === 0 ? null : taxYear(ptkps.get(id) ?? DEFAULT_PTKP, sofar);
       })(),
       month,
       paidThisMonth: mine.some((row) => row.month === month && row.voidedAt === null),
@@ -714,13 +759,23 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     }
   };
   const giveExtra = (
-    given: Pick<ExtraRow, 'kind' | 'amount' | 'account' | 'note' | 'holiday' | 'holidayDay'> & {
+    given: Pick<
+      ExtraRow,
+      'kind' | 'amount' | 'account' | 'note' | 'holiday' | 'holidayDay' | 'pph21'
+    > & {
       userId: string;
     },
   ) => {
     const id = newId('px');
-    const { account, amount } = given;
-    if (account !== null) {
+    const { account } = given;
+    const amount = given.amount - (given.pph21 ?? 0);
+    if (
+      account !== null &&
+      given.pph21 !== handedOverTax(taxNowOf(given.userId, clock()), given.amount)
+    ) {
+      throw PAY_REFUSALS.refuse('taxNotAsSet', { code: 'VALIDATION_FAILED' });
+    }
+    if (account !== null && amount > 0) {
       requireOwn(account);
       if (!isOwn(account) && !money.payoutAccounts().some((one) => one.ref === account)) {
         throw PAY_REFUSALS.refuse('accountNotUsable', { code: 'VALIDATION_FAILED' });
@@ -1329,6 +1384,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         holiday: input['holiday'] as ThrHoliday,
         holidayDay: day,
         note: (input['note'] as string | null) ?? null,
+        pph21: input['pph21'] as number | null,
       });
     },
     giveBonus: (input) => {
@@ -1342,6 +1398,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         holiday: null,
         holidayDay: null,
         note: String(input['reason']),
+        pph21: input['pph21'] as number | null,
       });
     },
     voidExtra: (input) => {
@@ -1356,7 +1413,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         drawerSettled: money.settledAfter(row.id),
         settled: settledIn(row.id) !== null,
       });
-      if (row.account !== null) money.voidPayout(row.id, String(input['reason']));
+      if (input['handed'] === true) money.voidPayout(row.id, String(input['reason']));
       row.voidedAt = clock();
       row.voidReason = String(input['reason']);
       return done(null);

@@ -142,6 +142,7 @@ import { salesQuoteDownPaymentsMigration } from './146-sales-quote-down-payments
 import { visitedPeopleMigration } from './147-visited-people.js';
 import { personPhotosMigration } from './148-person-photos.js';
 import { payLeaveHoursMigration } from './149-pay-leave-hours.js';
+import { payExtraTaxMigration } from './150-pay-extra-tax.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -288,6 +289,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   visitedPeopleMigration,
   personPhotosMigration,
   payLeaveHoursMigration,
+  payExtraTaxMigration,
 ];
 
 export interface RunMigrationsOptions {

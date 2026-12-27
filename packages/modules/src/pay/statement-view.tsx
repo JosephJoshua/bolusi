@@ -26,6 +26,7 @@ import { bpjsRateText } from './bpjs.js';
 import {
   monthLabel,
   type AdjustResult,
+  type HandedOver,
   type PayAbilities,
   type PayBoard,
   type PayRow,
@@ -34,7 +35,6 @@ import {
 import { DEFAULT_PTKP, terRate, type PtkpStatus, type TaxYear } from './pph21.js';
 import { tpay } from './i18n.js';
 import {
-  monthOf,
   type AdvanceRow,
   type ExtraRow,
   type KasbonStatement,
@@ -456,7 +456,7 @@ export function correctionsOf(
       id: row.id,
       amount: row.amount,
       what: row.kind,
-      handed: row.account !== null,
+      handed: row.account !== null && row.amount !== row.pph21,
       at: row.createdAt,
       note: row.note,
     };
@@ -637,20 +637,16 @@ export function refusedText(row: ApprovalRow): string {
   return `${tpay('pay.person.refused', { amount: formatMoney(row.amount) })} ${approvalByLine(row)}`;
 }
 
-/** What a THR or bonus is handed over for next to a December already paid. */
-export type HandedTax = 'none' | 'nextPay' | 'yearSettled';
-
-/**
- * How PPh 21 counts money handed over now: with the next pay, or, once December's pay settled this
- * year, not in this year at all until that pay is cancelled and paid again.
- */
-export function handedTax(statement: PayStatement, now: number): HandedTax {
-  if (!statement.taxOn) return 'none';
-  const month = monthOf(now);
-  return month.endsWith('-12') &&
-    statement.payouts.some((row) => row.month === month && row.voidedAt === null)
-    ? 'yearSettled'
-    : 'nextPay';
+/** The PPh 21 held back from a THR or bonus handed over now, as the forms list it; null: none is. */
+export function handedTaxLine({
+  pph21,
+}: HandedOver): { readonly label: string; readonly amount: string } | null {
+  return pph21 === null || pph21 === 0
+    ? null
+    : {
+        label: tpay(pph21 < 0 ? 'pay.payout.pph21Refund' : 'pay.payout.pph21'),
+        amount: formatMoney(-pph21),
+      };
 }
 
 /** The year's PPh 21 as it stands: provisional, final, or settled on fewer months than worked. */
@@ -812,7 +808,11 @@ export function extraLabel(row: ExtraRow): string {
 
 /** Where a THR or bonus was paid from, or the month's pay it went or goes with. */
 export function extraFrom(row: ExtraRow, nameOf: (account: string) => string): string {
-  if (row.account !== null) return nameOf(row.account);
+  if (row.account !== null) {
+    return row.pph21 === null || row.pph21 === 0
+      ? nameOf(row.account)
+      : `${nameOf(row.account)} · ${tpay(row.pph21 < 0 ? 'pay.person.pph21Refund' : 'pay.person.pph21')} ${formatMoney(Math.abs(row.pph21))}`;
+  }
   return row.settledIn === null
     ? tpay('pay.bonus.waiting')
     : tpay('pay.bonus.paidWith', { month: monthText(row.settledIn) });

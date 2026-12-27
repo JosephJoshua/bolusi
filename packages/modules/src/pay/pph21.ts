@@ -123,7 +123,7 @@ export interface TaxYear {
 
 /** A year's tax on `sofar`, for someone of `status`. */
 export function taxYear(status: PtkpStatus, sofar: TaxYearSoFar): TaxYear {
-  const jabatan = Math.min(Math.floor(sofar.gross / 20), 500_000 * sofar.months);
+  const jabatan = Math.min(Math.floor(sofar.gross / 20), 500_000 * Math.max(1, sofar.months));
   const ptkp = ptkpAmount(status);
   const net = sofar.gross - jabatan - sofar.pension;
   const taxable = Math.max(0, Math.floor((net - ptkp) / 1_000) * 1_000);
@@ -250,4 +250,15 @@ export function monthTax(
 /** The PPh 21 held back from a month's pay: as far as `room` goes; a refund is paid in full. */
 export function heldTax(due: number, room: number): number {
   return due <= 0 ? due : Math.max(0, Math.min(due, room));
+}
+
+/**
+ * The PPh 21 held back from a THR or bonus of `amount` handed over once the year was settled: the
+ * year settled again with it in. Null when a month's pay is still to count it (`context` null).
+ */
+export function handedOverTax(context: TaxContext | null, amount: number): number | null {
+  if (context === null) return null;
+  const { sofar } = context;
+  const year = taxYear(context.ptkp ?? DEFAULT_PTKP, { ...sofar, gross: sofar.gross + amount });
+  return heldTax(year.tax - year.withheld, amount);
 }

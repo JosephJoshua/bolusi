@@ -694,6 +694,9 @@
     "payAmount": "THR yang dibayar",
     "note": "Alasan jumlah diubah",
     "taxHint": "PPh 21 dipotong di gaji berikutnya.",
+    "taxNow": "Gaji tahun ini sudah dibayar semua, jadi PPh 21 dipotong sekarang.",
+    "taxDone": "Tidak ada PPh 21 yang dipotong dari uang ini.",
+    "received": "Uang yang diberikan",
     "missingAmount": "Isi jumlahnya.",
     "missingNote": "Tulis alasan jumlah diubah.",
     "doneFor": "THR {name} sudah dibayar.",
@@ -705,8 +708,7 @@
     "missingStart": "Pilih tanggal mulai kerja.",
     "done": "Data THR {name} disimpan.",
     "byRule": "THR sesuai aturan",
-    "setShort": "Atur",
-    "yearSettled": "THR ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember dulu."
+    "setShort": "Atur"
   },
   "bonus": {
     "give": "Beri bonus",
@@ -724,7 +726,6 @@
     "doneLater": "Bonus {name} ditambahkan ke gaji {month}.",
     "given": "Bonus: {reason}",
     "waiting": "Belum dibayar, ikut Bayar gaji",
-    "paidWith": "Bersama gaji {month}",
-    "yearSettled": "Bonus ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember dulu."
+    "paidWith": "Bersama gaji {month}"
   }
 }

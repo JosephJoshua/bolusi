@@ -80,22 +80,29 @@ export const salaryPaidPayout: MoneyPayoutSource = {
   recordFirst: {
     follows: () => true,
     async find(db, { tenantId, storeId, id }) {
+      const payout = await asPay(db)
+        .selectFrom('payPayouts')
+        .select(['paid', 'account', 'createdBy', 'voidedAt'])
+        .where('id', '=', id)
+        .where('tenantId', '=', tenantId)
+        .where('storeId', '=', storeId)
+        .executeTakeFirst();
+      // A THR or bonus paid on its own is pay too. One waiting for a month's pay moves nothing.
+      const extra =
+        payout !== undefined
+          ? undefined
+          : await asPay(db)
+              .selectFrom('payExtras')
+              .select(['amount', 'pph21', 'account', 'createdBy', 'voidedAt'])
+              .where('id', '=', id)
+              .where('tenantId', '=', tenantId)
+              .where('storeId', '=', storeId)
+              .executeTakeFirst();
       const row =
-        (await asPay(db)
-          .selectFrom('payPayouts')
-          .select(['paid', 'account', 'createdBy', 'voidedAt'])
-          .where('id', '=', id)
-          .where('tenantId', '=', tenantId)
-          .where('storeId', '=', storeId)
-          .executeTakeFirst()) ??
-        // A THR or bonus paid on its own is pay too. One waiting for a month's pay moves nothing.
-        (await asPay(db)
-          .selectFrom('payExtras')
-          .select(['amount as paid', 'account', 'createdBy', 'voidedAt'])
-          .where('id', '=', id)
-          .where('tenantId', '=', tenantId)
-          .where('storeId', '=', storeId)
-          .executeTakeFirst());
+        payout ??
+        (extra === undefined
+          ? undefined
+          : { ...extra, paid: Number(extra.amount) - Number(extra.pph21 ?? 0) });
       if (row === undefined || row.account === null) return null;
       return {
         amount: Number(row.paid),

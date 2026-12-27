@@ -31,6 +31,7 @@ import {
   useTermsForm,
   useThrTermsForm,
   useUndoForm,
+  type HandedOver,
   type PayAccountChoice,
   percentFault,
   percentTyped,
@@ -57,7 +58,7 @@ import {
   thrFacts,
   undoCopy,
   undoFacts,
-  type HandedTax,
+  handedTaxLine,
 } from '../statement-view.js';
 import { THR_HOLIDAYS, type ThrDue, type ThrHoliday, type ThrTerms } from '../thr.js';
 import { PTKP_STATUSES } from '../pph21.js';
@@ -961,40 +962,46 @@ export function ThrTermsDialog({
   );
 }
 
-/** How PPh 21 counts money handed over now: a hint, or a warning once December settled the year. */
+/** How PPh 21 counts money handed over now: with the next pay, or held back from it here. */
 function HandedTaxNote({
-  tax,
-  settled,
+  statement,
+  handed,
   testId,
 }: {
-  readonly tax: HandedTax;
-  readonly settled: 'pay.thr.yearSettled' | 'pay.bonus.yearSettled';
+  readonly statement: PayStatement;
+  readonly handed: HandedOver;
   readonly testId: string;
 }): React.JSX.Element | null {
-  if (tax === 'none') return null;
-  if (tax === 'nextPay') return <Hint>{tpay('pay.thr.taxHint')}</Hint>;
+  if (!statement.taxOn) return null;
+  if (statement.taxNow === null) return <Hint>{tpay('pay.thr.taxHint')}</Hint>;
+  const line = handedTaxLine(handed);
+  if (line === null) return <Hint>{tpay('pay.thr.taxDone')}</Hint>;
   return (
-    <div className="mt-1" data-testid={`${testId}.yearSettled`}>
-      <Banner tone="warning" message={tpay(settled)} />
+    <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
+      <AmountLine label={line.label} value={line.amount} testId={`${testId}.pph21`} />
+      <AmountLine
+        label={tpay('pay.thr.received')}
+        value={formatMoney(handed.paid)}
+        testId={`${testId}.paid`}
+      />
+      <p className="text-small text-text-muted">{tpay('pay.thr.taxNow')}</p>
     </div>
   );
 }
 
 export function PayThrDialog({
-  userId,
+  statement,
   name,
   due,
-  tax,
   onDone,
   onClose,
 }: TaskProps & {
-  readonly userId: string;
+  readonly statement: PayStatement;
   readonly name: string;
   readonly due: ThrDue;
-  readonly tax: HandedTax;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = usePayThrForm(userId, due, onDone);
+  const form = usePayThrForm(statement, due, onDone);
   const facts = thrFacts(due);
   const testId = 'pay.desk.payThr';
   return (
@@ -1003,7 +1010,7 @@ export function PayThrDialog({
       runner={form.runner}
       dirty={form.dirty}
       onClose={onClose}
-      submitLabel={tpay('pay.payout.save', { amount: formatMoney(form.amount ?? 0) })}
+      submitLabel={tpay('pay.payout.save', { amount: formatMoney(form.handed.paid) })}
       onSubmit={form.submit}
       submitDisabled={form.missing !== null}
       hint={form.missing === null ? null : tpay(form.missing)}
@@ -1021,7 +1028,7 @@ export function PayThrDialog({
           onChange={form.setDigits}
           testId={`${testId}.amount`}
         />
-        <HandedTaxNote tax={tax} settled="pay.thr.yearSettled" testId={testId} />
+        <HandedTaxNote statement={statement} handed={form.handed} testId={testId} />
       </div>
       {form.changed ? (
         <NoteField
@@ -1043,18 +1050,16 @@ export function PayThrDialog({
 }
 
 export function BonusDialog({
-  userId,
+  statement,
   name,
-  tax,
   onDone,
   onClose,
 }: TaskProps & {
-  readonly userId: string;
+  readonly statement: PayStatement;
   readonly name: string;
-  readonly tax: HandedTax;
   readonly onDone: (when: 'now' | 'pay') => void;
 }): React.JSX.Element {
-  const form = useBonusForm(userId, onDone);
+  const form = useBonusForm(statement, onDone);
   const testId = 'pay.desk.bonus';
   return (
     <PayDialog
@@ -1066,7 +1071,7 @@ export function BonusDialog({
         form.amount === null || form.amount === 0
           ? tpay('pay.bonus.saveEmpty')
           : tpay(form.when === 'now' ? 'pay.payout.save' : 'pay.bonus.saveLater', {
-              amount: formatMoney(form.amount),
+              amount: formatMoney(form.handed.paid),
             })
       }
       onSubmit={form.submit}
@@ -1101,7 +1106,7 @@ export function BonusDialog({
           testId={`${testId}.when`}
         />
         {form.when === 'now' ? (
-          <HandedTaxNote tax={tax} settled="pay.bonus.yearSettled" testId={testId} />
+          <HandedTaxNote statement={statement} handed={form.handed} testId={testId} />
         ) : null}
       </fieldset>
       {form.when === 'now' ? (

@@ -84,8 +84,8 @@ import {
 import { heldBpjs, NO_BPJS } from './bpjs.js';
 import { bpjsMonthAt, monthSalaries, salaryAt } from './bpjs-records.js';
 import { settledExtras, standingThr, thrTermsAt } from './extras-records.js';
-import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
-import { taxMonthAt, yearPayouts } from './pph21-records.js';
+import { handedOverTax, heldTax, settlesYear, type TaxMethod } from './pph21.js';
+import { handedTaxAt, taxMonthAt, yearRecords } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
 import {
   addMonths,
@@ -979,7 +979,7 @@ export const paidRule: Rule = async (op, ctx) => {
       payload.taxMethod === 'year' || tax.method === 'year'
         ? [
             ...setFor,
-            ...(await yearPayouts(db, scopeOf(op), payload.userId, payload.month.slice(0, 4))),
+            ...(await yearRecords(db, scopeOf(op), payload.userId, payload.month.slice(0, 4))),
           ]
         : setFor,
     );
@@ -1041,6 +1041,38 @@ export const thrTermsSetRule: Rule = async (op, ctx) => {
 };
 
 /**
+ * The PPh 21 of a THR or bonus handed over: held back from it once its year is settled (pph21.ts
+ * `handedOverTax`), else left to a month's pay (null), or to version 1, which said nothing of it.
+ */
+async function requireHandedTax(
+  ctx: Parameters<Rule>[1],
+  op: SignedOperation,
+  payload: { readonly userId: string; readonly amount: number; readonly pph21?: number | null },
+): Promise<void> {
+  const { userId, amount, pph21 } = payload;
+  if (pph21 === undefined) return;
+  const { db } = ctx;
+  const scope = scopeOf(op);
+  // For someone who left, whether a month is still to be paid is what the paying form read.
+  const left =
+    pph21 !== null && !(await ctx.holdsPermission(userId, PAY_PERMISSION.own, { uses: false }));
+  const due = handedOverTax(await handedTaxAt(db, scope, userId, op.timestamp, left), amount);
+  if (pph21 === due) return;
+  await refuseUnlessUnheard(
+    ctx,
+    refuse('taxNotAsSet', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'pph21', issue: `PPh 21 ${due ?? 'with the next pay'} on ${amount}` },
+    }),
+    [
+      userId,
+      op.tenantId,
+      ...(await yearRecords(db, scope, userId, storeMonth(op.timestamp).slice(0, 4))),
+    ],
+  );
+}
+
+/**
  * A THR: one for each holiday, for a holiday near the day it is paid, and the rule's amount unless a
  * note says why not. A bonus is what an owner says it is.
  */
@@ -1053,13 +1085,17 @@ export const extraRecordedRule: Rule = async (op, ctx) => {
     account: string | null;
     holidayDay: string | null;
     note: string | null;
+    pph21?: number | null;
   }>(op);
   const { userId, holidayDay } = payload;
   await requireNew(db, 'payExtras', op);
   requireOther(op, userId);
   // Someone who just left is still owed their THR, as their last pay.
   await requirePayee(ctx, op, userId, payload.account !== null);
-  if (payload.account !== null) await requirePayAccount(ctx, op, payload.account, 'out');
+  if (payload.account !== null) {
+    await requirePayAccount(ctx, op, payload.account, 'out');
+    await requireHandedTax(ctx, op, payload);
+  }
   if (payload.kind !== 'thr' || holidayDay === null) return;
   if (!thrDayInRange(holidayDay, storeDayOf(op.timestamp))) {
     throw refuse('thrDayOutOfRange', {

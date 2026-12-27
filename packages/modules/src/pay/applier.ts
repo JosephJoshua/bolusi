@@ -239,6 +239,7 @@ export const payExtrasTable: ProjectionTableManifest = {
     note: 'text',
     holiday: 'text',
     holiday_day: 'text',
+    pph21: 'integer',
     created_by: 'text',
     created_at: 'integer',
     ...VOID_COLUMNS,
@@ -517,6 +518,7 @@ export const extraRecordedApplier: Applier = async (db, op) => {
     note: string | null;
     holiday: string | null;
     holidayDay: string | null;
+    pph21?: number | null;
   }>(op);
   await db
     .insertInto('payExtras')
@@ -531,6 +533,8 @@ export const extraRecordedApplier: Applier = async (db, op) => {
       note: payload.note,
       holiday: payload.holiday,
       holidayDay: payload.holidayDay,
+      // Version 1 left it all to a month's pay.
+      pph21: payload.pph21 ?? null,
       createdBy: op.userId,
       createdAt: op.timestamp,
       ...notVoided,

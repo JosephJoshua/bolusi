@@ -132,6 +132,8 @@ export async function openExtras(
     .where('storeId', '=', scope.storeId)
     .where('userId', '=', userId)
     .where('voidedAt', 'is', null)
+    // Taxed as it was handed over: no month's pay has anything left to do for it.
+    .where('pph21', 'is', null)
     .where('createdAt', '<=', at)
     .orderBy('createdAt')
     .orderBy('id')

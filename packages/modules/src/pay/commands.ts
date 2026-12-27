@@ -56,7 +56,7 @@ import {
   type TaxMethod,
 } from './pph21.js';
 import { NO_MONTH_PAY } from './bpjs-records.js';
-import { zGivenAccount, zPayAccount, zPayOutAccount } from './operations.js';
+import { zGivenAccount, zHeldTax, zPayAccount, zPayOutAccount } from './operations.js';
 import {
   zAttendanceKind,
   zGraceMinutes,
@@ -825,10 +825,12 @@ async function giveExtra(
     readonly holiday: string | null;
     readonly holidayDay: string | null;
     readonly note: string | null;
+    readonly pph21: number | null;
   },
 ): Promise<CommandHandlerResult<{ extraId: string }>> {
-  const { amount, account } = payload;
-  if (account !== null) await requireCashInDrawer(ctx, account, amount);
+  const { account } = payload;
+  const amount = payload.amount - (payload.pph21 ?? 0);
+  if (account !== null && amount > 0) await requireCashInDrawer(ctx, account, amount);
   const extraId = ctx.newId();
   const ops = [
     ctx.op({
@@ -838,7 +840,9 @@ async function giveExtra(
       payload: { ...payload },
     }),
   ];
-  if (account !== null) ops.push(moneyOp(ctx, MONEY_OP.salaryPaid, extraId, { amount, account }));
+  if (account !== null && amount > 0) {
+    ops.push(moneyOp(ctx, MONEY_OP.salaryPaid, extraId, { amount, account }));
+  }
   return { ops, result: { extraId } };
 }
 
@@ -851,6 +855,8 @@ export const payThrInput = z
     /** The day of the holiday it is for. */
     holidayDay: zStoreDay,
     note: zOptionalText(MAX_PAY_NOTE),
+    /** What was held back (pph21.ts `handedOverTax`); null leaves it to a month's pay. */
+    pph21: zHeldTax.nullable().default(null),
   })
   .strict();
 
@@ -865,11 +871,13 @@ export const giveBonusInput = z
     /** Null: with the next month's pay. */
     account: zPayOutAccount.nullable(),
     reason: zReason,
+    /** What was held back (pph21.ts `handedOverTax`); null leaves it to a month's pay. */
+    pph21: zHeldTax.nullable().default(null),
   })
   .strict();
 
 export function giveBonusHandler(
-  { userId, amount, account, reason }: z.output<typeof giveBonusInput>,
+  { userId, amount, account, reason, pph21 }: z.output<typeof giveBonusInput>,
   ctx: CommandContext,
 ) {
   return giveExtra(ctx, {
@@ -880,13 +888,14 @@ export function giveBonusHandler(
     holiday: null,
     holidayDay: null,
     note: reason,
+    pph21,
   });
 }
 
 export const voidExtraInput = z
   .object({
     extraId: z.string().min(1),
-    /** Whether it was handed over: a bonus waiting for a month's pay moved no money. */
+    /** Whether money was handed over: a bonus waiting for a month's pay moved none. */
     handed: z.boolean(),
     reason: zReason,
   })

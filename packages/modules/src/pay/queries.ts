@@ -47,7 +47,14 @@ import {
   type TaxContext,
   type TaxYear,
 } from './pph21.js';
-import { ptkpAt, ptkpOfYear, taxContextAt, taxOnAt, taxYearSoFar } from './pph21-records.js';
+import {
+  handedTaxAt,
+  ptkpAt,
+  ptkpOfYear,
+  taxContextAt,
+  taxOnAt,
+  taxYearSoFar,
+} from './pph21-records.js';
 import { MONTH_PATTERN, PAY_PERMISSION } from './constants.js';
 import { holidayOf, openExtras, settledExtras, thrDueAt, thrTermsAt } from './extras-records.js';
 import { lastPayRecord } from './leavers.js';
@@ -510,6 +517,8 @@ export interface ExtraRow {
   readonly id: string;
   readonly kind: ExtraKind;
   readonly amount: number;
+  /** The PPh 21 held back as it was handed over; null when a month's pay counts it. */
+  readonly pph21: number | null;
   /** Null for a bonus that goes with a month's pay. */
   readonly account: string | null;
   readonly note: string | null;
@@ -598,6 +607,8 @@ export interface PayStatement {
   readonly ptkp: PtkpStatus | null;
   /** The month's PPh 21 context; `NO_TAX_CONTEXT` while it is off. */
   readonly tax: TaxContext;
+  /** How a THR or bonus handed over now is taxed there and then; null: a month's pay counts it. */
+  readonly taxNow: TaxContext | null;
   /** The year of `month` so far as the A1 slip reports it; null when nothing was taxed in it. */
   readonly taxYear: TaxYear | null;
   /** The month these figures are for, and whether it is paid. */
@@ -637,6 +648,7 @@ async function givenTo(
     id: row.id,
     kind: row.kind === 'thr' ? 'thr' : 'bonus',
     amount: Number(row.amount),
+    pph21: row.pph21 === null ? null : Number(row.pph21),
     account: row.account,
     note: row.note,
     holiday: row.holiday === null ? null : holidayOf(row.holiday),
@@ -728,13 +740,17 @@ async function payPersonHandler(
       input.userId,
     ) ?? NO_PAY_HISTORY;
   const unpaid: UnpaidMonth[] = [];
-  for (const of of unpaidMonths(storeDayOf(at), history, taxOn)) {
+  const open = unpaidMonths(storeDayOf(at), history, taxOn);
+  // Someone who left with nothing more to be paid here has no later pay to count it, unless their
+  // new store pays them.
+  const left = input.departed !== undefined && !input.departed.elsewhere && open.length === 0;
+  for (const of of open) {
     if (of === month) continue;
-    const open = await paysFor(of);
+    const monthly = await paysFor(of);
     unpaid.push({
       month: of,
-      pays: open,
-      bpjs: open[0]?.bpjs ?? NO_BPJS,
+      pays: monthly,
+      bpjs: monthly[0]?.bpjs ?? NO_BPJS,
       tax: await taxFor(of),
       extras: await openExtras(qctx.db, scope, input.userId, at, of),
     });
@@ -767,7 +783,8 @@ async function payPersonHandler(
     taxOn,
     ptkp,
     tax: await taxFor(month),
-    taxYear: yearSoFar.months === 0 ? null : taxYear(yearPtkp ?? DEFAULT_PTKP, yearSoFar),
+    taxNow: await handedTaxAt(qctx.db, scope, input.userId, at, left),
+    taxYear: yearSoFar.gross === 0 ? null : taxYear(yearPtkp ?? DEFAULT_PTKP, yearSoFar),
     month,
     paidThisMonth: thisMonth !== undefined,
     unpaid,

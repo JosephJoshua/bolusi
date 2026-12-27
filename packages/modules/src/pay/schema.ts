@@ -193,6 +193,11 @@ export interface PayExtrasTable {
   /** A THR's holiday (`ThrHoliday`) and its day; null for a bonus. */
   holiday: string | null;
   holidayDay: string | null;
+  /**
+   * The PPh 21 held back when it was handed over, its year settled already (negative: paid back);
+   * null when a month's pay counts it.
+   */
+  pph21: number | null;
   createdBy: string;
   createdAt: number;
   voidedBy: string | null;

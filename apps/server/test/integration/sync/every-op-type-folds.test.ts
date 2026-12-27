@@ -2531,6 +2531,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'pay.extra_recorded',
       entityType: 'pay_extra',
       entityId: id(0x7e1),
+      schemaVersion: 2,
       payload: {
         kind: 'bonus',
         userId: ASKER,
@@ -2539,6 +2540,7 @@ function journey(world: ChainWorld): OpSpec[] {
         holiday: null,
         holidayDay: null,
         note: 'Rajin',
+        pph21: null,
       },
     },
     {

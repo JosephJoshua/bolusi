@@ -87,7 +87,6 @@ import {
   taxYearLines,
   taxYearNote,
   taxYearSettled,
-  handedTax,
   refusedText,
   rateText,
   showsServisan,
@@ -991,18 +990,16 @@ function PersonPane({
         />
       ) : task.kind === 'thr' ? (
         <PayThrDialog
-          userId={userId}
+          statement={task.statement}
           name={title}
           due={task.due}
-          tax={handedTax(task.statement, now())}
           onClose={close}
           onDone={() => done(tpay('pay.thr.doneFor', { name: nameWhole(title) }))}
         />
       ) : task.kind === 'bonus' ? (
         <BonusDialog
-          userId={userId}
+          statement={task.statement}
           name={title}
-          tax={handedTax(task.statement, now())}
           onClose={close}
           onDone={(when) =>
             done(

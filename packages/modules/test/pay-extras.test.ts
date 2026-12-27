@@ -7,6 +7,7 @@ import { refusalKeyOf } from '@bolusi/core';
 import { storeDayOf, type SignedOperation } from '@bolusi/schemas';
 
 import { monthOf } from '../src/pay/index.js';
+import { handedOverTax } from '../src/pay/pph21.js';
 import type { PayStatement } from '../src/pay/queries.js';
 import {
   extrasFor,
@@ -320,5 +321,88 @@ describe('what the server holds them to', () => {
     );
     expect(await again(op.type, { taxGross: 10_000_000 })).toBe('pay.refusal.taxNotAsSet');
     expect(await again(op.type, {})).toBeNull();
+  });
+
+  test('a THR or bonus after December’s pay settles the year again, and is taxed as it is handed over', async () => {
+    const salary = 60_000_000;
+    await start(9805, salary);
+    await h.money('moveCash', { kind: 'float', amount: 90_000_000, reason: 'Modal' }, h.cashierId);
+    await h.pay('setTaxTerms', { userId: h.technicianId, ptkp: 'K/0' }, h.storeOwnerId);
+    expect((await read()).taxNow).toBeNull();
+    await h.pay('setTax', { on: true }, h.ownerId);
+    // December is still to be paid: that pay counts what is given now.
+    expect((await read()).taxNow).toBeNull();
+    await expect(thr({ amount: salary, pph21: 0 })).rejects.toSatisfy(
+      (error) => refusalKeyOf(error) === 'pay.refusal.taxNotAsSet',
+    );
+    // (60 − 0,5 biaya jabatan − 58,5 PTKP) juta × 5%.
+    expect(await month({ salary })).toMatchObject({ taxMethod: 'year', pph21: 50_000 });
+
+    // 120 juta in the one month paid: 60 × 5% + 1 × 15% = 3,15 juta, less what was held back.
+    const { taxNow } = await read();
+    expect(handedOverTax(taxNow, salary)).toBe(3_100_000);
+    // Left to a next pay, or held back short, it is refused.
+    for (const pph21 of [null, 3_000_000]) {
+      await expect(thr({ amount: salary, pph21 })).rejects.toSatisfy(
+        (error) => refusalKeyOf(error) === 'pay.refusal.taxNotAsSet',
+      );
+    }
+    const { extraId } = (await thr({ amount: salary, pph21: 3_100_000 })) as { extraId: string };
+    // What leaves the drawer is what they get.
+    expect((await last('money.salary_paid')).payload).toMatchObject({ amount: 56_900_000 });
+    const after = await read();
+    expect(after.given[0]).toMatchObject({ amount: salary, pph21: 3_100_000 });
+    expect(after.taxYear).toMatchObject({
+      gross: 120_000_000,
+      tax: 3_150_000,
+      withheld: 3_150_000,
+    });
+    // One more on top of both.
+    expect(handedOverTax(after.taxNow, 1_000_000)).toBe(150_000);
+    // An older device says nothing of tax, and its money was handed over whole.
+    expect(
+      await again(
+        'pay.extra_recorded',
+        { kind: 'bonus', holiday: null, holidayDay: null, note: 'x', pph21: undefined },
+        { schemaVersion: 1 },
+      ),
+    ).toBeNull();
+
+    await h.pay('voidExtra', { extraId, handed: true, reason: 'Salah' }, h.storeOwnerId);
+    expect((await read()).taxYear).toMatchObject({ gross: salary, withheld: 50_000 });
+    await bonus({ amount: 1_000_000, account: 'cash', pph21: 50_000 });
+
+    // January's pay has nothing of 2025 left to count.
+    h.advance(31 * DAY);
+    expect((await read()).extras).toEqual({ ids: [], bonus: 0, handed: 0 });
+    expect((await read()).taxNow).toBeNull();
+  });
+
+  test('someone who left with no pay to come has theirs taxed as it is handed over', async () => {
+    await start(9806);
+    await h.pay('setTax', { on: true }, h.ownerId);
+    const at = Date.UTC(2026, 1, 20);
+    h.advance(at - h.now());
+    const of = async (lastDay: string, elsewhere: boolean) =>
+      (
+        (
+          await h.payQuery(
+            'payPerson',
+            {
+              userId: h.technicianId,
+              at: h.now(),
+              away: [{ from: Date.parse(`${lastDay}T12:00:00Z`), to: null }],
+              departed: { lastDay, elsewhere },
+            },
+            h.storeOwnerId,
+          )
+        ).rows[0] as PayStatement
+      ).taxNow;
+    // January and February are still to be paid.
+    expect(await of('2026-02-10', false)).toBeNull();
+    for (const each of ['2025-12', '2026-01']) await month({ month: each });
+    expect(await of('2026-01-31', false)).toMatchObject({ on: true, method: 'year' });
+    // Their new store pays them on.
+    expect(await of('2026-01-31', true)).toBeNull();
   });
 });

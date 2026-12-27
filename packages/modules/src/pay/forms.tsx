@@ -26,6 +26,7 @@ import {
   DEFAULT_PTKP,
   NO_TAX_CONTEXT,
   settlesYear,
+  handedOverTax,
   taxMethodOf,
   type PtkpStatus,
   type TaxContext,
@@ -1226,8 +1227,20 @@ export function useThrTermsForm(userId: string, current: ThrTerms | null, onDone
   };
 }
 
+/** What a THR or bonus handed over now comes to, its PPh 21 held back if no later pay counts it. */
+export interface HandedOver {
+  /** Null when a month's pay counts it. */
+  readonly pph21: number | null;
+  readonly paid: number;
+}
+
+function handedOver(taxNow: TaxContext | null, amount: number | null): HandedOver {
+  const pph21 = handedOverTax(taxNow, amount ?? 0);
+  return { pph21, paid: (amount ?? 0) - (pph21 ?? 0) };
+}
+
 /** A person's THR for one holiday: the rule's amount, or another with a note saying why. */
-export function usePayThrForm(userId: string, due: ThrDue, onDone: () => void) {
+export function usePayThrForm(statement: PayStatement, due: ThrDue, onDone: () => void) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const accounts = usePayAccounts('out');
@@ -1236,13 +1249,14 @@ export function usePayThrForm(userId: string, due: ThrDue, onDone: () => void) {
   const [note, setNote] = useState('');
   const amount = payAmount(digits);
   const changed = amount !== due.amount;
+  const handed = handedOver(statement.taxNow, amount);
   const holds = useDrawerHolds(account);
   const missing: MissingKey | null =
     amount === null || amount === 0
       ? 'pay.thr.missingAmount'
       : changed && note.trim() === ''
         ? 'pay.thr.missingNote'
-        : holds !== null && amount > holds
+        : holds !== null && handed.paid > holds
           ? otherSource(accounts, 'pay.payout.aboveDrawer', 'pay.payout.aboveDrawerOther')
           : null;
   const submit = (): void => {
@@ -1250,12 +1264,13 @@ export function usePayThrForm(userId: string, due: ThrDue, onDone: () => void) {
     void runner
       .run(() =>
         runtime.run('payThr', {
-          userId,
+          userId: statement.userId,
           amount,
           account,
           holiday: due.holiday,
           holidayDay: due.day,
           note: note.trim() === '' ? null : note.trim(),
+          pph21: handed.pph21,
         }),
       )
       .then((result) => {
@@ -1268,6 +1283,7 @@ export function usePayThrForm(userId: string, due: ThrDue, onDone: () => void) {
     digits,
     setDigits,
     amount,
+    handed,
     changed,
     account,
     setAccount,
@@ -1289,7 +1305,7 @@ export function nextPayMonth(statement: PayStatement): string {
 }
 
 /** A bonus: how much and what for, paid now or with the next month's pay. */
-export function useBonusForm(userId: string, onDone: (when: 'now' | 'pay') => void) {
+export function useBonusForm(statement: PayStatement, onDone: (when: 'now' | 'pay') => void) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const accounts = usePayAccounts('out');
@@ -1298,13 +1314,15 @@ export function useBonusForm(userId: string, onDone: (when: 'now' | 'pay') => vo
   const [when, setWhen] = useState<'now' | 'pay'>('now');
   const [account, setAccount] = useState<string>(CASH_ACCOUNT);
   const amount = payAmount(digits);
+  // One that waits for a month's pay is taxed with it.
+  const handed = handedOver(when === 'now' ? statement.taxNow : null, amount);
   const holds = useDrawerHolds(account);
   const missing: MissingKey | null =
     amount === null || amount === 0
       ? 'pay.bonus.missingAmount'
       : reason.trim() === ''
         ? 'pay.bonus.missingReason'
-        : when === 'now' && holds !== null && amount > holds
+        : when === 'now' && holds !== null && handed.paid > holds
           ? otherSource(accounts, 'pay.payout.aboveDrawer', 'pay.payout.aboveDrawerOther')
           : null;
   const submit = (): void => {
@@ -1312,10 +1330,11 @@ export function useBonusForm(userId: string, onDone: (when: 'now' | 'pay') => vo
     void runner
       .run(() =>
         runtime.run('giveBonus', {
-          userId,
+          userId: statement.userId,
           amount,
           account: when === 'now' ? account : null,
           reason: reason.trim(),
+          pph21: handed.pph21,
         }),
       )
       .then((result) => {
@@ -1328,6 +1347,7 @@ export function useBonusForm(userId: string, onDone: (when: 'now' | 'pay') => vo
     digits,
     setDigits,
     amount,
+    handed,
     reason,
     setReason,
     when,

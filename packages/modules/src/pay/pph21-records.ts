@@ -2,6 +2,7 @@
 // and what their payouts of a year add up to. Read by the payout rule and by the statements, so
 // both work out the same month (pph21.ts).
 import type { ReadonlyProjectionDb } from '@bolusi/core';
+import { storeMonth } from '@bolusi/schemas';
 
 import type { BpjsFigures } from './bpjs.js';
 import { monthEnd } from './payday.js';
@@ -78,7 +79,7 @@ export async function ptkpAt(
  * What someone's payouts at a store add up to in `year`, without `month`'s (`2026-12`; null: the
  * whole year). A later month counts too: a leaver's last months may be paid newest first, and each
  * settles the year on what the others already held back. Only months paid with PPh 21 counted are
- * in; a cancelled payout is not.
+ * in, and the THR and bonus taxed as they were handed over; none that was cancelled.
  */
 export async function taxYearSoFar(
   db: Db,
@@ -99,7 +100,11 @@ export async function taxYearSoFar(
     .where('taxGross', '>', 0);
   if (month !== null) query = query.where('month', '!=', month);
   const rows = await query.execute();
-  return rows.reduce<TaxYearSoFar>(
+  const extras = await taxedExtras(db, scope, userId, year)
+    .select(['amount', 'pph21'])
+    .where('voidedAt', 'is', null)
+    .execute();
+  const months = rows.reduce<TaxYearSoFar>(
     (sum, row) => ({
       months: sum.months + 1,
       gross: sum.gross + Number(row.taxGross),
@@ -108,10 +113,75 @@ export async function taxYearSoFar(
     }),
     NO_TAX_YEAR,
   );
+  return extras.reduce(
+    (sum, row) => ({
+      ...sum,
+      gross: sum.gross + Number(row.amount),
+      withheld: sum.withheld + Number(row.pph21),
+    }),
+    months,
+  );
 }
 
-/** The payouts someone was given for months of `year`, cancelled ones too: what settles it reads. */
-export async function yearPayouts(
+/** Someone's THR and bonus handed over in `year` with their PPh 21 held back. */
+function taxedExtras(db: Db, scope: Scope, userId: string, year: string) {
+  return db
+    .selectFrom('payExtras')
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('pph21', 'is not', null)
+    .where('createdAt', '>=', monthEnd(`${String(Number(year) - 1)}-12`))
+    .where('createdAt', '<', monthEnd(`${year}-12`));
+}
+
+/**
+ * How a THR or bonus handed over at `at` is taxed there and then: with the year settled again, once
+ * its December was paid or, for someone who left (`left`), no month is still to be paid. Null when
+ * a month's pay counts it, or while PPh 21 is off.
+ */
+export async function handedTaxAt(
+  db: Db,
+  scope: Scope,
+  userId: string,
+  at: number,
+  left: boolean,
+): Promise<TaxContext | null> {
+  if (!(await taxOnAt(db, scope.tenantId, at))) return null;
+  const year = storeMonth(at).slice(0, 4);
+  if (!left && !(await yearSettled(db, scope, userId, year))) return null;
+  return {
+    on: true,
+    ptkp: await ptkpOfYear(db, scope, userId, at, year),
+    method: 'year',
+    sofar: await taxYearSoFar(db, scope, userId, year, null),
+  };
+}
+
+/** Whether someone's December of `year` is paid. */
+export async function yearSettled(
+  db: Db,
+  scope: Scope,
+  userId: string,
+  year: string,
+): Promise<boolean> {
+  const december = await db
+    .selectFrom('payPayouts')
+    .select('id')
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('month', '=', `${year}-12`)
+    .where('voidedAt', 'is', null)
+    .executeTakeFirst();
+  return december !== undefined;
+}
+
+/**
+ * The records that settle someone's `year`, cancelled ones too: the payouts for its months, and the
+ * THR and bonus taxed as they were handed over.
+ */
+export async function yearRecords(
   db: Db,
   scope: Scope,
   userId: string,
@@ -126,7 +196,8 @@ export async function yearPayouts(
     .where('month', '>=', `${year}-01`)
     .where('month', '<=', `${year}-12`)
     .execute();
-  return rows.map((row) => row.id);
+  const extras = await taxedExtras(db, scope, userId, year).select('id').execute();
+  return [...rows, ...extras].map((row) => row.id);
 }
 
 /**

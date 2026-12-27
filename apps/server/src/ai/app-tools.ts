@@ -147,6 +147,8 @@ const holidayName = (holiday: ThrHoliday): string => tpay(`pay.thr.holiday.${hol
 interface Extra {
   readonly kind: string;
   readonly amount: number;
+  /** Held back as it was handed over; null when a month's pay counts it. */
+  readonly pph21: number | null;
   /** Null for a bonus that goes with a month's pay. */
   readonly account: string | null;
   readonly note: string | null;
@@ -166,7 +168,8 @@ function extraSaid(one: Extra, now: number): string {
       : tpay('pay.bonus.given', { reason: one.note ?? '' });
   const when =
     one.account === null ? 'ikut gaji bulanan' : `sudah dibayar ${shortDay(one.createdAt, now)}`;
-  return `${what} ${formatMoney(one.amount)}, ${when}`;
+  const held = one.pph21 ? `, potongan PPh 21 ${formatMoney(one.pph21)}` : '';
+  return `${what} ${formatMoney(one.amount)}, ${when}${held}`;
 }
 
 /** A THR this close is one to pay; one further off is only the next. */
@@ -203,7 +206,17 @@ async function extrasGiven(
   const month = dayStart(`${day.slice(0, 7)}-01`);
   const rows = await db
     .selectFrom('payExtras')
-    .select(['userId', 'kind', 'amount', 'account', 'note', 'holiday', 'holidayDay', 'createdAt'])
+    .select([
+      'userId',
+      'kind',
+      'amount',
+      'pph21',
+      'account',
+      'note',
+      'holiday',
+      'holidayDay',
+      'createdAt',
+    ])
     .where('storeId', '=', storeId)
     .where('voidedAt', 'is', null)
     .where('createdAt', '>=', String(dayStart(`${day.slice(0, 4)}-01-01`)))
@@ -212,7 +225,12 @@ async function extrasGiven(
     .execute();
   const byPerson = new Map<string, Extra[]>();
   for (const { userId, ...row } of rows) {
-    const one = { ...row, amount: Number(row.amount), createdAt: Number(row.createdAt) };
+    const one = {
+      ...row,
+      amount: Number(row.amount),
+      pph21: row.pph21 === null ? null : Number(row.pph21),
+      createdAt: Number(row.createdAt),
+    };
     if (one.kind !== 'thr' && one.createdAt < month) continue;
     byPerson.set(userId, [...(byPerson.get(userId) ?? []), one]);
   }

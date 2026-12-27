@@ -39,6 +39,7 @@ import {
   useTermsForm,
   useThrTermsForm,
   useUndoForm,
+  type HandedOver,
   type PayAccountChoice,
   percentFault,
   percentTyped,
@@ -61,7 +62,7 @@ import {
   thrFacts,
   undoCopy,
   undoFacts,
-  type HandedTax,
+  handedTaxLine,
 } from '../statement-view.js';
 import { THR_HOLIDAYS, type ThrDue, type ThrHoliday, type ThrTerms } from '../thr.js';
 import { tpay } from '../i18n.js';
@@ -1036,43 +1037,49 @@ export function ThrTermsStep({
   );
 }
 
-/** How PPh 21 counts money handed over now: a hint, or a warning once December settled the year. */
+/** How PPh 21 counts money handed over now: with the next pay, or held back from it here. */
 function HandedTaxNote({
-  tax,
-  settled,
+  statement,
+  handed,
   testID,
 }: {
-  readonly tax: HandedTax;
-  readonly settled: 'pay.thr.yearSettled' | 'pay.bonus.yearSettled';
+  readonly statement: PayStatement;
+  readonly handed: HandedOver;
   readonly testID: string;
 }): React.JSX.Element | null {
-  if (tax === 'none') return null;
-  if (tax === 'nextPay') return <Text style={styles.hint}>{tpay('pay.thr.taxHint')}</Text>;
+  if (!statement.taxOn) return null;
+  if (statement.taxNow === null) return <Text style={styles.hint}>{tpay('pay.thr.taxHint')}</Text>;
+  const line = handedTaxLine(handed);
+  if (line === null) return <Text style={styles.hint}>{tpay('pay.thr.taxDone')}</Text>;
   return (
-    <View style={styles.warn}>
-      <Banner variant="warning" message={tpay(settled)} testID={`${testID}.yearSettled`} />
+    <View style={styles.sum}>
+      <Line label={line.label} value={line.amount} testID={`${testID}.pph21`} />
+      <Line
+        label={tpay('pay.thr.received')}
+        value={formatMoney(handed.paid)}
+        testID={`${testID}.paid`}
+      />
+      <Text style={styles.hint}>{tpay('pay.thr.taxNow')}</Text>
     </View>
   );
 }
 
 export function PayThrStep({
   chrome,
-  userId,
+  statement,
   name,
   due,
-  tax,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'pay.payThr',
 }: StepProps & {
-  readonly userId: string;
+  readonly statement: PayStatement;
   readonly name: string;
   readonly due: ThrDue;
-  readonly tax: HandedTax;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = usePayThrForm(userId, due, onDone);
+  const form = usePayThrForm(statement, due, onDone);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, missing } = form;
   const facts = thrFacts(due);
@@ -1083,7 +1090,7 @@ export function PayThrStep({
       dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
-      primaryLabel={tpay('pay.payout.save', { amount: formatMoney(form.amount ?? 0) })}
+      primaryLabel={tpay('pay.payout.save', { amount: formatMoney(form.handed.paid) })}
       onPrimary={form.submit}
       primaryDisabled={missing !== null}
       primaryHint={missing === null ? undefined : tpay(missing)}
@@ -1104,7 +1111,7 @@ export function PayThrStep({
           onChange={form.setDigits}
           testID={`${testID}.amount`}
         />
-        <HandedTaxNote tax={tax} settled="pay.thr.yearSettled" testID={testID} />
+        <HandedTaxNote statement={statement} handed={form.handed} testID={testID} />
       </View>
       {form.changed ? (
         <View style={styles.gap}>
@@ -1130,20 +1137,18 @@ export function PayThrStep({
 
 export function BonusStep({
   chrome,
-  userId,
+  statement,
   name,
-  tax,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'pay.bonus',
 }: StepProps & {
-  readonly userId: string;
+  readonly statement: PayStatement;
   readonly name: string;
-  readonly tax: HandedTax;
   readonly onDone: (when: 'now' | 'pay') => void;
 }): React.JSX.Element {
-  const form = useBonusForm(userId, onDone);
+  const form = useBonusForm(statement, onDone);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, amount, missing } = form;
   return (
@@ -1157,7 +1162,7 @@ export function BonusStep({
         amount === null || amount === 0
           ? tpay('pay.bonus.saveEmpty')
           : tpay(form.when === 'now' ? 'pay.payout.save' : 'pay.bonus.saveLater', {
-              amount: formatMoney(amount),
+              amount: formatMoney(form.handed.paid),
             })
       }
       onPrimary={form.submit}
@@ -1195,7 +1200,7 @@ export function BonusStep({
           testID={`${testID}.when`}
         />
         {form.when === 'now' ? (
-          <HandedTaxNote tax={tax} settled="pay.bonus.yearSettled" testID={testID} />
+          <HandedTaxNote statement={statement} handed={form.handed} testID={testID} />
         ) : null}
       </View>
       {form.when === 'now' ? (

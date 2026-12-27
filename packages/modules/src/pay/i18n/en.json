@@ -694,6 +694,9 @@
     "payAmount": "THR to pay",
     "note": "Why the amount changed",
     "taxHint": "PPh 21 is held back from the next salary.",
+    "taxNow": "This year’s pay is all paid, so PPh 21 is held back now.",
+    "taxDone": "No PPh 21 is held back from this money.",
+    "received": "Money handed over",
     "missingAmount": "Enter the amount.",
     "missingNote": "Write why the amount changed.",
     "doneFor": "THR for {name} is paid.",
@@ -705,8 +708,7 @@
     "missingStart": "Choose the first day of work.",
     "done": "THR details for {name} saved.",
     "byRule": "THR by the rule",
-    "setShort": "Set up",
-    "yearSettled": "This year’s PPh 21 does not count this THR. To count it, cancel December’s pay first."
+    "setShort": "Set up"
   },
   "bonus": {
     "give": "Give a bonus",
@@ -724,7 +726,6 @@
     "doneLater": "Bonus for {name} is added to the {month} salary.",
     "given": "Bonus: {reason}",
     "waiting": "Not paid yet, goes with the salary",
-    "paidWith": "With the {month} salary",
-    "yearSettled": "This year’s PPh 21 does not count this bonus. To count it, cancel December’s pay first."
+    "paidWith": "With the {month} salary"
   }
 }

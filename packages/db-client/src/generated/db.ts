@@ -753,6 +753,7 @@ export interface PayExtras {
   id: string | null;
   kind: string;
   note: string | null;
+  pph21: number | null;
   storeId: string;
   tenantId: string;
   userId: string;
