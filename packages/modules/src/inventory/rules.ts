@@ -4,7 +4,7 @@
 //
 // Stock is allowed to go below zero (owner decision, 2026-10-28): two phones taking the last part
 // offline must not block a repair. The owner sees it flagged instead.
-import { DomainError, entityUnit, isUnheard, type OpRule, type OperationUnit } from '@bolusi/core';
+import { DomainError, isUnheard, type OpRule, type OperationUnit } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import {
@@ -1245,19 +1245,32 @@ export async function requireInStock(
 
 /**
  * The unit of a record that brings parts into stock (`RECORDED_WITH_STOCK_SOURCE_KINDS`): it closes
- * the movements filed under it, and stands only with each of its lines among them.
+ * the movements filed under it, and stands only with each of its lines among them. A `kind` read as
+ * null brings nothing in, and the record stands on its own.
  */
 export function inStockUnit(
-  kind: RecordedWithStockSourceKind,
+  /** The source its movements are filed under; from the op where its answer decides. */
+  kind:
+    | RecordedWithStockSourceKind
+    | ((op: Pick<SignedOperation, 'payload'>) => RecordedWithStockSourceKind | null),
   linesOf: (
     op: SignedOperation,
     db: Db,
   ) => Promise<readonly { readonly itemId: string; readonly qty: number }[]>,
 ): OperationUnit {
+  const kindOf = typeof kind === 'function' ? kind : () => kind;
   return {
-    ...entityUnit('close'),
+    role: 'close',
+    key: (op) => (kindOf(op as SignedOperation) === null ? null : op.entityId),
     async whole(op, db) {
-      await requireInStock(db as Db, op, { kind, id: op.entityId }, await linesOf(op, db as Db));
+      const from = kindOf(op);
+      if (from === null) return;
+      await requireInStock(
+        db as Db,
+        op,
+        { kind: from, id: op.entityId },
+        await linesOf(op, db as Db),
+      );
     },
   };
 }

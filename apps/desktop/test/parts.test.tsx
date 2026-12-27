@@ -237,6 +237,30 @@ describe('parts on the PC', () => {
     ).toBeTruthy();
   });
 
+  it('asks the owner what a new item sells for, and Jual has it at once', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    fireEvent.click(byTestId('inventory.desk.add'));
+    await screen.findByTestId('inventory.desk.form');
+    const price = await screen.findByTestId('inventory.desk.form.price');
+    fireEvent.change(byTestId('inventory.desk.form.name'), { target: { value: 'Lem uji A' } });
+    // A typo that is no price stops the save.
+    fireEvent.change(price, { target: { value: '0' } });
+    fireEvent.click(byTestId('inventory.desk.form.another'));
+    expect(price.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(price, { target: { value: '15000' } });
+    fireEvent.click(byTestId('inventory.desk.form.another'));
+    await screen.findByText('“Lem uji A” disimpan.');
+    // The next item of the run starts without one.
+    expect((byTestId('inventory.desk.form.price') as HTMLInputElement).value).toBe('');
+    fireEvent.change(byTestId('inventory.desk.form.name'), { target: { value: 'Lem uji B' } });
+    fireEvent.click(byTestId('inventory.desk.form.submit'));
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
+    await search('lem uji a');
+    fireEvent.click(await within(byTestId('inventory.desk.table')).findByText('Lem uji A'));
+    expect((await screen.findAllByText(/^Rp\s15\.000$/)).length).toBeGreaterThan(0);
+  });
+
   it('a name the list already has is said under it, and asked about once', async () => {
     await renderApp(OWNER);
     await openParts();

@@ -9,10 +9,10 @@ import type { OpnameReviewLine, OpnameSheetLine } from '../src/inventory/opname/
 import {
   approveProblem,
   waitsOnApprover,
-  countBlocked,
   lineByCode,
   linesPrinted,
-  nextCountable,
+  nextLine,
+  ownRecount,
   parseCount,
   recountable,
   reviewLinesShown,
@@ -43,7 +43,6 @@ function sheetLine(over: Partial<OpnameSheetLine> & { itemId: string; name: stri
     recount: false,
     awaits: { stock: null, rusak: null },
     recountFrom: null,
-    sentBackFrom: null,
     undecided: 0,
     ...over,
   } satisfies OpnameSheetLine;
@@ -64,6 +63,7 @@ function reviewLine(over: Partial<OpnameReviewLine> & { itemId: string }) {
     difference: null,
     movedWhileCounted: 0,
     recountPending: false,
+    sameCounter: false,
     unitCost: null,
     ...over,
   } satisfies OpnameReviewLine;
@@ -120,19 +120,11 @@ describe('count boxes', () => {
     expect(countFarAbove(300, 250)).toBe(false);
   });
 
-  test('a part sent back is counted again by someone other than who counted it', () => {
-    const line = sheetLine({
-      itemId: 'x',
-      name: 'x',
-      recount: true,
-      recountFrom: 'u-1',
-      sentBackFrom: 'u-1',
-    });
-    expect(countBlocked(line, 'u-1')).toBe(true);
-    expect(countBlocked(line, 'u-2')).toBe(false);
-    // Recounted by someone else: whose count was sent back still counts it no more, as the rule says.
-    expect(countBlocked({ ...line, recount: false, recountFrom: null }, 'u-1')).toBe(true);
-    expect(countBlocked(sheetLine({ itemId: 'y', name: 'y' }), 'u-1')).toBe(false);
+  test('a person is told when the part sent back is one they counted', () => {
+    const line = sheetLine({ itemId: 'x', name: 'x', recount: true, recountFrom: 'u-1' });
+    expect(ownRecount(line, 'u-1')).toBe(true);
+    expect(ownRecount(line, 'u-2')).toBe(false);
+    expect(ownRecount(sheetLine({ itemId: 'y', name: 'y' }), 'u-1')).toBe(false);
   });
 });
 
@@ -200,13 +192,10 @@ describe('the sheet', () => {
     expect(rows(true)).toEqual(['b1 ()', 'l1 ()', 'l2 ()']);
   });
 
-  test('the next part to count follows the list and skips one sent back from this person', () => {
-    const lines = [...LINES.slice(0, 2), { ...LINES[2]!, recountFrom: 'u-1', sentBackFrom: 'u-1' }];
-    expect(nextCountable(lines, 'b1', 'u-2')?.itemId).toBe('l1');
-    expect(nextCountable(lines, 'l1', 'u-2')?.itemId).toBe('l2');
-    // Sent back from u-1: someone else counts it, so u-1 has nothing after l1.
-    expect(nextCountable(lines, 'l1', 'u-1')).toBeNull();
-    expect(nextCountable(lines, 'l2', 'u-2')).toBeNull();
+  test('the next part to count follows the list', () => {
+    expect(nextLine(LINES, 'b1')?.itemId).toBe('l1');
+    expect(nextLine(LINES, 'l1')?.itemId).toBe('l2');
+    expect(nextLine(LINES, 'l2')).toBeNull();
   });
 });
 
@@ -217,17 +206,27 @@ describe('the review', () => {
     reviewLine({ itemId: 'none', expected: 4 }),
     reviewLine({ itemId: 'moved', counted: 1, expected: 1, difference: 0, movedWhileCounted: 1 }),
     reviewLine({ itemId: 'again', counted: 5, expected: 5, difference: 0, recountPending: true }),
+    reviewLine({ itemId: 'twice', counted: 5, expected: 5, difference: 0, sameCounter: true }),
   ];
 
   test('filters what differs, what nobody counted, and what needs a look', () => {
     expect(reviewLinesShown(lines, 'differs').map((l) => l.itemId)).toEqual(['short']);
     expect(reviewLinesShown(lines, 'uncounted').map((l) => l.itemId)).toEqual(['none']);
-    expect(reviewLinesShown(lines, 'changed').map((l) => l.itemId)).toEqual(['moved', 'again']);
-    expect(reviewLinesShown(lines, 'all')).toHaveLength(5);
+    expect(reviewLinesShown(lines, 'changed').map((l) => l.itemId)).toEqual([
+      'moved',
+      'again',
+      'twice',
+    ]);
+    expect(reviewLinesShown(lines, 'all')).toHaveLength(6);
   });
 
   test('while counting, only counted lines not already waiting can go back for a recount', () => {
-    expect(recountable(lines, 'counting').map((l) => l.itemId)).toEqual(['same', 'short', 'moved']);
+    expect(recountable(lines, 'counting').map((l) => l.itemId)).toEqual([
+      'same',
+      'short',
+      'moved',
+      'twice',
+    ]);
     // Its Rusak line does not wait, but the part does.
     const rusak = reviewLine({ itemId: 'again', place: 'rusak', counted: 1, difference: 0 });
     expect(recountable([...lines, rusak], 'counting').map((l) => l.itemId)).not.toContain('again');

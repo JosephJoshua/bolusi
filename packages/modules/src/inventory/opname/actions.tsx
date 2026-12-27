@@ -219,6 +219,8 @@ export interface ApproveOutlook {
   readonly zeroed: number;
   /** Parts whose Rusak pieces nobody counted, which become 0 too. */
   readonly zeroedRusak: number;
+  /** The names of the parts sent back that the same person counted again. */
+  readonly sameCounter: readonly string[];
 }
 
 export interface ApproveOpnameForm extends NotedAction {
@@ -238,18 +240,24 @@ export interface ApproveOpnameForm extends NotedAction {
 
 /**
  * What approving does, in words, and what to stop at first: stock set to 0 without a count, then
- * what is not known here.
+ * what is not known here. A recount no second person made comes first.
  */
 export function approveText(form: Pick<ApproveOpnameForm, 'outlook' | 'caution' | 'limit'>): {
   readonly adjust: string | null;
   readonly warning: string | null;
 } {
-  const { adjusted, zeroed, zeroedRusak } = form.outlook ?? {
+  const { adjusted, zeroed, zeroedRusak, sameCounter } = form.outlook ?? {
     adjusted: 0,
     zeroed: 0,
     zeroedRusak: 0,
+    sameCounter: [],
   };
   const warnings = [
+    ...(sameCounter.length === 0
+      ? []
+      : sameCounter.length === 1
+        ? [ti('inventory.opname.approve.sameCounterOne', { name: sameCounter[0]! })]
+        : [ti('inventory.opname.approve.sameCounter', { count: sameCounter.length })]),
     ...(zeroed === 0 ? [] : [ti('inventory.opname.approve.zeroed', { count: zeroed })]),
     ...(zeroedRusak === 0
       ? []
@@ -317,6 +325,13 @@ export function useApproveOpname(
         adjusted: adjustments.length - zero.length,
         zeroed,
         zeroedRusak: zero.length - zeroed,
+        sameCounter: [
+          ...new Map(
+            (found?.lines ?? [])
+              .filter((line) => line.sameCounter)
+              .map((line) => [line.itemId, line.name]),
+          ).values(),
+        ],
       };
     },
     `opname.approve:${opname.id}:${String(missingAsZero)}`,

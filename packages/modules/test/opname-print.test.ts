@@ -26,7 +26,6 @@ function line(over: Partial<OpnameSheetLine> & { itemId: string; name: string })
     recount: false,
     awaits: { stock: null, rusak: null },
     recountFrom: null,
-    sentBackFrom: null,
     undecided: 0,
     ...over,
   };

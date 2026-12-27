@@ -5,7 +5,12 @@ import { DomainError, tablePage } from '@bolusi/core';
 
 import type { StockPlace } from '../../inventory/constants.js';
 import { demoSynonyms } from '../../shared/demo-search-words.js';
-import { bringsStock, type ReturnOutcome, type StockOutcome } from '../constants.js';
+import {
+  RETURN_OUTCOMES,
+  bringsStock,
+  type ReturnOutcome,
+  type StockOutcome,
+} from '../constants.js';
 import { PURCHASING_REFUSALS } from '../rules.js';
 import type { PaymentPart } from '../payments/balances.js';
 import {
@@ -17,7 +22,7 @@ import {
   type ReturnSettlementRow,
   type UndoneAnswerRow,
 } from './queries.js';
-import { requireStandingAnswer } from './rules.js';
+import { requireStandingAnswer, requireUnanswered } from './rules.js';
 import { answeredPieces, answerStock, type ReturnLineState } from './state.js';
 
 type Input = Record<string, unknown>;
@@ -78,7 +83,7 @@ export interface DemoReturnsOptions {
   readonly creditWith: (supplierId: string) => number;
   /** Moves the made-up shelf: parts sent for a return, or come back from it. */
   readonly moveStock: (
-    direction: 'out' | 'replaced' | 'refused',
+    direction: 'out' | StockOutcome,
     line: { readonly itemId: string; readonly qty: number; readonly place: StockPlace },
     of: { readonly id: string; readonly label: string },
   ) => void;
@@ -116,12 +121,9 @@ export function demoReturns(options: DemoReturnsOptions) {
           .flatMap((s) => s.lines)
           .filter((l) => l.itemId === line.itemId)
           .reduce((sum, l) => sum + l.qty, 0);
-      const counts = {
-        replaced: count('replaced'),
-        refused: count('refused'),
-        credited: count('credited'),
-        unbilled: count('unbilled'),
-      };
+      const counts = Object.fromEntries(
+        RETURN_OUTCOMES.map((outcome) => [outcome, count(outcome)]),
+      ) as Record<ReturnOutcome, number>;
       return {
         itemId: line.itemId,
         name: line.name,
@@ -137,7 +139,7 @@ export function demoReturns(options: DemoReturnsOptions) {
       .filter((ret) => ret.orderId === orderId)
       .flatMap(linesOf)
       .filter((line) => line.itemId === itemId)
-      .reduce((sum, line) => sum + line.sent - line.replaced - line.refused, 0);
+      .reduce((sum, line) => sum + line.sent - line.replaced - line.refused - line.cancelled, 0);
   const row = (ret: DemoReturn): ReturnRow => {
     const lines = linesOf(ret);
     return {
@@ -151,6 +153,7 @@ export function demoReturns(options: DemoReturnsOptions) {
       sentAt: ret.sentAt,
       sent: lines.reduce((sum, line) => sum + line.sent, 0),
       open: lines.reduce((sum, line) => sum + line.open, 0),
+      cancelled: lines.some((line) => line.cancelled > 0),
     };
   };
   const answerOf = (ret: DemoReturn, s: DemoSettlement) => ({
@@ -177,6 +180,7 @@ export function demoReturns(options: DemoReturnsOptions) {
         reversible:
           s.outcome === 'unbilled' ||
           (bringsStock(s.outcome) &&
+            s.outcome !== 'cancelled' &&
             options.reversible(s.id, answerStock(s.outcome, s.lines, ret.lines))),
       })),
     undone: undone
@@ -271,6 +275,23 @@ export function demoReturns(options: DemoReturnsOptions) {
     return { settlementId: id };
   };
 
+  /** Settles, and moves what the outcome brings back onto the made-up shelf. */
+  const settleAndMove = (ret: DemoReturn, input: Input): { settlementId: string } => {
+    const done = settle(input);
+    const outcome = input['outcome'] as ReturnOutcome;
+    if (bringsStock(outcome)) {
+      for (const { itemId, qty } of settlements.find((s) => s.id === done.settlementId)!.lines) {
+        const { place } = ret.lines.find((line) => line.itemId === itemId)!;
+        options.moveStock(
+          outcome,
+          { itemId, qty, place },
+          { id: done.settlementId, label: ret.returnNumber },
+        );
+      }
+    }
+    return done;
+  };
+
   return {
     sentBack,
     /** Credit notes, which lower what the store owes the supplier like a payment does. */
@@ -343,20 +364,20 @@ export function demoReturns(options: DemoReturnsOptions) {
         const ret = find(input['returnId']);
         const credit = input['credit'] as { billId?: string | null } | null | undefined;
         if (credit?.billId != null) options.requireBill(credit.billId, ret.supplierId);
-        const done = settle(input);
-        const outcome = input['outcome'] as ReturnOutcome;
-        if (bringsStock(outcome)) {
-          for (const { itemId, qty } of settlements.find((s) => s.id === done.settlementId)!
-            .lines) {
-            const { place } = ret.lines.find((line) => line.itemId === itemId)!;
-            options.moveStock(
-              outcome,
-              { itemId, qty, place },
-              { id: done.settlementId, label: ret.returnNumber },
-            );
-          }
-        }
-        return Promise.resolve(done);
+        return Promise.resolve(settleAndMove(ret, input));
+      },
+      cancelReturn: (input: Input) => {
+        const ret = find(input['returnId']);
+        const lines = linesOf(ret);
+        requireUnanswered(ret.id, lines);
+        return Promise.resolve(
+          settleAndMove(ret, {
+            returnId: ret.id,
+            outcome: 'cancelled',
+            note: String(input['reason'] ?? '').trim(),
+            lines: lines.map((line) => ({ itemId: line.itemId, qty: line.sent })),
+          }),
+        );
       },
       undoReturnAnswer: (input: Input) => {
         const ret = find(input['returnId']);
