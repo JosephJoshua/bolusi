@@ -19,7 +19,7 @@
  */
 import {
   markRejectionsHandled as markHandled,
-  ownsThisStore,
+  readOwnedStores,
   pendingMediaCount,
   pendingOperationCount,
   SIGN_IN_OP_TYPES,
@@ -224,6 +224,7 @@ function openRejections(db: Kysely<ClientDatabase>) {
         'entityType',
         'entityId',
         'userId',
+        'storeId',
         'timestampMs',
         'rejectionCode',
         'rejectionReason',
@@ -317,7 +318,7 @@ async function readColleagueRefusals(
   const [subjectOf, people, checkable] = await Promise.all([
     readRejectedSubjects(db, subjects, [...byMaker.values()].flat()),
     db.selectFrom('usersDirectory').select(['id', 'name']).where('id', 'in', makers).execute(),
-    readCheckableLeavers(db, userId, makers),
+    readCheckableLeavers(db, userId, [...byMaker.values()].flat()),
   ]);
   const nameOf = new Map(people.map(({ id, name }) => [id, name]));
   const counted = [...byMaker].map(([maker, rows]) => {
@@ -335,23 +336,27 @@ async function readColleagueRefusals(
 }
 
 /**
- * Whose refused changes among `makers` this person may read and mark checked for them: an owner of
- * this store, those of whoever no longer works here and so cannot sign in to do it.
+ * Whose of these refused changes this person may read and mark checked for them: those of whoever no
+ * longer works here and so cannot sign in to do it, for an owner of every store they were made in.
  */
 async function readCheckableLeavers(
   db: Kysely<ClientDatabase>,
   userId: string,
-  makers: readonly string[],
+  refused: readonly { readonly userId: string; readonly storeId: string | null }[],
 ): Promise<ReadonlySet<string>> {
-  if (makers.length === 0 || !(await ownsThisStore(db, userId))) return new Set();
+  if (refused.length === 0) return new Set();
+  const owns = await readOwnedStores(db, userId);
+  const makers = new Set(refused.map((row) => row.userId));
+  for (const row of refused) if (!owns(row.storeId)) makers.delete(row.userId);
+  if (makers.size === 0) return makers;
   const here = await db
     .selectFrom('usersDirectory')
     .select('id')
     .where('id', 'in', [...makers])
     .where('status', '=', 'active')
     .execute();
-  const working = new Set(here.map(({ id }) => id));
-  return new Set(makers.filter((maker) => !working.has(maker)));
+  for (const { id } of here) if (id !== null) makers.delete(id);
+  return makers;
 }
 
 /**
@@ -370,16 +375,12 @@ export async function markRejectionsHandled(
     if (opIds.length === 0) return;
     const others = await db.db
       .selectFrom('operations')
-      .select('userId')
+      .select(['userId', 'storeId'])
       .distinct()
       .where('id', 'in', [...opIds])
       .where('userId', '!=', userId)
       .execute();
-    const leavers = await readCheckableLeavers(
-      db.db,
-      userId,
-      others.map((row) => row.userId),
-    );
+    const leavers = await readCheckableLeavers(db.db, userId, others);
     // The client schema is a superset of the columns core writes, as for `markSyncResult`.
     await markHandled(db.db as unknown as Parameters<typeof markHandled>[0], {
       makers: [userId, ...leavers],

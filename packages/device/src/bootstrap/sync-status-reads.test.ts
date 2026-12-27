@@ -7,8 +7,6 @@ import {
   replaceRolesDirectory,
   replaceUserRolesDirectory,
   replaceUsersDirectory,
-  STORE_ID_META_KEY,
-  writeMeta,
 } from '@bolusi/core';
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
 import { ChainBuilder, makeWorld, noblePort, nodeColumnAead, opRowOf } from '@bolusi/test-support';
@@ -125,6 +123,8 @@ async function refuseTwo(
   seed: number,
   rejection: { code: string; reason: string } = { code: 'RULE_VIOLATED', reason: 'x' },
   firstType = 'repair.ticket_cancelled',
+  /** Where the second was made, when not at this store. */
+  secondStore?: string,
 ): Promise<{ userId: string; ids: string[] }> {
   const builder = new ChainBuilder(makeWorld(seed, noblePort), noblePort);
   builder.genesis();
@@ -137,11 +137,18 @@ async function refuseTwo(
     }),
   );
   for (const op of ops) {
-    await insertOpLogRow(db.db, opRowOf(op), {
-      syncStatus: 'local',
-      syncedAt: null,
-      arrivalSeq: null,
-    });
+    await insertOpLogRow(
+      db.db,
+      {
+        ...opRowOf(op),
+        ...(secondStore !== undefined && op === ops[1] && { storeId: secondStore }),
+      },
+      {
+        syncStatus: 'local',
+        syncedAt: null,
+        arrivalSeq: null,
+      },
+    );
     await markSyncResult(db.db as unknown as Parameters<typeof markSyncResult>[0], {
       id: op.id,
       currentStatus: 'local',
@@ -186,9 +193,14 @@ test('a colleague reads whose work was refused and how much, until its maker mar
   expect(await others('someone-else')).toEqual([]);
 });
 
-const HOME = 'store-home';
 /** Rina (`maker`) and the people who might check her refused changes, as this store's device holds them. */
 async function storePeople(maker: string, status: 'active' | 'deactivated'): Promise<void> {
+  const { storeId } = await db.db
+    .selectFrom('operations')
+    .select('storeId')
+    .where('userId', '=', maker)
+    .orderBy('seq')
+    .executeTakeFirstOrThrow();
   const active = ['u-owner', 'u-main', 'u-elsewhere', 'u-cashier'];
   await replaceUsersDirectory(db.db, [
     { id: maker, name: 'Rina', photoMediaId: null, status },
@@ -208,11 +220,10 @@ async function storePeople(maker: string, status: 'active' | 'deactivated'): Pro
   ]);
   await replaceUserRolesDirectory(db.db, [
     { userId: 'u-main', roleId: 'main_owner', storeId: null },
-    { userId: 'u-owner', roleId: 'store_owner', storeId: HOME },
+    { userId: 'u-owner', roleId: 'store_owner', storeId },
     { userId: 'u-elsewhere', roleId: 'store_owner', storeId: 'store-other' },
-    { userId: 'u-cashier', roleId: 'cashier', storeId: HOME },
+    { userId: 'u-cashier', roleId: 'cashier', storeId },
   ]);
-  await writeMeta(db.db, STORE_ID_META_KEY, HOME);
 }
 
 test('an owner of the store reads and marks checked what was refused of someone who left', async () => {
@@ -236,6 +247,18 @@ test('an owner of the store reads and marks checked what was refused of someone 
   expect((await seenBy('u-owner'))?.toCheck?.map(({ opId }) => opId)).toEqual([ids[1]]);
   await markRejectionsHandled(db, 'u-main', ids, 11);
   expect(await seenBy('u-owner')).toBeUndefined();
+});
+
+test('work made while visiting another store is not for this store’s owner alone to read or clear', async () => {
+  const { userId, ids } = await refuseTwo(4414, undefined, undefined, 'store-other');
+  await storePeople(userId, 'deactivated');
+  await markRejectionsHandled(db, 'u-owner', ids, 10);
+  expect((await readSyncStatusRows(db.db, {}, 'u-owner')).colleagueRefusals).toEqual([
+    { userId, name: 'Rina', count: 2, toCheck: null },
+  ]);
+  // The owner of the whole business still can.
+  await markRejectionsHandled(db, 'u-main', ids, 11);
+  expect((await readSyncStatusRows(db.db, {}, 'u-main')).colleagueRefusals).toEqual([]);
 });
 
 test('while its maker still works here, not even an owner reads or clears it', async () => {

@@ -157,16 +157,24 @@ export async function holdsOwnerRole<DB>(db: Kysely<DB>, userId: string): Promis
   return held.rows.some(isOwnerRole);
 }
 
-/** Whether this person owns the store this device is at, or the whole business. */
-export async function ownsThisStore<DB>(db: Kysely<DB>, userId: string): Promise<boolean> {
-  const held = await sql<Pick<RoleRow, 'scopeType' | 'permissionIds'>>`
-    SELECT rd.scope_type AS "scopeType", rd.permission_ids AS "permissionIds"
+/**
+ * Which stores this person owns, as this device's directory says (it carries owner grants at every
+ * store): a test for one store, true for all of them for an owner of the whole business.
+ */
+export async function readOwnedStores<DB>(
+  db: Kysely<DB>,
+  userId: string,
+): Promise<(storeId: string | null) => boolean> {
+  const held = await sql<Pick<RoleRow, 'scopeType' | 'permissionIds'> & { storeId: string | null }>`
+    SELECT rd.scope_type AS "scopeType", rd.permission_ids AS "permissionIds",
+      urd.store_id AS "storeId"
     FROM user_roles_directory urd JOIN roles_directory rd ON rd.id = urd.role_id
     WHERE urd.user_id = ${userId}
-      AND (urd.store_id IS NULL
-        OR urd.store_id = (SELECT value FROM meta_kv WHERE key = ${STORE_ID_META_KEY}))
   `.execute(db);
-  return held.rows.some(isOwnerRole);
+  const owned = held.rows.filter(isOwnerRole);
+  const everywhere = owned.some((grant) => grant.storeId === null);
+  const at = new Set(owned.map((grant) => grant.storeId));
+  return (storeId) => everywhere || (storeId !== null && at.has(storeId));
 }
 
 /**
@@ -180,18 +188,9 @@ export async function readVisitableStores<DB>(
   db: Kysely<DB>,
   userId: string,
 ): Promise<readonly StoreName[]> {
-  const held = await sql<Pick<RoleRow, 'scopeType' | 'permissionIds'> & { storeId: string | null }>`
-    SELECT rd.scope_type AS "scopeType", rd.permission_ids AS "permissionIds",
-      urd.store_id AS "storeId"
-    FROM user_roles_directory urd JOIN roles_directory rd ON rd.id = urd.role_id
-    WHERE urd.user_id = ${userId}
-  `.execute(db);
-  const owned = held.rows.filter(isOwnerRole);
-  if (owned.length === 0) return [];
-  const everywhere = owned.some((grant) => grant.storeId === null);
-  const at = new Set(owned.map((grant) => grant.storeId));
+  const owns = await readOwnedStores(db, userId);
   const [home, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
-  return stores.filter((store) => store.id !== home && (everywhere || at.has(store.id)));
+  return stores.filter((store) => store.id !== home && owns(store.id));
 }
 
 /** Every store of the business, as this device last heard from the server, and which one it is at. */

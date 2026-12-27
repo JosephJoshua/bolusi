@@ -285,6 +285,9 @@ test('an owner opens what was refused of someone who left, and only theirs', asy
   await expect(page.getByTestId('sync-leaver-handled')).toBeVisible();
   await page.waitForTimeout(400);
   await shoot(page, 'sync-status-leaverOpen');
+  // It closes at once, so a second tap cannot clear what was not on screen.
+  await page.getByTestId('sync-leaver-handled').click();
+  await expect(page.getByTestId('sync-leaver')).toHaveCount(0);
 });
 
 // ── DATA PROBE: the fake feed drives the render (not a page that renders empty regardless) ─────────

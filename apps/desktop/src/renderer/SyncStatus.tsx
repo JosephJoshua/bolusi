@@ -348,6 +348,7 @@ function SyncStatusDialog({
                   refusals.toCheck === null ? undefined : (
                     <Button
                       label={t('core.action.view')}
+                      aria-label={`${t('core.action.view')}, ${colleagueRefusalLine(refusals)}`}
                       size="sm"
                       onClick={() => setCheckingFor(refusals.userId)}
                       data-testid="desktop.sync.colleague.open"
@@ -365,7 +366,11 @@ function SyncStatusDialog({
           rows={checking.toCheck}
           now={input.now}
           onClose={() => setCheckingFor(null)}
-          onMarkHandled={onMarkRejectedHandled}
+          onMarkHandled={(opIds) => {
+            // Closed first, so a second click cannot clear the next ones unseen.
+            setCheckingFor(null);
+            onMarkRejectedHandled(opIds);
+          }}
         />
       )}
     </Dialog>

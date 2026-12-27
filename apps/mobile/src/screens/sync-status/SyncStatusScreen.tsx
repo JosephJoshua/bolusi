@@ -272,7 +272,11 @@ export function SyncStatusScreen({
             rows={checking.toCheck}
             now={input.now}
             onClose={() => setCheckingFor(null)}
-            onMarkHandled={onMarkRejectedHandled}
+            onMarkHandled={(opIds) => {
+              // Closed first, so a second tap cannot clear the next ones unseen.
+              setCheckingFor(null);
+              onMarkRejectedHandled?.(opIds);
+            }}
           />
         ) : openRejected === null ? null : (
           <Sheet
@@ -543,7 +547,7 @@ function LeaverRefusalsSheet({
   readonly rows: readonly RejectedOpRow[];
   readonly now: number;
   readonly onClose: () => void;
-  readonly onMarkHandled: SyncStatusScreenProps['onMarkRejectedHandled'];
+  readonly onMarkHandled: (opIds: readonly string[]) => void;
 }): React.JSX.Element {
   const [limit, setLimit] = useState(REJECTED_SHOWN);
   const shown = rows.slice(0, limit);
@@ -555,7 +559,7 @@ function LeaverRefusalsSheet({
       footer={
         <Button
           label={t('sync.rejected.handled')}
-          onPress={() => onMarkHandled?.(refusedOpIds(shown))}
+          onPress={() => onMarkHandled(refusedOpIds(shown))}
           testID="sync-leaver-handled"
         />
       }

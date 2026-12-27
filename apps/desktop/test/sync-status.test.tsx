@@ -346,4 +346,6 @@ test('an owner opens the refused work of someone who left and marks it checked',
   expect(dialog.textContent).toContain('Servisan K7Q-0042');
   act(() => screen.getByTestId('desktop.sync.colleague.handled').click());
   expect(marked).toHaveBeenCalledWith(['op-1', 'op-2']);
+  // It closes, so a second click cannot clear what was not on screen.
+  expect(screen.queryByTestId('desktop.sync.colleague.dialog')).toBeNull();
 });
