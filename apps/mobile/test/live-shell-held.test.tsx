@@ -5,7 +5,7 @@
  * Drives the real `Root` with the real repair runtime over the live shell's database.
  */
 import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
-import { AUTH_PERMISSION } from '@bolusi/core';
+import { AUTH_PERMISSION, DomainError } from '@bolusi/core';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -73,8 +73,11 @@ const TAPPED_TICKET = '01920000-0000-7000-8000-0000000150aa';
 const COUNTED = 'money.count.counted.field';
 
 let fixture: Fixture | null = null;
+/** The server does not take the person's PIN: what their phone does not hold cannot be read. */
+let pinRefused = false;
 
 beforeEach(async () => {
+  pinRefused = false;
   __resetHardwareBack();
   await closeClientDb();
 });
@@ -153,8 +156,8 @@ async function workingAfter(
     onSessionController: (made) => {
       controller = made;
     },
-    createRepair: (app, runtime, identity, media, capture) =>
-      createSessionRepairRuntime({
+    createRepair: (app, runtime, identity, media, capture) => {
+      const repair = createSessionRepairRuntime({
         app,
         runtime,
         identity,
@@ -162,7 +165,11 @@ async function workingAfter(
           ...capture,
           loadModelPhoto: () => Promise.reject(new Error('no phone photos in this test')),
         }),
-      }),
+      });
+      const query: typeof repair.money.query = (...asked) =>
+        pinRefused ? Promise.reject(new DomainError('PIN_REFUSED')) : repair.money.query(...asked);
+      return { ...repair, money: { ...repair.money, query } };
+    },
   });
   if (readsBeyondThePhone) vi.spyOn(target.app.person, 'status').mockReturnValue('open');
   await signIn(shown, target.userId);
@@ -391,6 +398,24 @@ test('the lock does not promise the work is safe over a page it throws away', as
   );
   expect(shown.query('held-app')).not.toBeNull();
   expect(lockSays(shown)).not.toContain('aman');
+});
+
+test('"Masuk lagi" after a refused PIN brings its person back to the place it was pressed on', async () => {
+  const { shown, controller } = await workingAfter(async (open) => {
+    // Their PIN was taken when they signed in, and is refused now: it was changed elsewhere.
+    pinRefused = true;
+    await press(open, 'shell-tabs.kas');
+  }, true);
+  await press(shown, 'money.kas.positions');
+  await press(shown, 'money.positions.error.signInAgain');
+  expect(await waitUntil(() => controller.snapshot().locked)).toBe(true);
+  // What was read beyond the phone is let go all the same.
+  expect(shown.query('held-app')).toBeNull();
+  const kasOpen = (): boolean =>
+    shown.get('shell-tabs.kas').props['accessibilityState']?.selected === true;
+  pinRefused = false;
+  await signIn(shown, fixture!.userId);
+  expect(await waitUntil(kasOpen)).toBe(true);
 });
 
 test('someone moved to another store can register the phone again from the lock', async () => {

@@ -33,6 +33,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { sql } from 'kysely';
 
+import { textsIn } from '../../../packages/ui/test/render.js';
 import { __resetHardwareBack } from './doubles/react-native.js';
 import {
   bootFixture,
@@ -101,6 +102,37 @@ test('a colleague brought by a bundle refresh shows on the switcher without a re
   await settle();
 
   expect(screen.query(`switcher-user-${SECOND_USER_ID}`)).not.toBeNull();
+});
+
+test('a store renamed on another device shows its new name without a restart', async () => {
+  let storeName = 'Toko Sentani';
+  let onBundleRefreshed: (() => void | Promise<void>) | undefined;
+  fixture = await bootFixture();
+  await enrolledDevice(fixture);
+  await seedTwoUsers(fixture);
+  const screen = await mountRoot(fixture, {
+    storeName: () => storeName,
+    createSync: (_booted, refresh) => {
+      onBundleRefreshed = refresh;
+      return null;
+    },
+  });
+  const { userId } = fixture;
+  await waitUntil(() => screen.query(`switcher-user-${userId}`) !== null);
+  fireOn(screen, `switcher-user-${userId}`);
+  await settle();
+  expect(await submitPin(screen, TEST_PIN)).toBe(true);
+  fireOn(screen, 'ui.avatarButton');
+  await settle();
+  fireOn(screen, 'shell-open-settings');
+  await settle();
+  const named = (): string => textsIn(screen.get('settings-device-store')).join(' ');
+  expect(named()).not.toContain('Toko Sentani Baru');
+
+  storeName = 'Toko Sentani Baru';
+  await onBundleRefreshed?.();
+  await settle();
+  expect(named()).toContain('Toko Sentani Baru');
 });
 
 test('someone deactivated elsewhere while signed in here is signed out by the next refresh', async () => {
