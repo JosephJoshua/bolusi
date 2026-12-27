@@ -86,10 +86,11 @@ const styles = StyleSheet.create({
     columnGap: space.xs,
   },
   // A section in a scrolling row reads as the cells of `OptionGrid` do, where fewer share one row.
-  sectionCell: { minHeight: touch.min, borderRadius: radius.sm },
+  // Tighter than a view's pill, so three with the pinned one ("Laporan") share a small phone's width.
+  sectionCell: { minHeight: touch.min, borderRadius: radius.sm, paddingHorizontal: space.sm },
   sectionPicked: {
     borderWidth: border.focus,
-    paddingHorizontal: space.md - (border.focus - border.hairline),
+    paddingHorizontal: space.sm - (border.focus - border.hairline),
   },
   sectionLabel: { fontSize: type.bodySm.fontSize, fontWeight: type.bodySm.fontWeight },
   // No lineHeight on a pill's one line of text: with it, Android 15+ dropped the last word of
