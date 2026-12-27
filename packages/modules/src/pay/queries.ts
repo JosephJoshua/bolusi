@@ -21,7 +21,6 @@ import {
   type CommissionDb,
   type EarnedSale,
   type EarnedServisan,
-  type PayScope,
 } from './commission.js';
 import {
   BPJS_DEFAULT_RATES,
@@ -57,6 +56,7 @@ import {
 } from './pph21-records.js';
 import { MONTH_PATTERN, PAY_PERMISSION } from './constants.js';
 import { holidayOf, openExtras, settledExtras, thrDueAt, thrTermsAt } from './extras-records.js';
+import { monthElsewhere, type PersonScope } from './elsewhere.js';
 import { lastPayRecord } from './leavers.js';
 import {
   dueMonth,
@@ -80,8 +80,12 @@ import {
 
 type Qctx = QueryContext<PayDatabase>;
 
-function scopeOf(qctx: Qctx): PayScope {
-  return { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
+function scopeOf(qctx: Qctx): PersonScope {
+  return {
+    tenantId: qctx.tenantId,
+    storeId: qctx.storeId ?? '',
+    paidElsewhere: (userId) => qctx.paidElsewhere(userId),
+  };
 }
 
 /** The projection, as the shared readers take it (they only select). */
@@ -602,6 +606,8 @@ export interface PayStatement {
   readonly pays: readonly MonthPay[];
   /** The month's BPJS: as paid once paid, else as set now. */
   readonly bpjs: BpjsFigures;
+  /** Whether another store already paid BPJS for them this month: only the rest is due here. */
+  readonly bpjsElsewhere: boolean;
   /** Whether the business holds PPh 21 back now, and their PTKP status here (null: none set). */
   readonly taxOn: boolean;
   readonly ptkp: PtkpStatus | null;
@@ -741,9 +747,13 @@ async function payPersonHandler(
     ) ?? NO_PAY_HISTORY;
   const unpaid: UnpaidMonth[] = [];
   const open = unpaidMonths(storeDayOf(at), history, taxOn);
-  // Someone who left with nothing more to be paid here has no later pay to count it, unless their
-  // new store pays them.
-  const left = input.departed !== undefined && !input.departed.elsewhere && open.length === 0;
+  // Someone who left with nothing more to be paid here has no later pay to count it.
+  const gone =
+    input.departed === undefined || open.length > 0
+      ? null
+      : input.departed.elsewhere
+        ? 'moved'
+        : 'left';
   for (const of of open) {
     if (of === month) continue;
     const monthly = await paysFor(of);
@@ -760,6 +770,7 @@ async function payPersonHandler(
     ...sold.filter((row) => row.earnedAt > lastPaidAt).map((row) => row.commission ?? 0),
     ...adjustments.filter((row) => row.createdAt > lastPaidAt).map((row) => row.amount),
   ].reduce((sum, amount) => sum + amount, 0);
+  const elsewhere = await scope.paidElsewhere(input.userId);
   const statement: PayStatement = {
     userId: input.userId,
     terms,
@@ -780,10 +791,11 @@ async function payPersonHandler(
     bpjsTerms: await bpjsTermsAt(qctx.db, scope, input.userId, at),
     pays,
     bpjs: paidBpjs(thisMonth) ?? pays[0]?.bpjs ?? NO_BPJS,
+    bpjsElsewhere: elsewhere !== null && monthElsewhere(elsewhere, month).wage > 0,
     taxOn,
     ptkp,
     tax: await taxFor(month),
-    taxNow: await handedTaxAt(qctx.db, scope, input.userId, at, left),
+    taxNow: await handedTaxAt(qctx.db, scope, input.userId, at, gone),
     taxYear: yearSoFar.gross === 0 ? null : taxYear(yearPtkp ?? DEFAULT_PTKP, yearSoFar),
     month,
     paidThisMonth: thisMonth !== undefined,
@@ -808,6 +820,7 @@ export async function ownStatement(
   db: unknown,
   scope: { readonly tenantId: string; readonly storeId: string; readonly userId: string },
   at: number,
+  paidElsewhere: Qctx['paidElsewhere'],
   away: readonly StaffAway[] = [],
 ): Promise<PayStatement> {
   const qctx: Qctx = {
@@ -818,6 +831,7 @@ export async function ownStatement(
     hasPermission: (permission) => permission === PAY_PERMISSION.advances,
     limitOf: () => 0,
     rolesHeld: () => [],
+    paidElsewhere,
   };
   const history =
     (await historiesOf(qctx, [scope.userId], at, { [scope.userId]: away })).get(scope.userId) ??

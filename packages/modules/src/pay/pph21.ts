@@ -7,7 +7,7 @@
 // Platform-free and pure: the rule, the queries and both apps' forms work out the same figures here.
 import { z } from 'zod';
 
-import type { BpjsFigures } from './bpjs.js';
+import { NO_BPJS, type BpjsFigures } from './bpjs.js';
 
 /** PTKP statuses: single (TK) or married (K), with 0 to 3 dependants. */
 export const PTKP_STATUSES = ['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3'] as const;
@@ -139,6 +139,14 @@ export function taxYear(status: PtkpStatus, sofar: TaxYearSoFar): TaxYear {
   };
 }
 
+/** What was already taxed of a month's income: at another store, or as it was handed over. */
+export interface TaxedBefore {
+  readonly gross: number;
+  readonly held: number;
+}
+
+const NOT_TAXED_BEFORE: TaxedBefore = { gross: 0, held: 0 };
+
 /** How a month's PPh 21 is worked out: the TER rate, or the year settled (December, a leaver). */
 export type TaxMethod = 'ter' | 'year';
 
@@ -173,12 +181,17 @@ export function taxFigures(input: {
   readonly gross: number;
   readonly pension: number;
   readonly sofar: TaxYearSoFar;
+  readonly before?: TaxedBefore | undefined;
 }): TaxFigures {
   if (!input.on) return NO_TAX;
   const { gross, pension, method } = input;
   if (method === 'ter') {
-    const rate = terRate(input.status, gross);
-    return { gross, pension, method, rate, due: Math.floor((gross * rate) / 10_000) };
+    // One rate for all of the month's income, whichever store pays it.
+    const before = input.before ?? NOT_TAXED_BEFORE;
+    const total = before.gross + gross;
+    const rate = terRate(input.status, total);
+    const due = Math.max(0, Math.floor((total * rate) / 10_000) - before.held);
+    return { gross, pension, method, rate, due };
   }
   const year = taxYear(input.status, {
     months: input.sofar.months + 1,
@@ -216,6 +229,8 @@ export interface TaxContext {
   readonly ptkp: PtkpStatus | null;
   readonly method: TaxMethod;
   readonly sofar: TaxYearSoFar;
+  /** Counted with the pay by the TER rate; the year has it in `sofar`. */
+  readonly before?: TaxedBefore;
 }
 
 export const NO_TAX_CONTEXT: TaxContext = {
@@ -244,6 +259,7 @@ export function monthTax(
     gross: pay + taxedBpjs(bpjs),
     pension: pensionOf(bpjs, held),
     sofar: context.method === 'year' ? context.sofar : NO_TAX_YEAR,
+    before: context.before,
   });
 }
 
@@ -253,11 +269,12 @@ export function heldTax(due: number, room: number): number {
 }
 
 /**
- * The PPh 21 held back from a THR or bonus of `amount` handed over once the year was settled: the
- * year settled again with it in. Null when a month's pay is still to count it (`context` null).
+ * The PPh 21 held back from a THR or bonus of `amount` handed over with no month's pay to count it:
+ * the year settled again with it in, or for someone another store now pays, the TER rate. Null when a month's pay is still to count it (`context` null).
  */
 export function handedOverTax(context: TaxContext | null, amount: number): number | null {
   if (context === null) return null;
+  if (context.method === 'ter') return heldTax(monthTax(context, amount, NO_BPJS, 0).due, amount);
   const { sofar } = context;
   const year = taxYear(context.ptkp ?? DEFAULT_PTKP, { ...sofar, gross: sofar.gross + amount });
   return heldTax(year.tax - year.withheld, amount);

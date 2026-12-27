@@ -168,6 +168,7 @@ async function store(seed: number) {
     phone,
     pushPc: (minute: number, specs: readonly OpSpec[]) => push(pc, pcChain, minute, specs),
     pushPhone: (minute: number, specs: readonly OpSpec[]) => push(phone, phoneChain, minute, specs),
+    push,
     /** The PC pulls everything there is at `minute`. */
     pcHears: (minute: number) => heardUntil(pc, T0 + minute * MINUTE),
   };
@@ -653,6 +654,95 @@ test('December settled without a month the device had heard was paid is refused'
   const { minute, specs } = inDecember(0x21, s.minute + 30);
   expect((await s.pushPc(minute, specs))[0]).toBe('pay.refusal.taxNotAsSet');
   expect(await standing('payPayouts')).toEqual([id(0x20)]);
+});
+
+/** Another store of the same business, where the same people work, with its own PC. */
+async function secondStore(s: Awaited<ReturnType<typeof store>>, seed: number) {
+  const there: ChainWorld = {
+    ...makeWorld(seed, serverCryptoPort),
+    tenantId: s.pc.tenantId,
+    userId: s.pc.userId,
+  };
+  const { tenantId, storeId } = there;
+  await db
+    .insertInto('stores')
+    .values({ id: storeId, tenantId, name: 'Toko B', createdAt: BigInt(T0) })
+    .execute();
+  for (const userId of [STAFF, s.pc.userId, s.phone.userId]) {
+    await db
+      .insertInto('userStores')
+      .values({ userId, storeId, tenantId, joinedAt: BigInt(T0 - MINUTE) })
+      .execute();
+  }
+  const chain = new ChainBuilder(there, serverCryptoPort, T0 - MINUTE);
+  await seedDevice(db, there, { lastSeq: 1, lastHash: chain.genesis().hash });
+  return {
+    there,
+    push: (minute: number, specs: readonly OpSpec[]) => s.push(there, chain, minute, specs),
+  };
+}
+
+const taxOn = (tenantId: string): OpSpec => ({
+  type: 'pay.tax_set',
+  entityType: 'pay_business',
+  entityId: tenantId,
+  storeId: null,
+  payload: { on: true },
+});
+const terTax = (gross: number, held = 0) =>
+  Math.floor((gross * terRate('TK/0', gross)) / 10_000) - held;
+const taxedMonth = (n: number, salary: number, pph21: number) =>
+  paid(n, salary, { taxGross: salary, pph21, paid: salary - pph21 });
+
+test('PPh 21 of someone at two stores is one rate on both pays, whichever pays first', async () => {
+  const s = await store(7550);
+  const b = await secondStore(s, 7551);
+  await s.pushPc(1, [terms(6_000_000), taxOn(s.pc.tenantId)]);
+  expect(await b.push(2, [terms(5_000_000)])).toEqual(['accepted']);
+  const first = terTax(5_000_000);
+  expect(await b.push(3, taxedMonth(0x31, 5_000_000, first))).toEqual(ACCEPTED);
+  await s.pcHears(4);
+  await pcReadsStaff(s, 4);
+  // Alone, each pay is taxed far less than the two together.
+  const alone = terTax(6_000_000);
+  const rest = terTax(11_000_000, first);
+  expect(rest).toBeGreaterThan(alone);
+  expect((await s.pushPc(10, taxedMonth(0x21, 6_000_000, alone)))[0]).toBe(
+    'pay.refusal.taxNotAsSet',
+  );
+  expect(await s.pushPc(11, taxedMonth(0x22, 6_000_000, rest))).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([]);
+});
+
+test('a pay handed over before the store heard of the other store’s stands and is flagged', async () => {
+  const s = await store(7552);
+  const b = await secondStore(s, 7553);
+  await s.pushPc(1, [terms(6_000_000), taxOn(s.pc.tenantId)]);
+  await b.push(2, [terms(5_000_000)]);
+  await pcReadsStaff(s, 3);
+  expect(await b.push(20, taxedMonth(0x31, 5_000_000, terTax(5_000_000)))).toEqual(ACCEPTED);
+  expect(await s.pushPc(30, taxedMonth(0x21, 6_000_000, terTax(6_000_000)))).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: standsKey('taxNotAsSet'), entityId: id(0x21) }]);
+});
+
+test('a THR is on the salary of both stores and paid once, by either', async () => {
+  const s = await store(7554);
+  const b = await secondStore(s, 7555);
+  // Seven months by the holiday.
+  await s.pushPc(1, [terms(2_400_000), thrTerms]);
+  await b.push(2, [terms(1_200_000)]);
+  await s.pcHears(3);
+  await pcReadsStaff(s, 3);
+  expect((await s.pushPc(10, thrCash(0x21, 1_400_000)))[0]).toBe('pay.refusal.thrChangedNote');
+  expect(await s.pushPc(11, thrCash(0x22, 2_100_000))).toEqual(ACCEPTED);
+  await db
+    .updateTable('devices')
+    .set({ lastSeenAt: BigInt(T0 + 12 * MINUTE) })
+    .where('id', '=', b.there.deviceId)
+    .execute();
+  // The holiday was only ever set at the first store: it is the person's.
+  expect((await b.push(20, thrCash(0x31, 2_100_000)))[0]).toBe('pay.refusal.thrPaid');
+  expect(await flags()).toEqual([]);
 });
 
 test('someone who left is paid their commission with no salary and no note', async () => {

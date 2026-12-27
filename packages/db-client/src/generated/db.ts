@@ -669,6 +669,11 @@ export interface Operations {
   userId: string;
 }
 
+export interface PaidElsewhere {
+  id: string | null;
+  record: string;
+}
+
 export interface PayAdjustments {
   amount: number;
   createdAt: number;
@@ -2101,6 +2106,7 @@ export interface DB {
   moneyRecurringSettled: MoneyRecurringSettled;
   notes: Notes;
   operations: Operations;
+  paidElsewhere: PaidElsewhere;
   payAdjustments: PayAdjustments;
   payAdvances: PayAdvances;
   payAttendance: PayAttendance;

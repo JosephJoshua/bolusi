@@ -33,6 +33,7 @@ import type { z } from 'zod';
 import { SEES_DRAWER } from '../auth/permissions.js';
 import { ToolRefusal, type AskRead, type ToolRun } from './tool-kit.js';
 import { movedAwayFrom } from '../identity/departures.js';
+import { paidElsewhereReader } from '../identity/paid-elsewhere.js';
 import { serverWords } from '../words.js';
 
 /**
@@ -95,10 +96,11 @@ export function readQuery<In, Out, Page extends QueryPage<unknown>, DB>(
   db: TenantDb,
   query: AppQuery<In, Out, Page, DB>,
   input: In,
-  as: Omit<QueryContext<DB>, 'db'>,
+  as: Omit<QueryContext<DB>, 'db' | 'paidElsewhere'>,
 ): Promise<Page> {
   return query.handler(query.input.parse(input), {
     ...as,
+    paidElsewhere: paidElsewhereReader(db, as.storeId),
     db: readOnlyDb(asDevice(db) as Parameters<typeof readOnlyDb>[0]) as never,
   });
 }

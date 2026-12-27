@@ -5,6 +5,7 @@ import type { ReadonlyProjectionDb } from '@bolusi/core';
 import { storeMonth } from '@bolusi/schemas';
 
 import type { BpjsFigures } from './bpjs.js';
+import { lastSet, monthElsewhere, type PersonScope } from './elsewhere.js';
 import { monthEnd } from './payday.js';
 import {
   DEFAULT_PTKP,
@@ -14,6 +15,7 @@ import {
   PTKP_STATUSES,
   type PtkpStatus,
   type TaxContext,
+  type TaxedBefore,
   type TaxFigures,
   type TaxMethod,
   type TaxYearSoFar,
@@ -21,7 +23,7 @@ import {
 import type { PayDatabase } from './schema.js';
 
 type Db = ReadonlyProjectionDb<PayDatabase>;
-type Scope = { readonly tenantId: string; readonly storeId: string };
+type Scope = PersonScope;
 
 /** Whether the business holds PPh 21 back at `at`: off until the main owner first turns it on. */
 export async function taxOnAt(db: Db, tenantId: string, at: number): Promise<boolean> {
@@ -54,7 +56,7 @@ export async function ptkpOfYear(
   );
 }
 
-/** Someone's PTKP status at a store as of `at`; null while an owner has set none. */
+/** Someone's PTKP status as of `at`, last set at whichever store; null while an owner has set none. */
 export async function ptkpAt(
   db: Db,
   scope: Scope,
@@ -63,7 +65,7 @@ export async function ptkpAt(
 ): Promise<PtkpStatus | null> {
   const row = await db
     .selectFrom('payTaxTerms')
-    .select('ptkp')
+    .select(['ptkp', 'setAt'])
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .where('userId', '=', userId)
@@ -71,13 +73,18 @@ export async function ptkpAt(
     .orderBy('setAt', 'desc')
     .orderBy('id', 'desc')
     .executeTakeFirst();
-  if (row === undefined) return null;
-  return PTKP_STATUSES.find((status) => status === row.ptkp) ?? DEFAULT_PTKP;
+  const last = lastSet(
+    row === undefined ? null : { ptkp: row.ptkp, setAt: Number(row.setAt) },
+    (await scope.paidElsewhere(userId))?.ptkp,
+    at,
+  );
+  if (last === null) return null;
+  return PTKP_STATUSES.find((status) => status === last.ptkp) ?? DEFAULT_PTKP;
 }
 
 /**
- * What someone's payouts at a store add up to in `year`, without `month`'s (`2026-12`; null: the
- * whole year). A later month counts too: a leaver's last months may be paid newest first, and each
+ * What someone's payouts at every store add up to in `year`, without this store's for `month` (`2026-12`;
+ * null: the whole year). A later month counts too: a leaver's last months may be paid newest first, and each
  * settles the year on what the others already held back. Only months paid with PPh 21 counted are
  * in, and the THR and bonus taxed as they were handed over; none that was cancelled.
  */
@@ -90,7 +97,7 @@ export async function taxYearSoFar(
 ): Promise<TaxYearSoFar> {
   let query = db
     .selectFrom('payPayouts')
-    .select(['taxGross', 'taxPension', 'pph21'])
+    .select(['month', 'taxGross', 'taxPension', 'pph21'])
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .where('userId', '=', userId)
@@ -104,22 +111,35 @@ export async function taxYearSoFar(
     .select(['amount', 'pph21'])
     .where('voidedAt', 'is', null)
     .execute();
-  const months = rows.reduce<TaxYearSoFar>(
-    (sum, row) => ({
-      months: sum.months + 1,
-      gross: sum.gross + Number(row.taxGross),
-      pension: sum.pension + Number(row.taxPension),
-      withheld: sum.withheld + Number(row.pph21),
-    }),
-    NO_TAX_YEAR,
+  const elsewhere = ((await scope.paidElsewhere(userId))?.paid ?? []).filter(
+    (row) => row.month.startsWith(`${year}-`) && row.gross > 0,
   );
-  return extras.reduce(
+  const taxed = [
+    ...rows.map((row) => ({
+      month: row.month,
+      gross: Number(row.taxGross),
+      pension: Number(row.taxPension),
+      held: Number(row.pph21),
+    })),
+    ...extras.map((row) => ({
+      month: null,
+      gross: Number(row.amount),
+      pension: 0,
+      held: Number(row.pph21),
+    })),
+    ...elsewhere.map((row) => ({ ...row, month: row.pay ? row.month : null })),
+  ];
+  // A month two stores paid is one month; the one being paid counts itself.
+  const months = new Set(taxed.flatMap((row) => row.month ?? []));
+  if (month !== null) months.delete(month);
+  return taxed.reduce(
     (sum, row) => ({
       ...sum,
-      gross: sum.gross + Number(row.amount),
-      withheld: sum.withheld + Number(row.pph21),
+      gross: sum.gross + row.gross,
+      pension: sum.pension + row.pension,
+      withheld: sum.withheld + row.held,
     }),
-    months,
+    { ...NO_TAX_YEAR, months: months.size },
   );
 }
 
@@ -135,30 +155,77 @@ function taxedExtras(db: Db, scope: Scope, userId: string, year: string) {
     .where('createdAt', '<', monthEnd(`${year}-12`));
 }
 
+/** What was already taxed of someone's `month`: elsewhere, and here as it was handed over. */
+async function taxedBefore(
+  db: Db,
+  scope: Scope,
+  userId: string,
+  month: string,
+  /** Count what this store paid for the month too: something more is handed over after it. */
+  paidHere: boolean,
+): Promise<TaxedBefore> {
+  const { gross, held } = monthElsewhere((await scope.paidElsewhere(userId)) ?? undefined, month);
+  const extras = await taxedExtras(db, scope, userId, month.slice(0, 4))
+    .select(['amount', 'pph21', 'createdAt'])
+    .where('voidedAt', 'is', null)
+    .execute();
+  const payouts = paidHere
+    ? await db
+        .selectFrom('payPayouts')
+        .select(['taxGross', 'pph21'])
+        .where('tenantId', '=', scope.tenantId)
+        .where('storeId', '=', scope.storeId)
+        .where('userId', '=', userId)
+        .where('month', '=', month)
+        .where('voidedAt', 'is', null)
+        .execute()
+    : [];
+  return [
+    ...extras
+      .filter((row) => storeMonth(Number(row.createdAt)) === month)
+      .map((row) => ({ gross: Number(row.amount), held: Number(row.pph21) })),
+    ...payouts.map((row) => ({ gross: Number(row.taxGross), held: Number(row.pph21) })),
+  ].reduce((sum, one) => ({ gross: sum.gross + one.gross, held: sum.held + one.held }), {
+    gross,
+    held,
+  });
+}
+
+/** Someone no longer paid here each month: gone, or paid by another store now. */
+export type Gone = 'left' | 'moved';
+
 /**
  * How a THR or bonus handed over at `at` is taxed there and then: with the year settled again, once
- * its December was paid or, for someone who left (`left`), no month is still to be paid. Null when
- * a month's pay counts it, or while PPh 21 is off.
+ * its December was paid or, for someone who left, no month is still to be paid; by the month's TER
+ * rate for someone another store pays now. Null when a month's pay here counts it, or while PPh 21
+ * is off.
  */
 export async function handedTaxAt(
   db: Db,
   scope: Scope,
   userId: string,
   at: number,
-  left: boolean,
+  gone: Gone | null,
 ): Promise<TaxContext | null> {
   if (!(await taxOnAt(db, scope.tenantId, at))) return null;
-  const year = storeMonth(at).slice(0, 4);
-  if (!left && !(await yearSettled(db, scope, userId, year))) return null;
+  const month = storeMonth(at);
+  const year = month.slice(0, 4);
+  const settled = await yearSettled(db, scope, userId, year);
+  if (!settled && gone === null) return null;
+  const ptkp = await ptkpOfYear(db, scope, userId, at, year);
+  if (!settled && gone === 'moved') {
+    const before = await taxedBefore(db, scope, userId, month, true);
+    return { on: true, ptkp, method: 'ter', sofar: NO_TAX_YEAR, before };
+  }
   return {
     on: true,
-    ptkp: await ptkpOfYear(db, scope, userId, at, year),
+    ptkp,
     method: 'year',
     sofar: await taxYearSoFar(db, scope, userId, year, null),
   };
 }
 
-/** Whether someone's December of `year` is paid. */
+/** Whether someone's December of `year` is paid here. */
 export async function yearSettled(
   db: Db,
   scope: Scope,
@@ -236,5 +303,6 @@ export async function taxContextAt(
     ptkp: await ptkpOfYear(db, scope, userId, at, month.slice(0, 4)),
     method,
     sofar: await taxYearSoFar(db, scope, userId, month.slice(0, 4), month),
+    ...(method === 'ter' ? { before: await taxedBefore(db, scope, userId, month, false) } : {}),
   };
 }

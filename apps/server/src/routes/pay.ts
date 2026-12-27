@@ -15,6 +15,7 @@ import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { whereaboutsAt } from '../identity/departures.js';
+import { paidElsewhereReader } from '../identity/paid-elsewhere.js';
 import { elsewhereDays } from '../identity/elsewhere-days.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
@@ -69,6 +70,7 @@ export function createPayRouter(deps: ServerDeps) {
             { tenantId, storeId: acting.deviceStoreId, userId: acting.userId },
             // Never ahead of the server's clock: the figures are what has happened.
             Math.min(query.data.at, deps.now()),
+            paidElsewhereReader(db, acting.deviceStoreId),
             whereabouts.get(acting.userId)?.away,
           );
         });

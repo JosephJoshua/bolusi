@@ -157,6 +157,8 @@ export interface ThrDue extends ThrTerms {
   readonly lastDay: string | null;
   /** What the rule gives on their salary now. */
   readonly amount: number;
+  /** Counted on the salary of every store they work at, more than one. */
+  readonly allStores: boolean;
   /** Near enough, or past, to remind an owner. */
   readonly remind: boolean;
   /** The deadline is past. */
@@ -173,13 +175,16 @@ export function thrDue(input: {
   readonly terms: ThrTerms;
   readonly since: string;
   readonly salary: number;
+  /** What the business's other stores they work at pay them. */
+  readonly salaryElsewhere?: number;
   readonly today: string;
   /** The holidays their THR that stand were for. */
   readonly paidFor: readonly string[];
   /** The last day of someone who left; null while they work here. */
   readonly lastDay?: string | null;
 }): ThrDue | null {
-  const { terms, since, salary, today, paidFor, lastDay = null } = input;
+  const { terms, since, today, paidFor, lastDay = null, salaryElsewhere = 0 } = input;
+  const salary = input.salary + salaryElsewhere;
   if (salary <= 0) return null;
   const earliest = addStoreDays(today, -THR_PAST_DAYS);
   const of = (day: string) => thrFor({ salary, startDay: terms.startDay, day, lastDay });
@@ -201,6 +206,7 @@ export function thrDue(input: {
     deadline,
     ...of(day),
     lastDay,
+    allStores: salaryElsewhere > 0 && input.salary > 0,
     remind: deadline >= since && today >= addStoreDays(deadline, -THR_REMIND_DAYS),
     late: today > deadline,
   };

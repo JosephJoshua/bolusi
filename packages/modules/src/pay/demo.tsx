@@ -283,17 +283,15 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     const former = (options.former ?? []).find((person) => person.id === id);
     const left = former === undefined ? null : departedBy(former, at);
     const lastPaid =
-      left !== null &&
-      !left.elsewhere &&
-      unpaidMonths(storeDayOf(at), historyOf(id), taxOn).length === 0;
-    return taxOn && (settled || lastPaid)
-      ? {
-          on: true,
-          ptkp: ptkps.get(id) ?? null,
-          method: 'year',
-          sofar: taxSoFar(id, `${year}-12`, true),
-        }
-      : null;
+      left !== null && unpaidMonths(storeDayOf(at), historyOf(id), taxOn).length === 0;
+    if (!taxOn || !(settled || lastPaid)) return null;
+    return {
+      on: true,
+      ptkp: ptkps.get(id) ?? null,
+      // Another store pays them now: their year is not over.
+      method: !settled && left?.elsewhere === true ? 'ter' : 'year',
+      sofar: taxSoFar(id, `${year}-12`, true),
+    };
   };
   const taxOf = (id: string, month: string): TaxContext =>
     taxOn
@@ -678,6 +676,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         .sort((a, b) => b.createdAt - a.createdAt),
       payouts: mine,
       ...(can(PAY_PERMISSION.advances) ? { kasbon: kasbon(id) } : {}),
+      bpjsElsewhere: false,
       bpjsOn: bpjs.on,
       bpjsTerms: bpjsTerms.get(id) ?? null,
       pays: paysOf(id, month),

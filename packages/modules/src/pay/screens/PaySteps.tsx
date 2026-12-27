@@ -58,7 +58,7 @@ import {
   salaryChoices,
   monthText,
   nameWhole,
-  taxHowLine,
+  howCounted,
   thrFacts,
   undoCopy,
   undoFacts,
@@ -417,7 +417,7 @@ export function PayMonthStep({
   const month = monthText(statement.month);
   const carried = statement.commission.owed - figures.commission;
   const pending = statement.commission.pending;
-  const taxHow = taxHowLine(statement, figures);
+  const how = howCounted(statement, figures);
 
   return (
     <FlowScreen
@@ -538,14 +538,10 @@ export function PayMonthStep({
           testID={`${testID}.paid`}
         />
       </View>
-      {figures.bpjsStore > 0 ? (
-        <Text style={styles.hint}>
-          {tpay('pay.payout.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}
-        </Text>
-      ) : null}
-      {taxHow === null ? null : (
+      {how.bpjs === null ? null : <Text style={styles.hint}>{how.bpjs}</Text>}
+      {how.tax === null ? null : (
         <Text style={styles.hint} testID={`${testID}.pph21How`}>
-          {taxHow}
+          {how.tax}
         </Text>
       )}
       {carried < 0 ? (

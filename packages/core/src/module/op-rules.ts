@@ -19,7 +19,7 @@
 // server's refusal comes back under sync problems. Anything else it throws is a fault, not a verdict.
 import type { Kysely } from 'kysely';
 
-import type { SignedOperation, StaffAway, StoreKind } from '@bolusi/schemas';
+import type { PaidElsewhere, SignedOperation, StaffAway, StoreKind } from '@bolusi/schemas';
 
 import {
   DomainError,
@@ -72,6 +72,16 @@ export interface OpRuleContext<DB> {
     readonly away?: readonly StaffAway[];
     readonly excused?: readonly StaffAway[];
   }>;
+  /**
+   * What the business's other stores set and paid `userId`, for what counts once per person; null
+   * when none did. A device goes by what its last pull said.
+   */
+  paidElsewhere(userId: string): Promise<PaidElsewhere | null>;
+  /**
+   * Whether any of it changed without the op's device having heard, as {@link unheard} for records
+   * of this store. Absent on a device.
+   */
+  paidElsewhereUnheard?(userId: string): Promise<boolean>;
   /**
    * SHA-256 from the judging side's crypto port, for a value an op must have derived by hash (a
    * customer's status link code) rather than chosen.

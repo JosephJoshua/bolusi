@@ -10,6 +10,7 @@ import {
   listSwitcherUsers,
   readStaffWhereabouts,
   readVisitedPeople,
+  PAID_ELSEWHERE_TABLE,
   VISITED_PEOPLE_TABLE,
   OP_SYNC_STATUS_TABLE,
   platformModule,
@@ -145,6 +146,7 @@ const LIVE_TABLES = [
   CONFLICTS_TABLE,
   OP_SYNC_STATUS_TABLE,
   PHONE_MODELS_TABLE,
+  PAID_ELSEWHERE_TABLE,
   VISITED_PEOPLE_TABLE,
 ];
 

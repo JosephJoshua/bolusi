@@ -18,6 +18,7 @@ import type { CommandIdentity, QueryExecutorPort, QueryHandle } from '../runtime
 import { QueryRuntime, type DataHerePort } from '../query/execute.js';
 import type { DecisionPrompt } from './port.js';
 import { projectionTableReads } from '../sync/person-store.js';
+import { readPaidElsewhere } from '../sync/paid-elsewhere.js';
 import type { ProjectionDb } from '../projection/manifest.js';
 import type { SearchIndexCache } from '../search/live-index.js';
 import { PLATFORM_REFUSALS } from '../platform/rules.js';
@@ -171,6 +172,7 @@ export function createModuleRuntime<DB>(
           Promise.resolve(
             options.evaluator.rolesHeld({ userId, tenantId: op.tenantId, storeId: op.storeId }),
           ),
+        paidElsewhere: (userId) => readPaidElsewhere(db, userId),
         // What this device last heard: the server, which knows of a month closed since, judges again.
         monthOpen: async (month) => {
           const from = await readBooksOpenFrom(db);

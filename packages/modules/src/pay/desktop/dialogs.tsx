@@ -54,7 +54,7 @@ import {
   salaryChoices,
   monthText,
   nameWhole,
-  taxHowLine,
+  howCounted,
   thrFacts,
   undoCopy,
   undoFacts,
@@ -355,6 +355,7 @@ export function PayMonthDialog({
   const form = usePayMonthForm(statement, at, onDone);
   const { figures } = form;
   const testId = 'pay.desk.payout';
+  const how = howCounted(statement, figures);
   const carried = statement.commission.owed - figures.commission;
   return (
     <PayDialog
@@ -478,12 +479,8 @@ export function PayMonthDialog({
           />
         </div>
       </div>
-      {figures.bpjsStore > 0 ? (
-        <Hint>{tpay('pay.payout.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}</Hint>
-      ) : null}
-      {taxHowLine(statement, figures) === null ? null : (
-        <Hint>{taxHowLine(statement, figures)!}</Hint>
-      )}
+      {how.bpjs === null ? null : <Hint>{how.bpjs}</Hint>}
+      {how.tax === null ? null : <Hint>{how.tax}</Hint>}
       {carried < 0 ? (
         <Hint>{tpay('pay.payout.carry', { amount: formatMoney(-carried) })}</Hint>
       ) : null}

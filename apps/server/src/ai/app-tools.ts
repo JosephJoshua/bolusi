@@ -69,6 +69,7 @@ import {
   type Figure,
 } from './entry-kit.js';
 import { whereaboutsAt } from '../identity/departures.js';
+import { paidElsewhereReader } from '../identity/paid-elsewhere.js';
 import { searchItems } from './records.js';
 import {
   day,
@@ -377,6 +378,7 @@ async function ownPay(on: ToolRun, app: AppReads): Promise<ToolOutcome> {
     db,
     { tenantId: person.tenantId, storeId: person.storeId, userId: person.userId },
     now,
+    paidElsewhereReader(db, person.storeId),
     (await whereaboutsAt(db, person.storeId, [person.userId])).get(person.userId)?.away,
   );
   const standing = own.payouts.filter((one) => one.voidedAt === null);

@@ -364,6 +364,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
   const waiting = await readWaitingKasbon(rt);
   const refused = await refusedKasbon(rt, at);
   const leftIds = new Set(former.map((person) => person.id));
+  const elsewhere = (person: PayPerson) => departedBy(person, at)?.elsewhere === true;
   if (can.view) {
     const due = await readPayMonth(rt, people, former, at);
     const board = (
@@ -412,11 +413,15 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
           paidThisMonth: row?.paidThisMonth ?? false,
           paid: row?.paid ?? null,
           bpjs: row?.bpjs ?? NO_BPJS,
-          // Someone who left is paid their last month: PPh 21 settles their year with it.
+          // Someone who left is paid their last month: PPh 21 settles their year with it, unless
+          // another store pays them now.
           tax:
             row === undefined
               ? NO_TAX_CONTEXT
-              : { ...row.tax, method: taxMethodOf(row.month, leftIds.has(person.id)) },
+              : {
+                  ...row.tax,
+                  method: taxMethodOf(row.month, leftIds.has(person.id) && !elsewhere(person)),
+                },
           extras: row?.extras ?? NO_EXTRAS,
           thrSet: row?.thrSet ?? false,
           thrDue: row?.thrDue ?? null,
@@ -847,17 +852,20 @@ export function usePayMonthForm(
   const accounts = usePayAccounts('out');
   const [salary, setSalary] = useState(statement.pays[0]?.salary ?? 0);
   const kasbon = statement.kasbon ?? { balance: 0, installment: 0 };
-  // Someone who left is paid their last month: PPh 21 settles their year with it.
   const left = usePayQuery(
-    async (rt) => (await rt.formerStaff()).some((person) => person.id === statement.userId),
+    async (rt) => (await rt.formerStaff()).find((person) => person.id === statement.userId) ?? null,
     `payLeft:${statement.userId}`,
   );
-  const leaving = left.status === 'ready' && left.data;
+  const gone = left.status === 'ready' ? left.data : null;
+  const leaving = gone !== null;
   const bpjs =
     leaving && salary === 0
       ? NO_BPJS
       : (statement.pays.find((one) => one.salary === salary)?.bpjs ?? NO_BPJS);
-  const tax = { ...statement.tax, method: taxMethodOf(statement.month, leaving) };
+  // Someone who left is paid their last month: PPh 21 settles their year with it, unless another
+  // store pays them now.
+  const last = gone !== null && departedBy(gone, at)?.elsewhere !== true;
+  const tax = { ...statement.tax, method: taxMethodOf(statement.month, last) };
   const usual = payoutFigures({
     salary,
     owed: statement.commission.owed,

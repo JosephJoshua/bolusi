@@ -402,7 +402,7 @@ describe('what the server holds them to', () => {
     expect(await of('2026-02-10', false)).toBeNull();
     for (const each of ['2025-12', '2026-01']) await month({ month: each });
     expect(await of('2026-01-31', false)).toMatchObject({ on: true, method: 'year' });
-    // Their new store pays them on.
-    expect(await of('2026-01-31', true)).toBeNull();
+    // Their new store pays them on, so their year is not over: the month's rate.
+    expect(await of('2026-01-31', true)).toMatchObject({ on: true, method: 'ter' });
   });
 });

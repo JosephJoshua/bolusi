@@ -709,13 +709,31 @@ export function taxYearLines(
   ];
 }
 
-/** How a month's PPh 21 was counted, for the payout: "TER 1,5% dari Rp 5.000.000" or the year. */
-export function taxHowLine(statement: PayStatement, figures: PayoutFigures): string | null {
+/**
+ * How a payout's BPJS and PPh 21 were counted: what the store adds, that another store paid part of
+ * the month's already, and "Tarif efektif 1,5% dari Rp 5.000.000" or the year.
+ */
+export function howCounted(
+  statement: PayStatement,
+  figures: PayoutFigures,
+): { readonly bpjs: string | null; readonly tax: string | null } {
+  const bpjs = [
+    figures.bpjsStore > 0
+      ? tpay('pay.payout.bpjsStore', { amount: formatMoney(figures.bpjsStore) })
+      : null,
+    statement.bpjsElsewhere ? tpay('pay.payout.bpjsElsewhere') : null,
+  ].filter((line) => line !== null);
+  return { bpjs: bpjs.length === 0 ? null : bpjs.join(' '), tax: taxHow(statement, figures) };
+}
+
+function taxHow(statement: PayStatement, figures: PayoutFigures): string | null {
   if (!statement.taxOn || figures.taxGross === 0) return null;
   if (figures.taxMethod === 'year') return tpay('pay.payout.pph21Year');
-  return tpay('pay.payout.pph21Ter', {
-    rate: bpjsRateText(terRate(statement.ptkp ?? DEFAULT_PTKP, figures.taxGross)),
-    amount: formatMoney(figures.taxGross),
+  const elsewhere = statement.tax.before?.gross ?? 0;
+  const gross = elsewhere + figures.taxGross;
+  return tpay(elsewhere > 0 ? 'pay.payout.pph21TerAll' : 'pay.payout.pph21Ter', {
+    rate: bpjsRateText(terRate(statement.ptkp ?? DEFAULT_PTKP, gross)),
+    amount: formatMoney(gross),
   });
 }
 
@@ -762,6 +780,7 @@ export function thrFacts(due: ThrDue): {
       due.months >= 12
         ? tpay('pay.thr.basisFull')
         : tpay('pay.thr.basisPart', { months: due.months }),
+      ...(due.allStores ? [tpay('pay.thr.basisAll')] : []),
       ...(due.lastDay === null ? [] : [tpay('pay.thr.lastDay', { day: thrDay(due.lastDay) })]),
     ].join(' · '),
   };
