@@ -72,7 +72,7 @@ export function FindRow({
           <span className="flex items-baseline gap-2">
             <OverflowText
               text={title}
-              lines={2}
+              lines={3}
               className="min-w-0 flex-1 text-body font-semibold text-text"
             />
             <span className="shrink-0 text-small text-text-muted">{find.time}</span>
