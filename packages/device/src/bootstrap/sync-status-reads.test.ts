@@ -1,6 +1,13 @@
 // The refused-changes list names what each change was about ("Servisan K7Q-0042") through the
 // module's subject reader, read against a REAL client DB with real migrations.
-import { insertOpLogRow, markSyncResult, replaceUsersDirectory } from '@bolusi/core';
+import {
+  AUTH_PERMISSION,
+  insertOpLogRow,
+  markSyncResult,
+  replaceRolesDirectory,
+  replaceUserRolesDirectory,
+  replaceUsersDirectory,
+} from '@bolusi/core';
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
 import { ChainBuilder, makeWorld, noblePort, nodeColumnAead, opRowOf } from '@bolusi/test-support';
 import idCatalog from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
@@ -116,6 +123,8 @@ async function refuseTwo(
   seed: number,
   rejection: { code: string; reason: string } = { code: 'RULE_VIOLATED', reason: 'x' },
   firstType = 'repair.ticket_cancelled',
+  /** Where the second was made, when not at this store. */
+  secondStore?: string,
 ): Promise<{ userId: string; ids: string[] }> {
   const builder = new ChainBuilder(makeWorld(seed, noblePort), noblePort);
   builder.genesis();
@@ -128,11 +137,15 @@ async function refuseTwo(
     }),
   );
   for (const op of ops) {
-    await insertOpLogRow(db.db, opRowOf(op), {
-      syncStatus: 'local',
-      syncedAt: null,
-      arrivalSeq: null,
-    });
+    await insertOpLogRow(
+      db.db,
+      opRowOf(secondStore !== undefined && op === ops[1] ? { ...op, storeId: secondStore } : op),
+      {
+        syncStatus: 'local',
+        syncedAt: null,
+        arrivalSeq: null,
+      },
+    );
     await markSyncResult(db.db as unknown as Parameters<typeof markSyncResult>[0], {
       id: op.id,
       currentStatus: 'local',
@@ -166,21 +179,98 @@ test('a colleague reads whose work was refused and how much, until its maker mar
     (await readSyncStatusRows(db.db, {}, viewer)).colleagueRefusals;
 
   // Who and how much, and nothing of what it was.
-  expect(await others('someone-else')).toEqual([{ userId, name: 'Rina', count: 2 }]);
+  expect(await others('someone-else')).toEqual([{ userId, name: 'Rina', count: 2, toCheck: null }]);
   // Its maker has the list itself, and a locked device says nothing.
   expect(await others(userId)).toEqual([]);
   expect(await others(null)).toEqual([]);
 
   await markRejectionsHandled(db, userId, [ids[0]!], 10);
-  expect(await others('someone-else')).toEqual([{ userId, name: 'Rina', count: 1 }]);
+  expect(await others('someone-else')).toEqual([{ userId, name: 'Rina', count: 1, toCheck: null }]);
   await markRejectionsHandled(db, userId, ids, 11);
   expect(await others('someone-else')).toEqual([]);
+});
+
+/** Rina (`maker`) and the people who might check her refused changes, as this store's device holds them. */
+async function storePeople(maker: string, status: 'active' | 'deactivated'): Promise<void> {
+  const { storeId } = await db.db
+    .selectFrom('operations')
+    .select('storeId')
+    .where('userId', '=', maker)
+    .orderBy('seq')
+    .executeTakeFirstOrThrow();
+  const active = ['u-owner', 'u-main', 'u-elsewhere', 'u-cashier'];
+  await replaceUsersDirectory(db.db, [
+    { id: maker, name: 'Rina', photoMediaId: null, status },
+    ...active.map((id) => ({ id, name: id, photoMediaId: null, status: 'active' as const })),
+  ]);
+  const role = (id: string, scopeType: 'tenant' | 'store', permissionIds: string[]) => ({
+    id,
+    name: id,
+    scopeType,
+    isSystemDefault: true,
+    permissionIds,
+  });
+  await replaceRolesDirectory(db.db, [
+    role('main_owner', 'tenant', []),
+    role('store_owner', 'store', [AUTH_PERMISSION.userCreate]),
+    role('cashier', 'store', []),
+  ]);
+  await replaceUserRolesDirectory(db.db, [
+    { userId: 'u-main', roleId: 'main_owner', storeId: null },
+    { userId: 'u-owner', roleId: 'store_owner', storeId },
+    { userId: 'u-elsewhere', roleId: 'store_owner', storeId: 'store-other' },
+    { userId: 'u-cashier', roleId: 'cashier', storeId },
+  ]);
+}
+
+test('an owner of the store reads and marks checked what was refused of someone who left', async () => {
+  const { userId, ids } = await refuseTwo(4411);
+  await storePeople(userId, 'deactivated');
+  const seenBy = async (viewer: string) =>
+    (await readSyncStatusRows(db.db, {}, viewer)).colleagueRefusals[0];
+
+  for (const owner of ['u-owner', 'u-main']) {
+    const seen = await seenBy(owner);
+    expect(seen?.toCheck?.map(({ opId }) => opId).sort()).toEqual([...ids].sort());
+  }
+  // Nobody else reads what it was, or marks it checked by naming its ids.
+  for (const other of ['u-cashier', 'u-elsewhere']) {
+    expect(await seenBy(other)).toEqual({ userId, name: 'Rina', count: 2, toCheck: null });
+    await markRejectionsHandled(db, other, ids, 10);
+    expect((await seenBy(other))?.count).toBe(2);
+  }
+
+  await markRejectionsHandled(db, 'u-owner', [ids[0]!], 10);
+  expect((await seenBy('u-owner'))?.toCheck?.map(({ opId }) => opId)).toEqual([ids[1]]);
+  await markRejectionsHandled(db, 'u-main', ids, 11);
+  expect(await seenBy('u-owner')).toBeUndefined();
+});
+
+test('work made while visiting another store is not for this store’s owner alone to read or clear', async () => {
+  const { userId, ids } = await refuseTwo(4414, undefined, undefined, 'store-other');
+  await storePeople(userId, 'deactivated');
+  await markRejectionsHandled(db, 'u-owner', ids, 10);
+  expect((await readSyncStatusRows(db.db, {}, 'u-owner')).colleagueRefusals).toEqual([
+    { userId, name: 'Rina', count: 2, toCheck: null },
+  ]);
+  // The owner of the whole business still can.
+  await markRejectionsHandled(db, 'u-main', ids, 11);
+  expect((await readSyncStatusRows(db.db, {}, 'u-main')).colleagueRefusals).toEqual([]);
+});
+
+test('while its maker still works here, not even an owner reads or clears it', async () => {
+  const { userId, ids } = await refuseTwo(4412);
+  await storePeople(userId, 'active');
+  await markRejectionsHandled(db, 'u-owner', ids, 10);
+  expect((await readSyncStatusRows(db.db, {}, 'u-owner')).colleagueRefusals).toEqual([
+    { userId, name: 'Rina', count: 2, toCheck: null },
+  ]);
 });
 
 test('a maker this device no longer knows still counts, without a name', async () => {
   const { userId } = await refuseTwo(4410);
   expect((await readSyncStatusRows(db.db, {}, 'someone-else')).colleagueRefusals).toEqual([
-    { userId, name: null, count: 2 },
+    { userId, name: null, count: 2, toCheck: null },
   ]);
 });
 

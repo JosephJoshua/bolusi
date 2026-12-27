@@ -19,6 +19,7 @@
  */
 import {
   markRejectionsHandled as markHandled,
+  readOwnedStores,
   pendingMediaCount,
   pendingOperationCount,
   SIGN_IN_OP_TYPES,
@@ -223,6 +224,7 @@ function openRejections(db: Kysely<ClientDatabase>) {
         'entityType',
         'entityId',
         'userId',
+        'storeId',
         'timestampMs',
         'rejectionCode',
         'rejectionReason',
@@ -297,7 +299,8 @@ function listRejected(
 
 /**
  * Whose work was refused besides `userId`'s, and how much, counted as its maker sees it listed. What
- * it was stays with its maker. Work held for the owner is not refused, so it does not count.
+ * it was stays with its maker, or once they have left, with this store's owners. Work held for the
+ * owner is not refused, so it does not count.
  */
 async function readColleagueRefusals(
   db: Kysely<ClientDatabase>,
@@ -311,29 +314,55 @@ async function readColleagueRefusals(
     else if (rows.length < REJECTED_LIST_LIMIT) rows.push(row);
   }
   if (byMaker.size === 0) return [];
-  const [subjectOf, people] = await Promise.all([
+  const makers = [...byMaker.keys()];
+  const [subjectOf, people, checkable] = await Promise.all([
     readRejectedSubjects(db, subjects, [...byMaker.values()].flat()),
-    db
-      .selectFrom('usersDirectory')
-      .select(['id', 'name'])
-      .where('id', 'in', [...byMaker.keys()])
-      .execute(),
+    db.selectFrom('usersDirectory').select(['id', 'name']).where('id', 'in', makers).execute(),
+    readCheckableLeavers(db, userId, [...byMaker.values()].flat()),
   ]);
   const nameOf = new Map(people.map(({ id, name }) => [id, name]));
-  const counted = [...byMaker].map(([maker, rows]) => ({
-    userId: maker,
-    name: nameOf.get(maker) ?? null,
-    count: refusedOps({ rejected: listRejected(rows, subjectOf) }).length,
-  }));
+  const counted = [...byMaker].map(([maker, rows]) => {
+    const refused = refusedOps({ rejected: listRejected(rows, subjectOf) });
+    return {
+      userId: maker,
+      name: nameOf.get(maker) ?? null,
+      count: refused.length,
+      toCheck: checkable.has(maker) ? refused : null,
+    };
+  });
   return counted
     .filter(({ count }) => count > 0)
     .sort((a, b) => b.count - a.count || (a.name ?? '').localeCompare(b.name ?? ''));
 }
 
 /**
- * The person says they have dealt with these refused changes of theirs, so they stop asking for
- * attention. Only their own, and only ones still refused: the ids are the rows they were shown, so a
- * refusal that arrived after they looked stays until they have seen it.
+ * Whose of these refused changes this person may read and mark checked for them: those of whoever no
+ * longer works here and so cannot sign in to do it, for an owner of every store they were made in.
+ */
+async function readCheckableLeavers(
+  db: Kysely<ClientDatabase>,
+  userId: string,
+  refused: readonly { readonly userId: string; readonly storeId: string | null }[],
+): Promise<ReadonlySet<string>> {
+  if (refused.length === 0) return new Set();
+  const owns = await readOwnedStores(db, userId);
+  const makers = new Set(refused.map((row) => row.userId));
+  for (const row of refused) if (!owns(row.storeId)) makers.delete(row.userId);
+  if (makers.size === 0) return makers;
+  const here = await db
+    .selectFrom('usersDirectory')
+    .select('id')
+    .where('id', 'in', [...makers])
+    .where('status', '=', 'active')
+    .execute();
+  for (const { id } of here) if (id !== null) makers.delete(id);
+  return makers;
+}
+
+/**
+ * The person says they have dealt with these refused changes, so they stop asking for attention: their
+ * own, or for an owner those of someone who left. Only ones still refused: the ids are the rows they
+ * were shown, so a refusal that arrived after they looked stays until they have seen it.
  */
 export async function markRejectionsHandled(
   db: Pick<ClientDb, 'db' | 'transaction'>,
@@ -342,14 +371,23 @@ export async function markRejectionsHandled(
   now: number,
 ): Promise<void> {
   // In its own transaction: a bare write on the one connection would land inside an open command.
-  await db.transaction(() =>
+  await db.transaction(async () => {
+    if (opIds.length === 0) return;
+    const others = await db.db
+      .selectFrom('operations')
+      .select(['userId', 'storeId'])
+      .distinct()
+      .where('id', 'in', [...opIds])
+      .where('userId', '!=', userId)
+      .execute();
+    const leavers = await readCheckableLeavers(db.db, userId, others);
     // The client schema is a superset of the columns core writes, as for `markSyncResult`.
-    markHandled(db.db as unknown as Parameters<typeof markHandled>[0], {
-      userId,
+    await markHandled(db.db as unknown as Parameters<typeof markHandled>[0], {
+      makers: [userId, ...leavers],
       opIds,
       at: now,
-    }),
-  );
+    });
+  });
 }
 
 const isHeld = (row: { readonly rejectionReason: string | null }): boolean =>

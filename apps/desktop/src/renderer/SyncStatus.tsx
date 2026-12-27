@@ -24,6 +24,7 @@ import {
   syncLead,
   syncProblems,
   syncTitleState,
+  type ColleagueRefusals,
   type RejectedOpRow,
   type SyncStatusInput,
   type SyncTitleState,
@@ -160,6 +161,8 @@ function SyncStatusDialog({
   readonly onMarkRejectedHandled: (opIds: readonly string[]) => void;
 }): React.JSX.Element {
   const [rejectedShown, setRejectedShown] = useState(REJECTED_SHOWN);
+  const [checkingFor, setCheckingFor] = useState<string | null>(null);
+  const checking = input.colleagueRefusals.find(({ userId }) => userId === checkingFor);
   const refused = refusedOps(input);
   const shownRefused = refused.slice(0, rejectedShown);
   const held = heldForOwner(input);
@@ -334,17 +337,91 @@ function SyncStatusDialog({
           </section>
         )}
         {input.colleagueRefusals.length === 0 ? null : (
-          // Who and how much, never what: only their maker reads and redoes them.
+          // Who and how much. What it was only its maker reads, or an owner once that person has left.
           <div className="flex flex-col gap-2" data-testid="desktop.sync.colleagueRefusals">
             {input.colleagueRefusals.map((refusals) => (
               <Banner
                 key={refusals.userId}
                 tone="warning"
                 message={colleagueRefusalLine(refusals)}
+                action={
+                  refusals.toCheck === null ? undefined : (
+                    <Button
+                      label={t('core.action.view')}
+                      aria-label={`${t('core.action.view')}, ${colleagueRefusalLine(refusals)}`}
+                      size="sm"
+                      onClick={() => setCheckingFor(refusals.userId)}
+                      data-testid="desktop.sync.colleague.open"
+                    />
+                  )
+                }
               />
             ))}
           </div>
         )}
+      </div>
+      {checking?.toCheck == null ? null : (
+        <LeaverRefusalsDialog
+          refusals={checking}
+          rows={checking.toCheck}
+          now={input.now}
+          onClose={() => setCheckingFor(null)}
+          onMarkHandled={(opIds) => {
+            // Closed first, so a second click cannot clear the next ones unseen.
+            setCheckingFor(null);
+            onMarkRejectedHandled(opIds);
+          }}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+/** What was refused of someone who left, for the owner to read and mark checked in their place. */
+function LeaverRefusalsDialog({
+  refusals,
+  rows,
+  now,
+  onClose,
+  onMarkHandled,
+}: {
+  readonly refusals: ColleagueRefusals;
+  readonly rows: readonly RejectedOpRow[];
+  readonly now: number;
+  readonly onClose: () => void;
+  readonly onMarkHandled: (opIds: readonly string[]) => void;
+}): React.JSX.Element {
+  const [limit, setLimit] = useState(REJECTED_SHOWN);
+  const shown = rows.slice(0, limit);
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={colleagueRefusalLine(refusals)}
+      closeLabel={t('core.action.close')}
+      size="md"
+      testId="desktop.sync.colleague.dialog"
+      footer={
+        <Button
+          label={t('sync.rejected.handled')}
+          variant="primary"
+          onClick={() => onMarkHandled(refusedOpIds(shown))}
+          data-testid="desktop.sync.colleague.handled"
+        />
+      }
+    >
+      <div className="flex flex-col gap-2">
+        <OpList rows={shown} now={now} held={false} />
+        {rows.length > limit ? (
+          <Button
+            label={t('sync.rejected.more', {
+              count: Math.min(rows.length - limit, REJECTED_SHOWN),
+            })}
+            variant="text"
+            className="self-start"
+            onClick={() => setLimit((before) => before + REJECTED_SHOWN)}
+          />
+        ) : null}
       </div>
     </Dialog>
   );

@@ -152,6 +152,8 @@ for (const [width, height] of [
     await check(`customer-found-${size}`);
     await page.getByTestId('sales.desk.sell.customers.search').press('Enter');
     await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Agustina');
+    // The cursor is back in the search first, or it would take the count typed next.
+    await expect(search).toBeFocused();
     // Cleared to type another number, the count stays empty instead of jumping to 1.
     await pieces.fill('');
     await expect(pieces).toHaveValue('');
@@ -166,6 +168,7 @@ for (const [width, height] of [
     await scan('BN54');
     await expect(pieces).toHaveValue('2');
     await expect(cash).toHaveValue('');
+    await expect(search).toBeFocused();
     await pieces.fill('1');
     await cash.fill('100000');
     await bon.click();

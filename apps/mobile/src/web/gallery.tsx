@@ -1497,6 +1497,11 @@ export const ENTRIES: readonly HarnessEntry[] = [
   },
   {
     screen: 'sync-status',
+    state: 'leaverRefused',
+    render: () => syncScreen('leaverRefused', SYNC_STATUS_STATES.leaverRefused()),
+  },
+  {
+    screen: 'sync-status',
     state: 'colleagueAndOwnRefused',
     render: () => syncScreen('colleagueAndOwnRefused', SYNC_STATUS_STATES.colleagueAndOwnRefused()),
   },

@@ -288,7 +288,7 @@ test("a colleague's refused work is one line, and nothing here can mark it check
           loopState: 'idle',
           manualSyncBusy: false,
           pendingOperationCount: 0,
-          colleagueRefusals: [{ userId: 'user-rina', name: 'Rina', count: 4 }],
+          colleagueRefusals: [{ userId: 'user-rina', name: 'Rina', count: 4, toCheck: null }],
         }}
         open
         onOpenChange={() => undefined}
@@ -309,4 +309,43 @@ test("a colleague's refused work is one line, and nothing here can mark it check
     'Perubahan Anda sudah disinkronkan',
   );
   expect(screen.queryByTestId('desktop.sync.rejected.handled')).toBeNull();
+});
+
+test('an owner opens the refused work of someone who left and marks it checked', async () => {
+  const marked = vi.fn();
+  const refused = {
+    opId: 'op-1',
+    with: ['op-2'],
+    type: 'repair.ticket_cancelled',
+    at: NOW,
+    rejectionCode: 'RULE_VIOLATED',
+    rejectionReason: null,
+    subject: 'Servisan K7Q-0042',
+  };
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{
+          ...input(),
+          colleagueRefusals: [
+            { userId: 'user-rina', name: 'Rina', count: 1, toCheck: [refused] },
+            { userId: 'user-budi', name: 'Budi', count: 2, toCheck: null },
+          ],
+        }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={marked}
+      />
+    </TooltipProvider>,
+  );
+  // One button: Budi still works here, so that is theirs to check.
+  act(() => screen.getByTestId('desktop.sync.colleague.open').click());
+  const dialog = await screen.findByTestId('desktop.sync.colleague.dialog');
+  expect(dialog.textContent).toContain('Servisan K7Q-0042');
+  act(() => screen.getByTestId('desktop.sync.colleague.handled').click());
+  expect(marked).toHaveBeenCalledWith(['op-1', 'op-2']);
+  // It closes, so a second click cannot clear what was not on screen.
+  expect(screen.queryByTestId('desktop.sync.colleague.dialog')).toBeNull();
 });
