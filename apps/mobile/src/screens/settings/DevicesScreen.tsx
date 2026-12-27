@@ -18,6 +18,7 @@ import {
   type DeviceList,
   type DeviceRow,
   type WaitingRow,
+  stillHereMessage,
 } from '@bolusi/device/models/devices/model';
 import { t } from '@bolusi/i18n';
 import {
@@ -171,10 +172,11 @@ export function DevicesScreen({
     setBusy(true);
     setNotice({ tone: 'info', message: t('auth.devices.moving') });
     void onMove().then(
-      (unsent) => {
-        if (unsent === 0) return;
+      (left) => {
+        const message = stillHereMessage(left);
+        if (message === null) return;
         setBusy(false);
-        setNotice({ tone: 'warning', message: t('auth.devices.moveUnsent', { count: unsent }) });
+        setNotice({ tone: 'warning', message });
       },
       (error: unknown) => {
         const reason = staffAdminFailure(error);

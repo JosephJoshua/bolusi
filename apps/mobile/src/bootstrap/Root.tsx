@@ -1794,7 +1794,11 @@ export function Root({
                 port: decidingStaffAdmin ?? staffAdmin,
                 session,
                 thisDeviceId: app.deviceId,
-                leaving: { db: app.db.db as never, syncNow: pullSync },
+                leaving: {
+                  db: app.db,
+                  syncNow: pullSync,
+                  restart: () => onDeviceBlocked?.(),
+                },
                 now: () => systemClock.now(),
               })
         }

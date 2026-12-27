@@ -18,6 +18,7 @@ import {
 } from '@bolusi/schemas';
 import {
   ApprovalPinError,
+  DEVICE_REVOKED_ERROR_CODE,
   passwordChangeFailure,
   PasswordChangeError,
   StaffAdminError,
@@ -28,7 +29,7 @@ import {
 } from '@bolusi/core';
 
 import { decisionRefusal } from './decision-refusal.js';
-import { SYNC_REQUEST_TIMEOUT_MS, withDeadline } from './transport.js';
+import { SYNC_REQUEST_TIMEOUT_MS, toTransportError, withDeadline } from './transport.js';
 
 export interface StaffTransportConfig {
   /** Base URL of the server, no trailing slash. */
@@ -171,7 +172,16 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     },
 
     async leaveStore({ actingUserId }) {
-      await call(actingUserId, 'POST', '/v1/devices/me/leave');
+      const ended = new Error('the registration had already ended');
+      await call(actingUserId, 'POST', '/v1/devices/me/leave', undefined, async (response) => {
+        const { code } = await toTransportError(response.clone());
+        // Asked again after a lost answer: it left the first time.
+        return code === DEVICE_REVOKED_ERROR_CODE
+          ? ended
+          : new StaffAdminError(await failureOf(response));
+      }).catch((error: unknown) => {
+        if (error !== ended) throw error;
+      });
     },
 
     async create({ actingUserId, storeId, name, roleIds }) {

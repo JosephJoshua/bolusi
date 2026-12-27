@@ -69,7 +69,7 @@ import {
 } from '@bolusi/device/models/chat/demo';
 import { createDemoPersonPhotos } from '@bolusi/device/models/person-photos-demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
-import type { DeviceList } from '@bolusi/device/models/devices/model';
+import type { DeviceList, StillHere } from '@bolusi/device/models/devices/model';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import type { LoginResult } from '@bolusi/device/models/enrollment/model';
 import { tapTarget, type SwitcherUser } from '@bolusi/device/models/switcher/model';
@@ -1294,7 +1294,7 @@ function useSettingsAccess(
             load: () => call<DeviceList>('devices.list'),
             block: (deviceId) => decide<void>('devices.block', deviceId),
             decide: (requestId, approve) => decide<void>('devices.decide', requestId, approve),
-            move: () => decide<number>('devices.move'),
+            move: () => decide<StillHere>('devices.move'),
           }
         : undefined,
       aiLimits: canSetLimits

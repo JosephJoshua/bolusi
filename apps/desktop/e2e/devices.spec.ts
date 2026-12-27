@@ -85,5 +85,6 @@ test('devices of every store are blocked from one list, and this PC can move', a
   await check(page, 'move');
   await move.getByRole('button', { name: 'Hapus dan pindahkan' }).click();
   await expect(page.getByText(/belum terkirim/)).toBeVisible();
+  await expect(page.getByText(/belum terkirim/)).toBeInViewport();
   await check(page, 'move-unsent');
 });

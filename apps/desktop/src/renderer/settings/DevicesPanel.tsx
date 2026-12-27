@@ -12,6 +12,7 @@ import {
   type DeviceList,
   type DeviceRow,
   type WaitingRow,
+  stillHereMessage,
 } from '@bolusi/device/models/devices/model';
 import { t } from '@bolusi/i18n';
 import { Banner, Button, ConfirmDialog, SettingsPanel, Skeleton, StatePanel } from '@bolusi/ui-web';
@@ -42,6 +43,12 @@ export function DevicesPanel({
   } | null>(null);
   const { note: done, say } = useDoneNote();
   const shown = notice ?? (done === null ? null : { tone: 'success' as const, text: done });
+  // The list is long and the row acted on may be far down it: what came of it comes into view.
+  const top = useRef<HTMLDivElement>(null);
+  const said = shown?.text;
+  useEffect(() => {
+    if (said !== undefined) top.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [said]);
   const latest = useRef(controls);
   latest.current = controls;
 
@@ -83,10 +90,11 @@ export function DevicesPanel({
     setBusy(true);
     setNotice({ tone: 'info', text: t('auth.devices.moving') });
     void latest.current.move().then(
-      (unsent) => {
-        if (unsent === 0) return;
+      (left) => {
+        const message = stillHereMessage(left);
+        if (message === null) return;
         setBusy(false);
-        setNotice({ tone: 'warning', text: t('auth.devices.moveUnsent', { count: unsent }) });
+        setNotice({ tone: 'warning', text: message });
       },
       (error: unknown) => {
         const reason = staffAdminFailure(error);
@@ -127,15 +135,17 @@ export function DevicesPanel({
       testId="desktop.settings.devices"
     >
       {shown === null ? null : (
-        <Banner
-          tone={shown.tone}
-          message={shown.text}
-          onDismiss={() => {
-            setNotice(null);
-            say(null);
-          }}
-          dismissLabel={t('core.action.close')}
-        />
+        <div ref={top}>
+          <Banner
+            tone={shown.tone}
+            message={shown.text}
+            onDismiss={() => {
+              setNotice(null);
+              say(null);
+            }}
+            dismissLabel={t('core.action.close')}
+          />
+        </div>
       )}
       {loaded.kind === 'loading' ? (
         <div className="flex flex-col gap-2" aria-busy>

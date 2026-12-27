@@ -1,7 +1,7 @@
 // "Perangkat": this phone first and never blockable here, a block only after the confirmation that
 // names the last sync, the list re-read from the server after it, and a refusal said in words.
 import { StaffAdminError } from '@bolusi/core';
-import type { DeviceList, DeviceRow } from '@bolusi/device/models/devices/model';
+import type { DeviceList, DeviceRow, StillHere } from '@bolusi/device/models/devices/model';
 import { t } from '@bolusi/i18n';
 import { act } from 'react';
 import { describe, expect, test, vi } from 'vitest';
@@ -47,7 +47,7 @@ async function mount(
   load: () => Promise<DeviceList>,
   onBlock: (deviceId: string) => Promise<void> = () => Promise.resolve(),
   onDecide: (requestId: string, approve: boolean) => Promise<void> = () => Promise.resolve(),
-  onMove: () => Promise<number> = () => Promise.resolve(0),
+  onMove: () => Promise<StillHere> = () => Promise.resolve({ unsent: 0, refused: 0 }),
 ) {
   const onClose = vi.fn();
   const screen = render(
@@ -150,7 +150,7 @@ describe('DevicesScreen', () => {
 
   test('this phone moves after a confirmation, and stays while work is unsent', async () => {
     const list = { ...LIST, active: [row({ id: 'd-this', isThis: true, mayMove: true })] };
-    const onMove = vi.fn(() => Promise.resolve(3));
+    const onMove = vi.fn(() => Promise.resolve({ unsent: 3, refused: 1 }));
     const { screen, press } = await mount(
       () => Promise.resolve(list),
       undefined,

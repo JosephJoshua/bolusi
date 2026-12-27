@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import {
   asDecider,
+  asPerson,
   makeIdentityHarness,
   provision,
   seedDevice,
@@ -80,6 +81,23 @@ test('an owner of two stores takes this device away, and the other owners hear w
       { deviceId: other.deviceId, mayMove: false, storeName: 'Abepura', personalUserName: 'Obet' },
     ]),
   );
+  // Offered to someone who only signed in; leaving itself asks for the approval PIN.
+  const signedIn = {
+    Authorization: `Bearer ${device.token}`,
+    ...(await asPerson(h, device.token, ownerUserId)),
+  };
+  const seen = await h.app.request('http://srv.test/v1/devices', { headers: signedIn });
+  expect(
+    ((await seen.json()) as { devices: Listed[] }).devices.find(
+      (row) => row.deviceId === device.deviceId,
+    )?.mayMove,
+  ).toBe(true);
+  const unproven = await h.app.request('http://srv.test/v1/devices/me/leave', {
+    method: 'POST',
+    headers: signedIn,
+  });
+  expect(await unproven.json()).toMatchObject({ error: { code: 'DECISION_PIN_REQUIRED' } });
+  expect(await statusOf(device.deviceId)).toBe('active');
   const ended: (string | null)[] = [];
   h.hooks.register((ctx) => {
     ended.push(ctx.blockedBy);

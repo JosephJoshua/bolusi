@@ -17,14 +17,13 @@ import {
   readMeta,
   readSyncState,
   writeMeta,
-  writeSyncState,
   type ClockPort,
   type SyncState,
 } from '@bolusi/core';
 import type { Kysely } from 'kysely';
 
 import type { Bootstrapped } from './bootstrap.js';
-import { wasLeavingStore } from './leave-store.js';
+import { clearLeaving, wasLeavingStore } from './leave-store.js';
 import { toTransportError, withDeadline } from './transport.js';
 
 /** `meta_kv` key set on the fresh database after an erase, so setup says why the device is empty. */
@@ -124,11 +123,7 @@ export async function bootErasingBlocked(deps: BlockedWipeDeps): Promise<Bootstr
   if (check === 'unknown') return app;
   if (check === 'not_blocked') {
     // The record was wrong (a stray answer): sync resumes.
-    await writeSyncState(app.db.db as never, {
-      syncDisabled: false,
-      syncDisabledReason: null,
-      lastSyncError: null,
-    });
+    await clearLeaving(app.db.db as never);
     return { ...app, syncState: await readSyncState(app.db.db as never) };
   }
 
