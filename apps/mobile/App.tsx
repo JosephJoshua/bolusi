@@ -2013,7 +2013,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
   useEffect(() => {
     if (!phonesTap) return;
     setPhonesTap(false);
-    if (homeTabs.includes('repair')) selectTab('repair');
+    if (!homeTabs.includes('repair')) return;
+    askNonce.current += 1;
+    setRepairOpen({ nonce: askNonce.current, target: { kind: 'board', view: 'inStore' } });
+    selectTab('repair');
   }, [phonesTap, homeTabs, selectTab]);
   // A tapped run-out notification shows Barang on Perlu dipesan, where the parts to order are.
   useEffect(() => {

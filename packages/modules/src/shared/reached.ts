@@ -35,6 +35,8 @@ export interface Reached {
   /** Who did it: never told of their own work. */
   readonly by: string;
   readonly at: number;
+  /** The change that says so, where an undo can bring an older one back: only that one tells. */
+  readonly change?: string;
 }
 
 /** The notification's words, the same on a phone, in a browser and from Windows. */

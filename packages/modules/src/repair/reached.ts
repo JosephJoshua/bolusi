@@ -61,8 +61,17 @@ export async function ticketsReached(
     ),
   );
   const standing = events.filter((event) => !undone.has(event.id));
+  const byTicket = new Map<string, typeof standing>();
+  for (const event of standing) {
+    const of = byTicket.get(event.ticketId);
+    if (of === undefined) byTicket.set(event.ticketId, [event]);
+    else of.push(event);
+  }
   const latest = (ticketId: string, kinds: readonly string[]) =>
-    standing.filter((event) => event.ticketId === ticketId && kinds.includes(event.kind)).at(-1);
+    byTicket
+      .get(ticketId)
+      ?.filter((event) => kinds.includes(event.kind))
+      .at(-1);
   return tickets.flatMap((ticket): Reached[] => {
     const { id, storeId } = ticket;
     if (ticket.outcome === 'repaired' || ticket.outcome === 'cancelled') {
@@ -78,6 +87,7 @@ export async function ticketsReached(
           permission: REPAIR_PERMISSION.read,
           by: end.actorId,
           at: Number(end.at),
+          change: end.id,
         },
       ];
     }
@@ -92,6 +102,7 @@ export async function ticketsReached(
         permission: REPAIR_PERMISSION.work,
         by: held.actorId,
         at: Number(held.at),
+        change: held.id,
       },
     ];
   });
@@ -106,7 +117,17 @@ export async function phonesReached(
   if ('ids' in pick && pick.ids.length === 0) return [];
   let query = db
     .selectFrom('repairStoreJobs')
-    .selectAll()
+    .select([
+      'id',
+      'storeId',
+      'toStoreId',
+      'ticketId',
+      'sentBy',
+      'sentAt',
+      'takenAt',
+      'returnedBy',
+      'returnedAt',
+    ])
     .where('tenantId', '=', tenantId)
     .where('sentAt', 'is not', null)
     .where('closedAt', 'is', null)

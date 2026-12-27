@@ -51,13 +51,18 @@ export function mayReach(ops: readonly { readonly type: string }[]): boolean {
 export async function reachedBy(
   db: Db,
   tenantId: string,
-  ops: readonly { readonly type: string; readonly entityId: string }[],
+  ops: readonly { readonly id: string; readonly type: string; readonly entityId: string }[],
 ): Promise<Reached[]> {
   const news: Reached[] = [];
+  const changes = new Set(ops.map((op) => op.id));
   for (const [type, { kind, read }] of Object.entries(TELLS)) {
     const ids = [...new Set(ops.filter((op) => op.type === type).map((op) => op.entityId))];
     if (ids.length === 0) continue;
-    news.push(...(await read(db, tenantId, { ids })).filter((one) => one.kind === kind));
+    news.push(
+      ...(await read(db, tenantId, { ids })).filter(
+        (one) => one.kind === kind && (one.change === undefined || changes.has(one.change)),
+      ),
+    );
   }
   return news;
 }

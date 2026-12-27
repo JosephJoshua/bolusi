@@ -39,27 +39,27 @@
   },
   "work": {
     "assignedTitle": "Servisan baru untuk Anda",
-    "assignedBody": "Ada servisan yang diserahkan ke Anda.",
+    "assignedBody": "Ada servisan yang diberikan ke Anda.",
     "finishedTitle": "Servisan sudah selesai",
     "finishedBody": "Servisan yang Anda terima sudah selesai diperbaiki.",
     "unrepairableTitle": "Servisan tidak bisa diperbaiki",
     "unrepairableBody": "Kabari pelanggan yang HP-nya Anda terima.",
     "phoneSentTitle": "HP dari toko lain",
     "phoneSentBody": "Toko lain mengirim HP untuk diperbaiki di toko Anda.",
-    "phoneDoneTitle": "HP dari toko lain segera kembali",
-    "phoneDoneBody": "Toko lain sudah menyerahkan HP yang Anda kirim."
+    "phoneDoneTitle": "HP yang Anda kirim segera kembali",
+    "phoneDoneBody": "Toko lain sudah selesai dan menyerahkan HP itu."
   },
   "goods": {
     "goodsSentTitle": "Ada Kiriman ke toko Anda",
     "goodsSentBody": "Toko lain mengirim barang ke toko Anda.",
-    "goodsArrivedTitle": "Kiriman Anda sudah sampai",
-    "goodsArrivedBody": "Toko tujuan sudah menerima barangnya.",
+    "goodsArrivedTitle": "Barang Kiriman Anda sudah diterima",
+    "goodsArrivedBody": "Buka untuk melihat jumlah yang diterima.",
     "goodsAskedTitle": "Toko lain meminta barang",
     "goodsAskedBody": "Permintaan barang menunggu jawaban toko Anda.",
     "goodsDeclinedTitle": "Permintaan barang ditolak",
     "goodsDeclinedBody": "Toko itu tidak bisa mengirim barang yang Anda minta.",
-    "orderArrivedTitle": "Pesanan Anda sudah datang",
-    "orderArrivedBody": "Barang dari supplier sudah diterima toko."
+    "orderArrivedTitle": "Barang pesanan Anda sudah datang",
+    "orderArrivedBody": "Buka untuk melihat jumlah yang diterima."
   },
   "order": {
     "title": "Pesanan baru dari link",

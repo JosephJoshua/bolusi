@@ -883,7 +883,11 @@ export async function sendReached(
   deps: PushDeliveryDeps,
   params: {
     readonly tenantId: string;
-    readonly ops: readonly { readonly type: string; readonly entityId: string }[];
+    readonly ops: readonly {
+      readonly id: string;
+      readonly type: string;
+      readonly entityId: string;
+    }[];
   },
 ): Promise<void> {
   const { tenantId, ops } = params;

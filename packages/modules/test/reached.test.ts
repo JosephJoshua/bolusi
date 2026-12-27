@@ -63,6 +63,21 @@ describe('servisan', () => {
     expect(await news(h)).toEqual([]);
   });
 
+  test('a servisan back with its first technician by an undo is no news', async () => {
+    const h = await store(9107);
+    const { ticketId } = (await h.run(
+      'openTicket',
+      intake(h, { technicianId: h.technicianId }),
+      h.cashierId,
+    )) as { ticketId: string };
+    const told = (await h.ownOps()).length;
+    await h.run('assignTechnician', { ticketId, technicianId: h.technician2Id }, h.cashierId);
+    await h.run('undoChange', { ticketId, change: 'repair.technician_assigned' }, h.cashierId);
+    const after = (await h.ownOps()).slice(told);
+    expect(after.length).toBeGreaterThan(1);
+    expect(await reachedBy(h.db as never, h.tenantId, after)).toEqual([]);
+  });
+
   test('whoever took a phone in is told it is finished, but not once it went home', async () => {
     const h = await store(9102);
     const { ticketId } = (await h.run('openTicket', intake(h), h.cashierId)) as {
@@ -203,9 +218,18 @@ test('the PC tells each thing once, the newest first', () => {
   });
   const seen = new Set<string>();
   newlyReached([at('a', 1)], seen);
-  expect(newlyReached([at('a', 1)], seen)).toBeNull();
-  expect(newlyReached([at('a', 1), at('b', 2), at('c', 3)], seen)?.id).toBe('c');
-  expect(newlyReached([at('c', 3)], seen)).toBeNull();
+  expect(newlyReached([at('a', 1)], seen)).toEqual([]);
+  expect(newlyReached([at('a', 1), at('b', 2), at('c', 3)], seen).map((news) => news.id)).toEqual([
+    'c',
+  ]);
+  expect(newlyReached([at('c', 3)], seen)).toEqual([]);
   // Given back to the same person later, it is news again.
-  expect(newlyReached([at('a', 9)], seen)?.id).toBe('a');
+  expect(newlyReached([at('a', 9)], seen).map((news) => news.id)).toEqual(['a']);
+  // One of each kind that came in together.
+  const goods: Reached = { ...at('k', 3), kind: 'goodsSent' };
+  expect(newlyReached([at('d', 2), goods], seen).map((news) => news.id)).toEqual(['d', 'k']);
+  // A phone given back is told once, however often its bill changes after.
+  const back = (when: number): Reached => ({ ...at('p', when), kind: 'phoneDone' });
+  expect(newlyReached([back(1)], seen)).toHaveLength(1);
+  expect(newlyReached([back(2)], seen)).toEqual([]);
 });

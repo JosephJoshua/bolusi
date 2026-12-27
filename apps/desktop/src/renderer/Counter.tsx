@@ -260,7 +260,7 @@ import { ChatPage } from './chat/ChatPage.js';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { newGroups, unreadMessages, unreadTotal } from '@bolusi/device/models/chat/view';
 import { BrowserAlertsOffer } from './browser-push.js';
-import { REACHED_WORDS, type Reached } from '@bolusi/modules/reached';
+import type { Reached } from '@bolusi/modules/reached';
 import { useWindowAlerts } from './window-alerts.js';
 import { useWindowVoiceRecorder } from './window-voice.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
@@ -1458,7 +1458,14 @@ function CounterPages({
     readonly count: number;
     readonly latest: AnswerTap | null;
   }>({ count: 0, latest: null });
-  const workReached = useWorkReached(repair, person.userId, Date.now);
+  const workReached = useWorkReached(
+    repair,
+    {
+      userId: person.userId,
+      storeId: practising ? 'practice' : ((stores?.visiting ?? stores?.home)?.id ?? 'home'),
+    },
+    Date.now,
+  );
   /** Opens what reached the person, where it is kept. */
   const openReached = ({ kind, id }: Pick<Reached, 'kind' | 'id'>): void => {
     switch (kind) {
@@ -1497,15 +1504,16 @@ function CounterPages({
       chat: newMessages,
     },
     (kind) => {
+      if (typeof kind !== 'string') {
+        openReached(kind);
+        return;
+      }
       switch (kind) {
         case 'answer':
           setAnswerTap(answers.latest);
           return;
         case 'approval':
           go({ kind: 'attention' });
-          return;
-        case 'reached':
-          if (workReached.latest !== null) openReached(workReached.latest);
           return;
         case 'order':
           go({ kind: 'quotes' });
@@ -1526,7 +1534,7 @@ function CounterPages({
     },
     practising,
     page.kind === 'chat',
-    workReached.latest === null ? null : REACHED_WORDS[workReached.latest.kind],
+    workReached.news,
   );
   const pushNonce = pushOpened?.nonce ?? null;
   const storesReady = storeSwitch.list.status === 'ready';

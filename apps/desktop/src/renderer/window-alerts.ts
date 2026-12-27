@@ -6,6 +6,7 @@
 // naming no customer or amount, since anyone at the counter sees them. In a browser the server's
 // push does this instead.
 import { t, type TranslationKey } from '@bolusi/i18n';
+import { REACHED_WORDS, type Reached } from '@bolusi/modules/reached';
 import { useEffect, useRef } from 'react';
 
 import type { WindowBridge } from '../main/bridge.js';
@@ -53,14 +54,14 @@ function deskWindow(): WindowBridge | undefined {
 export function useWindowAlerts(
   /** Null while it is not known yet: what waited before the person signed in is not new. */
   waiting: Readonly<Record<WindowAlertKind, number | null>>,
-  onOpen: (kind: WindowAlertKind) => void,
+  onOpen: (kind: Exclude<WindowAlertKind, 'reached'> | Reached) => void,
   off: boolean,
   chatShown = false,
-  /** What the latest work to reach the person is called (`reached`). */
-  reachedWords: AlertWords | null = null,
+  /** What reached the person last (`reached`): each is said on its own. */
+  news: readonly Reached[] = [],
 ): void {
-  const words = useRef(reachedWords);
-  words.current = reachedWords;
+  const latest = useRef(news);
+  latest.current = news;
   const seen = useRef(waiting);
   const open = useRef(onOpen);
   open.current = onOpen;
@@ -81,21 +82,28 @@ export function useWindowAlerts(
     if (!off && grew('chat') && !(front && inChat.current)) playChatSound(front);
     const desk = deskWindow();
     if (off || desk === undefined || front) return;
-    for (const kind of KINDS) {
-      const said = kind === 'reached' ? words.current : WORDS[kind];
-      if (!grew(kind) || said === null) continue;
+    const say = (what: Exclude<WindowAlertKind, 'reached'> | Reached): void => {
+      const [said, tag] =
+        typeof what === 'string'
+          ? [WORDS[what], what]
+          : [REACHED_WORDS[what.kind], `reached.${what.kind}`];
       // One per kind: the next replaces it instead of piling up in the corner.
       const note = new Notification(t(said.title), {
         body: t(said.body),
-        tag: `bolusi.${kind}`,
+        tag: `bolusi.${tag}`,
         // Its own sound is played above.
-        silent: kind === 'chat',
+        silent: what === 'chat',
       });
       note.onclick = () => {
         note.close();
         desk.bringForward();
-        open.current(kind);
+        open.current(what);
       };
+    };
+    for (const kind of KINDS) {
+      if (!grew(kind)) continue;
+      if (kind === 'reached') latest.current.forEach(say);
+      else say(kind);
     }
   }, [answer, approval, reached, order, booking, added, chat, off]);
 }

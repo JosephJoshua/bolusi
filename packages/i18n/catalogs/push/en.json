@@ -46,20 +46,20 @@
     "unrepairableBody": "Tell the customer whose phone you took in.",
     "phoneSentTitle": "Phone from another store",
     "phoneSentBody": "Another store sent a phone to be repaired at your store.",
-    "phoneDoneTitle": "A phone is coming back",
-    "phoneDoneBody": "The other store has handed over the phone you sent."
+    "phoneDoneTitle": "The phone you sent is coming back",
+    "phoneDoneBody": "The other store is done and has handed it over."
   },
   "goods": {
     "goodsSentTitle": "Goods on their way to your store",
     "goodsSentBody": "Another store sent goods to your store.",
-    "goodsArrivedTitle": "Your transfer has arrived",
-    "goodsArrivedBody": "The other store has received the goods.",
+    "goodsArrivedTitle": "Goods you sent were counted in",
+    "goodsArrivedBody": "Open to see how many arrived.",
     "goodsAskedTitle": "Another store asks for goods",
     "goodsAskedBody": "A request for goods waits for your store’s answer.",
     "goodsDeclinedTitle": "Request for goods declined",
     "goodsDeclinedBody": "That store cannot send the goods you asked for.",
-    "orderArrivedTitle": "Your order has arrived",
-    "orderArrivedBody": "The store has received the goods from the supplier."
+    "orderArrivedTitle": "Goods you ordered have arrived",
+    "orderArrivedBody": "Open to see how many arrived."
   },
   "order": {
     "title": "New order from a link",

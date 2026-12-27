@@ -134,7 +134,7 @@ test('a technician given a servisan is told, and neither a colleague nor whoever
   const told = await phoneOf(tech, all);
   await phoneOf(other, all);
   const ticketId = await assigned(cashier, tech.userId);
-  const ops = [{ type: ASSIGNED, entityId: ticketId }];
+  const ops = [{ id: detUuid(`assigned:${ticketId}`), type: ASSIGNED, entityId: ticketId }];
 
   await sendReached(deps(), { tenantId: cashier.tenantId, ops });
   expect(port.allSent.map((m) => m.to)).toEqual([told]);
@@ -164,7 +164,7 @@ test('someone who may no longer do the work is not told of it', async () => {
   const ticketId = await assigned(cashier, tech.userId);
   await sendReached(deps(), {
     tenantId: cashier.tenantId,
-    ops: [{ type: ASSIGNED, entityId: ticketId }],
+    ops: [{ id: detUuid(`assigned:${ticketId}`), type: ASSIGNED, entityId: ticketId }],
   });
   expect(port.allSent).toEqual([]);
 });
@@ -209,7 +209,7 @@ test('a Kiriman tells those who count goods in at the store it goes to, never it
 
   await sendReached(deps(), {
     tenantId,
-    ops: [{ type: 'inventory.transfer_sent', entityId: transferId }],
+    ops: [{ id: transferId, type: 'inventory.transfer_sent', entityId: transferId }],
   });
   expect(port.allSent.map((m) => [m.to, m.push.data])).toEqual([
     [told, { category: 'goods', route: 'transfers', params: { transferId, storeId: toStoreId } }],
