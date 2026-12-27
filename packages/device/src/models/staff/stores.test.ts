@@ -40,16 +40,22 @@ const EMPTY = {
   transfers: 0,
   cash: 0,
   deposits: 0,
+  refunds: 0,
+  opnames: 0,
+  approvals: 0,
+  held: 0,
+  orders: 0,
+  returns: 0,
 };
 
 test('what to finish before a store closes, its devices last, and nothing once it is empty', () => {
   expect(closingSteps(EMPTY)).toStrictEqual([]);
   const steps = closingSteps({ ...EMPTY, devices: 2, servisan: 3, items: 12, cash: 350_000 });
   expect(steps.map((step) => step.title)).toStrictEqual([
-    '3 HP pelanggan',
-    '12 jenis barang masih ada stok',
-    'Uang di laci Rp\u00a0350.000',
-    '2 perangkat',
+    '1. 3 HP pelanggan',
+    '2. 12 jenis barang masih ada stok',
+    '3. Uang di laci Rp\u00a0350.000',
+    '4. 2 perangkat',
   ]);
   // The only open store: nothing else is worth doing first.
   expect(

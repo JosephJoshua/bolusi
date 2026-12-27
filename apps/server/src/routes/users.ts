@@ -308,6 +308,7 @@ export function createUsersRouter(deps: ServerDeps) {
                 .select('id')
                 .where('id', '=', storeId)
                 .where('closedAt', 'is', null)
+                .forShare()
                 .executeTakeFirst();
               if (store === undefined) throw new ApiError('PERMISSION_DENIED');
               await requirePermission(db, {
@@ -521,6 +522,7 @@ export function createUsersRouter(deps: ServerDeps) {
                   .selectFrom('stores')
                   .select('closedAt')
                   .where('id', '=', storeId)
+                  .forShare()
                   .executeTakeFirst();
                 if (
                   store === undefined ||

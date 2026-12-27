@@ -612,7 +612,8 @@ function CustomerPane({
   const balances = useCustomerBalances(customerId, name);
   const owedRows = balances.status === 'ready' ? balances.data.owed : NO_DEBTS;
   const owedBack = balances.status === 'ready' ? balances.data.owedBack : NO_DEBTS;
-  const { hasPermission } = useRepairRuntime();
+  const repair = useRepairRuntime();
+  const { hasPermission } = repair;
   const canTake = takesPayments(hasPermission);
   const bill = useCustomerBill(query.status === 'ready' ? query.data : null, owedRows);
   const now = Date.now();
@@ -632,7 +633,7 @@ function CustomerPane({
     | 'ktp'
     | 'ktpView'
   >('none');
-  const deposits = depositAccess(hasPermission);
+  const deposits = depositAccess(repair);
   const { note, say } = useDoneNote<string>((text) => text);
   const link = useOrderLinkForm(query.status === 'ready' ? query.data : null);
   const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);

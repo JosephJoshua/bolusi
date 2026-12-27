@@ -2743,14 +2743,17 @@ Joseph chose "phones, stock and cash first" on a card. In Pengaturan, "Toko & Gu
 owner opens a store and presses "Tutup toko".
 
 - **A store closes only when nothing is left there**: customers' phones (one sent there by another
-  store counts), bookings, unfinished Kiriman, stock, customers' Titipan and cash. Until then the
-  page lists what is left and what to do, the store's devices last (move or block them). The last
-  open store never closes.
+  store counts), bookings, stock, unfinished Kiriman, supplier orders, returns and opname, cash,
+  customers' Titipan and money owed back to them, and requests or records that wait for an owner.
+  Until then the page lists only what is left, in order, with what to do. The store's devices come
+  last (move or block them). The last open store never closes.
 - **Unpaid bon and bills stay.** An owner opens the closed store from "Ganti toko" and settles them
   into or from a bank account. No drawer there takes cash, and nothing else is recorded.
-- A closed store stays in reports and history, marked "Ditutup". No Kiriman, servisan, booking,
+- A closed store stays in reports and history, and reads "Ditutup" where stores are
+  picked. No Kiriman, servisan, booking,
   device or new staff member goes there. Its people stay members; the owner moves them in Tim.
-- Work recorded before it closed and synced later is judged as ever.
+- Work recorded before it closed and synced later is judged as ever, except a Kiriman or a phone
+  another store sent it: that is refused, as nobody is there to take it in.
 - "Buka lagi" opens it again. **A store never used is removed** instead.
 - It needs internet, and is recorded in Riwayat perubahan.
 

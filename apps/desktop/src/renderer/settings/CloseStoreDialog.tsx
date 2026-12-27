@@ -203,7 +203,7 @@ export function ClosedStoreDialog({
           <Button label={t('core.action.back')} onClick={onClose} disabled={busy} />
           <Button
             label={t('auth.stores.closing.reopen')}
-            variant="primary"
+            variant="secondary"
             onClick={reopen}
             busy={busy}
             data-testid="desktop.stores.reopen"

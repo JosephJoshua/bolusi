@@ -2,11 +2,11 @@
 // read by the app's own queries so it is what the screens show, and taking away a store that was
 // made and never used.
 import type { TenantDb } from '@bolusi/db-server';
-import { inventoryModule, moneyModule } from '@bolusi/modules';
+import { approvalsModule, inventoryModule, moneyModule, purchasingModule } from '@bolusi/modules';
 import { STOCK_PLACES, stockByPart } from '@bolusi/modules/inventory';
 import { drawerTotal } from '@bolusi/modules/money';
 import { repairModule } from '@bolusi/modules/repair';
-import type { StoreClosingRes } from '@bolusi/schemas';
+import { storeDayBounds, type StoreClosingRes } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
 import { readQuery } from '../ai/app-reads.js';
@@ -59,9 +59,9 @@ export async function storeClosing(
     .where('lostAt', 'is', null)
     .executeTakeFirstOrThrow();
   const servisan = here + Number(sentHere.count);
-  const bookings = (await readQuery(db, listBookings, { from: now }, reader)).rows.filter(
-    (booking) => booking.cancelledAt === null && booking.arrivedAt === null,
-  ).length;
+  const bookings = (
+    await readQuery(db, listBookings, { from: storeDayBounds(now).start }, reader)
+  ).rows.filter((booking) => booking.cancelledAt === null && booking.arrivedAt === null).length;
 
   const stocked = new Set<string>();
   for (const place of STOCK_PLACES) {
@@ -71,13 +71,31 @@ export async function storeClosing(
   const transfers = (await readQuery(db, inventoryModule.queries.listTransfers, {}, reader)).rows
     .length;
 
-  const { drawers, depositsHeld } = moneyModule.queries;
+  const opnames = (await readQuery(db, inventoryModule.queries.currentOpname, {}, reader)).rows
+    .length;
+  const { listOrders, listReturns } = purchasingModule.queries;
+  const ordered = { filter: 'open' as const, stages: ['ordered', 'partial'] };
+  const orders = (await readQuery(db, listOrders, ordered, reader)).rows.length;
+  const returns = (await readQuery(db, listReturns, { filter: 'open' }, reader)).rows.length;
+  const { approvalRequests } = approvalsModule.queries;
+  const approvals = (await readQuery(db, approvalRequests, { now }, reader)).rows.length;
+  const held = await db
+    .selectFrom('heldOperations')
+    .select((eb) => eb.fn.countAll<string>().as('count'))
+    .where('storeId', '=', storeId)
+    .where('status', 'in', ['waiting', 'deciding'])
+    .executeTakeFirstOrThrow();
+
+  const { drawers, depositsHeld, openBalances } = moneyModule.queries;
   let cash = 0;
   for (const drawer of (await readQuery(db, drawers, { includeInactive: true }, reader)).rows) {
     // Added up without their signs: a drawer below zero must not hide another's cash.
     cash += Math.abs(await drawerTotal(db as never, storeId, drawer.ref));
   }
   const deposits = (await readQuery(db, depositsHeld, {}, reader)).rows[0]!.total;
+  const refunds = (await readQuery(db, openBalances, {}, reader)).rows
+    .filter((row) => row.balance < 0)
+    .reduce((sum, row) => sum - row.balance, 0);
   return {
     lastOpen: open.length === 0,
     neverUsed: await neverUsed(db, storeId),
@@ -88,20 +106,19 @@ export async function storeClosing(
     transfers,
     cash,
     deposits,
+    refunds,
+    opnames,
+    approvals,
+    held: Number(held.count),
+    orders,
+    returns,
   };
 }
 
 /** Whether anything of what {@link storeClosing} read keeps the store open. */
 export function keepsOpen(left: StoreClosingRes): boolean {
   return (
-    left.lastOpen ||
-    left.devices > 0 ||
-    left.servisan > 0 ||
-    left.bookings > 0 ||
-    left.items > 0 ||
-    left.transfers > 0 ||
-    left.cash > 0 ||
-    left.deposits > 0
+    left.lastOpen || Object.values(left).some((count) => typeof count === 'number' && count > 0)
   );
 }
 

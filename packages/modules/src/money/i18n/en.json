@@ -87,6 +87,7 @@
     "notADrawer": "That isn’t one of this store’s cash drawers.",
     "drawerNotYours": "Your role doesn’t use this drawer.",
     "drawerStoreClosed": "This store has closed and takes no cash. Pick an account.",
+    "depositStoreClosed": "This store has closed and can hold no customer deposits.",
     "sameDrawer": "Pick another drawer to move the cash to.",
     "sameAccount": "Choose another account to move it to.",
     "mainDrawerStays": "The store’s main drawer can’t be switched off.",

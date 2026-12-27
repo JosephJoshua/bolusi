@@ -207,6 +207,7 @@ export function ClosedStorePage({
           label={t('auth.stores.closing.reopen')}
           onPress={reopen}
           busy={busy}
+          variant="secondary"
           testID="stores-reopen"
         />
       }

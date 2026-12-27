@@ -72,6 +72,8 @@ export interface ModulePort<M extends ModuleOperations> {
   ): Promise<CommandResult<M['commands'][K]>>;
   /** Whether the user holds a permission; for showing actions, not for enforcing them. */
   hasPermission(permissionId: string): boolean;
+  /** A visit to a store that has closed: only what settles it is recorded there. */
+  readonly settling?: boolean;
   /**
    * Whether a colleague holds a permission in this store, for pickers such as "assign to a
    * technician". Same evaluator and scope as `hasPermission`, only for another user.
@@ -128,6 +130,7 @@ export function bindModulePort<M extends ModuleOperations, DB>(
     hasPermission: (permissionId) =>
       runtime.commands.offers(permissionId) &&
       runtime.commands.enforcementPoint.hasPermission(identity, permissionId),
+    settling: runtime.commands.settling,
     colleagueHasPermission: (userId, permissionId) =>
       runtime.commands.enforcementPoint.hasPermission({ ...identity, userId }, permissionId),
     limitOf: (permissionId) =>

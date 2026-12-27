@@ -749,6 +749,22 @@ describe('cancelling a payment', () => {
     const paymentId = await pay(h, { supplierId, billId, amount: 100_000, source: 'cash' });
     expect(await drawer(h)).toBe(400_000);
 
+    // Once the store has closed, its drawer is empty for good: the cash cannot come back to it.
+    const paid = (await h.ownOps()).find((op) => op.type === 'money.supplier_paid')!;
+    await expectRefused(
+      h.checkRule(
+        {
+          ...paid,
+          type: 'money.supplier_payment_voided',
+          schemaVersion: 1,
+          payload: { reason: 'Salah ketik' },
+        },
+        undefined,
+        { storeClosed: () => Promise.resolve(true) },
+      ),
+      'VALIDATION_FAILED',
+      'money.refusal.drawerStoreClosed',
+    );
     await h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah ketik' }, h.ownerId);
     expect(await drawer(h)).toBe(500_000);
     const after = await bill(h, billId);

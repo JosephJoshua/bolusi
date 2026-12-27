@@ -121,6 +121,8 @@ export function createPublicOrderRouter(deps: ServerDeps) {
           : idOfRequest(['order', link.code], request.key);
       try {
         const answer = await writeAsServer(deps, tenantId, async (db, record) => {
+          // It may have closed since the page was read; closing waits its turn like this write.
+          if ((await storeClosedAt(db, link.storeId)) !== null) throw new ApiError('NOT_FOUND');
           const keyStore = deps.systemKeyStore;
           if (keyStore === undefined) throw new ApiError('INTERNAL');
           const sent = await linkOrderNumber(
@@ -191,6 +193,8 @@ export function createPublicOrderRouter(deps: ServerDeps) {
       const { tenantId, storeId } = link;
       try {
         const page = await writeAsServer(deps, tenantId, async (db, record) => {
+          // It may have closed since the page was read; closing waits its turn like this write.
+          if ((await storeClosedAt(db, link.storeId)) !== null) throw new ApiError('NOT_FOUND');
           if (
             !(await quoteOfLink(db as unknown as Parameters<typeof quoteOfLink>[0], link, quoteId))
           ) {

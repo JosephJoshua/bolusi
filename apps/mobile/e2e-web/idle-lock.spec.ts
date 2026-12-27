@@ -6,7 +6,7 @@ import { expect, shoot, test } from './qa';
 
 test('the main owner picks how long before the screen locks', async ({ page }) => {
   await page.goto('/?screen=idle-lock&state=ready');
-  await expect(page.getByTestId('idle-lock-300')).toContainText('Biasa');
+  await expect(page.getByTestId('idle-lock-300')).toContainText('Disarankan');
   await shoot(page, 'idle-lock', 'usual');
   await page.getByTestId('idle-lock-900').click();
   await expect(page.getByRole('alert')).toContainText('setelah 15 menit');

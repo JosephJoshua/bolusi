@@ -4,6 +4,8 @@
 // judged by their grants there, and taken from a shared device only with their decision session.
 // Real Postgres, real routes, the production op registry; a note stands in for a decision (the
 // registry lets a visit write it), and one test checks the real registry refuses it.
+import type { TenantDb } from '@bolusi/db-server';
+import { storeClosing } from '../../../src/identity/store-closing.js';
 import { buildPinVerifier, FLOOR_KDF_PARAMS, utf8ToBytes } from '@bolusi/core';
 import { buildPinVerifierRow } from '@bolusi/db-server';
 import { formatTicketNumber } from '@bolusi/modules/repair';
@@ -767,6 +769,15 @@ describe('with the production registry', () => {
   test('a store that has closed takes payments of what it is owed, not cash or other work', async () => {
     const w = await askedAtB();
     const at = h.clock.now();
+    // What it still holds: the phone, and the cancel that waits for an owner.
+    expect(
+      await storeClosing(
+        h.db as unknown as TenantDb,
+        { tenantId: w.tenantId, userId: w.owner },
+        w.storeB,
+        at,
+      ),
+    ).toMatchObject({ servisan: 1, approvals: 1, held: 0, opnames: 0 });
     await h.db
       .updateTable('stores')
       .set({ closedAt: BigInt(at - 5_000), closedBy: w.owner })
@@ -774,7 +785,7 @@ describe('with the production registry', () => {
       .execute();
     const entry = (n: number) =>
       `0198f400-0000-7000-8000-${(0x500 + n).toString(16).padStart(12, '0')}`;
-    const pay = (n: number, account: string) =>
+    const pay = (n: number, account: string, timestamp = at - 1_000) =>
       w.phone.builder.append({
         type: 'money.payment_received',
         entityType: 'money_entry',
@@ -793,12 +804,14 @@ describe('with the production registry', () => {
         },
         storeId: w.storeB,
         userId: w.owner,
-        timestamp: at - 1_000,
+        timestamp,
       });
     const results = await push(w.phone, [
       note(w.phone, 'everyday work', { storeId: w.storeB, userId: w.owner }),
       pay(1, 'cash'),
       pay(2, `account:${entry(9)}`),
+      // A clock set back before the closing does not reach the drawer either.
+      pay(3, 'cash', at - 10_000),
     ]);
     // The store's everyday work stays its own, and no drawer there takes cash. A payment into a
     // bank account goes on to the ledger's own rules: here, that the account exists.
@@ -806,6 +819,7 @@ describe('with the production registry', () => {
       ['rejected', 'SCOPE_VIOLATION', expect.any(String)],
       ['rejected', 'RULE_VIOLATED', 'money.refusal.drawerStoreClosed'],
       ['rejected', 'RULE_VIOLATED', 'money.refusal.accountNotUsable'],
+      ['rejected', 'SCOPE_VIOLATION', expect.stringContaining('before the store closed')],
     ]);
     // Nothing about the phone is wrong: it only had not heard.
     const device = await h.db

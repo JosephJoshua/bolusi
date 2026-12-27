@@ -277,6 +277,17 @@ export async function checkScope(
   // If a refactor ever routes system ops through this step, conflict detection's ops (which carry
   // the conflicted entity's store) are refused here: that is the intended tripwire.
   if (op.storeId !== null && op.storeId !== device.storeId) {
+    // What settles a closed store was written there after it closed: an earlier time is a clock set
+    // back, which would pass the rules that keep its drawers empty.
+    if (
+      closedAt !== null &&
+      op.timestamp < closedAt &&
+      !ledFromHere &&
+      registry.anyStore(op.type, true) &&
+      !registry.anyStore(op.type, false)
+    ) {
+      return { reason: `op type ${op.type} is dated before the store closed`, tamper: false };
+    }
     if (!ledFromHere && !registry.anyStore(op.type, closedAt !== null)) {
       return {
         reason: `op type ${op.type} is written only by its own store's devices`,

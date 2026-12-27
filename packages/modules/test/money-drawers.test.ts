@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
+import { DEPOSIT_DOCUMENT_KIND } from '../src/money/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../src/repair/index.js';
 import { openRepairHarness, intake, type RepairHarness } from './support/repair-harness.js';
 
@@ -170,6 +171,22 @@ describe('drawers and who uses them', () => {
           { storeClosed: () => Promise.resolve(true) },
         ),
         'drawerStoreClosed',
+      );
+      // Nor does it take a customer's Titipan, by account either: it could not give it back.
+      await expectRefused(
+        h.checkRule(
+          {
+            ...op,
+            entityId: document.id,
+            payload: {
+              ...op.payload,
+              document: { ...document, kind: DEPOSIT_DOCUMENT_KIND },
+            },
+          },
+          undefined,
+          { storeClosed: () => Promise.resolve(true) },
+        ),
+        'depositStoreClosed',
       );
     } finally {
       await visit.close();

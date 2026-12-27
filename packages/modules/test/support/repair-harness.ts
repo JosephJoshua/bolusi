@@ -110,6 +110,7 @@ export interface RepairHarness {
         | 'receivedAt'
         | 'bySystem'
         | 'storeKind'
+        | 'storeClosed'
         | 'deviceSyncedAt'
         | 'unheard'
         | 'pulled'

@@ -1017,8 +1017,9 @@ function CustomerBody({
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
   const quotes = useCustomerQuotes(row, clock);
-  const { hasPermission } = useRepairRuntime();
-  const deposits = depositAccess(hasPermission);
+  const repair = useRepairRuntime();
+  const { hasPermission } = repair;
+  const deposits = depositAccess(repair);
   // Money is left only by someone the store can reach.
   const canReach = reachable([row, ...row.joined]);
   const bill = useCustomerBill(row, owedRows);

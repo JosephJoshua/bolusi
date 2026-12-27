@@ -33,6 +33,12 @@ const NOTHING = {
   transfers: 0,
   cash: 0,
   deposits: 0,
+  refunds: 0,
+  opnames: 0,
+  approvals: 0,
+  held: 0,
+  orders: 0,
+  returns: 0,
 };
 
 async function setup() {
@@ -186,6 +192,81 @@ test('a phone another store sent here keeps it open before anyone takes it in', 
     })
     .execute();
   expect(await closing(owner, storeB)).toMatchObject({ ...NOTHING, servisan: 1 });
+  expect((await close(owner, storeB)).done).toBe(false);
+});
+
+test('a count, an order and work waiting for the owner keep it open', async () => {
+  const { p, storeA, storeB, owner } = await setup();
+  const { tenantId, ownerUserId: by } = p;
+  const at = String(h.clock.now());
+  const device = await seedDevice(h, { tenantId, storeId: storeA });
+  const supplierId = uuidv7();
+  await h.idb.db
+    .insertInto('inventoryOpnames')
+    .values({
+      id: uuidv7(),
+      tenantId,
+      storeId: storeB,
+      opnameNumber: 'OP-1',
+      stage: 'submitted',
+      startedAt: at,
+      startedBy: by,
+      missingAsZero: 0,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingSuppliers')
+    .values({
+      id: supplierId,
+      tenantId,
+      name: 'Sumber Jaya',
+      archived: 0,
+      createdAt: at,
+      createdBy: by,
+      updatedAt: at,
+      updatedBy: by,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingOrders')
+    .values(
+      (['draft', 'ordered'] as const).map((status, n) => ({
+        id: uuidv7(),
+        tenantId,
+        storeId: storeB,
+        supplierId,
+        orderNumber: `PO-${String(n)}`,
+        status,
+        createdAt: at,
+        createdBy: by,
+        updatedAt: at,
+      })),
+    )
+    .execute();
+  await h.idb.db
+    .insertInto('heldOperations')
+    .values({
+      id: uuidv7(),
+      tenantId,
+      storeId: storeB,
+      deviceId: device.deviceId,
+      userId: by,
+      type: 'notes.note_created',
+      entityType: 'note',
+      entityId: uuidv7(),
+      seq: '1',
+      op: '{}',
+      opAt: at,
+      heldAt: at,
+    })
+    .execute();
+  // A draft order went to nobody, so it holds nothing up.
+  expect(await closing(owner, storeB)).toMatchObject({
+    ...NOTHING,
+    opnames: 1,
+    orders: 1,
+    held: 1,
+  });
   expect((await close(owner, storeB)).done).toBe(false);
 });
 

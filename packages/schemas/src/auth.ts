@@ -573,6 +573,18 @@ export const StoreClosingRes = z.object({
   cash: z.number().int(),
   /** Customers' Titipan it still holds, in rupiah. */
   deposits: z.number().int(),
+  /** What customers paid too much and are owed back, in rupiah. */
+  refunds: z.number().int(),
+  /** Stock counts begun and not approved or cancelled. */
+  opnames: z.number().int(),
+  /** Requests waiting for an owner's or Manajer's answer. */
+  approvals: z.number().int(),
+  /** Work of people who left, waiting for the owner to take it in or not. */
+  held: z.number().int(),
+  /** Goods ordered from suppliers and still to come. */
+  orders: z.number().int(),
+  /** Returns still with a supplier. */
+  returns: z.number().int(),
 });
 export type StoreClosingRes = z.infer<typeof StoreClosingRes>;
 

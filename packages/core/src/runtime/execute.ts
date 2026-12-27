@@ -378,6 +378,11 @@ export class CommandRuntime {
     return this.#device.storeId !== this.#homeStoreId;
   }
 
+  /** Whether the store visited has closed, so only what settles it is written. */
+  get settling(): boolean {
+    return this.visiting && this.#visitClosed;
+  }
+
   /**
    * Whether screens offer a permission's actions now: on a store visit, none whose work belongs to
    * the store's own devices (`OperationRegistry.homeStoreOnly`), so the visit reads as a view.

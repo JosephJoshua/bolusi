@@ -122,6 +122,12 @@ function demoLeft(storeId: string): StoreClosingRes {
     transfers: busy ? 1 : 0,
     cash: busy ? 1_350_000 : 0,
     deposits: busy ? 250_000 : 0,
+    refunds: 0,
+    opnames: 0,
+    approvals: busy ? 2 : 0,
+    held: 0,
+    orders: busy ? 1 : 0,
+    returns: 0,
   };
 }
 

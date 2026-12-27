@@ -29,7 +29,7 @@ export function closingSteps(left: StoreClosingRes): readonly ClosingStep[] {
     ];
   }
   const step = (
-    key: 'servisan' | 'bookings' | 'items' | 'transfers' | 'deposits' | 'cash' | 'devices',
+    key: Exclude<keyof StoreClosingRes, 'lastOpen' | 'neverUsed'>,
     values: { readonly count: number } | { readonly amount: string },
   ): readonly ClosingStep[] =>
     left[key] === 0
@@ -41,15 +41,22 @@ export function closingSteps(left: StoreClosingRes): readonly ClosingStep[] {
             hint: t(`auth.stores.closing.${key}Hint`),
           },
         ];
-  return [
+  const steps = [
+    ...step('held', { count: left.held }),
+    ...step('approvals', { count: left.approvals }),
     ...step('servisan', { count: left.servisan }),
     ...step('bookings', { count: left.bookings }),
     ...step('transfers', { count: left.transfers }),
+    ...step('orders', { count: left.orders }),
+    ...step('returns', { count: left.returns }),
+    ...step('opnames', { count: left.opnames }),
     ...step('items', { count: left.items }),
     ...step('deposits', { amount: formatMoney(left.deposits) }),
+    ...step('refunds', { amount: formatMoney(left.refunds) }),
     ...step('cash', { amount: formatMoney(left.cash) }),
     ...step('devices', { count: left.devices }),
   ];
+  return steps.map((one, at) => ({ ...one, title: `${String(at + 1)}. ${one.title}` }));
 }
 
 /** What closing the store changes, one short line each. */
