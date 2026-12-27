@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
-import { storeTime, type SignedOperation } from '@bolusi/schemas';
+import { storeDayOf, storeTime, type SignedOperation } from '@bolusi/schemas';
 
 import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
@@ -878,6 +878,7 @@ describe('a bill opened on an order', () => {
       },
     ],
     unordered: [],
+    notaPhotos: [],
   } as unknown as OrderDetailRow;
 
   test('starts each part at the one price typed when it arrived', () => {
@@ -1031,6 +1032,72 @@ describe('a bill opened on an order', () => {
     expect(await opened(['one', 'again'])).toMatchObject({ charges: '25.000', discount: '10.000' });
     expect(await opened(['top', 'close'])).toMatchObject({ charges: '25.000', discount: '10.000' });
     expect(await opened(['one', 'other'])).toMatchObject({ charges: '50.000', discount: '20.000' });
+  });
+
+  test('the number and the date come off the nota when every page that prints them agrees', async () => {
+    const now = Date.now();
+    const daysAgo = (days: number) => storeDayOf(now - days * 86_400_000);
+    const opened = (pages: readonly (readonly [number: string | null, date: string | null])[]) =>
+      billDraftForOrder(
+        {
+          hasPermission: () => true,
+          query: () => Promise.resolve({ rows: [] }),
+          readNota: (at: string) =>
+            Promise.resolve({
+              kind: 'read' as const,
+              result: {
+                reading: {
+                  supplier: null,
+                  number: pages[Number(at)]![0],
+                  date: pages[Number(at)]![1],
+                  lines: [],
+                  totalRp: null,
+                },
+                lineChecks: [],
+                totalCheck: null,
+              },
+            }),
+        } as unknown as PurchasingRuntime,
+        {
+          ...order,
+          notaPhotos: pages.map((_, at) => ({ mediaId: String(at) })),
+        } as unknown as OrderDetailRow,
+      );
+    expect(await opened([['SJ-01', daysAgo(1)]])).toMatchObject({
+      supplierRef: 'SJ-01',
+      billedDay: 'yesterday',
+      fromPhoto: { number: true, day: true },
+      notaPhotos: [{ mediaId: '0' }],
+    });
+    const older = await opened([
+      ['SJ-01', daysAgo(5)],
+      [null, null],
+    ]);
+    expect(older).toMatchObject({
+      supplierRef: 'SJ-01',
+      billedDay: 'other',
+      fromPhoto: { number: true, day: true },
+      // The order keeps the newest first; the bill shows the first page first.
+      notaPhotos: [{ mediaId: '1' }, { mediaId: '0' }],
+    });
+    expect(storeDayOf(billedOnOf(older, now)!)).toBe(daysAgo(5));
+    // Two notas, a day to come, or a year misread: left to type.
+    expect(
+      await opened([
+        ['SJ-01', daysAgo(-3)],
+        ['SJ-02', null],
+      ]),
+    ).toMatchObject({
+      supplierRef: '',
+      billedDay: 'today',
+      billedOther: null,
+      fromPhoto: { number: false, day: false },
+    });
+    // Only what was read is asked to be checked.
+    expect(await opened([['SJ-01', daysAgo(400)]])).toMatchObject({
+      billedDay: 'today',
+      fromPhoto: { number: true, day: false },
+    });
   });
 
   test('without costs every price starts empty', () => {

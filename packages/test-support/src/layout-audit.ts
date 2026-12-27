@@ -356,7 +356,9 @@ export function auditLayout(
       const style = getComputedStyle(node);
       if (style.backgroundImage !== 'none') return null;
       const fill = rgba(style.backgroundColor);
-      if (fill !== null && fill[3] > 0.6) return fill;
+      // A fill in another notation (`oklch(…)`) is not measured, rather than read as white.
+      if (fill === null) return null;
+      if (fill[3] > 0.6) return fill;
     }
     return [255, 255, 255, 1];
   };

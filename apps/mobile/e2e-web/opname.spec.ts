@@ -205,6 +205,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       page.getByRole('alert').filter({ hasText: 'Hitungan dari foto disimpan' }),
     ).toBeVisible();
     await shoot(page, `${size}-11-scan-saved`);
+    // The filled sheet stays with the opname, for whoever checks it.
+    await page.getByRole('button', { name: 'Kembali' }).last().click();
+    const kept = page.getByTestId('inventory.opname.detail.sheetPhotos');
+    await expect(kept).toContainText('1 foto');
+    await kept.scrollIntoViewIfNeeded();
+    await shoot(page, `${size}-12-sheet-photos`);
+    await kept.click();
+    await expect(page.getByText(/^Difoto /).first()).toBeVisible();
+    await shoot(page, `${size}-13-sheet-photo`);
   });
 }
 

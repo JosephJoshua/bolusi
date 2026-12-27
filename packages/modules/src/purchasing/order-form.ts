@@ -10,6 +10,7 @@ import { wholeParts } from '../shared/whole-parts.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, buysParts, type OrderStage } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import type { ItemPack } from '../inventory/item-pack.js';
+import type { NotaOrderItem } from './nota-order.js';
 import {
   isUnordered,
   stillToCome,
@@ -42,6 +43,22 @@ export function linesInPieces(
 export const linePieces = (line: Pick<DraftLine, 'qty' | 'pack' | 'inPacks'>): number =>
   line.qty * (line.inPacks && line.pack !== null ? line.pack.size : 1);
 
+/** One nota line the person settled: its part, or null for one left out. */
+export type NotaPick = readonly [key: string, item: NotaOrderItem | null, bothCame: boolean];
+
+/** A part the nota names: how many it put on the order, and the pages (media ids) that say so. */
+export interface NotaFilled {
+  readonly itemId: string;
+  readonly qty: number;
+  /** None for a part the person had on the order already: it is never taken off with a page. */
+  readonly pages: readonly string[];
+}
+
+export interface NotaFill {
+  readonly picks: readonly NotaPick[];
+  readonly items: readonly NotaFilled[];
+}
+
 export interface OrderDraft {
   readonly supplierId: string | null;
   readonly note: string;
@@ -55,6 +72,8 @@ export interface OrderDraft {
    * it is placed, and Terima barang opens on them. Absent otherwise.
    */
   readonly notaPhotos?: readonly MediaRef[];
+  /** What the nota put on this order and the person's own choices, to go on from when it is opened again. */
+  readonly notaFill?: NotaFill;
   /** The nota lines the person matched to a part by hand, kept as the supplier's words for it. */
   readonly notaWords?: readonly { readonly itemId: string; readonly text: string }[];
 }

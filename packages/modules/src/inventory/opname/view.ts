@@ -18,6 +18,7 @@ import type {
   OpnameReviewLine,
   OpnameRow,
   OpnameSheetLine,
+  OpnameSheetPhoto,
   OpnameSheetPrintRow,
 } from './queries.js';
 
@@ -399,4 +400,12 @@ export function approveProblem(
 /** The filter a review opens on: what differs, or every part when nothing does. */
 export function openingReviewFilter(lines: readonly OpnameReviewLine[]): ReviewFilter {
   return reviewFilterCount(lines, 'differs') > 0 ? 'differs' : 'all';
+}
+
+/** "Difoto oleh Rina, 27 Des 14.05": who took a filled sheet's photo, and when. */
+export function sheetPhotoText(photo: Pick<OpnameSheetPhoto, 'takenAt' | 'takenByName'>): string {
+  return ti('inventory.opname.detail.sheetPhotoBy', {
+    name: photo.takenByName ?? '',
+    date: formatDayTimeInText(photo.takenAt),
+  });
 }

@@ -336,6 +336,21 @@ describe('an order from draft to received', () => {
     expect(rows).toMatchObject([{ mediaId: kept.mediaId, orderId, addedBy: h.storeOwnerId }]);
     // The order shows it, for the receive form to read.
     expect((await order(h, orderId)).notaPhotos).toMatchObject([{ mediaId: kept.mediaId }]);
+    // Sent again as it was it is kept once; another person, or another picture, is refused its place.
+    await h.purchasing('addNotaPhoto', { orderId, photo: kept }, h.storeOwnerId);
+    await expectRefused(
+      h.purchasing(
+        'addNotaPhoto',
+        { orderId, photo: { ...kept, sha256: 'b'.repeat(64) } },
+        h.storeOwnerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await expectRefused(
+      h.purchasing('addNotaPhoto', { orderId, photo: { ...kept, userId: h.ownerId } }, h.ownerId),
+      'VALIDATION_FAILED',
+    );
+    expect((await order(h, orderId)).notaPhotos).toHaveLength(1);
 
     await h.purchasing('cancelOrder', { orderId, reason: null }, h.storeOwnerId);
     await expectRefused(

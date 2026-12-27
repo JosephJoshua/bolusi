@@ -1,7 +1,7 @@
 // A strip of a photographed paper page around one line, enlarged from one edge, so a line of small
 // print or a handwritten number reads on a phone (docs/ai.md): a supplier's nota line from its left
 // edge where the writing starts, a count sheet's row from its right edge where the boxes are.
-import { border, color, radius } from '@bolusi/ui';
+import { border, color, Icon, radius, size, space } from '@bolusi/ui';
 import type { ThumbnailRef } from '@bolusi/schemas';
 import { Image, type ImageLoadEventData } from 'expo-image';
 import { useState } from 'react';
@@ -70,6 +70,11 @@ export function PaperStrip({
       >
         <Image source={{ uri: state.uri }} contentFit="fill" style={styles.full} onLoad={onLoad} />
       </View>
+      {onPress === undefined ? null : (
+        <View style={styles.opens}>
+          <Icon name="search" size={size.iconInline} color={color.text} />
+        </View>
+      )}
     </View>
   );
   if (onPress === undefined) return strip;
@@ -97,6 +102,15 @@ const styles = StyleSheet.create({
   stripPage: {
     position: 'absolute',
     top: STRIP_HEIGHT / 2,
+  },
+  // Says the strip opens, over whatever the photo shows there.
+  opens: {
+    position: 'absolute',
+    right: space.xs,
+    bottom: space.xs,
+    padding: space.xs,
+    borderRadius: radius.sm,
+    backgroundColor: color.surface,
   },
   fromStart: { left: 0 },
   fromEnd: { right: 0 },

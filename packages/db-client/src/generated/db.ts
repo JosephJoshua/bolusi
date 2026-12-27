@@ -288,6 +288,19 @@ export interface InventoryOpnames {
   tenantId: string;
 }
 
+export interface InventoryOpnameSheetPhotos {
+  addedAt: number;
+  addedBy: string;
+  capturedAt: number;
+  mediaId: string | null;
+  mediaMime: string;
+  mediaSha256: string;
+  opnameId: string;
+  sheetId: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface InventoryOpnameSheets {
   id: string | null;
   opnameId: string;
@@ -2110,6 +2123,7 @@ export interface DB {
   inventoryOpnameCounts: InventoryOpnameCounts;
   inventoryOpnameRecounts: InventoryOpnameRecounts;
   inventoryOpnames: InventoryOpnames;
+  inventoryOpnameSheetPhotos: InventoryOpnameSheetPhotos;
   inventoryOpnameSheets: InventoryOpnameSheets;
   inventoryOrderEvery: InventoryOrderEvery;
   inventoryReorderSources: InventoryReorderSources;

@@ -19,6 +19,6 @@ export {
   purchasingSearchSources,
 } from '../everywhere.js';
 export { OrderDraftCard } from './OrderDraftCard.js';
-export { ReceiveDialog, SupplierDialog } from './dialogs.js';
+export { OrderDialog, ReceiveDialog, SupplierDialog } from './dialogs.js';
 export { PayDialog } from './payments.js';
 export { SLOW_READING_MS } from '../receive-form.js';

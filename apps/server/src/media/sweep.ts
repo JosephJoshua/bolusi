@@ -96,6 +96,7 @@ export const NAMED_BY = [
   { table: 'users', column: 'photo_media_id' },
   { table: 'notes', column: 'media_id' },
   { table: 'purchasing_nota_photos', column: 'media_id' },
+  { table: 'inventory_opname_sheet_photos', column: 'media_id' },
   { table: 'repair_ticket_photos', column: 'media_id' },
   { table: 'repair_store_print_settings', column: 'logo_media_id' },
   { table: 'cost_nota_checks', column: 'media_id' },
