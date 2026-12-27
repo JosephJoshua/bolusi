@@ -1092,6 +1092,18 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a customer never joined separated': (w) =>
     w.repair('owner').run('separateCustomer', { customerId: w.customerId }),
 
+  'a customer noted by a technician': (w) =>
+    w.repair('technician').run('noteCustomer', { customerId: w.customerId, note: 'Suka menawar' }),
+  'a customer noted': (w) =>
+    w.repair('counter').run('noteCustomer', { customerId: w.customerId, note: 'Suka menawar' }),
+  'a customer noted the same twice': async (w) => {
+    const input = { customerId: w.customerId, note: 'Suka menawar' };
+    await w.repair('counter').run('noteCustomer', input);
+    return w.repair('counter').run('noteCustomer', input);
+  },
+  'nobody noted': (w) =>
+    w.repair('counter').run('noteCustomer', { customerId: NOBODY, note: 'Suka menawar' }),
+
   // ── the price list ──
   'a price saved': async (w) => (await priced(w), pricesNow(w)),
   'a price saved by a manager': (w) => priced(w, {}, 'manager'),

@@ -63,6 +63,7 @@ import { reminderSummary } from '../reminders.js';
 import { CallPhone } from './call-phone.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
 import { CustomerReplies } from './CustomerReplies.js';
+import { CustomerNoteLine } from './CustomerNote.js';
 import { PastRepairs, PhoneRepairs } from './PastRepairs.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
@@ -1490,6 +1491,7 @@ export function TicketDetail({
                     testID={`${testID}.otherPhone`}
                   />
                 )}
+                <CustomerNoteLine customerId={row.customerId} testID={`${testID}.customerNote`} />
                 {rang === null ? null : (
                   <Text style={repairStyles.caption} testID={`${testID}.lastCall`}>
                     {tn('repair.call.last', { call: rang })}

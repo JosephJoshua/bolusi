@@ -1105,6 +1105,12 @@ export const customerEditedRule: Rule = async (op, { db }) => {
   }
 };
 
+export const customerNotedRule: Rule = async (op, { db }) => {
+  if (!(await customerExists(db, op, op.entityId))) {
+    throw notFound(REPAIR_CUSTOMER_ENTITY, op.entityId);
+  }
+};
+
 /**
  * A customer recorded twice is joined into the record that is kept, which stands on its own, so
  * every joined record names the kept one directly.

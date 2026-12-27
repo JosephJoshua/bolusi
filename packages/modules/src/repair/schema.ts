@@ -22,6 +22,8 @@ export interface RepairCustomersTable {
   joinedInto: string | null;
   /** The record it was joined into before the two were separated again. */
   separatedFrom: string | null;
+  /** What the staff keep in mind about them. Encrypted at rest on the device. */
+  note: string | null;
 }
 
 export interface RepairTicketsTable {

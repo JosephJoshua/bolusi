@@ -161,7 +161,7 @@ export interface StepDialogProps {
 }
 
 /** The dialog frame every step shares: the stale notice outranks a refusal, both above the body. */
-function StepDialog({
+export function StepDialog({
   title,
   description,
   runner,
@@ -214,7 +214,7 @@ function StepDialog({
 }
 
 /** "Kembali", never "Batal": beside "Batalkan servisan" a "Batal" reads as the same thing. */
-function CancelButton({ onClick }: { readonly onClick: () => void }): React.JSX.Element {
+export function CancelButton({ onClick }: { readonly onClick: () => void }): React.JSX.Element {
   return <Button label={t('core.action.back')} onClick={onClick} />;
 }
 
@@ -252,7 +252,7 @@ function SmallPriceAnswers({
 }
 
 /** Leaving a step that holds photos or notes asks first, so a mis-click does not lose them. */
-function useLeaveGuard(dirty: boolean, onClose: () => void) {
+export function useLeaveGuard(dirty: boolean, onClose: () => void) {
   // Where to once the person agrees to drop what they typed.
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const leaveFor = (go: () => void): void => (dirty ? setLeaving(() => go) : go());

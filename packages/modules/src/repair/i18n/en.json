@@ -5,6 +5,7 @@
     "customerEdited": "Customer’s name or number changed",
     "customerJoined": "Duplicate customer joined",
     "customerSeparated": "Joined customers separated",
+    "customerNoted": "Customer note changed",
     "ticketOpened": "Repair ticket opened",
     "ticketClaimed": "Repair claimed",
     "technicianAssigned": "Technician assigned",
@@ -1223,6 +1224,16 @@
     "replaceMessage": "The other repair you have not finished will be discarded.",
     "replaceConfirm": "Start claim",
     "sameDevice": "A claim is only for this phone."
+  },
+  "customerNote": {
+    "title": "Customer note",
+    "label": "Note about this customer",
+    "hint": "Only staff can read it.",
+    "none": "None yet",
+    "add": "Add",
+    "said": "Note: {note}",
+    "saved": "Note saved.",
+    "unchanged": "Write the note first."
   },
   "pastRepairs": {
     "samePhone": "Same phone",

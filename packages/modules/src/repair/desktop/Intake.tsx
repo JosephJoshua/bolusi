@@ -3,6 +3,7 @@
 // holds the one action that opens the ticket (Ctrl+Enter). The draft is the phone's (flows.ts): the
 // same checks, the same `openTicket` input, kept across an idle lock and released only on save or
 // discard.
+import { CustomerNoteLine } from './CustomerNote.js';
 import type { PaymentDeposit } from '../../money/payment-entry.js';
 import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import { useIntakeHints, type IntakeHintsView } from '../intake-hints-view.js';
@@ -759,6 +760,10 @@ export function CustomerFields({
             {customer.phone === null ? null : (
               <p className="tabular text-small text-text-muted">{formatPhone(customer.phone)}</p>
             )}
+            <CustomerNoteLine
+              customerId={customer.customerId}
+              testId="repair.desk.intake.customerNote"
+            />
           </div>
           {/* A claim is for the customer whose servisan it is. */}
           {draft.claimOf !== null ? null : (

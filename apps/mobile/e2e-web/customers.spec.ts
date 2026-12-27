@@ -68,6 +68,35 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await expect(page.getByText('Yohanis Wenda Kogoya').first()).toBeVisible();
 });
 
+test('the counter notes something about a customer, and reads it wherever they are served', async ({
+  page,
+}) => {
+  await openList(page, 'counter');
+  await page.getByTestId('sales.customers.search.field').first().fill('yohanis');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  const note = page.getByTestId('sales.customers.page.note').first();
+  await note.scrollIntoViewIfNeeded();
+  await expect(note).toContainText('Belum ada');
+  await shoot(page, 'note-none');
+  await tap(page, 'sales.customers.page.note.change');
+  await shoot(page, 'note-step');
+  await page
+    .getByTestId('sales.customers.note.note.field')
+    .first()
+    .fill('Minta ditelepon setelah jam 5 sore. HP dipakai bersama istrinya.');
+  await tap(page, 'sales.customers.note.primary');
+  await expect(note).toContainText('Minta ditelepon');
+  await note.scrollIntoViewIfNeeded();
+  await shoot(page, 'note-page');
+  await tap(page, 'sales.customers.page.newServisan');
+  const picked = page.getByTestId('repair.intake.customer.note');
+  await expect(picked).toContainText('Minta ditelepon');
+  await shoot(page, 'note-intake');
+});
+
 test('an owner sees what a customer still owes and takes it from their page', async ({ page }) => {
   await openList(page, 'owner');
   // A demo reseller still owes Rp 350.000 on bon from before.

@@ -2721,8 +2721,11 @@ stay out of the everyday screens and read simply. Intake is no longer than befor
 - **The same phone before.** An IMEI that was here before says when, at the intake, with the servisan a
   tap away. On the servisan, earlier ones of that phone are marked "HP yang sama" among the customer's
   own, and listed apart when it came in under another name. Nothing shows for a phone without an IMEI.
+- **A note on a customer.** One text on their page in Pelanggan, written by whoever takes phones in and
+  read by everyone who reads the customer. It shows when they are picked at an intake and on their
+  servisan. Nothing shows until there is one, and it never reaches the customer.
 - The server is released before the apps: `repair.ready_by_changed`, `repair.note_added`,
-  `repair.customer_called` and `repair.other_phone_set` are new, and `repair.device_returned` is v4.
+  `repair.customer_called`, `repair.other_phone_set` and `repair.customer_noted` are new, and `repair.device_returned` is v4.
 
 ## Open product choices
 

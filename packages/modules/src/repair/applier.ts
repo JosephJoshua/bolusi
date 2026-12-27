@@ -1180,6 +1180,7 @@ export const customerRegisteredApplier: ProjectionApplier<RepairDatabase> = asyn
       updatedAt: op.timestamp,
       joinedInto: null,
       separatedFrom: null,
+      note: null,
     })
     .execute();
 };
@@ -1188,6 +1189,17 @@ export const customerJoinedApplier: ProjectionApplier<RepairDatabase> = async (d
   await db
     .updateTable('repairCustomers')
     .set({ joinedInto: payloadOf<{ into: string }>(op).into })
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .execute();
+};
+
+export const customerNotedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { note } = payloadOf<{ note: string }>(op);
+  await db
+    .updateTable('repairCustomers')
+    // Not `updatedBy`: that says who last changed their name or number.
+    .set({ note: note === '' ? null : note })
     .where('id', '=', op.entityId)
     .where('storeId', '=', storeIdOf(op))
     .execute();

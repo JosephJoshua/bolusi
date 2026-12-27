@@ -45,6 +45,7 @@ import { rejectedCount, useRecordHistory } from '../../screen-kit/index.js';
 import { TicketVideoSection } from './video.js';
 import { WrongGradeSection } from './WrongGradeSection.js';
 import { CustomerReplies } from './CustomerReplies.js';
+import { CustomerNoteLine } from './CustomerNote.js';
 import { PastRepairs, PhoneRepairs } from './PastRepairs.js';
 import {
   MESSAGE_ACTION_KEY,
@@ -730,6 +731,7 @@ export function TicketPane({
               })}
             </span>
           </div>
+          <CustomerNoteLine customerId={row.customerId} testId="repair.desk.ticket.customerNote" />
         </div>
         {flagsMissing(can) && flaggedMissing(row) && row.missingSince !== null ? (
           // The last check of the phones did not find it: whoever has it in hand says so here.

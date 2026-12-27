@@ -57,7 +57,7 @@ import type { ColumnCipher } from '@bolusi/core';
  * `CamelCasePlugin`, so node identifiers are already snake_case):
  *
  *   - `notes` — the module appliers' INSERT/UPDATE (04 §4).
- *   - `repair_*` — customer name/phone, the device passcode, and the free-text notes staff type
+ *   - `repair_*` — customer name/phone and the note on them, the device passcode, and the free-text notes staff type
  *     (complaint, intake notes, outcome notes, price-change reasons, event details), which can carry
  *     personal data. Columns lists filter and sort on stay plaintext; name/phone search decrypts
  *     and ranks in JS (modules/repair/search.ts).
@@ -69,7 +69,7 @@ import type { ColumnCipher } from '@bolusi/core';
  */
 const BUILDER_ENCRYPTED_COLUMNS: Readonly<Record<string, ReadonlySet<string>>> = {
   notes: new Set(['title', 'body']),
-  repair_customers: new Set(['name', 'phone']),
+  repair_customers: new Set(['name', 'phone', 'note']),
   repair_tickets: new Set(['device_passcode', 'complaint', 'intake_notes', 'outcome_note']),
   repair_quote_lines: new Set(['reason', 'decision_note']),
   repair_ticket_events: new Set(['detail_json']),

@@ -98,6 +98,7 @@ import { opensAhead } from './ahead-access.js';
 import { MONEY_CONFLICT_KEY, SYSTEM_ACCOUNT, depositDocument } from '../money/constants.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
+import { joinNotes } from './customer-note.js';
 import {
   DEFAULT_LATE_DAYS,
   DEFAULT_MESSAGE_LIMIT,
@@ -2279,6 +2280,8 @@ export function demoRepairRuntime(
     }
     return byCustomer;
   };
+  /** What staff noted on a customer, by record. */
+  const customerNotes = new Map<string, string>([['c-t-2', 'Minta ditelepon setelah jam 5 sore.']]);
   /** Every customer of the store, by record. */
   const people = (): Map<string, DemoCustomer> =>
     new Map([...tillCustomers.map((one) => [one.id, one] as const), ...phoneCustomers()]);
@@ -2352,6 +2355,13 @@ export function demoRepairRuntime(
       if (known === undefined) return Promise.reject(new DomainError('ENTITY_NOT_FOUND'));
       const { id, name, phone, createdAt } = known;
       return page([{ id, name, phone, createdAt, joined: [] }]);
+    },
+    customerNote: (input) => {
+      const customerId = keptOf(String(input['customerId']));
+      if (!people().has(customerId)) return page([]);
+      const notedOn = recordsOf(customerId).filter((id) => customerNotes.has(id));
+      const note = joinNotes(notedOn.map((id) => customerNotes.get(id) ?? null));
+      return page([{ customerId, note, notedOn }]);
     },
     getTicket: (input) => {
       const t = withClaims(find(String(input['ticketId'])));
@@ -2557,6 +2567,17 @@ export function demoRepairRuntime(
       joinedInto.set(join.customerId, join.into);
       notify();
       return { customerId: input['into'] };
+    },
+    noteCustomer: (input) => {
+      const customerId = keptOf(String(input['customerId']));
+      const note = String(input['note']).trim();
+      const was = joinNotes(recordsOf(customerId).map((id) => customerNotes.get(id) ?? null));
+      if (!people().has(customerId)) throw new DomainError('ENTITY_NOT_FOUND');
+      if ((was ?? '') === note) throw new DomainError('VALIDATION_FAILED');
+      for (const id of recordsOf(customerId)) customerNotes.delete(id);
+      if (note !== '') customerNotes.set(customerId, note);
+      notify();
+      return { customerId };
     },
     separateCustomer: (input) => {
       const customerId = String(input['customerId']);

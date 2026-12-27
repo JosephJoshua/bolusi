@@ -2,6 +2,7 @@
  * The six intake steps the wizard walks through (IntakeWizard.tsx): each edits its part of the one
  * draft through `update` and shows the problems the wizard hands it.
  */
+import { CustomerNoteLine } from './CustomerNote.js';
 import type { PaymentDeposit } from '../../money/payment-entry.js';
 import {
   amountDigits,
@@ -287,6 +288,7 @@ export function CustomerStep({
               </Text>
             )}
           </InlineAction>
+          <CustomerNoteLine customerId={customer.customerId} testID={`${testID}.note`} />
         </Card>
         {otherPhone}
         {booked}

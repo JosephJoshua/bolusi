@@ -5,6 +5,7 @@
     "customerEdited": "Nama atau nomor pelanggan diubah",
     "customerJoined": "Pelanggan yang sama digabungkan",
     "customerSeparated": "Penggabungan pelanggan dibatalkan",
+    "customerNoted": "Catatan pelanggan diubah",
     "ticketOpened": "Servisan diterima",
     "ticketClaimed": "Diambil teknisi",
     "technicianAssigned": "Teknisi ditunjuk",
@@ -1223,6 +1224,16 @@
     "replaceMessage": "Servisan lain yang belum selesai diisi akan dihapus.",
     "replaceConfirm": "Mulai klaim",
     "sameDevice": "Garansi hanya berlaku untuk HP ini."
+  },
+  "customerNote": {
+    "title": "Catatan pelanggan",
+    "label": "Catatan tentang pelanggan ini",
+    "hint": "Hanya karyawan yang bisa membaca.",
+    "none": "Belum ada",
+    "add": "Tambah",
+    "said": "Catatan: {note}",
+    "saved": "Catatan disimpan.",
+    "unchanged": "Tulis catatannya dulu."
   },
   "pastRepairs": {
     "samePhone": "HP yang sama",

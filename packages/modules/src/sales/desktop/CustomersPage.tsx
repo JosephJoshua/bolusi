@@ -36,6 +36,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CopyablePhone } from '../../repair/desktop/parts.js';
 import { ComingBookings } from '../../repair/desktop/ComingBookings.js';
+import { REPAIR_PERMISSION } from '../../repair/constants.js';
+import { useCustomerNote } from '../../repair/customer-note-form.js';
+import { CustomerNoteDialog, CustomerNoteFact } from '../../repair/desktop/CustomerNote.js';
 import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
 import {
   ActionError,
@@ -626,6 +629,7 @@ function CustomerPane({
     | 'category'
     | 'bon'
     | 'edit'
+    | 'note'
     | 'join'
     | 'depositTake'
     | 'depositBack'
@@ -647,6 +651,22 @@ function CustomerPane({
   // The joined record asked to stand on its own again.
   const [parting, setParting] = useState<JoinedRecord | null>(null);
   const pane = `${testId}.pane`;
+  const customerNote = useCustomerNote(customerId);
+  // Beside who they are once it says something; until then it waits with their other settings.
+  const noteFact = (
+    <CustomerNoteFact
+      note={customerNote}
+      onChange={
+        hasPermission(REPAIR_PERMISSION.intake)
+          ? () => {
+              say(null);
+              setTask('note');
+            }
+          : undefined
+      }
+      testId={`${pane}.note`}
+    />
+  );
 
   return (
     <section
@@ -773,6 +793,7 @@ function CustomerPane({
                     errorCode={link.runner.errorCode}
                     onDismiss={link.runner.clearError}
                   />
+                  {customerNote === null ? null : <FactGrid>{noteFact}</FactGrid>}
                   {owedRows.length === 0 ? null : (
                     <Section
                       title={tsales('sales.customerList.owed')}
@@ -1068,6 +1089,7 @@ function CustomerPane({
                           testId={`${pane}.joined.${record.id}`}
                         />
                       ))}
+                      {customerNote === null ? noteFact : null}
                       <Fact
                         label={tsales('sales.customerList.category')}
                         value={nameOf(categories, row.categoryId)}
@@ -1235,6 +1257,17 @@ function CustomerPane({
               ) : null}
               {task === 'ktpView' ? (
                 <KtpViewDialog customer={row} onClose={() => setTask('none')} />
+              ) : null}
+              {task === 'note' ? (
+                <CustomerNoteDialog
+                  customerId={row.id}
+                  was={customerNote}
+                  onClose={() => setTask('none')}
+                  onDone={() => {
+                    setTask('none');
+                    say(tn('repair.customerNote.saved'));
+                  }}
+                />
               ) : null}
               {task === 'edit' ? (
                 <EditDialog

@@ -31,6 +31,7 @@ import {
   repairTicketsTable,
   repairOutsideJobsTable,
 } from './applier.js';
+import { customerNoteQuery, noteCustomerHandler, noteCustomerInput } from './customer-note.js';
 import {
   applyProposalHandler,
   applyProposalInput,
@@ -416,6 +417,11 @@ export const repairModuleManifest = {
       input: joinCustomersInput,
       handler: joinCustomersHandler,
     },
+    noteCustomer: {
+      permission: REPAIR_PERMISSION.intake,
+      input: noteCustomerInput,
+      handler: noteCustomerHandler,
+    },
     separateCustomer: {
       permission: REPAIR_PERMISSION.editCustomer,
       input: separateCustomerInput,
@@ -755,6 +761,7 @@ export const repairModuleManifest = {
     ticketGrades: ticketGradesQuery,
     searchCustomers: searchCustomersQuery,
     getCustomer: getCustomerQuery,
+    customerNote: customerNoteQuery,
     nextTicketCounter: nextTicketCounterQuery,
     technicianLoads: technicianLoadsQuery,
     intakeOptionSettings: intakeOptionSettingsQuery,

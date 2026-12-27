@@ -58,6 +58,7 @@ import {
   customerDetailsCorrectedApplier,
   customerJoinedApplier,
   customerRegisteredApplier,
+  customerNotedApplier,
   customerSeparatedApplier,
   deviceReturnedApplier,
   cancelFeeChangedApplier,
@@ -155,6 +156,7 @@ import {
   customerEditedRule,
   customerJoinedRule,
   customerRegisteredRule,
+  customerNotedRule,
   customerSeparatedRule,
   deviceReturnedRule,
   cancelFeeChangedRule,
@@ -365,6 +367,8 @@ export const customerDetailsCorrectedPayload = customerRegisteredPayload
 /** The customer is the one recorded twice; `into` is their record that is kept. */
 export const customerJoinedPayload = z.object({ into: zUuid }).strict();
 export const customerSeparatedPayload = z.object({}).strict();
+/** The whole note on a customer as it reads from now on; empty takes it away. */
+export const customerNotedPayload = z.object({ note: z.string().trim().max(500) }).strict();
 
 /** `repair.ticket_opened` v1, before intake lists were editable: six fixed photos, keys only. */
 export const ticketOpenedPayloadV1 = z
@@ -1170,6 +1174,17 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     apply: customerJoinedApplier,
     rule: customerJoinedRule,
     permission: REPAIR_PERMISSION.editCustomer,
+    read: REPAIR_PERMISSION.read,
+    places: CUSTOMER_PLACES,
+    entityType: REPAIR_CUSTOMER_ENTITY,
+  },
+  [REPAIR_OP.customerNoted]: {
+    schemaVersion: 1,
+    payload: customerNotedPayload,
+    reversal: 'Reversed by another repair.customer_noted with the previous note.',
+    apply: customerNotedApplier,
+    rule: customerNotedRule,
+    permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
     places: CUSTOMER_PLACES,
     entityType: REPAIR_CUSTOMER_ENTITY,

@@ -87,6 +87,7 @@ export const REPAIR_OP = {
   /** An owner or Manajer joins a customer recorded twice into the record they keep. */
   customerJoined: 'repair.customer_joined',
   customerSeparated: 'repair.customer_separated',
+  customerNoted: 'repair.customer_noted',
   ticketOpened: 'repair.ticket_opened',
   ticketRepairTypesChanged: 'repair.ticket_repair_types_changed',
   ticketClaimed: 'repair.ticket_claimed',

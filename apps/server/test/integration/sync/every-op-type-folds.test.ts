@@ -1607,6 +1607,12 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { name: 'Yohanis Wenda Kogoya' },
       schemaVersion: 2,
     },
+    {
+      type: 'repair.customer_noted',
+      entityType: 'repair_customer',
+      entityId: customer,
+      payload: { note: 'Minta ditelepon sore' },
+    },
     // The same person recorded once more, joined, then on their own again.
     {
       type: 'repair.customer_registered',
