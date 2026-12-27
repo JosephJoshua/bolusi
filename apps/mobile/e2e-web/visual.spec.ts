@@ -1238,7 +1238,12 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await expect(page.getByTestId('reports-records')).toContainText('INV-5531');
   await check(page, 'screens', 'reports-records-bills');
   await page.getByTestId('reports-records.close').click();
+});
 
+test('Laporan: the sales and what each person did, down to the records behind a line', async ({
+  page,
+}) => {
+  await open(page, 'reports', 'stores');
   // Many parts read one line each under their total.
   await openReport(page, 'sales');
   await page.getByTestId('reports-table-items-i1').scrollIntoViewIfNeeded();
@@ -1276,7 +1281,10 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await expect(page.getByTestId('reports-records')).toContainText('K-01290');
   await check(page, 'screens', 'reports-records-staff');
   await page.getByTestId('reports-records.close').click();
+});
 
+test('Laporan: the profit, what the business holds and owes, and its stock', async ({ page }) => {
+  await open(page, 'reports', 'stores');
   // Laba rugi: each line beside the period before, then the profit; a line opens its records.
   await openReport(page, 'profit');
   await expect(page.getByTestId('reports-table-profit')).toContainText('Laba bersih');
