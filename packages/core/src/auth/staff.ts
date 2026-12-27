@@ -572,10 +572,14 @@ export interface RegisteredDevice {
   /** The name its owner gave it; null for a device registered before names existed. */
   readonly name: string | null;
   readonly storeId: string | null;
+  readonly storeName: string | null;
   readonly blocked: boolean;
   readonly blockedAt: number | null;
   /** The person it was set up for (their own phone), or null for a device the store shares. */
   readonly personalUserId: string | null;
+  readonly personalUserName: string | null;
+  /** The device in hand, which whoever asks may take to another store. */
+  readonly mayMove: boolean;
   readonly lastSyncAt: number | null;
   readonly lastSeenAt: number | null;
 }
@@ -599,6 +603,8 @@ export interface StaffAdminPort {
   listDevices(input: { readonly actingUserId: string }): Promise<readonly RegisteredDevice[]>;
   /** Block a device for good: it can no longer sync, and erases itself when it next connects. */
   blockDevice(input: { readonly actingUserId: string; readonly deviceId: string }): Promise<void>;
+  /** End the registration of the device this runs on, to register it at another store. */
+  leaveStore(input: { readonly actingUserId: string }): Promise<void>;
   /** Someone's web sign-in (the web app): their account name, or null when they have none. */
   webLogin(input: {
     readonly actingUserId: string;

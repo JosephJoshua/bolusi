@@ -262,6 +262,9 @@ function demoDevice(
     id,
     name,
     storeId: 's-demo',
+    storeName: null,
+    personalUserName: null,
+    mayMove: id === 'd-pc',
     blocked: false,
     blockedAt: null,
     personalUserId: null,
@@ -282,6 +285,18 @@ export function demoDevicesFor(person: DemoPerson): DeviceControls | undefined {
       lastSyncAt: Date.now() - 3 * HOUR,
     }),
     demoDevice('d-back', 'HP Teknisi Belakang', { lastSyncAt: Date.now() - 50 * HOUR }),
+    demoDevice('d-abe-pc', 'Komputer Kasir', {
+      storeId: 's-abepura',
+      storeName: 'Toko Abepura',
+      lastSyncAt: Date.now() - HOUR,
+    }),
+    demoDevice('d-abe-rina', 'Oppo A58', {
+      storeId: 's-abepura',
+      storeName: 'Toko Abepura',
+      personalUserId: 'u-maria',
+      personalUserName: 'Maria Wanggai',
+      lastSyncAt: Date.now() - 26 * HOUR,
+    }),
     demoDevice('d-old', 'HP Kasir Lama', { blocked: true, blockedAt: Date.now() - 120 * HOUR }),
   ];
   let requests: DeviceRequest[] = [
@@ -316,6 +331,11 @@ export function demoDevicesFor(person: DemoPerson): DeviceControls | undefined {
       devices = devices.map((d) =>
         d.id === deviceId ? { ...d, blocked: true, blockedAt: Date.now() } : d,
       );
+    },
+    // As a PC that still holds work the server has not had.
+    move: async () => {
+      await server();
+      return 2;
     },
     decide: async (requestId) => {
       await server();

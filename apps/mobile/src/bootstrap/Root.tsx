@@ -1794,6 +1794,7 @@ export function Root({
                 port: decidingStaffAdmin ?? staffAdmin,
                 session,
                 thisDeviceId: app.deviceId,
+                leaving: { db: app.db.db as never, syncNow: pullSync },
                 now: () => systemClock.now(),
               })
         }

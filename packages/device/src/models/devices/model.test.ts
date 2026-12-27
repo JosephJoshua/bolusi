@@ -12,6 +12,9 @@ function device(overrides: Partial<RegisteredDevice> & { id: string }): Register
   return {
     name: overrides.id,
     storeId: 's-1',
+    storeName: 'Toko Waisai',
+    personalUserName: null,
+    mayMove: false,
     blocked: false,
     blockedAt: null,
     personalUserId: null,
@@ -29,11 +32,10 @@ const context = {
 };
 
 describe('deviceList', () => {
-  test('keeps this store only, this device first, then by name; blocked apart, latest first', () => {
+  test('this device first, then by name; blocked apart, latest first', () => {
     const list = deviceList(
       [
         device({ id: 'd-z', name: 'Zebra' }),
-        device({ id: 'd-other-store', storeId: 's-2' }),
         device({ id: 'd-old', name: 'Lama', blocked: true, blockedAt: NOW - 60 * MIN }),
         device({ id: 'd-this', name: 'Toko' }),
         device({ id: 'd-a', name: 'Aksa' }),
@@ -46,6 +48,40 @@ describe('deviceList', () => {
     expect(list.active[0]?.isThis).toBe(true);
     expect(list.active[0]?.detail).toBe('Perangkat ini · disinkronkan 5 menit lalu');
     expect(list.active[1]?.isThis).toBe(false);
+  });
+
+  test('other stores’ devices stand under their store, and a blocked one says which was its', () => {
+    const abepura = { storeId: 's-2', storeName: 'Toko Abepura' };
+    const list = deviceList(
+      [
+        device({ id: 'd-this', name: 'HP Kasir', mayMove: true }),
+        device({ id: 'd-k', name: 'HP Kasir', ...abepura }),
+        device({
+          id: 'd-m',
+          name: 'Oppo',
+          personalUserName: 'Maria',
+          personalUserId: 'u-m',
+          ...abepura,
+        }),
+        device({ id: 'd-s', storeId: 's-3', storeName: 'Gudang' }),
+        device({ id: 'd-lost', blocked: true, blockedAt: NOW, ...abepura }),
+      ],
+      context,
+    );
+    expect(list.active.map((row) => [row.id, row.mayMove])).toEqual([['d-this', true]]);
+    expect(
+      list.elsewhere.map(({ storeName, rows }) => [storeName, rows.map((row) => row.id)]),
+    ).toEqual([
+      ['Gudang', ['d-s']],
+      ['Toko Abepura', ['d-k', 'd-m']],
+    ]);
+    // Two stores may both have an "HP Kasir": the confirmation says whose this one is.
+    expect(list.elsewhere[1]?.rows.map((row) => row.fullName)).toEqual([
+      'HP Kasir (Toko Abepura)',
+      'Oppo (Toko Abepura)',
+    ]);
+    expect(list.elsewhere[1]?.rows[1]?.whose).toBe('Perangkat pribadi Maria');
+    expect(list.blocked[0]?.whose).toBe('Toko Abepura · Perangkat toko');
   });
 
   test('says whose phone it is and when it last synced', () => {

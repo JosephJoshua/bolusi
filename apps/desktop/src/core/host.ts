@@ -955,6 +955,11 @@ export function createCoreHost(deps: CoreHostDeps) {
       port: staffAdmin,
       session: current,
       thisDeviceId: deviceId,
+      // A personal browser signs out instead.
+      leaving:
+        platform.personal === null && app !== null && sync !== null
+          ? { db: app.db.db as never, syncNow: () => sync?.syncNow() ?? Promise.resolve(null) }
+          : undefined,
       onOwnName: async (name) => {
         const booted = app;
         if (booted === null || !(await keepServerDeviceName(booted, name))) return;
@@ -1794,6 +1799,7 @@ export function createCoreHost(deps: CoreHostDeps) {
     'devices.block': (userId: string, deviceId: string) => devicesFor(userId).block(deviceId),
     'devices.decide': (userId: string, requestId: string, approve: boolean) =>
       devicesFor(userId).decide(requestId, approve),
+    'devices.move': (userId: string) => devicesFor(userId).move(),
 
     // ── Batas biaya AI (online only; the server's month and limits, as the signed-in owner) ───
     'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),

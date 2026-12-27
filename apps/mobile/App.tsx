@@ -3904,6 +3904,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             load={props.devices.load}
                             onBlock={props.devices.block}
                             onDecide={props.devices.decide}
+                            onMove={props.devices.move}
                             onClose={() => backTo(devicesBack)}
                             onRegisterSurfaceNav={registerSurfaceNav}
                           />
