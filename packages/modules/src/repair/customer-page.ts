@@ -300,7 +300,11 @@ export function customerPageView(
       rises.length > 1
         ? formatMoney(rises.reduce((sum, line) => sum + line.amount, status.money.total))
         : null,
-    money: moneyOf(status),
+    // Nothing to pay yet beside prices still to pick from: "Rp 0" would read as a free repair.
+    money:
+      picks.length > 0 && status.money.total === 0 && status.money.paid === 0
+        ? null
+        : moneyOf(status),
     warranty: hasWarranty(status)
       ? status.repairTypes.map((type) =>
           warrantyLine({ ...type, needsVideo: false }, status.returnedAt),

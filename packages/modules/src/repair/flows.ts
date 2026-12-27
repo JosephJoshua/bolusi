@@ -71,6 +71,7 @@ import {
 } from './intake-options.js';
 import { belowList } from './listed-quote.js';
 import { standingOf, stepAllowed } from './machine.js';
+import { choiceWaits } from './price-choices.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SCREEN_LOCK_KINDS, decodeScreenLock, encodeScreenLock } from './screen-lock.js';
 import type { BookingRow } from './bookings.queries.js';
@@ -859,7 +860,7 @@ export function ticketActions(
     | 'readyAt'
     | 'claims'
     | 'forStore'
-  >,
+  > & { readonly quoteLines?: TicketDetailRow['quoteLines'] | undefined },
   can: RepairAbilities,
   userId: string,
   now: number = Date.now(),
@@ -900,8 +901,10 @@ export function ticketActions(
   const assigning = can.assign && stepAllowed('assign', ticket);
   const assignFirst = ticket.technicianId === null;
   if (assigning && assignFirst) actions.push('assign');
-  if (pricing && can.quoteChange) actions.push('changePrice');
-  else if (pricing && can.work) actions.push('proposePrice');
+  // Each price offered to pick from is for the whole servisan, so nothing joins it until the pick.
+  const priced = pricing && !choiceWaits(ticket.quoteLines ?? []);
+  if (priced && can.quoteChange) actions.push('changePrice');
+  else if (priced && can.work) actions.push('proposePrice');
   if (assigning && !assignFirst) actions.push('assign');
   if (working && ticket.outcome === 'repaired') actions.push('reopen');
   // What intake wrote down is put right while the phone is here; after pickup the signed slip is

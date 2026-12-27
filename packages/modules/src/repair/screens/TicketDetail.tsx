@@ -764,6 +764,10 @@ export function TicketDetail({
             {...stepProps}
             choices={choicesWith(step.line, ticket?.quoteLines ?? [])}
             total={ticket?.quoteTotal ?? 0}
+            onDone={(said) => {
+              closeStep();
+              setDone(said);
+            }}
           />
         );
       }
@@ -1007,7 +1011,7 @@ export function TicketDetail({
     );
   };
   const label = (action: TicketAction): string =>
-    ticketActionLabel(action, can, ticket?.technicianId ?? null);
+    ticketActionLabel(action, can, ticket?.technicianId ?? null, ticket?.quoteLines);
 
   // One banner at a time: a refusal of what they just did (WhatsApp not opening included;
   // dismissing it shows what it covered), then a rejected op from sync, then what their last action

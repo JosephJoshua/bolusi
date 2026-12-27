@@ -963,12 +963,20 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
     'Menunggu pilihan pelanggan',
   );
   await shoot(page, { path: 'e2e/artifacts/choices-waiting.png' });
-  await page.getByRole('button', { name: 'Konfirmasi harga' }).first().click();
+  // No other price joins them before the pick.
+  await expect(page.getByRole('button', { name: 'Ubah harga' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pilih harga' }).first().click();
   const pick = page.getByTestId('repair.desk.pickPrice');
+  // Refusing them all is asked once more.
+  await page.getByTestId('repair.desk.pickPrice.none').click();
+  await expect(pick).toContainText('Tolak semua pilihan ini?');
+  await shoot(page, { path: 'e2e/artifacts/choices-refuse.png' });
+  await page.getByTestId('repair.desk.pickPrice.keep').click();
   await pick.getByText('Ganti layar (KW)').click();
   await shoot(page, { path: 'e2e/artifacts/choices-pick.png' });
   await page.getByTestId('repair.desk.pickPrice.agree').click();
   await expect(page.getByTestId('repair.desk.ticket.total')).toHaveText('Rp\u00A0250.000');
+  await expect(page.getByText('Harga servisan: Rp\u00A0250.000.')).toBeVisible();
   await shoot(page, { path: 'e2e/artifacts/choices-picked.png' });
 });
 

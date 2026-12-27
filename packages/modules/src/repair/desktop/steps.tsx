@@ -2054,6 +2054,18 @@ export function PriceChangeDialog({
     stale === null && (description.trim() !== '' || amount !== null || reason.trim() !== ''),
     onClose,
   );
+  // Rarely needed, so it comes after the list's own prices, or after the form where it has none.
+  const offerLink =
+    onOffer === null ? null : (
+      <Button
+        label={tn('repair.price.choicesAsk')}
+        variant="text"
+        size="sm"
+        className="-my-2 -ml-2 self-start"
+        onClick={() => leave.leaveFor(onOffer)}
+        data-testid={`${testId}.offer`}
+      />
+    );
   return (
     <>
       <StepDialog
@@ -2139,16 +2151,6 @@ export function PriceChangeDialog({
               data-testid={`${testId}.correct`}
             />
           )}
-          {onOffer === null ? null : (
-            <Button
-              label={tn('repair.price.choicesAsk')}
-              variant="text"
-              size="sm"
-              className="-my-2 -ml-2 self-start"
-              onClick={() => leave.leaveFor(onOffer)}
-              data-testid={`${testId}.offer`}
-            />
-          )}
           {form.listed.length === 0 ? null : (
             // Checked at Rp 0, its first price comes from the list: one click fills the line.
             <div role="group" aria-labelledby={`${testId}.listed.title`}>
@@ -2188,6 +2190,7 @@ export function PriceChangeDialog({
               </div>
             </div>
           )}
+          {form.listed.length === 0 ? null : offerLink}
           {form.lastPaid === null ? null : (
             <LastPaidNote fact={form.lastPaid} testId={`${testId}.lastPaid`} />
           )}
@@ -2246,6 +2249,7 @@ export function PriceChangeDialog({
           ) : mode === 'change' && form.belowBillLine === null && form.small === null ? (
             <p className="text-small text-text-muted">{tn('repair.price.waitsHint')}</p>
           ) : null}
+          {form.listed.length === 0 ? offerLink : null}
         </div>
       </StepDialog>
       {leave.confirm}
@@ -2570,7 +2574,7 @@ export function OfferPricesDialog({
             {form.title === null ? null : (
               <p className="text-body font-semibold text-text">{form.title}</p>
             )}
-            <p className="text-body text-text-muted">{tn('repair.price.choicesHint')}</p>
+            <p className="text-body text-text-muted">{form.help}</p>
           </div>
           {form.loading
             ? null
@@ -2614,7 +2618,8 @@ export function PickPriceDialog({
   total,
   onDone,
   onClose,
-}: StepDialogProps & {
+}: Omit<StepDialogProps, 'onDone'> & {
+  readonly onDone: (said: string) => void;
   readonly choices: readonly QuoteLineRow[];
   /** The agreed total now, which the picked price is added to. */
   readonly total: number;
@@ -2627,23 +2632,52 @@ export function PickPriceDialog({
       stale={stale}
       onRequestClose={onClose}
       testId="repair.desk.pickPrice"
+      note={
+        form.refusing
+          ? {
+              id: 'repair.desk.pickPrice.question',
+              text: tn('repair.price.choicesDeclineAsk'),
+              tone: 'question',
+            }
+          : form.hint
+      }
       footer={
-        <>
-          <Button
-            label={tn('repair.action.declineChoices')}
-            onClick={form.declineAll}
-            disabled={form.runner.busy || stale !== null}
-            data-testid="repair.desk.pickPrice.none"
-          />
-          <Button
-            label={tn('repair.action.pickChoice')}
-            variant="primary"
-            onClick={form.agree}
-            busy={form.runner.busy}
-            disabled={form.pickedId === null || stale !== null}
-            data-testid="repair.desk.pickPrice.agree"
-          />
-        </>
+        form.refusing ? (
+          <>
+            <Button
+              label={t('core.action.back')}
+              onClick={form.keep}
+              disabled={form.runner.busy}
+              data-testid="repair.desk.pickPrice.keep"
+            />
+            <Button
+              label={tn('repair.action.declineChoicesYes')}
+              variant="primary"
+              onClick={form.declineAll}
+              aria-describedby="repair.desk.pickPrice.question"
+              busy={form.runner.busy}
+              disabled={stale !== null}
+              data-testid="repair.desk.pickPrice.declineAll"
+            />
+          </>
+        ) : (
+          <>
+            <Button
+              label={tn('repair.action.declineChoices')}
+              onClick={form.askRefuse}
+              disabled={form.runner.busy || stale !== null}
+              data-testid="repair.desk.pickPrice.none"
+            />
+            <Button
+              label={tn('repair.action.pickChoice')}
+              variant="primary"
+              onClick={form.agree}
+              busy={form.runner.busy}
+              disabled={form.pickedId === null || stale !== null}
+              data-testid="repair.desk.pickPrice.agree"
+            />
+          </>
+        )
       }
     >
       <ChoiceList
@@ -2651,7 +2685,7 @@ export function PickPriceDialog({
         options={form.options.map((option) => ({
           value: option.id,
           label: option.label,
-          detail: option.amount,
+          amount: option.amount,
         }))}
         value={form.pickedId}
         onChange={form.pick}

@@ -135,6 +135,30 @@ describe('two or three prices to pick from', () => {
     await refused(offer(h, ticketId), 'choicesOnlyUnpriced');
   });
 
+  test('no other price joins them before the pick, so the customer never pays two', async () => {
+    const { h, ticketId } = await unpriced(9105);
+    await offer(h, ticketId);
+    const extra = {
+      ticketId,
+      kind: 'labour',
+      description: 'Ganti konektor',
+      amount: 50_000,
+      reason: 'Aus',
+    };
+    await refused(
+      h.run('changeQuote', { ...extra, customerAgreed: true }, h.cashierId),
+      'choicesWaiting',
+    );
+    await refused(
+      h.run('changeQuote', { ...extra, customerAgreed: false }, h.cashierId),
+      'choicesWaiting',
+    );
+    await refused(h.run('proposeQuoteChange', extra, h.technicianId), 'choicesWaiting');
+    await pick(h, ticketId, 'Ganti layar (KW)');
+    await h.run('changeQuote', { ...extra, customerAgreed: true }, h.cashierId);
+    expect((await ticketOf(h, ticketId)).quoteTotal).toBe(500_000);
+  });
+
   test('a technician may offer them too, but not whoever neither prices nor repairs', async () => {
     const { h, ticketId } = await unpriced(9104);
     await offer(h, ticketId, CHOICES, h.technicianId);
@@ -223,7 +247,8 @@ describe('two or three prices to pick from', () => {
       'Ganti layar (KW)',
     ]);
     // Not summed, and not asked about one by one.
-    expect(page).toMatchObject({ pendingPrices: [], allAgreedTotal: null });
+    // Nor does the page say the repair costs Rp 0 meanwhile.
+    expect(page).toMatchObject({ pendingPrices: [], allAgreedTotal: null, money: null });
     const { id } = (await lines(h, ticketId))['Ganti layar (KW)'];
     const answer = await customerPriceAnswer(h.db as never, where, id, 'agree');
     expect(answer).toMatchObject({

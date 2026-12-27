@@ -110,7 +110,9 @@
     "agreeApply": "Agrees",
     "saveChoices": "Save choices",
     "pickChoice": "Use this price",
-    "declineChoices": "None of these",
+    "declineChoices": "Decline all",
+    "declineChoicesYes": "Yes, decline all",
+    "decideChoice": "Pick a price",
     "assignShort": "Choose",
     "reassignShort": "Change",
     "backToTicket": "Back to the repair",
@@ -500,6 +502,8 @@
     "choicesAsk": "Offer 2 or 3 prices to pick from",
     "choicesTitle": "Price choices",
     "choicesHint": "Fill in 2 or 3 prices. The customer picks one.",
+    "choicesHintAll": "Fill in 2 or 3 total prices, {others} included.",
+    "choicesDeclineAsk": "Decline all of these choices?",
     "choiceName": "Choice {number}",
     "choicesPick": "Which one does the customer pick?"
   },
@@ -619,6 +623,8 @@
     "unrepairable": "Marked as beyond repair. The customer can collect the phone.",
     "priceCorrected": "Price fixed.",
     "choicesOffered": "Price choices saved. Ask the customer which one they pick.",
+    "choicePicked": "Servisan price: {amount}.",
+    "choicesDeclined": "All price choices declined.",
     "readyByChanged": "Ready: {date}.",
     "readyByUnknown": "Ready: not sure yet.",
     "noteAdded": "Note saved.",
@@ -642,6 +648,7 @@
     "choicesTwo": "Fill in at least 2 prices.",
     "choicesHalf": "Fill in the name and price of each choice.",
     "choicesMost": "At most 3 choices.",
+    "choicesPick": "Pick one price first.",
     "belowList": "Make it a discount or put the price back.",
     "belowListRestore": "Put the list price back.",
     "cancelFee": "Enter the fee first.",
@@ -1129,7 +1136,8 @@
     "priceCorrectedSince": "This price has changed. Check it, then correct it again.",
     "noteNotYours": "Only repair staff can write a note.",
     "choicesNotYours": "Only the cashier or a technician can offer price choices.",
-    "choicesOnlyUnpriced": "This repair already has a price, so choices cannot be offered."
+    "choicesOnlyUnpriced": "This repair already has a price, so choices cannot be offered.",
+    "choicesWaiting": "The customer has not picked a price yet. Record their pick first."
   },
   "paper": {
     "title": "Slip paper",
@@ -1336,7 +1344,7 @@
       "pick": "Pick",
       "confirmPick": "Pick {name}, {amount}?",
       "pickYes": "Yes, pick this",
-      "none": "None of these",
+      "none": "Decline all",
       "confirmNone": "Decline all of these choices?"
     },
     "money": {

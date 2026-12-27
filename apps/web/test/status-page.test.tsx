@@ -280,7 +280,7 @@ describe('a price change waiting for the customer', () => {
     expect(posted(server)).toEqual([]);
     expect(screen.getByText('Pilih Layar (KW), Rp 100.000?')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Kembali' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Tidak jadi semua' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tolak semua' }));
     expect(screen.getByText('Tolak semua pilihan ini?')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Kembali' }));
     fireEvent.click(screen.getByRole('button', { name: 'Pilih Layar (KW)' }));

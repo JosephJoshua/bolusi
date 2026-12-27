@@ -110,7 +110,9 @@
     "agreeApply": "Setuju",
     "saveChoices": "Simpan pilihan",
     "pickChoice": "Gunakan harga ini",
-    "declineChoices": "Tidak jadi semua",
+    "declineChoices": "Tolak semua",
+    "declineChoicesYes": "Ya, tolak semua",
+    "decideChoice": "Pilih harga",
     "assignShort": "Pilih",
     "reassignShort": "Ganti",
     "backToTicket": "Kembali ke servisan",
@@ -500,6 +502,8 @@
     "choicesAsk": "Tawarkan 2 atau 3 pilihan harga",
     "choicesTitle": "Pilihan harga",
     "choicesHint": "Isi 2 atau 3 harga. Pelanggan pilih satu.",
+    "choicesHintAll": "Isi 2 atau 3 harga total, sudah termasuk {others}.",
+    "choicesDeclineAsk": "Tolak semua pilihan ini?",
     "choiceName": "Pilihan {number}",
     "choicesPick": "Pelanggan pilih yang mana?"
   },
@@ -619,6 +623,8 @@
     "unrepairable": "Ditandai tidak bisa diperbaiki. HP siap diambil.",
     "priceCorrected": "Harga diperbaiki.",
     "choicesOffered": "Pilihan harga disimpan. Tanya pelanggan pilih yang mana.",
+    "choicePicked": "Harga servisan: {amount}.",
+    "choicesDeclined": "Semua pilihan harga ditolak.",
     "readyByChanged": "Estimasi selesai: {date}.",
     "readyByUnknown": "Estimasi selesai: belum pasti.",
     "noteAdded": "Catatan disimpan.",
@@ -642,6 +648,7 @@
     "choicesTwo": "Isi minimal 2 harga.",
     "choicesHalf": "Isi nama dan harga setiap pilihan.",
     "choicesMost": "Paling banyak 3 pilihan.",
+    "choicesPick": "Pilih satu harga dulu.",
     "belowList": "Jadikan diskon atau kembalikan harga.",
     "belowListRestore": "Kembalikan ke daftar harga.",
     "cancelFee": "Isi biayanya dulu.",
@@ -1129,7 +1136,8 @@
     "priceCorrectedSince": "Harga ini sudah berubah. Periksa lagi, lalu perbaiki.",
     "noteNotYours": "Hanya petugas servisan yang bisa menulis catatan.",
     "choicesNotYours": "Hanya kasir atau teknisi yang bisa menawarkan pilihan harga.",
-    "choicesOnlyUnpriced": "Servisan ini sudah punya harga, jadi tidak bisa ditawari pilihan."
+    "choicesOnlyUnpriced": "Servisan ini sudah punya harga, jadi tidak bisa ditawari pilihan.",
+    "choicesWaiting": "Pelanggan belum memilih harga. Catat pilihannya dulu."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1336,7 +1344,7 @@
       "pick": "Pilih",
       "confirmPick": "Pilih {name}, {amount}?",
       "pickYes": "Ya, pilih ini",
-      "none": "Tidak jadi semua",
+      "none": "Tolak semua",
       "confirmNone": "Tolak semua pilihan ini?"
     },
     "money": {

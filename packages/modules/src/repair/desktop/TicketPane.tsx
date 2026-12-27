@@ -406,7 +406,7 @@ export function TicketPane({
   const closedThere = ticket === undefined ? null : (forStoreFact(ticket)?.closed ?? null);
 
   const label = (action: TicketAction): string =>
-    ticketActionLabel(action, can, ticket?.technicianId ?? null);
+    ticketActionLabel(action, can, ticket?.technicianId ?? null, ticket?.quoteLines);
 
   const contextual = (action: TicketAction, row: TicketDetailRow): ReactNode =>
     besideFact(action, row) && actions.includes(action) && next !== action ? (
@@ -1812,7 +1812,10 @@ export function TicketPane({
               {...common}
               choices={choicesWith(step.line, row.quoteLines)}
               total={row.quoteTotal}
-              onDone={() => finishStep(undefined)}
+              onDone={(said) => {
+                closeStep();
+                setDone(said);
+              }}
             />
           );
         }

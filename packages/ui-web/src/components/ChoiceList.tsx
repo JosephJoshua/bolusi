@@ -11,6 +11,8 @@ export interface ChoiceOption<T extends string> {
   readonly label: string;
   /** A muted second line under the label: what the choice holds ("Baterai × 2"). */
   readonly detail?: string | undefined;
+  /** The price the choice stands for, the largest text of the row. */
+  readonly amount?: string | undefined;
 }
 
 export function ChoiceList<T extends string>({
@@ -85,7 +87,12 @@ export function ChoiceList<T extends string>({
               className="hidden text-on-primary group-data-[state=on]:block"
             />
           </span>
-          {option.detail === undefined ? (
+          {option.amount !== undefined ? (
+            <span className="flex min-w-0 flex-1 items-center justify-between gap-4">
+              <span className="min-w-0 break-words whitespace-pre-line">{option.label}</span>
+              <span className="tabular shrink-0 text-heading font-semibold">{option.amount}</span>
+            </span>
+          ) : option.detail === undefined ? (
             <span className="min-w-0 flex-1 break-words">{option.label}</span>
           ) : (
             <span className="flex min-w-0 flex-1 flex-col">

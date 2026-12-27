@@ -198,6 +198,7 @@ export const repairQuoteLinesTable: ProjectionTableManifest = {
     ask_failed: 'text',
     typed_amount: 'integer',
     lowered_by: 'integer',
+    choice_id: 'text',
   },
   primaryKey: ['id'],
   entityType: REPAIR_TICKET_ENTITY,

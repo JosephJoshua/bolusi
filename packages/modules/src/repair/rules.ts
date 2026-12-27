@@ -281,6 +281,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'noteNotYours',
     'choicesNotYours',
     'choicesOnlyUnpriced',
+    'choicesWaiting',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -1019,6 +1020,34 @@ export function requireCorrectable<
     });
   }
   return line;
+}
+
+/**
+ * Each price offered to pick from is for the whole servisan, so another price waits for the pick:
+ * otherwise the customer would pick one on top of a price already agreed.
+ */
+async function requireNoChoiceWaiting(
+  db: Db,
+  ref: TicketRef,
+  ticket: TicketState,
+  event: string,
+): Promise<void> {
+  const waiting = await db
+    .selectFrom('repairQuoteLines')
+    .select('id')
+    .where('ticketId', '=', ref.entityId)
+    .where('storeId', '=', storeOf(ref))
+    .where('status', '=', 'proposed')
+    .where('choiceId', 'is not', null)
+    .executeTakeFirst();
+  if (waiting !== undefined) {
+    throw invalidTransition(
+      ticket,
+      event,
+      'choicesWaiting',
+      `the customer is still to pick a price for servisan ${ticket.id}`,
+    );
+  }
 }
 
 async function requireFreshLine(db: Db, ticket: TicketState, lineId: string, event: string) {
@@ -2313,6 +2342,7 @@ export const quoteChangeProposedRule: Rule = async (op, ctx) => {
   requireStep(ticket, 'price', ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
   await requireNotBelowCharged(db, op, ticket, line.amount, op.type);
+  await requireNoChoiceWaiting(db, op, ticket, op.type);
   await requireFreshLine(db, ticket, line.lineId, op.type);
 };
 
@@ -2399,6 +2429,7 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   await requireNotBelowCharged(db, op, ticket, line.amount, op.type);
   await requireClaimChargePermission(op, holdsPermission, ticket, line.amount);
   if (!line.fromProposal) {
+    await requireNoChoiceWaiting(db, op, ticket, op.type);
     await requireFreshLine(db, ticket, line.lineId, op.type);
     return;
   }
@@ -2426,6 +2457,7 @@ async function correctionOf(
   const change = asked.amount - asked.was;
   checkTotal(ticket.quoteTotal, change);
   await requireNotBelowCharged(db, ref, ticket, change, REPAIR_OP.quoteCorrected);
+  await requireNoChoiceWaiting(db, ref, ticket, REPAIR_OP.quoteCorrected);
   return { ticket, line, change };
 }
 

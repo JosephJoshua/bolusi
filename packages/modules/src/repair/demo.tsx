@@ -3165,8 +3165,8 @@ export function demoRepairRuntime(
           amount: number;
           repairType: { item: string; grade: string } | null;
         }[]
-      ).map(({ description, amount, repairType }) => ({
-        lineId: `choice-${t.id}-${String(t.quoteLines.length)}-${description}`,
+      ).map(({ description, amount, repairType }, index) => ({
+        lineId: `choice-${t.id}-${String(t.quoteLines.length + index)}`,
         description,
         amount,
         repairType:

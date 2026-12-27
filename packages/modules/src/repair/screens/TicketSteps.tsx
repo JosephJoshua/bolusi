@@ -2005,6 +2005,17 @@ export function PriceChangeStep({
     testID,
   });
 
+  // Rarely needed, so it comes after the list's own prices, or after the form where it has none.
+  const offerLink =
+    onOffer === null ? null : (
+      <View style={styles.correctAsk}>
+        <TextButton
+          label={tn('repair.price.choicesAsk')}
+          onPress={() => discard.requestLeave(onOffer)}
+          testID={`${testID}.offer`}
+        />
+      </View>
+    );
   return (
     <FlowScreen
       chrome={chrome}
@@ -2064,15 +2075,6 @@ export function PriceChangeStep({
           />
         </View>
       )}
-      {onOffer === null ? null : (
-        <View style={styles.correctAsk}>
-          <TextButton
-            label={tn('repair.price.choicesAsk')}
-            onPress={() => discard.requestLeave(onOffer)}
-            testID={`${testID}.offer`}
-          />
-        </View>
-      )}
       {form.listed.length === 0 ? null : (
         // Checked at Rp 0, its first price comes from the list: one tap fills the line.
         <View style={styles.listedSection}>
@@ -2096,6 +2098,7 @@ export function PriceChangeStep({
           </Section>
         </View>
       )}
+      {form.listed.length === 0 ? null : offerLink}
       {form.lastPaid === null ? null : (
         <LastPaidNote fact={form.lastPaid} testID={`${testID}.lastPaid`} />
       )}
@@ -2160,6 +2163,7 @@ export function PriceChangeStep({
           {form.askedBecause}
         </Text>
       )}
+      {form.listed.length === 0 ? offerLink : null}
     </FlowScreen>
   );
 }
@@ -2452,7 +2456,7 @@ export function OfferPricesStep({
       testID={testID}
     >
       {form.title === null ? null : <Text style={styles.offerTitle}>{form.title}</Text>}
-      <Text style={[repairStyles.muted, styles.consequence]}>{tn('repair.price.choicesHint')}</Text>
+      <Text style={[repairStyles.muted, styles.consequence]}>{form.help}</Text>
       {form.loading
         ? null
         : form.fields.map((field, index) => (
@@ -2495,7 +2499,8 @@ export function PickPriceStep({
   onDone,
   onCancel,
   testID = 'repair.pickPrice',
-}: StepProps & {
+}: Omit<StepProps, 'onDone'> & {
+  readonly onDone: (said: string) => void;
   readonly choices: readonly QuoteLineRow[];
   /** The agreed total now, which the picked price is added to. */
   readonly total: number;
@@ -2509,15 +2514,22 @@ export function PickPriceStep({
       title={tn('repair.price.choicesPick')}
       dirty={false}
       onBack={onCancel}
-      primaryLabel={tn('repair.action.pickChoice')}
-      onPrimary={form.agree}
-      primaryDisabled={form.pickedId === null}
-      primaryHint={form.hint ?? undefined}
-      secondary={{
-        label: tn('repair.action.declineChoices'),
-        onPress: form.declineAll,
-        testID: `${testID}.none`,
-      }}
+      question={form.refusing ? tn('repair.price.choicesDeclineAsk') : undefined}
+      primaryLabel={tn(
+        form.refusing ? 'repair.action.declineChoicesYes' : 'repair.action.pickChoice',
+      )}
+      onPrimary={form.refusing ? form.declineAll : form.agree}
+      primaryDisabled={!form.refusing && form.pickedId === null}
+      primaryHint={form.refusing ? undefined : (form.hint ?? undefined)}
+      secondary={
+        form.refusing
+          ? { label: t('core.action.back'), onPress: form.keep, testID: `${testID}.keep` }
+          : {
+              label: tn('repair.action.declineChoices'),
+              onPress: form.askRefuse,
+              testID: `${testID}.none`,
+            }
+      }
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       stale={stale}
@@ -2529,7 +2541,7 @@ export function PickPriceStep({
           <ListRow
             key={option.id}
             primaryText={option.label}
-            below={<Text style={styles.offerTitle}>{option.amount}</Text>}
+            below={<Text style={styles.offerAmount}>{option.amount}</Text>}
             selected={option.id === form.pickedId}
             bleed={bleed}
             onPress={() => form.pick(option.id)}
@@ -2548,6 +2560,7 @@ export function PickPriceStep({
 
 const styles = StyleSheet.create({
   offerTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
+  offerAmount: { ...type.heading, ...numeric, color: color.text },
   offerName: { marginBottom: space.sm },
   claimReason: { marginBottom: space.lg },
   method: { gap: space.md },

@@ -9,7 +9,7 @@ import type { DocumentMoney } from '../money/queries.js';
 import type { ClaimReason } from './claim-reason.js';
 import { REPAIR_PERMISSION, type QuoteLineKind } from './constants.js';
 import { amountOwed, finishedRepair } from './flows.js';
-import { choicesOpen } from './price-choices.js';
+import { choiceWaits, choicesOpen } from './price-choices.js';
 import { stepRefusal, type TicketStepFacts, type TicketStepName } from './machine.js';
 import { cancelDrop, type QuoteLineRow, type TicketDetailRow } from './queries.js';
 import {
@@ -91,6 +91,7 @@ export function judgePrice(
   if (!approved) requireDiscount(actor, [line.amount], discountsStanding(ticket, lineId));
   demoStep('price', ticket);
   judgeTotal(ticket, line.amount, money);
+  if (lineId === undefined) judgeNoChoice(ticket);
   if (
     applies &&
     ticket.claimOfTicketId !== null &&
@@ -123,6 +124,7 @@ export function judgeCorrectionAsk(
     asked,
   );
   judgeTotal(ticket, asked.amount - asked.was, money);
+  judgeNoChoice(ticket);
   return line;
 }
 
@@ -141,6 +143,11 @@ export function judgeCorrection(
     throw refuse('claimChargeOwnerOnly', { code: 'PERMISSION_DENIED' });
   }
   return line;
+}
+
+/** No other price until the customer picked one of those offered (`requireNoChoiceWaiting`). */
+function judgeNoChoice(ticket: TicketDetailRow): void {
+  if (choiceWaits(ticket.quoteLines)) throw refuse('choicesWaiting');
 }
 
 /** A few prices to pick from (`priceChoicesOfferedRule`). */

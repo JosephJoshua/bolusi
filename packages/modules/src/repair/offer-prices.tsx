@@ -21,6 +21,12 @@ import type { QuoteLineRow } from './queries.js';
 import { useRepairQuery, useRepairRuntime } from './runtime.js';
 import { useSmallPriceCheck } from './small-price-check.js';
 
+/** How long a price's name may be, as the servisan records it. */
+const MAX_CHOICE_NAME = 200;
+
+const repairNames = (types: readonly RecordedRepairType[]): string =>
+  types.map((type) => repairTypeLabel({ ...type, grade: null })).join(' + ');
+
 /** A grade the repair is done with: its name on the form, and what the customer reads. */
 export interface GradeOffer {
   readonly grade: string;
@@ -38,7 +44,13 @@ export function gradeOffers(
   types: readonly RecordedRepairType[],
   settings: IntakeOptionSettings,
   prices: readonly PriceRow[],
-): { readonly item: string; readonly title: string; readonly grades: GradeOffer[] } | null {
+): {
+  readonly item: string;
+  readonly title: string;
+  /** The other repairs every price takes in, by name; empty for none. */
+  readonly others: string;
+  readonly grades: GradeOffer[];
+} | null {
   const offered = storeIntakeOptions(settings);
   const question = gradeQuestions(
     types.map((type) => type.item),
@@ -52,14 +64,13 @@ export function gradeOffers(
       type.item === item ? { ...type, grade: { item: choice.id, label: choice.label } } : type,
     );
     const rows = graded.map((type) => listedRow(prices, type.item, type.grade?.item ?? null));
+    const own = repairTypeLabel(graded.find((type) => type.item === item)!);
+    const together = graded.map(repairTypeLabel).join(' + ');
     return {
       grade: choice.id,
       // Beside other repairs, it names the one whose part it is.
-      label:
-        types.length > 1
-          ? repairTypeLabel(graded.find((type) => type.item === item)!)
-          : optionLabel('grades', choice),
-      description: graded.map(repairTypeLabel).join(' + '),
+      label: types.length > 1 ? own : optionLabel('grades', choice),
+      description: together.length > MAX_CHOICE_NAME ? own : together,
       listed: rows.every((row) => row !== null)
         ? rows.reduce((sum, row) => sum + row!.amount, 0)
         : null,
@@ -67,7 +78,8 @@ export function gradeOffers(
   });
   return {
     item,
-    title: types.map((type) => repairTypeLabel({ ...type, grade: null })).join(' + '),
+    title: repairNames(types),
+    others: repairNames(types.filter((type) => type.item !== item)),
     grades,
   };
 }
@@ -149,6 +161,11 @@ export function useOfferPrices(ticketId: string, onDone: () => void) {
     loading: loaded.status === 'loading',
     /** The repairs every price is for: "Ganti layar"; null where each price is named by hand. */
     title: graded?.title ?? null,
+    /** What to fill in, and which other repairs each price takes in. */
+    help:
+      graded === null || graded.others === ''
+        ? tn('repair.price.choicesHint')
+        : tn('repair.price.choicesHintAll', { others: graded.others }),
     fields,
     setName: (key: string, text: string) => setNames((all) => ({ ...all, [key]: text })),
     setAmount: (key: string, amount: number | null) =>
@@ -175,14 +192,20 @@ export function useDecideChoice(
     /** The agreed total now, which the picked price is added to. */
     readonly total: number;
   },
-  onDone: () => void,
+  /** Told what was recorded, for the servisan's page to say. */
+  onDone: (said: string) => void,
 ) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const { ticketId, choices, total } = facts;
   const [pickedId, setPicked] = useState<string | null>(null);
+  const [refusing, setRefusing] = useState(false);
   const picked = choices.find((choice) => choice.id === pickedId) ?? null;
-  const run = (command: 'applyProposal' | 'declineProposal', lineId: string): void => {
+  const run = (
+    command: 'applyProposal' | 'declineProposal',
+    lineId: string,
+    said: string,
+  ): void => {
     void runner
       .run(() =>
         runtime.run(command, {
@@ -193,14 +216,15 @@ export function useDecideChoice(
         }),
       )
       .then((result) => {
-        if (result !== undefined) onDone();
+        if (result !== undefined) onDone(said);
       });
   };
   return {
     runner,
     options: choices.map((choice) => ({
       id: choice.id,
-      label: choice.description,
+      // Each repair on a line of its own, so what differs stands out.
+      label: choice.description.split(' + ').join('\n'),
       amount: formatMoney(choice.amount),
     })),
     pickedId: picked?.id ?? null,
@@ -213,14 +237,22 @@ export function useDecideChoice(
             from: formatMoney(total),
             to: formatMoney(total + picked.amount),
           }),
-    hint: picked === null ? tn('repair.price.choicesPick') : null,
+    hint: picked === null ? tn('repair.hint.choicesPick') : null,
     agree: () => {
-      if (picked !== null) run('applyProposal', picked.id);
+      if (picked === null) return;
+      const amount = formatMoney(total + picked.amount);
+      run('applyProposal', picked.id, tn('repair.done.choicePicked', { amount }));
     },
+    /** The whole offer goes, so refusing it is asked once more. */
+    refusing,
+    askRefuse: () => setRefusing(true),
+    keep: () => setRefusing(false),
     /** One no is a no to them all. */
     declineAll: () => {
       const [first] = choices;
-      if (first !== undefined) run('declineProposal', first.id);
+      if (first !== undefined) {
+        run('declineProposal', first.id, tn('repair.done.choicesDeclined'));
+      }
     },
   };
 }

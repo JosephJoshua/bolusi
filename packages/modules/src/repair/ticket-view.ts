@@ -41,6 +41,7 @@ import {
 } from './flows.js';
 import { tn, type RepairKey } from './i18n.js';
 import { actionKey, optionLabel } from './labels.js';
+import { choiceWaits } from './price-choices.js';
 import type { QuoteLineRow, TicketDetailRow } from './queries.js';
 
 /** What an action that runs in place, or a step that lands, says afterwards. */
@@ -221,7 +222,9 @@ export function ticketActionLabel(
   action: TicketAction,
   can: RepairAbilities,
   technicianId: string | null,
+  quoteLines: readonly QuoteLineRow[] = [],
 ): string {
+  if (action === 'decidePrice' && choiceWaits(quoteLines)) return tn('repair.action.decideChoice');
   return action === 'cancel' && !can.cancel
     ? tn('repair.approval.askCancel')
     : tn(actionKey(action, technicianId));

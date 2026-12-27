@@ -28,6 +28,11 @@ export function choicesOpen(ticket: {
   );
 }
 
+/** Whether the customer is still to pick one of a few prices, before which no other price changes. */
+export function choiceWaits(lines: readonly Pick<QuoteLineRow, 'choiceId' | 'status'>[]): boolean {
+  return lines.some((line) => line.choiceId !== null && line.status === 'proposed');
+}
+
 /** The servisan's repairs once the customer picked: the same one at the picked grade, else added. */
 export function withPickedType(
   types: readonly RecordedRepairType[],

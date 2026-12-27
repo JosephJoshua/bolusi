@@ -2892,8 +2892,8 @@ stay out of the everyday screens and read simply. Intake is no longer than befor
   shows a row for each grade, filled from Daftar harga where the store has a price; any other is typed
   by name. Each price is for the whole servisan. The customer picks one at the counter, by WhatsApp or
   on their status page. The pick becomes the price and sets the part grade, so the warranty and the
-  slip follow it; the others are off, and "Tidak jadi semua" turns them all down.
-  Nothing counts until the pick. A warranty claim and a servisan with a price have no choices.
+  slip follow it; the others are off, and "Tolak semua" turns them all down.
+  Nothing counts, and no other price is added, until the pick. A warranty claim and a servisan with a price have no choices.
 - The server is released before the apps: `repair.ready_by_changed`, `repair.note_added`,
   `repair.customer_called`, `repair.other_phone_set`, `repair.customer_noted` and
   `repair.price_choices_offered` are new, and `repair.device_returned` is v4.

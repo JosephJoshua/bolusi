@@ -644,6 +644,16 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await w.repair('counter').run('applyProposal', { ...picked, customerAgreed: true });
     return w.repair('counter').run('applyProposal', { ...other, customerAgreed: true });
   },
+  'a price while one is still to be picked': async (w) => (
+    await toCheck(w),
+    await choices(w),
+    change(w)
+  ),
+  'a price proposed while one is still to be picked': async (w) => (
+    await toCheck(w),
+    await choices(w),
+    propose(w)
+  ),
   'every price offered declined': async (w) => {
     await toCheck(w);
     await choices(w);
