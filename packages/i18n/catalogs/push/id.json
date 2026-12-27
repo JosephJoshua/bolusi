@@ -37,6 +37,22 @@
     "title": "Pelanggan menjawab perubahan harga",
     "body": "Pelanggan menjawab perubahan harga servisan."
   },
+  "work": {
+    "assignedTitle": "Servisan baru untuk Anda",
+    "assignedBody": "Ada servisan yang diberikan ke Anda.",
+    "finishedTitle": "Servisan sudah selesai",
+    "finishedBody": "Servisan yang Anda terima sudah selesai diperbaiki.",
+    "unrepairableTitle": "Servisan tidak bisa diperbaiki",
+    "unrepairableBody": "Kabari pelanggan yang HP-nya Anda terima.",
+    "phoneSentTitle": "HP dari toko lain",
+    "phoneSentBody": "Toko lain mengirim HP untuk diperbaiki di toko Anda.",
+    "goodsSentTitle": "Ada Kiriman ke toko Anda",
+    "goodsSentBody": "Toko lain mengirim barang ke toko Anda.",
+    "goodsAskedTitle": "Toko lain meminta barang",
+    "goodsAskedBody": "Permintaan barang menunggu jawaban toko Anda.",
+    "goodsDeclinedTitle": "Permintaan barang ditolak",
+    "goodsDeclinedBody": "Toko itu tidak bisa mengirim barang yang Anda minta."
+  },
   "order": {
     "title": "Pesanan baru dari link",
     "body": "Ada pesanan masuk lewat link pesanan.",

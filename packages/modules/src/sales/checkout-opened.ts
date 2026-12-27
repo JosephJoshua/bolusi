@@ -112,19 +112,34 @@ export function sameAsOpened(
 }
 
 /**
- * The terms in force when a cart was opened, by which it came to the total it was opened at; null
- * when they do not (its opener had not heard of a change): it is then at the list as it is now.
+ * The terms in force when a cart was opened, by which it came to the total it was opened at: its
+ * quote's prices, or the list's where its seller chose those ("Gunakan harga biasa"). Null when
+ * neither does (its opener had not heard of a change): it is then at the list as it is now.
  */
 export async function openedTerms(
   db: Kysely<SalesDatabase>,
   scope: { readonly tenantId: string; readonly storeId: string },
-  checkout: {
-    readonly id: string;
-    readonly customerId: string | null;
-    readonly cart: OpenedCart | null;
-    readonly total: number;
-    readonly openedAt: number;
-  },
+  checkout: OpenedCheckout,
+): Promise<OpenedTerms | null> {
+  const { cart } = checkout;
+  const withQuote = await termsOpenedOn(db, scope, checkout);
+  if (withQuote !== null || cart?.quoteId === undefined) return withQuote;
+  const { lines, discount } = cart;
+  return termsOpenedOn(db, scope, { ...checkout, cart: { lines, discount } });
+}
+
+interface OpenedCheckout {
+  readonly id: string;
+  readonly customerId: string | null;
+  readonly cart: OpenedCart | null;
+  readonly total: number;
+  readonly openedAt: number;
+}
+
+async function termsOpenedOn(
+  db: Kysely<SalesDatabase>,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  checkout: OpenedCheckout,
 ): Promise<OpenedTerms | null> {
   const { cart, customerId, openedAt: at } = checkout;
   if (cart === null || cart.lines.length === 0) return null;

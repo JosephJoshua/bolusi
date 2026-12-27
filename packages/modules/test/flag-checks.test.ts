@@ -31,6 +31,7 @@ import {
   readTakenBackStoreJobs,
 } from '../src/repair/below-list-flags.js';
 import { readArrivedLate } from '../src/repair/arrived-late-flags.js';
+import { readQuotesSoldTwice } from '../src/repair/quote-sold-twice-flags.js';
 import { REPAIR_CONFLICT_KEY, REPAIR_PERMISSION } from '../src/repair/constants.js';
 import { mayCheckFlag } from '../src/repair/flag-checks.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
@@ -80,6 +81,7 @@ async function listed(held: ReadonlySet<string>): Promise<ReadonlySet<string>> {
     readOverpaidCommission(rt.pay, conflicts, NOW),
     readStandingPay(rt.pay, conflicts, NOW),
     readArrivedLate(rt, conflicts),
+    readQuotesSoldTwice(rt, conflicts),
     readClaimPartsMissing(rt, conflicts),
     readPartsAfterCancel(rt, conflicts),
     readTakenBackStoreJobs(rt, conflicts),

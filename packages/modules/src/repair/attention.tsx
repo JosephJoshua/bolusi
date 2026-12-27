@@ -91,6 +91,7 @@ import { PAY_APPROVAL_KIND, PAY_PERMISSION } from '../pay/constants.js';
 import type { ThrToPayRow } from '../pay/queries.js';
 import { monthText, thrFacts, thrNotice } from '../pay/statement-view.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
+import { readQuotesSoldTwice, type QuoteSoldTwice } from './quote-sold-twice-flags.js';
 import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfers/flags.js';
 import { clockFarCopy, timeOffWhy } from '../pay/attendance-view.js';
 import {
@@ -450,6 +451,7 @@ export const FLAGGED_KINDS = [
   'paidAfterCancel',
   'paidTwice',
   'refundedTwice',
+  'quoteSoldTwice',
   'cash',
   'countRedone',
   'cardAfterMatch',
@@ -781,6 +783,54 @@ function twiceRow(
         ].join(' · '),
       })),
     ],
+  };
+}
+
+/**
+ * A penawaran another device sold too: this sale, then the other's number, who made it and when. It
+ * opens the sale, to cancel it if the customer bought once; with one of them cancelled already,
+ * there is nothing left to warn of.
+ */
+function quoteSoldTwiceRow(twice: QuoteSoldTwice, readAt: number): FlaggedRow {
+  const someone = tn('repair.attention.paidTwice.someone');
+  const other = twice.cancelled ? undefined : twice.others[0];
+  const quote = keepCodeWhole(twice.quoteNumber);
+  const what = tn('repair.attention.quoteSoldTwice.quote', { number: quote });
+  return {
+    conflictId: twice.conflictId,
+    entityId: twice.saleId,
+    record: { kind: SALES_DOCUMENT_KIND, id: twice.saleId, at: twice.soldAt },
+    label: what,
+    photo: null,
+    at: twice.soldAt,
+    stake: other === undefined ? null : twice.total,
+    line: {
+      what,
+      value: formatMoney(twice.total),
+      on: unbrokenParts(
+        [twice.customerName, keepCodeWhole(twice.saleNumber)]
+          .filter((part) => part !== null)
+          .join(' · '),
+      ),
+      note:
+        other === undefined
+          ? tn('repair.attention.quoteSoldTwice.settled')
+          : tn('repair.attention.quoteSoldTwice.note', {
+              number: keepCodeWhole(other.saleNumber),
+            }),
+      ...(other === undefined ? {} : { noteWarns: true as const }),
+      meta: metaLine(twice.byName, twice.soldAt, readAt),
+      tone: 'text',
+    },
+    // The sales side by side, said alike, so the one to cancel is plain.
+    facts: [twice, ...twice.others].map((sale) => ({
+      label: tn('repair.attention.quoteSoldTwice.sale', {
+        number: keepCodeWhole(sale.saleNumber),
+      }),
+      value: unbrokenParts(
+        [formatMoney(sale.total), sale.byName ?? someone, factDateTime(sale.soldAt)].join(' · '),
+      ),
+    })),
   };
 }
 
@@ -2166,6 +2216,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     paidAfterCancel,
     paidTwice,
     refundedTwice,
+    quoteSoldTwice,
     cash,
     countRedone,
     cardAfterMatch,
@@ -2206,6 +2257,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.paidAfterCancel),
     readPaidTwice(rt.money, rt.conflicts),
     readPaidTwice(rt.money, rt.conflicts, 'refundedTwice'),
+    readQuotesSoldTwice(rt, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts),
     readCountsShrunk(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
@@ -2271,6 +2323,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'refundedTwice',
       rows: byTime((refundedTwice ?? []).map((twice) => refundedTwiceRow(twice, now))),
+    },
+    {
+      kind: 'quoteSoldTwice',
+      rows: byTime((quoteSoldTwice ?? []).map((twice) => quoteSoldTwiceRow(twice, now))),
     },
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     {
@@ -3090,6 +3146,7 @@ export const ATTENTION_SECTIONS = [
   'paidAfterCancel',
   'paidTwice',
   'refundedTwice',
+  'quoteSoldTwice',
   'cash',
   'countRedone',
   'cardAfterMatch',
@@ -3149,6 +3206,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
   paidTwice: { title: 'repair.attention.paidTwice.title', id: 'paidTwice' },
   refundedTwice: { title: 'repair.attention.refundedTwice.title', id: 'refundedTwice' },
+  quoteSoldTwice: { title: 'repair.attention.quoteSoldTwice.title', id: 'quoteSoldTwice' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
   cardAfterMatch: { title: 'repair.attention.cardAfterMatch.title', id: 'cardAfterMatch' },

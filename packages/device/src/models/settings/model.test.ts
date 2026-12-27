@@ -1,7 +1,16 @@
-import { DEFAULT_LOCALE, LOCALES, SELECTABLE_LOCALES } from '@bolusi/i18n';
+import {
+  DEFAULT_LOCALE,
+  initI18n,
+  LOCALES,
+  SELECTABLE_LOCALES,
+  t,
+  type TranslationKey,
+} from '@bolusi/i18n';
 import { describe, expect, test } from 'vitest';
 
 import { categoryNameKey, localeNameKey, localeOptions, MUTABLE_PUSH_CATEGORIES } from './model.js';
+
+initI18n({ locale: 'id' });
 
 describe('the language toggle offers exactly id/en — `zh` is absent (07-i18n §1)', () => {
   test('the options are id and en', () => {
@@ -42,6 +51,7 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
       'approval',
       'part',
       'price',
+      'work',
       'order',
       'booking',
       'reorder',
@@ -61,7 +71,8 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
   test('every category resolves a name key (T-14 denominator)', () => {
     let covered = 0;
     for (const category of MUTABLE_PUSH_CATEGORIES) {
-      expect(categoryNameKey(category)).toBe(`push.${category}.title`);
+      expect(() => t(categoryNameKey(category) as TranslationKey)).not.toThrow();
+      expect(t(categoryNameKey(category) as TranslationKey)).not.toMatch(/^(push|core)\./);
       covered += 1;
     }
     expect(covered).toBe(MUTABLE_PUSH_CATEGORIES.length);

@@ -13,6 +13,7 @@ import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { quoteShort, quoteShortItems } from '../src/sales/quote-list.js';
+import { quoteSellers, quoteSoldTwice } from '../src/sales/quote-sold-twice.js';
 import { quoteMessage } from '../src/sales/quote-document.js';
 import {
   quoteLeft,
@@ -21,7 +22,7 @@ import {
   type QuoteRow,
   type QuoteStatus,
 } from '../src/sales/quotes.js';
-import type { SaleRow } from '../src/sales/queries.js';
+import type { SaleCheckoutRow, SaleRow } from '../src/sales/queries.js';
 import { openRepairHarness, refuseOwnOp, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -322,6 +323,64 @@ describe('Penawaran', () => {
     });
   });
 
+  test('a sale at the usual prices closes the quote, though it still holds', async () => {
+    const h = await harness(3231);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId, { days: 3 });
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    const sold = await sell(h, s, written.quoteId, 910_000, { quoteLapsed: true });
+    expect(sold.total).toBe(910_000);
+    expect(await quote(h, written.quoteId)).toMatchObject({
+      status: 'sold',
+      saleNumber: sold.saleNumber,
+    });
+  });
+
+  test('a cart paid by QR at the usual prices keeps them, and closes the quote', async () => {
+    const h = await harness(3232);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId, { days: 3 });
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    const cart = {
+      customerId: s.customerId,
+      lines: [
+        { itemId: s.lcd, qty: 2 },
+        { itemId: s.glass, qty: 10 },
+      ],
+      quoteId: written.quoteId,
+      quoteLapsed: true,
+      checkoutId: ids(),
+    };
+    const opened = (await h.sales('openCheckout', cart, h.cashierId)) as { saleNumber: string };
+    await h.money(
+      'receivePayments',
+      {
+        document: { kind: 'sales.sale', id: cart.checkoutId, label: opened.saleNumber },
+        payments: [{ account: 'cash', amount: 910_000 }],
+      },
+      h.cashierId,
+    );
+    await h.db
+      .updateTable('moneyEntries')
+      .set({ provider: 'xendit' })
+      .where('documentId', '=', cart.checkoutId)
+      .execute();
+    // Dearer since: the cart is rung up as it was opened, whichever device does it.
+    await setPrices(h, s.lcd, s.reseller, 500_000, 480_000);
+    const { terms } = (
+      await h.salesQuery('saleCheckout', { checkoutId: cart.checkoutId }, h.cashierId)
+    ).rows[0] as SaleCheckoutRow;
+    expect(terms).toMatchObject({ quoteId: null });
+    expect(terms!.prices.find((one) => one.itemId === s.lcd)?.unitPrice).toBe(380_000);
+    const sold = await h.sales(
+      'recordSale',
+      { ...cart, quoteLapsed: false, payments: [] },
+      h.cashierId,
+    );
+    expect(sold).toMatchObject({ total: 910_000 });
+    expect((await quote(h, written.quoteId)).status).toBe('sold');
+  });
+
   test('a cart paid by QR once its quote is past its last day sells the quote too', async () => {
     const h = await harness(323);
     const s = await shop(h);
@@ -529,6 +588,69 @@ describe('Penawaran', () => {
     const own = await sell(h, s, written.quoteId, 910_000);
     expect(await judged([first.saleId])).toBe('sales.refusal.wrongPrice');
     expect(await judged([first.saleId, own.saleId])).toBeNull();
+  });
+
+  test('the second sale of a quote is read with the first until that one is cancelled', async () => {
+    const h = await harness(323);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId);
+    const [offline] = await h.attempt(async () => {
+      await sell(h, s, written.quoteId, 850_000);
+      return (await h.ownOps()).filter((op) => op.type === 'sales.sale_recorded');
+    });
+    const first = await sell(h, s, written.quoteId, 850_000);
+    const second = {
+      ...offline!,
+      id: ids(),
+      deviceId: ids(),
+      entityId: ids(),
+      payload: {
+        ...(offline!.payload as object),
+        saleNumber: first.saleNumber.replace(/\d+$/, '9999'),
+      },
+    } as SignedOperation;
+    await h.deliverPulled(second, 1);
+    const read = async () =>
+      (await h.salesQuery('quotesSoldTwice', { saleIds: [second.entityId] }, h.ownerId)).rows[0];
+    expect(await read()).toMatchObject({
+      saleId: second.entityId,
+      customerName: 'Toko Maju',
+      total: 850_000,
+      cancelled: false,
+      others: [{ saleNumber: first.saleNumber, total: 850_000 }],
+    });
+    expect(await quoteSoldTwice(h.db as never, second)).toBe(true);
+    // A flag names two people at most.
+    const third = { ...second, userId: ids() };
+    expect(await quoteSellers(h.db as never, third)).toEqual([third.userId, h.cashierId]);
+    await h.sales('cancelSale', { saleId: first.saleId, reason: 'Tercatat dua kali' }, h.ownerId);
+    expect(await read()).toMatchObject({ cancelled: false, others: [] });
+    expect(await quoteSoldTwice(h.db as never, second)).toBe(false);
+  });
+
+  test('one id is a sale or a quote, never both, so an approved discount is given once', async () => {
+    const h = await harness(324);
+    const s = await shop(h);
+    const both = {
+      customerId: s.customerId,
+      lines: [
+        { itemId: s.lcd, qty: 2 },
+        { itemId: s.glass, qty: 10 },
+      ],
+    };
+    const sold = await sell(h, s, null, 850_000);
+    const quote = { ...both, validUntil: h.now() + DAY_MS };
+    await expectRefused(
+      h.sales('writeQuote', { ...quote, quoteId: sold.saleId }, h.cashierId),
+      'VALIDATION_FAILED',
+      'sales.refusal.quoteWrittenTwice',
+    );
+    const written = await writeQuote(h, s, h.cashierId);
+    await expectRefused(
+      h.sales('openCheckout', { ...both, checkoutId: written.quoteId }, h.cashierId),
+      'VALIDATION_FAILED',
+      'sales.refusal.saleRecordedTwice',
+    );
   });
 
   test('a withdrawn quote lends nothing, and is withdrawn once', async () => {

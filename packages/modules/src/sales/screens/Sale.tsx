@@ -1231,7 +1231,7 @@ function CheckoutStep({
   const discounts = offersDiscount(sale, discounting);
   const quotes =
     sale.customer !== null &&
-    sale.quote === null &&
+    (sale.quote === null || sale.quote.usual) &&
     sale.exchange === null &&
     sale.lines.length > 0 &&
     !sale.locked;
@@ -1329,10 +1329,10 @@ function CheckoutStep({
             variant={fromQuote.variant}
             message={fromQuote.message}
             footer={
-              sale.locked ? undefined : (
+              sale.locked || sale.quote?.detach == null ? undefined : (
                 <TextButton
                   label={tsales('sales.quote.detach')}
-                  onPress={() => sale.quote?.detach()}
+                  onPress={sale.quote.detach}
                   edge="start"
                   testID={`${testID}.quoteDetach`}
                 />
