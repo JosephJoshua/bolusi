@@ -98,7 +98,7 @@ export async function thrDueAt(
   at: number,
   departed: Departed | null = null,
 ): Promise<ThrDue | null> {
-  if (departed?.elsewhere === true) return null;
+  if (departed?.later === true) return null;
   const set = await thrTermsAt(db, scope, userId, at);
   if (set === null) return null;
   const elsewhere = await scope.paidElsewhere(userId);

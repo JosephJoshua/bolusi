@@ -210,7 +210,9 @@ export async function handedTaxAt(
   if (!(await taxOnAt(db, scope.tenantId, at))) return null;
   const month = storeMonth(at);
   const year = month.slice(0, 4);
-  const settled = await yearSettled(db, scope, userId, year);
+  const settled =
+    (await yearSettled(db, scope, userId, year)) ||
+    (gone === 'moved' && (await settledElsewhere(scope, userId, year)));
   if (!settled && gone === null) return null;
   const ptkp = await ptkpOfYear(db, scope, userId, at, year);
   if (!settled && gone === 'moved') {
@@ -223,6 +225,16 @@ export async function handedTaxAt(
     method: 'year',
     sofar: await taxYearSoFar(db, scope, userId, year, null),
   };
+}
+
+/** Whether another store paid someone's December of `year`, which settled the whole year. */
+export async function settledElsewhere(
+  scope: Scope,
+  userId: string,
+  year: string,
+): Promise<boolean> {
+  const paid = (await scope.paidElsewhere(userId))?.paid ?? [];
+  return paid.some((row) => row.pay && row.month === `${year}-12`);
 }
 
 /** Whether someone's December of `year` is paid here. */

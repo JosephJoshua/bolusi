@@ -36,6 +36,7 @@ import {
   taxYear,
   type PtkpStatus,
   type TaxContext,
+  type TaxMethod,
   type TaxYearSoFar,
 } from './pph21.js';
 import { kasbonLeft } from './advances.js';
@@ -517,7 +518,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     const set = thrTerms.get(id);
     const left = (options.former ?? []).find((person) => person.id === id);
     const departed = left === undefined ? null : departedBy(left, at);
-    if (set === undefined || departed?.elsewhere === true) return null;
+    if (set === undefined || departed?.later === true) return null;
     return thrDue({
       ...set,
       salary: termsOf(id)?.salary ?? 0,
@@ -1270,7 +1271,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         bpjs: (pays.find((one) => one.salary === salary) ?? pays[0])?.bpjs ?? NO_BPJS,
         tax: {
           ...taxOf(id, month),
-          method: taxMethodOf(month, Boolean(input['leaving'])),
+          method:
+            (input['taxMethod'] as TaxMethod | undefined) ??
+            taxMethodOf(month, Boolean(input['leaving'])),
         },
         extras: taken,
       });
@@ -1461,7 +1464,15 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           !(options.former ?? []).some((person) => person.id === id),
     limitOf: (permission: string) => (can(permission) ? (actor().limits?.[permission] ?? null) : 0),
     newId: () => newId('pay'),
-    staff: () => Promise.resolve(staff),
+    staff: () =>
+      Promise.resolve(
+        staff.map((person) =>
+          attendance.worksElsewhere(person.id)
+            ? { ...person, excused: [{ from: 0, to: null }] }
+            : person,
+        ),
+      ),
+    elsewhereDays: (month: string) => Promise.resolve(attendance.elsewhereDays(month)),
     formerStaff: () => Promise.resolve(options.former ?? []),
     // "Gaji saya", as the server answers it: the signed-in person's own, kasbon and all.
     own: (at: number) => {

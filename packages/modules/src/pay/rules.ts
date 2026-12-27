@@ -1064,7 +1064,7 @@ export const thrTermsSetRule: Rule = async (op, ctx) => {
 
 /**
  * The PPh 21 of a THR or bonus handed over: held back from it once its year is settled (pph21.ts
- * `handedOverTax`), else left to a month's pay (null), or to version 1, which said nothing of it.
+ * `handedOverTax`), else left to a month's pay (null).
  */
 async function requireHandedTax(
   ctx: Parameters<Rule>[1],
@@ -1072,16 +1072,20 @@ async function requireHandedTax(
   payload: { readonly userId: string; readonly amount: number; readonly pph21?: number | null },
 ): Promise<void> {
   const { userId, amount, pph21 } = payload;
-  if (pph21 === undefined) return;
   const { db } = ctx;
   const scope = personScopeOf(op, ctx);
   // For someone who left, whether a month is still to be paid is what the paying form read.
   const gone =
-    pph21 !== null && !(await ctx.holdsPermission(userId, PAY_PERMISSION.own, { uses: false }));
+    pph21 != null && !(await ctx.holdsPermission(userId, PAY_PERMISSION.own, { uses: false }));
   const departed = gone ? departedBy((await ctx.whereabouts?.(userId)) ?? {}, op.timestamp) : null;
   const taxed = async (as: Gone | null): Promise<number | null> =>
     handedOverTax(await handedTaxAt(db, scope, userId, op.timestamp, as), amount);
   const due = await taxed(!gone ? null : departed?.elsewhere === true ? 'moved' : 'left');
+  if (pph21 === undefined) {
+    // An app from before this held none back and could not say so: an owner is told.
+    if (due !== null && due !== 0) ctx.stands?.('pay.refusal.taxNotAsSet');
+    return;
+  }
   if (pph21 === due) return;
   // A device cannot read here that another store has them: its form went by its staff list.
   if (gone && ctx.whereabouts === undefined && pph21 === (await taxed('moved'))) return;
@@ -1100,31 +1104,19 @@ async function requireHandedTax(
   );
 }
 
-/**
- * A THR: one for each holiday, for a holiday near the day it is paid, and the rule's amount unless a
- * note says why not. A bonus is what an owner says it is.
- */
-export const extraRecordedRule: Rule = async (op, ctx) => {
+/** A THR: the holiday near, unpaid by any store, and the rule's amount unless a note says why not. */
+async function requireThr(
+  ctx: Parameters<Rule>[1],
+  op: SignedOperation,
+  payload: {
+    readonly userId: string;
+    readonly amount: number;
+    readonly holidayDay: string;
+    readonly note: string | null;
+  },
+): Promise<void> {
   const { db } = ctx;
-  const payload = payloadOf<{
-    kind: ExtraKind;
-    userId: string;
-    amount: number;
-    account: string | null;
-    holidayDay: string | null;
-    note: string | null;
-    pph21?: number | null;
-  }>(op);
   const { userId, holidayDay } = payload;
-  await requireNew(db, 'payExtras', op);
-  requireOther(op, userId);
-  // Someone who just left is still owed their THR, as their last pay.
-  await requirePayee(ctx, op, userId, payload.account !== null);
-  if (payload.account !== null) {
-    await requirePayAccount(ctx, op, payload.account, 'out');
-    await requireHandedTax(ctx, op, payload);
-  }
-  if (payload.kind !== 'thr' || holidayDay === null) return;
   if (!thrDayInRange(holidayDay, storeDayOf(op.timestamp))) {
     throw refuse('thrDayOutOfRange', {
       code: 'VALIDATION_FAILED',
@@ -1165,12 +1157,15 @@ export const extraRecordedRule: Rule = async (op, ctx) => {
     return;
   }
   const departed = departedBy((await ctx.whereabouts?.(userId)) ?? {}, op.timestamp);
-  const due = of(departed?.elsewhere === false ? departed.lastDay : null);
+  // Whoever works at another store since is paid theirs there.
+  const due = departed?.later === true ? 0 : of(departed?.lastDay ?? null);
   // Handed over by a device that had not heard they left, at what it was with them still here.
   if (
+    payload.amount !== due &&
     payload.amount === of(null) &&
     (await ctx.heldUntilLeaving?.(userId, PAY_PERMISSION.own)) === true
   ) {
+    ctx.stands?.('pay.refusal.thrChangedNote');
     return;
   }
   if (payload.amount !== due && (payload.note ?? '').trim() === '') {
@@ -1184,6 +1179,34 @@ export const extraRecordedRule: Rule = async (op, ctx) => {
       [userId],
     );
   }
+}
+
+/**
+ * A THR: one for each holiday, for a holiday near the day it is paid, and the rule's amount unless a
+ * note says why not. A bonus is what an owner says it is.
+ */
+export const extraRecordedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
+  const payload = payloadOf<{
+    kind: ExtraKind;
+    userId: string;
+    amount: number;
+    account: string | null;
+    holidayDay: string | null;
+    note: string | null;
+    pph21?: number | null;
+  }>(op);
+  const { userId, holidayDay } = payload;
+  await requireNew(db, 'payExtras', op);
+  requireOther(op, userId);
+  // Someone who just left is still owed their THR, as their last pay.
+  await requirePayee(ctx, op, userId, payload.account !== null);
+  if (payload.account !== null) await requirePayAccount(ctx, op, payload.account, 'out');
+  if (payload.kind === 'thr' && holidayDay !== null) {
+    await requireThr(ctx, op, { ...payload, holidayDay });
+  }
+  // Last: only one reason a record stands despite is kept, and a THR paid twice says more.
+  if (payload.account !== null) await requireHandedTax(ctx, op, payload);
 };
 
 export const extraVoidedRule: Rule = async (op, { db }) => {

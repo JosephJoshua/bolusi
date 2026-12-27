@@ -620,6 +620,8 @@ export const payMonthInput = z
     at: z.number().int(),
     /** Someone who left, paid their last month: PPh 21 settles their year. */
     leaving: z.boolean().default(false),
+    /** How the form worked out PPh 21; left out, by the month and whether they left. */
+    taxMethod: z.enum(['ter', 'year']).optional(),
   })
   .strict();
 
@@ -701,7 +703,7 @@ export async function payMonthHandler(
     deduction: input.deduction,
     kasbon,
     bpjs: pay?.bpjs ?? NO_BPJS,
-    tax: { ...statement.tax, method: taxMethodOf(input.month, input.leaving) },
+    tax: { ...statement.tax, method: input.taxMethod ?? taxMethodOf(input.month, input.leaving) },
     extras: statement.extras,
   });
   if (figures.paid > 0) await requireCashInDrawer(ctx, input.account, figures.paid);

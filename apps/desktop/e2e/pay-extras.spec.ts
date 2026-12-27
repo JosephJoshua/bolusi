@@ -212,8 +212,8 @@ for (const [width, height] of [
     await page.getByTestId(`${id}.extras.giveBonus`).click();
     await page.getByTestId('pay.desk.bonus.amount').fill('250000');
     await page.getByTestId('pay.desk.bonus.reason').fill('Akhir tahun');
-    await expect(page.getByTestId('pay.desk.bonus.yearSettled')).toBeVisible();
-    await check(`${size}-bonus-year-settled`);
+    await expect(page.getByTestId('pay.desk.bonus.pph21')).toBeVisible();
+    await check(`${size}-bonus-year-settled-again`);
     await page.getByTestId('pay.desk.bonus.when').getByText('Bersama gaji').click();
     await page.getByTestId('pay.desk.bonus.submit').click();
     await expect(toast).toContainText(/Januari\s2027/);

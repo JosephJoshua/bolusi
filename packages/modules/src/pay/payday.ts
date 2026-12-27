@@ -102,8 +102,13 @@ export function awayAllMonth(away: readonly StaffAway[] | undefined, month: stri
   );
 }
 
-/** Someone who no longer works at a store: their last day, and whether another store has them now. */
-export const zDeparted = z.object({ lastDay: zStoreDay, elsewhere: z.boolean() }).strict();
+/**
+ * Someone who no longer works at a store: their last day, whether another store has them now, and
+ * whether one did after this one (`later`), also when they have left that one since.
+ */
+export const zDeparted = z
+  .object({ lastDay: zStoreDay, elsewhere: z.boolean(), later: z.boolean() })
+  .strict();
 export type Departed = z.output<typeof zDeparted>;
 
 /** How someone left the store by `at` (their whereabouts as the server tells them), if they did. */
@@ -118,6 +123,7 @@ export function departedBy(
   return {
     lastDay: storeDayOf(left),
     elsewhere: (who.excused ?? []).some(({ to }) => to === null),
+    later: (who.excused ?? []).some(({ to }) => to === null || to > left),
   };
 }
 

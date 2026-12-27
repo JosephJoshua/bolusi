@@ -118,12 +118,12 @@ export function thrFor(input: {
   return { months, amount: thrAmount(salary, months) };
 }
 
-/** Whether someone who left may still be owed a THR on `today`: never by the store they moved from. */
+/** Whether someone who left may still be owed a THR on `today`: by the last store they worked at. */
 export function thrStillOwed(
-  departed: { readonly lastDay: string; readonly elsewhere: boolean } | null,
+  departed: { readonly lastDay: string; readonly later: boolean } | null,
   today: string,
 ): boolean {
-  if (departed === null || departed.elsewhere) return false;
+  if (departed === null || departed.later) return false;
   return today <= addStoreDays(departed.lastDay, THR_LEAVER_DAYS + THR_PAST_DAYS);
 }
 

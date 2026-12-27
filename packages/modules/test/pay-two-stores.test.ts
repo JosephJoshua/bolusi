@@ -8,7 +8,7 @@ import type { PaidElsewhere } from '@bolusi/schemas';
 
 import { BPJS_DEFAULT_RATES, bpjsFigures, type BpjsTerms } from '../src/pay/bpjs.js';
 import { payoutFigures } from '../src/pay/commands.js';
-import { monthOf } from '../src/pay/index.js';
+import { departedBy, monthOf } from '../src/pay/index.js';
 import { handedOverTax, monthTax, terRate, type TaxContext } from '../src/pay/pph21.js';
 import { NO_BPJS } from '../src/pay/bpjs.js';
 import type { PayStatement } from '../src/pay/queries.js';
@@ -61,6 +61,17 @@ describe('PPh 21 of a month two stores pay', () => {
       (10_000_000 * terRate('TK/0', 10_000_000)) / 10_000 - 157_500,
     );
   });
+});
+
+test('someone who moved on and has since left there too is owed their THR by that store', () => {
+  const left = Date.UTC(2026, 11, 1);
+  const away = [{ from: left, to: null }];
+  const gone = (to: number | null, from = left) =>
+    departedBy({ away, excused: [{ from, to }] }, Date.UTC(2026, 11, 15));
+  expect(gone(null)).toMatchObject({ elsewhere: true, later: true });
+  expect(gone(Date.UTC(2026, 11, 10))).toMatchObject({ elsewhere: false, later: true });
+  // Both stores left on the same day: either may pay it.
+  expect(gone(left, 0)).toMatchObject({ elsewhere: false, later: false });
 });
 
 describe('Gaji of someone another store pays too', () => {
@@ -155,6 +166,32 @@ describe('Gaji of someone another store pays too', () => {
     expect(paid.bpjs).toBe(40_000 + 120_000);
     const gross = 8_320_000 + 6_000_000 + 160_000;
     expect(paid.pph21).toBe(Math.floor((gross * terRate('TK/0', gross)) / 10_000) - 124_800);
+  });
+
+  test('pay is recorded with the PPh 21 the form showed', async () => {
+    await h.pay('setTax', { on: true }, h.ownerId);
+    await elsewhere({ paid: [{ ...there, month: '2026-10', gross: 9_000_000, held: 157_500 }] });
+    const { payoutId, ...recorded } = (await h.pay(
+      'payMonth',
+      {
+        userId: h.technicianId,
+        month: '2026-11',
+        salary: 6_000_000,
+        deduction: 0,
+        account: 'cash',
+        note: null,
+        at: h.now(),
+        // Moved to another store: gone from here, with their year not over.
+        leaving: true,
+        taxMethod: 'ter',
+      },
+      h.storeOwnerId,
+    )) as { payoutId: string; taxMethod: string; pph21: number };
+    expect(payoutId).toBeDefined();
+    expect(recorded).toMatchObject({
+      taxMethod: 'ter',
+      pph21: Math.floor((6_000_000 * terRate('TK/0', 6_000_000)) / 10_000),
+    });
   });
 
   test('December settles the year of every store, a month two stores paid counted once', async () => {

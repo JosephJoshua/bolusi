@@ -2,7 +2,7 @@
 // person: PPh 21, BPJS and THR (product-scope.md, "Staff pay"). A store's devices hold only its own
 // pay, so every pull that brings it brings this too, and the server judges and reads pay with it.
 import type { TenantDb } from '@bolusi/db-server';
-import { PAY_OP } from '@bolusi/modules/pay';
+import { addMonths, departedBy, LEAVER_PAYABLE_MONTHS, PAY_OP } from '@bolusi/modules/pay';
 import { storeMonth, type PaidElsewhere } from '@bolusi/schemas';
 
 import { whereaboutsAt } from './departures.js';
@@ -10,9 +10,19 @@ import { whereaboutsAt } from './departures.js';
 /** Set once for a person's pay: a change to any of them elsewhere can change this store's. */
 const TERMS = [PAY_OP.termsSet, PAY_OP.bpjsTermsSet, PAY_OP.taxTermsSet, PAY_OP.thrTermsSet];
 
+/** Where any of it is recorded. */
+const RECORDS = [
+  'payTerms',
+  'payTaxTerms',
+  'payBpjsTerms',
+  'payThrTerms',
+  'payPayouts',
+  'payExtras',
+] as const;
+
 /**
  * By person; whoever has nothing at another store is not in it. With `now`, only what a payout made
- * then may still count: this year's and last year's.
+ * then may still count: this year's and the two before it, for someone paid a year after they left.
  */
 export async function paidElsewhere(
   db: TenantDb,
@@ -22,24 +32,23 @@ export async function paidElsewhere(
 ): Promise<Readonly<Record<string, PaidElsewhere>>> {
   if (people.length === 0) return {};
   // Nobody is paid at two stores in most businesses, so what follows is asked of those who were.
-  const there = await db
-    .selectFrom('payTerms')
-    .select('userId')
-    .distinct()
-    .where('userId', 'in', [...people])
-    .where('storeId', '!=', storeId)
-    .execute();
-  const paidThere = await db
-    .selectFrom('payPayouts')
-    .select('userId')
-    .distinct()
-    .where('userId', 'in', [...people])
-    .where('storeId', '!=', storeId)
-    .execute();
-  const userIds = [...new Set([...there, ...paidThere].map((row) => row.userId))];
+  const setOrPaid = async (table: (typeof RECORDS)[number]): Promise<readonly string[]> =>
+    (
+      await db
+        .selectFrom(table)
+        .select('userId')
+        .distinct()
+        .where('userId', 'in', [...people])
+        .where('storeId', '!=', storeId)
+        .execute()
+    ).map((row) => row.userId);
+  const found: string[] = [];
+  for (const table of RECORDS) found.push(...(await setOrPaid(table)));
+  const shared = [...new Set(found)];
+  const userIds = now === null ? shared : await payableHere(db, storeId, shared, now);
   if (userIds.length === 0) return {};
 
-  const from = now === null ? '' : `${String(Number(storeMonth(now).slice(0, 4)) - 1)}-01`;
+  const from = now === null ? '' : `${String(Number(storeMonth(now).slice(0, 4)) - 2)}-01`;
   const works = await db
     .selectFrom('userStores')
     .select(['userId', 'storeId'])
@@ -109,11 +118,8 @@ export async function paidElsewhere(
       return last?.wage == null ? salary : Number(last.wage);
     };
     return {
-      // Only a THR is worked out from it.
-      salary:
-        of(thr).length === 0
-          ? 0
-          : of(works).reduce((sum, row) => sum + (atStore.get(row.storeId) ?? 0), 0),
+      // A THR is worked out from it, also right after its holiday is first set, before the next pull.
+      salary: of(works).reduce((sum, row) => sum + (atStore.get(row.storeId) ?? 0), 0),
       ptkp: of(ptkp).map((row) => ({ ptkp: row.ptkp, setAt: Number(row.setAt) })),
       bpjs: reported
         .filter((row) => row.storeId !== storeId)
@@ -156,6 +162,21 @@ export async function paidElsewhere(
   return Object.fromEntries(
     userIds.map((userId) => [userId, one(userId)] as const).filter(([, found]) => says(found)),
   );
+}
+
+/** Without whoever left the store too long ago for it to pay them another month: none of its business. */
+async function payableHere(
+  db: TenantDb,
+  storeId: string,
+  userIds: readonly string[],
+  now: number,
+): Promise<readonly string[]> {
+  const where = await whereaboutsAt(db, storeId, userIds);
+  const since = addMonths(storeMonth(now), -LEAVER_PAYABLE_MONTHS);
+  return userIds.filter((userId) => {
+    const left = departedBy(where.get(userId) ?? {}, now);
+    return left === null || left.lastDay.slice(0, 7) >= since;
+  });
 }
 
 /** Whether there is anything in it that changes what this store pays. */

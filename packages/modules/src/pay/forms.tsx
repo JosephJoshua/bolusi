@@ -865,7 +865,10 @@ export function usePayMonthForm(
   // Someone who left is paid their last month: PPh 21 settles their year with it, unless another
   // store pays them now.
   const last = gone !== null && departedBy(gone, at)?.elsewhere !== true;
-  const tax = { ...statement.tax, method: taxMethodOf(statement.month, last) };
+  const tax = {
+    ...statement.tax,
+    method: last ? taxMethodOf(statement.month, last) : statement.tax.method,
+  };
   const usual = payoutFigures({
     salary,
     owed: statement.commission.owed,
@@ -922,6 +925,7 @@ export function usePayMonthForm(
           note: note.trim() === '' ? null : note.trim(),
           at,
           leaving,
+          taxMethod: tax.method,
         }),
       )
       .then((result) => {

@@ -8,7 +8,7 @@ import {
   type ElsewhereDay,
   type ElsewhereDays,
 } from '@bolusi/modules/pay';
-import { addStoreDays } from '@bolusi/schemas';
+import { addStoreDays, storeDayOf } from '@bolusi/schemas';
 
 import { dayStart } from '../ai/catalog.js';
 import { staffOf } from '../ai/app-reads.js';
@@ -62,6 +62,34 @@ function wholeLeaves(db: TenantDb, userIds: readonly string[], during: During) {
     .execute();
 }
 
+/** The day each person first joined the store; whoever has none on record was always there. */
+async function joinedDays(
+  db: TenantDb,
+  storeId: string,
+  userIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const times = [
+    ...(await db
+      .selectFrom('userStores')
+      .select(['userId', 'joinedAt'])
+      .where('storeId', '=', storeId)
+      .where('userId', 'in', [...userIds])
+      .execute()),
+    ...(await db
+      .selectFrom('staffDepartures')
+      .select(['userId', 'joinedAt'])
+      .where('storeId', '=', storeId)
+      .where('userId', 'in', [...userIds])
+      .execute()),
+  ];
+  const first = new Map<string, number>();
+  for (const { userId, joinedAt } of times) {
+    const at = Number(joinedAt ?? 0);
+    first.set(userId, Math.min(first.get(userId) ?? at, at));
+  }
+  return new Map([...first].map(([userId, at]) => [userId, at === 0 ? '' : storeDayOf(at)]));
+}
+
 /**
  * The days the people of `storeId` were at another store: when they first
  * came in there, or the leave it recorded. For whoever keeps the store's Absensi; it tells nothing
@@ -80,8 +108,11 @@ export async function elsewhereDays(
       row.name,
     ]),
   );
+  const joined = await joinedDays(db, storeId, userIds);
   const days = new Map<string, ElsewhereDay>();
   const add = (day: ElsewhereDay): void => {
+    // Where they worked before they came here is not this store's to know.
+    if (day.day < (joined.get(day.userId) ?? '')) return;
     const key = `${day.userId}|${day.day}`;
     if (!days.has(key)) days.set(key, day);
   };

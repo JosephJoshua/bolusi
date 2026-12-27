@@ -501,7 +501,7 @@ test('someone who left is named where their kasbon is settled', async ({ page })
   await expect(toast(page)).toContainText('Yohan');
 });
 
-test('money given after December’s pay warns about the year’s PPh 21', async ({ page }) => {
+test('money given after December’s pay settles the year’s PPh 21 again', async ({ page }) => {
   await openPay(page, 'owner', '&today=2026-12-29');
   await tap(page, 'pay.list.bpjs.set');
   await tap(page, 'pay.bpjs.taxOn');
@@ -509,7 +509,7 @@ test('money given after December’s pay warns about the year’s PPh 21', async
   await tap(page, 'pay.list.row.u-budi');
   // Before December is paid the hint is the usual one.
   await tap(page, 'pay.person.extras.giveBonus');
-  await expect(page.getByTestId('pay.bonus.yearSettled')).toHaveCount(0);
+  await expect(page.getByTestId('pay.bonus.pph21')).toHaveCount(0);
   await tap(page, 'pay.bonus.back');
   await tap(page, 'pay.person.pay');
   await page.getByRole('radio', { name: 'Uang pribadi pemilik' }).click();
@@ -522,11 +522,11 @@ test('money given after December’s pay warns about the year’s PPh 21', async
   await tap(page, 'pay.person.extras.giveBonus');
   await fill(page, 'pay.bonus.amount', '250000');
   await fill(page, 'pay.bonus.reason', 'Akhir tahun');
-  await expect(page.getByTestId('pay.bonus.yearSettled')).toBeVisible();
+  await expect(page.getByTestId('pay.bonus.pph21')).toBeVisible();
   await shoot(page, '69-bonus-year-settled');
   // With the next pay it is next year's.
   await tap(page, 'pay.bonus.when.pay');
-  await expect(page.getByTestId('pay.bonus.yearSettled')).toHaveCount(0);
+  await expect(page.getByTestId('pay.bonus.pph21')).toHaveCount(0);
   await tap(page, 'pay.bonus.primary');
   await expect(toast(page)).toContainText(/Januari\s2027/);
   await shoot(page, '70-bonus-added');

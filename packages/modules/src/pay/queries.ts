@@ -50,6 +50,7 @@ import {
   handedTaxAt,
   ptkpAt,
   ptkpOfYear,
+  settledElsewhere,
   taxContextAt,
   taxOnAt,
   taxYearSoFar,
@@ -739,7 +740,19 @@ async function payPersonHandler(
   const pays = await paysFor(month);
   const taxFor = async (of: string): Promise<TaxContext> =>
     taxOn
-      ? taxContextAt(qctx.db, scope, input.userId, at, of, taxMethodOf(of, false))
+      ? taxContextAt(
+          qctx.db,
+          scope,
+          input.userId,
+          at,
+          of,
+          taxMethodOf(
+            of,
+            // The store that pays them now settled the year already: what is left here settles it again.
+            input.departed?.elsewhere === true &&
+              (await settledElsewhere(scope, input.userId, of.slice(0, 4))),
+          ),
+        )
       : NO_TAX_CONTEXT;
   const history =
     (await historiesOf(qctx, [input.userId], at, { [input.userId]: input.away ?? [] })).get(

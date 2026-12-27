@@ -11,6 +11,7 @@ import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/t
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, describe, expect, inject, test } from 'vitest';
 
+import { paidElsewhere } from '../../../src/identity/paid-elsewhere.js';
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { recordDepartures } from '../../../src/identity/departures.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
@@ -743,6 +744,67 @@ test('a THR is on the salary of both stores and paid once, by either', async () 
   // The holiday was only ever set at the first store: it is the person's.
   expect((await b.push(20, thrCash(0x31, 2_100_000)))[0]).toBe('pay.refusal.thrPaid');
   expect(await flags()).toEqual([]);
+});
+
+test('a THR set and paid before the next pull is on both salaries the device knew', async () => {
+  const s = await store(7556);
+  const b = await secondStore(s, 7557);
+  await s.pushPc(1, [terms(2_400_000)]);
+  await b.push(2, [terms(1_200_000)]);
+  // The pull that brought store B's salary, though no THR was set anywhere yet.
+  expect(
+    await forTenantOn(db)(s.pc.tenantId, (tenant) =>
+      paidElsewhere(tenant, s.pc.storeId, [STAFF], T0 + 3 * MINUTE),
+    ),
+  ).toMatchObject({
+    [STAFF]: { salary: 1_200_000 },
+  });
+  await s.pcHears(3);
+  await pcReadsStaff(s, 3);
+  expect(await s.pushPc(10, [thrTerms, ...thrCash(0x21, 2_100_000)])).toEqual([
+    'accepted',
+    ...ACCEPTED,
+  ]);
+  expect(await flags()).toEqual([]);
+});
+
+test('a THR paid twice is flagged as that, though its PPh 21 changed too', async () => {
+  const s = await store(7558);
+  const b = await secondStore(s, 7559);
+  await s.pushPc(1, [terms(2_400_000), thrTerms, taxOn(s.pc.tenantId)]);
+  await s.pcHears(2);
+  await pcReadsStaff(s, 2);
+  expect(await b.push(5, thrCash(0x31, 1_400_000, 'Hanya satu toko'))).toEqual(ACCEPTED);
+  const twice = thrCash(0x21, 1_400_000).map((spec) =>
+    spec.type === 'pay.extra_recorded'
+      ? { ...spec, schemaVersion: 2, payload: { ...(spec.payload as object), pph21: 0 } }
+      : spec,
+  );
+  expect(await s.pushPc(6, twice)).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: standsKey('thrPaid'), entityId: id(0x21) }]);
+});
+
+test('the store someone moved from owes them no THR: one needs a note', async () => {
+  const s = await store(7560);
+  const b = await secondStore(s, 7561);
+  await s.pushPc(1, [terms(2_400_000), thrTerms]);
+  await b.push(2, [terms(1_200_000)]);
+  await staffLeaves(s, 3);
+  await db
+    .deleteFrom('userStores')
+    .where('userId', '=', STAFF)
+    .where('storeId', '=', s.pc.storeId)
+    .execute();
+  await s.pcHears(4);
+  await pcReadsStaff(s, 4);
+  expect((await s.pushPc(10, thrCash(0x21, 2_100_000)))[0]).toBe('pay.refusal.thrChangedNote');
+  // Long after they left, the old store hears no more of their pay at the new one.
+  const later = (months: number) =>
+    forTenantOn(db)(s.pc.tenantId, (tenant) =>
+      paidElsewhere(tenant, s.pc.storeId, [STAFF], T0 + months * 31 * 24 * 60 * MINUTE),
+    );
+  expect(Object.keys(await later(11))).toEqual([STAFF]);
+  expect(await later(14)).toEqual({});
 });
 
 test('someone who left is paid their commission with no salary and no note', async () => {

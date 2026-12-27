@@ -3,7 +3,7 @@
 // drawer is in demo-pay-twin.test.ts; two offline devices in pay-extras-races.test.ts.
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { refusalKeyOf } from '@bolusi/core';
+import { refusalKeyOf, replacePaidElsewhere } from '@bolusi/core';
 import { storeDayOf, type SignedOperation } from '@bolusi/schemas';
 
 import { monthOf } from '../src/pay/index.js';
@@ -88,9 +88,9 @@ describe('the THR rule', () => {
     ).toBeNull();
     // The day after the holiday counts nothing more than the holiday itself.
     expect(left('2027-01-20', '2027-01-21')).toMatchObject({ months: 7 });
-    expect(thrStillOwed({ lastDay: '2026-11-25', elsewhere: false }, '2027-01-24')).toBe(true);
-    expect(thrStillOwed({ lastDay: '2026-11-25', elsewhere: false }, '2027-01-25')).toBe(false);
-    expect(thrStillOwed({ lastDay: '2026-11-25', elsewhere: true }, '2026-12-01')).toBe(false);
+    expect(thrStillOwed({ lastDay: '2026-11-25', later: false }, '2027-01-24')).toBe(true);
+    expect(thrStillOwed({ lastDay: '2026-11-25', later: false }, '2027-01-25')).toBe(false);
+    expect(thrStillOwed({ lastDay: '2026-11-25', later: true }, '2026-12-01')).toBe(false);
   });
 
   test('is reminded from three weeks before its deadline, and late after it', () => {
@@ -392,7 +392,7 @@ describe('what the server holds them to', () => {
               userId: h.technicianId,
               at: h.now(),
               away: [{ from: Date.parse(`${lastDay}T12:00:00Z`), to: null }],
-              departed: { lastDay, elsewhere },
+              departed: { lastDay, elsewhere, later: elsewhere },
             },
             h.storeOwnerId,
           )
@@ -404,5 +404,23 @@ describe('what the server holds them to', () => {
     expect(await of('2026-01-31', false)).toMatchObject({ on: true, method: 'year' });
     // Their new store pays them on, so their year is not over: the month's rate.
     expect(await of('2026-01-31', true)).toMatchObject({ on: true, method: 'ter' });
+    // Once that store paid their December, the year is settled again with it.
+    await replacePaidElsewhere(h.db, 'main', {
+      [h.technicianId]: {
+        salary: 0,
+        ptkp: [],
+        bpjs: [],
+        thr: [],
+        thrDays: [],
+        paid: [
+          { month: '2026-12', pay: true, wage: 0, gross: 10_000_000, pension: 0, held: -850_000 },
+        ],
+      },
+    });
+    expect(await of('2026-01-31', true)).toMatchObject({
+      on: true,
+      method: 'year',
+      sofar: { withheld: -850_000 },
+    });
   });
 });

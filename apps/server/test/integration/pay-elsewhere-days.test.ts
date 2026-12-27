@@ -111,6 +111,21 @@ test('the days this store’s people came in or had leave at another store, and 
   });
 });
 
+test('nothing of the days before someone joined the store', async () => {
+  const { p, storeA, storeB, budi, clock, leave, ask } = await setup();
+  await h.idb.db
+    .updateTable('userStores')
+    .set({ joinedAt: BigInt(at('2026-12-10', '09:00')) })
+    .where('userId', '=', budi)
+    .where('storeId', '=', storeA)
+    .execute();
+  await clock(budi, storeB, 'in', at('2026-12-09', '08:00'));
+  await clock(budi, storeB, 'in', at('2026-12-11', '08:00'));
+  await leave('2026-12-02', '2026-12-03');
+  const body = (await (await ask(p.ownerUserId)).json()) as ElsewhereDays;
+  expect(body.days.map(({ day }) => day)).toEqual(['2026-12-11']);
+});
+
 test('only whoever keeps that store’s Absensi may ask, for a month', async () => {
   const { p, storeB, budi, ask } = await setup();
   expect((await ask(budi)).status).toBe(403);

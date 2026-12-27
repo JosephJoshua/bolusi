@@ -1,7 +1,13 @@
 // Who was at a store each day, worked out from its clocks and leave ("Absen"): the days as Absensi
 // lists them and each person's month. The screens and Tanya AI (server) read the same. NODE-SAFE.
 import { formatTime } from '@bolusi/i18n';
-import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayOf, type StaffAway } from '@bolusi/schemas';
+import {
+  STORE_UTC_OFFSET_MS,
+  addStoreDays,
+  storeDayBounds,
+  storeDayOf,
+  type StaffAway,
+} from '@bolusi/schemas';
 
 import { LEAVE_KINDS, lateMinutes, type LeaveKind } from './attendance.js';
 import type { FarClock } from './attendance-flags.js';
@@ -93,7 +99,20 @@ function lateOf(firstIn: ClockRow | null, rules: Rules, leave: LeaveRow | null):
   const day = storeDayOf(firstIn.at);
   if (wasClosed(rules.hours, day) || isDayOff(rules.schedules, firstIn.userId, day)) return 0;
   const start = startFor(rules.starts, rules.schedules, rules.hours, firstIn.userId, firstIn.at);
-  return start === null ? 0 : lateMinutes(firstIn.at, startAfterLeave(start, leave));
+  return start === null
+    ? 0
+    : lateMinutes(
+        firstIn.at - onLeaveBefore(firstIn.at, start.startMinutes, leave) * 60_000,
+        start,
+      );
+}
+
+/** The minutes of an izin between their start time and when they came in, which are not late. */
+function onLeaveBefore(at: number, startMinutes: number, leave: LeaveRow | null): number {
+  const hours = leave?.hours ?? null;
+  if (hours === null) return 0;
+  const cameAt = Math.floor((at - storeDayBounds(at).start) / 60_000);
+  return Math.max(0, Math.min(hours.to, cameAt) - Math.max(hours.from, startMinutes));
 }
 
 /** Their start time moved to the end of an izin that covers it; as it is for one later in the day. */

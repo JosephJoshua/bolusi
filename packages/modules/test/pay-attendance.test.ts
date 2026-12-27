@@ -451,6 +451,9 @@ describe('leave', () => {
     expect(ofDay([[h.cashierId, at(10, 30)]]).late).toBe(30);
     // One later in the day does not excuse a late start.
     expect(ofDay([[h.cashierId, at(7, 40)]], 420).late).toBe(40);
+    // Come in only as it ended: late for the hour before it, not for the izin; within the grace, not at all.
+    expect(ofDay([[h.cashierId, at(10, 0)]], 420).late).toBe(60);
+    expect(ofDay([[h.cashierId, at(10, 0)]], 475).late).toBe(0);
     // Never came in, though the store was open: missing, with the izin still shown.
     const never = ofDay([[h.managerId, at(8, 0)]]);
     expect(never).toMatchObject({ absent: true, leave: { kind: 'izin' } });
@@ -966,6 +969,7 @@ describe('the Absensi demo', () => {
         lastDay: '2026-12-31',
         today,
         staff,
+        elsewhere: demo.elsewhereDays('2026-12'),
       });
       const absent = days.flatMap((one) =>
         one.people.filter((person) => person.absent).map((person) => `${one.day} ${person.userId}`),
