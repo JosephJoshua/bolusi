@@ -47,7 +47,7 @@ import { DayField } from '../../screen-kit/screens/day-field.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
-import { ListDownloadLink } from '../../screen-kit/screens/list-tools.js';
+import { ListDownloadButton } from '../../screen-kit/screens/list-tools.js';
 import { Shown } from '../../screen-kit/screens/leave-step.js';
 import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
 import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
@@ -738,14 +738,21 @@ function AttendanceList({
             </Section>
           )}
           <View style={styles.filter}>
-            <SegmentedControl<AttendanceFilter>
-              options={filterOptions(attendance.filters, attendance.openCount)}
-              value={attendance.filter}
-              onChange={attendance.setFilter}
-              // A view of the list, not an answer: one compact line above it.
-              layout="scroll"
-              size="compact"
-              testID={`${testID}.filter`}
+            <View style={styles.filterViews}>
+              <SegmentedControl<AttendanceFilter>
+                options={filterOptions(attendance.filters, attendance.openCount)}
+                value={attendance.filter}
+                onChange={attendance.setFilter}
+                // A view of the list, not an answer: one compact line above it.
+                layout="scroll"
+                size="compact"
+                testID={`${testID}.filter`}
+              />
+            </View>
+            <ListDownloadButton
+              download={attendance.download(attendance.rows)}
+              narrowed={attendance.filter !== 'all'}
+              testID={testID}
             />
           </View>
           {days.length === 0 ? (
@@ -773,11 +780,6 @@ function AttendanceList({
               </Section>
             ))
           )}
-          <ListDownloadLink
-            download={attendance.download(attendance.rows)}
-            narrowed={attendance.filter !== 'all'}
-            testID={testID}
-          />
         </>
       )}
     </AppShell>
@@ -1357,7 +1359,14 @@ const styles = StyleSheet.create({
   },
   startText: { flex: 1, minWidth: 220, gap: space.xs },
   startAction: { marginRight: -space.sm, marginLeft: 'auto' },
-  filter: { marginTop: space['2xl'], marginBottom: space.lg },
+  filter: {
+    marginTop: space['2xl'],
+    marginBottom: space.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  filterViews: { flex: 1, minWidth: 0 },
   sheetBody: { gap: space.md, paddingBottom: space.md },
   notesRow: {
     flexDirection: 'row',
