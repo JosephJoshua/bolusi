@@ -1,7 +1,7 @@
 /**
- * Settlement EDC on the phone: the counter opens it from Tutup kas, photographs the slip and types
+ * Tutup EDC on the phone: the counter opens it from Tutup kas, photographs the slip and types
  * its total, is told only that it differs, and puts it right. An owner finds last night's slip in
- * Cocokkan mutasi, opens it to its payments and flags the one the machine never took.
+ * Cek catatan bank, opens it to its payments and flags the one the machine never took.
  */
 import type { Page } from '@playwright/test';
 

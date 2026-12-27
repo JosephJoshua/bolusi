@@ -136,7 +136,7 @@ test('the counter deposits into the bank above the limit without asking', async 
   await tap(page, 'money.move.kind.deposit');
   await fill(page, 'money.move.amount', '1500000');
   await fill(page, 'money.move.reason', 'Setor hasil minggu ini');
-  // The bank statement checks a deposit (Cocokkan mutasi), so no store owner is asked first.
+  // The bank statement checks a deposit (Cek catatan bank), so no store owner is asked first.
   await expect(page.getByTestId('money.move.primary')).not.toContainText('Minta persetujuan');
   await shoot(page, 'deposit-no-ask');
 });

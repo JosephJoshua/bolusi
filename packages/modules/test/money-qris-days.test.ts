@@ -1,4 +1,4 @@
-// The store's own QRIS in Cocokkan mutasi (owner decision 2026-12-26): the bank pays it out in
+// The store's own QRIS in Cek catatan bank (owner decision 2026-12-26): the bank pays it out in
 // batches, so an owner ticks off a day's total, and looks at single payments only where it differs.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
@@ -186,7 +186,7 @@ describe('a day of the store’s own QRIS', () => {
   });
 });
 
-describe('its line in Cocokkan mutasi', () => {
+describe('its line in Cek catatan bank', () => {
   test('waits on the owner from the day after, and says the total to look for', async () => {
     const { pay } = await shop(9911);
     await pay(10_000);

@@ -169,7 +169,7 @@ const MATRIX: readonly Row[] = [
   },
   { screen: 'reports', state: 'staff', testId: 'reports-table-staff', text: 'Maria Kaisiepo' },
   { screen: 'reports', state: 'stock', testId: 'reports-table-stockStores', text: 'Nilai stok' },
-  { screen: 'reports', state: 'profit', testId: 'reports-table-profit', text: 'Laba bersih' },
+  { screen: 'reports', state: 'profit', testId: 'reports-table-profit', text: 'Untung bersih' },
   { screen: 'reports', state: 'months', testId: 'reports-table-months', text: 'Januari' },
   {
     screen: 'reports',
@@ -1029,7 +1029,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   // Laba rugi counts the month whatever the period: each store's result, beside last month.
   await page.getByTestId('assistant-figure-profit').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('assistant-comparison-profit')).toHaveText(
-    'Oktober 2026: laba Rp\u00a05.162.000',
+    'Oktober 2026: untung Rp\u00a05.162.000',
   );
   await expect(page.getByTestId('assistant-figure-profit')).toContainText('Rugi Rp\u00a0500.000');
   await expect(page.getByTestId('assistant-aside-profit')).toContainText('belum ada harga beli');
@@ -1304,7 +1304,7 @@ test('Laporan: the profit, what the business holds and owes, and its stock', asy
   await open(page, 'reports', 'stores');
   // Laba rugi: each line beside the period before, then the profit; a line opens its records.
   await openReport(page, 'profit');
-  await expect(page.getByTestId('reports-table-profit')).toContainText('Laba bersih');
+  await expect(page.getByTestId('reports-table-profit')).toContainText('Untung bersih');
   await check(page, 'screens', 'reports-profit');
   await page.getByTestId('reports-table-profit-parts').click();
   await expect(page.getByTestId('reports-records')).toContainText('LCD Samsung A10 OLED');
@@ -1327,7 +1327,7 @@ test('Laporan: the profit, what the business holds and owes, and its stock', asy
     .locator('[data-testid^="reports-table-months-"]:not([data-testid*="-download"])')
     .nth(1)
     .click();
-  await expect(page.getByTestId('reports-month-lines')).toContainText('Laba bersih');
+  await expect(page.getByTestId('reports-month-lines')).toContainText('Untung bersih');
   await check(page, 'screens', 'reports-month-lines');
   await page.getByTestId('reports-month-lines.close').click();
 

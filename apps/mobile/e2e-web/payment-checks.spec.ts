@@ -1,5 +1,5 @@
 /**
- * Cocokkan mutasi on the phone: an owner opens it from Kas, sees the hand-taken transfer, QRIS and
+ * Cek catatan bank on the phone: an owner opens it from Kas, sees the hand-taken transfer, QRIS and
  * EDC payments with the one already flagged as missing, answers one "Cocok" and takes it back,
  * answers it again (it waits under "Sudah cocok hari ini"), then flags another as missing.
  */
@@ -57,7 +57,9 @@ test('an owner ticks a transfer off against the bank statement', async ({ page }
   // Flagged missing: it moves up to the flagged group, and the note is no good news.
   await open.locator('[data-testid$=".missing"]').first().click();
   await expect(flagged).toHaveCount(2);
-  await expect(page.getByRole('alert').getByText(/ ditandai tidak ada di\smutasi\./)).toBeVisible();
+  await expect(
+    page.getByRole('alert').getByText(/ ditandai tidak ada di\scatatan\sbank\./),
+  ).toBeVisible();
   await shoot(page, 'after-missing');
 });
 

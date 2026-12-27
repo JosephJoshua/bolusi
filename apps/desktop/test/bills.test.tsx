@@ -212,7 +212,7 @@ describe('supplier bills on the PC', () => {
     const amount = byTestId('purchasing.desk.pay.amount') as HTMLInputElement;
     expect(amount.value).toBe('540.000');
     fireEvent.change(amount, { target: { value: '600000' } });
-    expect(byTestId('purchasing.desk.pay.above').textContent).toContain('kredit supplier');
+    expect(byTestId('purchasing.desk.pay.above').textContent).toContain('saldo supplier');
     fireEvent.change(amount, { target: { value: '540000' } });
     expect(screen.queryByTestId('purchasing.desk.pay.above')).toBeNull();
     // A transfer takes its reference; the drawer does not.

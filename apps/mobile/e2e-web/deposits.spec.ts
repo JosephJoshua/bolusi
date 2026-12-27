@@ -109,7 +109,7 @@ test('an owner hands back what is left of a deposit', async ({ page }) => {
   await shoot(page, 'page-after');
 });
 
-test('Posisi kas names the customers money the drawers hold', async ({ page }) => {
+test('Uang saat ini names the customers money the drawers hold', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=owner');
   await tap(page, 'shell-tabs.kas');
@@ -179,7 +179,7 @@ async function leaveCash(page: Page, name: string, amount: string): Promise<void
   await tap(page, 'sales.customers.page.back');
 }
 
-test('pickup and an old debt are paid from Titipan, and Posisi kas lists each use', async ({
+test('pickup and an old debt are paid from Titipan, and Uang saat ini lists each use', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });

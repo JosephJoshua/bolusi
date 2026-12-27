@@ -89,7 +89,7 @@ test('an owner adds a drawer for the Manajer, then moves cash into it from Kas',
   // Back on the main drawer: not the accessories drawer's Rp 50.000 (the main one may end in it).
   await expect(page.getByTestId('money.kas.expected')).not.toContainText(/(?<![\d.])50\.000/);
 
-  // Posisi kas: both drawers with their cash now, and each account's money in for the period.
+  // Uang saat ini: both drawers with their cash now, and each account's money in for the period.
   await tap(page, 'money.kas.positions');
   await expect(page.getByTestId('money.positions.drawers')).toContainText('Laci aksesoris');
   await expect(page.getByTestId('money.positions.flows')).toBeVisible();

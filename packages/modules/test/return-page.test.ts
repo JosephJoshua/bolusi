@@ -158,7 +158,7 @@ test('once all is decided, nothing is left to settle or send, and paid shipping 
   expect([page.primary, page.send]).toEqual([null, null]);
   expect(rowsOf(page, 'shipping').action).toBeUndefined();
   expect(rowsOf(page, 'lines').rows[0]).toMatchObject({
-    detail: expect.stringMatching(/\nDikredit 3$/),
+    detail: expect.stringMatching(/\nJadi saldo 3$/),
     standing: undefined,
   });
 });
@@ -185,7 +185,7 @@ test('a voided credit stays in the history, with why and by whom, and no move', 
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({
     id: 'voidedCredit.set-1',
-    title: 'Kredit dibatalkan',
+    title: 'Saldo dibatalkan',
     amount: 250_000,
     struck: true,
   });

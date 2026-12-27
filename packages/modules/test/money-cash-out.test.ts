@@ -235,7 +235,7 @@ describe('a bank deposit ("Setor ke bank")', () => {
     expect((err as DomainError).code).toBe('ENTITY_NOT_FOUND');
   });
 
-  test('waits in Cocokkan mutasi until the owner finds it on the statement', async () => {
+  test('waits in Cek catatan bank until the owner finds it on the statement', async () => {
     h = await openRepairHarness(9613);
     await float(h, 2_000_000);
     const { entryId } = (await h.money(
