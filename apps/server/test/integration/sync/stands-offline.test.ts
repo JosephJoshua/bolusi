@@ -459,6 +459,24 @@ async function pcReadsStaff(s: Awaited<ReturnType<typeof store>>, minute: number
     .execute();
 }
 
+test('someone who left is paid the last months they worked, for a year and no longer', async () => {
+  const s = await store(7514);
+  await s.pushPc(1, [terms(2_000_000)]);
+  const DAY = 24 * 60;
+  const pay = async (minute: number, n: number, month: string, salary = 2_000_000) =>
+    (await s.pushPc(minute, paid(n, salary, { month })))[0];
+  // Nobody working here is paid for a month that long ago (it is September).
+  expect(await pay(10, 0x21, '2024-05')).toBe('pay.refusal.monthOutOfRange');
+  // They left early in July.
+  await staffLeaves(s, -65 * DAY);
+  await pcReadsStaff(s, 11);
+  expect(await pay(12, 0x22, '2024-04')).toBe('pay.refusal.monthOutOfRange');
+  expect(await pay(13, 0x23, '2024-05')).toBe('accepted');
+  // A year and more after that, what was left was settled outside Bolusi.
+  expect(await pay(400 * DAY, 0x24, '2024-06')).toBe('pay.refusal.monthOutOfRange');
+  expect(await flags()).toEqual([]);
+});
+
 const bonusCash = (n: number): OpSpec[] => [
   {
     type: 'pay.extra_recorded',

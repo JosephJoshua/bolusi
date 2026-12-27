@@ -61,6 +61,9 @@ export function paydaysToCome(input: {
 /** How many months back a payout may still be made for (`payableMonth`, rules.ts). */
 export const PAYABLE_MONTHS_BACK = 2;
 
+/** How long after leaving a store someone may still be paid the months they worked there. */
+export const LEAVER_PAYABLE_MONTHS = 12;
+
 /** The month `by` months from `month` (`2026-12`). */
 export function addMonths(month: string, by: number): string {
   const [year, number] = month.split('-').map(Number) as [number, number];
@@ -97,6 +100,31 @@ export function awayAllMonth(away: readonly StaffAway[] | undefined, month: stri
       storeDayOf(from) < `${month}-01` && (to === null || storeDayOf(to).slice(0, 7) > month),
   );
 }
+
+/** When someone who works at the store no longer left it; null while they work there. */
+function leftAt(away: readonly StaffAway[] | undefined): number | null {
+  return (away ?? []).find(({ to }) => to === null)?.from ?? null;
+}
+
+/**
+ * The months a payout may be for on `today`, oldest first: the running one and the two before. For
+ * someone who left the store within the year, also the last three they worked there: their pay is
+ * owed until it is handed over.
+ */
+function payableMonths(today: string, away: readonly StaffAway[] | undefined): readonly string[] {
+  const running = today.slice(0, 7);
+  const usual = addMonths(running, -PAYABLE_MONTHS_BACK);
+  const left = leftAt(away);
+  const last = left === null ? running : storeDayOf(left).slice(0, 7);
+  const first =
+    last < addMonths(running, -LEAVER_PAYABLE_MONTHS)
+      ? usual
+      : [usual, addMonths(last, -PAYABLE_MONTHS_BACK)].sort()[0]!;
+  const months: string[] = [];
+  for (let month = first; month <= running; month = addMonths(month, 1)) months.push(month);
+  return months;
+}
+
 export const NO_PAY_HISTORY: PayHistory = { since: null, paid: [] };
 
 /**
@@ -104,7 +132,8 @@ export const NO_PAY_HISTORY: PayHistory = { since: null, paid: [] };
  * until pay for the running month could come early (`EARLY_FROM`), last month
  * is the one to pay while it is unpaid, and stays the one shown once paid this month. A month
  * before their pay was first set owes them nothing, nor does one they spent away from the store:
- * then it is the running one, or the last they worked in for whoever has not come back. Commission
+ * then it is the running one, or for whoever has not come back the first of their last months here
+ * still unpaid. Commission
  * or a bonus that falls to someone gone after that month was paid is settled in the first month due
  * since they left, with no salary (`monthPays`).
  */
@@ -123,11 +152,12 @@ export function dueMonth(today: string, history: PayHistory): string {
 function workedMonthDue(today: string, history: PayHistory): string {
   const due = dueByDay(today, history);
   if (!awayAllMonth(history.away, due)) return due;
-  const running = today.slice(0, 7);
-  const worked = Array.from({ length: PAYABLE_MONTHS_BACK + 1 }, (_, back) =>
-    addMonths(running, -back),
-  ).find((month) => !awayAllMonth(history.away, month));
-  return worked ?? due;
+  const months = payableMonths(today, history.away);
+  const worked = months.filter((month) => !awayAllMonth(history.away, month));
+  const last = worked.at(-1) ?? due;
+  // Never paid here though they worked here before all of these: only their last pay is certain.
+  if (history.paid.length === 0 && (history.since ?? '') < months[0]!) return last;
+  return monthsLeftUnpaid(today, history, false)[0] ?? last;
 }
 
 function dueByDay(today: string, { since, paid }: PayHistory): string {
@@ -187,12 +217,29 @@ export function unpaidMonths(
   taxOn: boolean,
 ): readonly string[] {
   if (since === null) return [];
-  const running = today.slice(0, 7);
   const first = addMonths(since.slice(0, 7), -1);
   const isPaid = (month: string): boolean => paid.some((one) => one.month === month);
-  return Array.from({ length: PAYABLE_MONTHS_BACK + 1 }, (_, index) =>
-    addMonths(running, index - PAYABLE_MONTHS_BACK),
-  )
+  return payableMonths(today, away)
     .filter((month) => month >= first && !isPaid(month) && !awayAllMonth(away, month))
     .filter((month) => !taxOn || !isPaid(`${month.slice(0, 4)}-12`));
+}
+
+/**
+ * The months someone who left worked here and is still owed (`unpaidMonths`): after the last one
+ * they were paid for, since pay for a later month settles those before it, and none before their
+ * pay was first set.
+ */
+export function monthsLeftUnpaid(
+  today: string,
+  history: PayHistory,
+  taxOn: boolean,
+): readonly string[] {
+  const since = history.since?.slice(0, 7);
+  if (since === undefined || leftAt(history.away) === null) return [];
+  const last =
+    history.paid
+      .map((one) => one.month)
+      .sort()
+      .at(-1) ?? '';
+  return unpaidMonths(today, history, taxOn).filter((month) => month >= since && month > last);
 }

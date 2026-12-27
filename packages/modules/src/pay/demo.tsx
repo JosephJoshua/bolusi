@@ -63,7 +63,14 @@ import type {
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { monthOf } from './queries.js';
 import { NO_MONTH_PAY, type MonthPay } from './bpjs-records.js';
-import { awayAllMonth, monthEnd, payMonthDue, unpaidMonths, type PayHistory } from './payday.js';
+import {
+  awayAllMonth,
+  monthEnd,
+  monthsLeftUnpaid,
+  payMonthDue,
+  unpaidMonths,
+  type PayHistory,
+} from './payday.js';
 import { PAY_REFUSALS, payableMonth } from './rules.js';
 import {
   extrasFor,
@@ -814,6 +821,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           extras: paidFigures(id, month) === null ? extrasOf(id, month) : NO_EXTRAS,
           thrSet: thrTerms.has(id),
           thrDue: thrDueOf(id, at),
+          salaryOwed: monthsLeftUnpaid(storeDayOf(at), historyOf(id), taxOn).some((one) =>
+            paysOf(id, one).some((pay) => pay.salary > 0),
+          ),
           lastPayRecord: lastRecord(id, can(PAY_PERMISSION.advances)),
         };
       });
@@ -1173,7 +1183,10 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         throw PAY_REFUSALS.refuse('accountNotUsable', { code: 'VALIDATION_FAILED' });
       }
       const at = Number(input['at']);
-      if (!payableMonth(month, now)) {
+      if (
+        !payableMonth(month, now) &&
+        !unpaidMonths(storeDayOf(now), historyOf(id), taxOn).includes(month)
+      ) {
         throw PAY_REFUSALS.refuse('monthOutOfRange', { code: 'VALIDATION_FAILED' });
       }
       if (

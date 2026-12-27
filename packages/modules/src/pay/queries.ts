@@ -30,7 +30,14 @@ import {
   type BpjsRates,
   type BpjsTerms,
 } from './bpjs.js';
-import { bpjsSettingAt, bpjsTermsAt, monthPays, salaryAt, type MonthPay } from './bpjs-records.js';
+import {
+  bpjsSettingAt,
+  bpjsTermsAt,
+  monthPays,
+  monthSalaries,
+  salaryAt,
+  type MonthPay,
+} from './bpjs-records.js';
 import {
   DEFAULT_PTKP,
   NO_TAX_CONTEXT,
@@ -48,6 +55,7 @@ import {
   dueMonth,
   NO_PAY_HISTORY,
   payMonthDue,
+  monthsLeftUnpaid,
   unpaidMonths,
   type PayHistory,
   type PayMonthDue,
@@ -230,6 +238,22 @@ export const payPeopleInput = z
   })
   .strict();
 
+/** Whether someone who left the store worked a month of it whose salary was never handed over. */
+async function salaryOwed(
+  qctx: Qctx,
+  userId: string,
+  history: PayHistory | undefined,
+  at: number,
+  taxOn: boolean,
+): Promise<boolean> {
+  if (history === undefined) return false;
+  for (const month of monthsLeftUnpaid(storeDayOf(at), history, taxOn)) {
+    const salaries = await monthSalaries(qctx.db, scopeOf(qctx), userId, month);
+    if (salaries.some((salary) => salary > 0)) return true;
+  }
+  return false;
+}
+
 /** Each person's payouts of a month added up. */
 function byPersonTotal(
   rows: readonly (readonly [string, PayoutFigures])[],
@@ -288,6 +312,8 @@ export interface PayPersonRow {
   readonly thrSet: boolean;
   /** The next THR to pay them; null while none can be worked out. */
   readonly thrDue: ThrDue | null;
+  /** They left with a month worked here whose salary was never handed over. */
+  readonly salaryOwed: boolean;
   /** Their latest pay record at this store (`lastPayRecord`); null when they have none. */
   readonly lastPayRecord: number | null;
 }
@@ -371,6 +397,8 @@ async function payPeopleHandler(
   );
   const bpjsOn = (await bpjsSettingAt(qctx.db, qctx.tenantId, at)).on;
   const taxOn = await taxOnAt(qctx.db, qctx.tenantId, at);
+  const left = input.userIds.filter((id) => (input.away?.[id] ?? []).some(({ to }) => to === null));
+  const leftWith = await historiesOf(qctx, left, at, input.away);
   const people: PayPersonRow[] = [];
   for (const userId of input.userIds) {
     const own = terms.get(userId) ?? null;
@@ -390,6 +418,7 @@ async function payPeopleHandler(
       commissionPending: balance.pending,
       ...(seesKasbon ? { kasbon: await advanceBalance(qctx.db, scopeOf(qctx), userId) } : {}),
       month,
+      salaryOwed: await salaryOwed(qctx, userId, leftWith.get(userId), at, taxOn),
       paidThisMonth: paid.has(userId),
       paid: paid.get(userId) ?? null,
       bpjs: paidBpjs(paid.get(userId)) ?? pay?.bpjs ?? NO_BPJS,

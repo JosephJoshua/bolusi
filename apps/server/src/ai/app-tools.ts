@@ -254,7 +254,11 @@ async function payRows(
     const listed = left.has(one.userId)
       ? one.paid !== null ||
         (when.current &&
-          formerStillListed(one.lastPayRecord, { kasbon: kasbon ?? 0, commission: owed }, when.at))
+          formerStillListed(
+            one.lastPayRecord,
+            { kasbon: kasbon ?? 0, commission: owed, salary: one.salaryOwed },
+            when.at,
+          ))
       : one.paid !== null ||
         salary !== null ||
         owed !== 0 ||

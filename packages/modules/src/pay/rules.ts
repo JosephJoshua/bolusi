@@ -87,7 +87,7 @@ import { settledExtras, standingThr, thrTermsAt } from './extras-records.js';
 import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
 import { taxMonthAt, yearPayouts } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
-import { addMonths, monthEnd, PAYABLE_MONTHS_BACK } from './payday.js';
+import { addMonths, LEAVER_PAYABLE_MONTHS, monthEnd, PAYABLE_MONTHS_BACK } from './payday.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
@@ -681,6 +681,31 @@ export function payableMonth(month: string, at: number): boolean {
   return month <= now && month >= addMonths(now, -PAYABLE_MONTHS_BACK);
 }
 
+/**
+ * Whether `month` is one of the last three someone worked at the store they left within the year:
+ * their pay is owed until it is handed over (payday.ts `payableMonths`). A device cannot read when
+ * they left, so there it is enough that they no longer work here; the server says when.
+ */
+async function lastMonthsHere(
+  ctx: Parameters<Rule>[1],
+  op: SignedOperation,
+  userId: string,
+  month: string,
+): Promise<boolean> {
+  const oldest = addMonths(storeMonth(op.timestamp), -LEAVER_PAYABLE_MONTHS);
+  if (!MONTH_PATTERN.test(month) || month < addMonths(oldest, -PAYABLE_MONTHS_BACK)) return false;
+  if (month > storeMonth(op.timestamp)) return false;
+  if (await ctx.holdsPermission(userId, PAY_PERMISSION.own, { uses: false })) return false;
+  if (ctx.goneSince === undefined) return true;
+  const start = (of: string): number => monthEnd(addMonths(of, -1));
+  return (
+    // They left by the second month after it, but not before it began, nor over a year ago.
+    (await ctx.goneSince(userId, monthEnd(addMonths(month, PAYABLE_MONTHS_BACK)))) &&
+    !(await ctx.goneSince(userId, start(month))) &&
+    !(await ctx.goneSince(userId, start(oldest)))
+  );
+}
+
 /** A person's monthly salary for a payout: their terms as of it or now, the higher; 0 with none. */
 export async function currentSalary(db: Db, op: SignedOperation, userId: string): Promise<number> {
   const salaryOf = async (asOf: number | null): Promise<number> => {
@@ -780,7 +805,10 @@ export const paidRule: Rule = async (op, ctx) => {
   requireOther(op, payload.userId);
   await requirePayee(ctx, op, payload.userId);
   await requirePayAccount(ctx, op, payload.account, 'out');
-  if (!payableMonth(payload.month, op.timestamp)) {
+  if (
+    !payableMonth(payload.month, op.timestamp) &&
+    !(await lastMonthsHere(ctx, op, payload.userId, payload.month))
+  ) {
     throw refuse('monthOutOfRange', {
       code: 'VALIDATION_FAILED',
       details: { field: 'month', issue: 'this month or one of the two before it' },

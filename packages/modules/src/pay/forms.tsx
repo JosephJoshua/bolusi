@@ -373,6 +373,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
             kasbon: row.kasbon?.balance ?? 0,
             commission: row.commissionOwed,
             bonus: row.extras.bonus,
+            salary: row.salaryOwed,
           },
           at,
         )
