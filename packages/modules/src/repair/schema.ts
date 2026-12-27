@@ -118,6 +118,10 @@ export interface RepairQuoteLinesTable {
   askedAt: number | null;
   /** Why the automatic message about it did not reach them, until they are asked another way. */
   askFailed: string | null;
+  /** What it was agreed at before it was corrected; null while it never was. */
+  typedAmount: number | null;
+  /** All that corrections took off it, which a discount limit counts; null while none did. */
+  loweredBy: number | null;
 }
 
 export interface RepairTicketPhotosTable {
@@ -204,7 +208,7 @@ export interface RepairStorePrintSettingsTable {
   updatedAt: number;
 }
 
-/** After how many days one store flags a phone nobody collected. A store that never set it uses 60. */
+/** After how many days one store flags a phone nobody collected. A store that never set it uses 30. */
 export interface RepairStoreUncollectedTable {
   storeId: string;
   tenantId: string;

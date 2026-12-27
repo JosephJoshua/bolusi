@@ -2,7 +2,7 @@
 // directly, answering whether the customer agreed as the save itself; a technician only proposes
 // it for the cashier to decide. A discount the cashier may not give (or not that large) goes to an
 // owner instead, and asks the customer once it is approved. Each app only draws the form.
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, t } from '@bolusi/i18n';
 import { useMemo } from 'react';
 
 import { ta } from '../approvals/i18n.js';
@@ -256,6 +256,139 @@ export function usePriceChange(
         : holdsDiscount && discountLimit !== null
           ? tn('repair.approval.overDiscountLimit', { amount: formatMoney(discountLimit) })
           : tn(askedBecauseKey(holdsDiscount)),
+    submit,
+  };
+}
+
+/**
+ * A mistyped price put right on its own line (Koreksi harga). A lower one is a price drop: whoever
+ * may not give it, or not that much, asks an owner. A higher one is saved as the customer's yes.
+ * `line` is the price as it read when the step opened; `amount` what it should be, as typed.
+ */
+export function usePriceCorrection(
+  facts: {
+    readonly ticketId: string;
+    readonly line: Pick<QuoteLineRow, 'id' | 'amount'>;
+    /** What the price drops already on the servisan take off; a limit counts them too. */
+    readonly discounted: number;
+    /** The agreed total now, with the price as it reads. */
+    readonly total: number;
+  },
+  form: { readonly amount: number | null; readonly reason: string },
+  done: {
+    readonly onDone: () => void;
+    readonly onAsked: () => void;
+    /** Opens "Kurangi tagihan", filled in with how far the new total falls below the bill. */
+    readonly onReduce: (amount: number) => void;
+  },
+) {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const { ticketId, line, discounted, total } = facts;
+  const { amount, reason } = form;
+  const change = amount === null ? 0 : amount - line.amount;
+  const holdsDiscount = runtime.hasPermission(REPAIR_PERMISSION.discount);
+  const discountLimit = runtime.limitOf(REPAIR_PERMISSION.discount);
+  const bill = useChargedBill(ticketId);
+  const shortfall = belowBillBy(bill, 'adjustment', change);
+  const belowBill = change < 0 && shortfall > 0;
+  const asking =
+    change < 0 && !belowBill && asksApproval(holdsDiscount, discountLimit, discounted - change);
+  // One correction is asked of an owner at a time (approvals `alreadyAsked`).
+  const waitingCorrection = useRepairQuery(
+    async (rt) =>
+      (await readApprovals(rt, Date.now(), ticketId)).some(
+        (row) => row.kind === REPAIR_APPROVAL_KIND.correctPrice && row.status === 'waiting',
+      ),
+    `waitingCorrection:${ticketId}`,
+  );
+  const waiting = asking && waitingCorrection.status === 'ready' && waitingCorrection.data;
+  const small = useSmallPriceCheck<undefined>([amount]);
+  const complete = change !== 0 && reason.trim() !== '' && !belowBill && !waiting;
+
+  const submit = (): void => {
+    if (!complete || amount === null) return;
+    if (!small.passes(undefined)) return;
+    const input = {
+      ticketId,
+      lineId: line.id,
+      was: line.amount,
+      amount,
+      reason,
+      customerAgreed: change > 0,
+    };
+    void runner
+      .run<unknown>(() =>
+        asking
+          ? runtime.approvals.run('requestApproval', {
+              kind: REPAIR_APPROVAL_KIND.correctPrice,
+              input,
+              reason,
+            })
+          : runtime.run('correctPrice', input),
+      )
+      .then((result) => {
+        if (result === undefined) return;
+        if (asking) done.onAsked();
+        else done.onDone();
+      });
+  };
+
+  return {
+    runner,
+    complete,
+    dirty: (amount !== null && change !== 0) || reason.trim() !== tn('repair.price.correctReason'),
+    /** What the save still waits for; below a charged bill, the line under the amount says why. */
+    hint: belowBill
+      ? null
+      : waiting
+        ? tn('repair.price.correctWaiting')
+        : change === 0
+          ? tn('repair.hint.correctAmount')
+          : reason.trim() === ''
+            ? tn('repair.hint.reason')
+            : null,
+    small: small.question(submit),
+    submitLabel: asking
+      ? ta('approvals.action.ask')
+      : change > 0
+        ? tn('repair.action.customerAgreed')
+        : t('core.action.save'),
+    /** What the customer pays once it is saved: "Total Rp 3.500.000 → Rp 350.000". */
+    totalLine:
+      change === 0
+        ? null
+        : tn('repair.price.newTotal', {
+            from: formatMoney(total),
+            to: formatMoney(total + change),
+          }),
+    /** One line under the total: what a higher price needs, why it goes to an owner, or the limit left. */
+    note:
+      change > 0
+        ? tn('repair.price.correctRaise')
+        : belowBill
+          ? null
+          : asking && !waiting
+            ? holdsDiscount && discountLimit !== null
+              ? tn('repair.approval.overDiscountLimit', { amount: formatMoney(discountLimit) })
+              : tn('repair.price.correctLower')
+            : change < 0 && holdsDiscount && discountLimit !== null
+              ? discountLimitHint(discountLimit, discounted)
+              : null,
+    /** Set while the new total would fall below the bill: why it cannot be saved. */
+    belowBillLine: !belowBill
+      ? null
+      : tn(
+          runtime.hasPermission(MONEY_PERMISSION.refund)
+            ? 'repair.price.belowBill'
+            : 'repair.price.belowBillOwner',
+        ),
+    /** Opens "Kurangi tagihan" in its place, for whoever may lower a bill; null otherwise. */
+    reduce:
+      belowBill && runtime.hasPermission(MONEY_PERMISSION.refund)
+        ? () => done.onReduce(shortfall)
+        : null,
+    reduceLabel: tm('money.reduce.action'),
     submit,
   };
 }

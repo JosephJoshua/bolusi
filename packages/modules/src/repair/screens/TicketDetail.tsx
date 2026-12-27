@@ -98,6 +98,7 @@ import {
   technicianLabel,
 } from '../labels.js';
 import {
+  correctableLine,
   discountsStanding,
   finishedRepair,
   amountOwed,
@@ -144,6 +145,8 @@ import { flaggedMissing } from '../phone-check.js';
 import {
   asksRepairTypes,
   type AfterRepairTypes,
+  correctedFrom,
+  priceToCorrect,
   lineCaption,
   lineWaits,
   openStepStale,
@@ -206,6 +209,8 @@ import {
   DownPaymentStep,
   WaitForPartsStep,
   PriceChangeStep,
+  PriceCorrectionStep,
+  PriceToCorrectStep,
   ProposalStep,
   ClaimReasonStep,
   RepairTypesStep,
@@ -218,7 +223,21 @@ import { RecordName } from '../../screen-kit/screens/record-name.js';
 /** The open step, if any. A proposal keeps the line as it was opened, for when no fresher read is at hand. */
 type Step =
   | { readonly kind: 'none' }
-  | { readonly kind: Exclude<TicketStep['kind'], 'proposal' | 'handover' | 'correctDetails'> }
+  | {
+      readonly kind: Exclude<
+        TicketStep['kind'],
+        'proposal' | 'correctPrice' | 'handover' | 'correctDetails'
+      >;
+    }
+  /** Which of several prices was typed wrong. */
+  | { readonly kind: 'pickPrice' }
+  /** The price as it read when its correction opened. */
+  | {
+      readonly kind: 'correctPrice';
+      readonly lineId: string;
+      readonly was: number;
+      readonly line: QuoteLineRow;
+    }
   | { readonly kind: 'proposal'; readonly lineId: string; readonly line: QuoteLineRow }
   /** The servisan as it read when the correction opened: the form starts from it. */
   | { readonly kind: 'correctDetails'; readonly ticket: TicketDetailRow }
@@ -391,13 +410,22 @@ export function TicketDetail({
     return () => onRegisterDiscardGuard?.(null);
   }, [onRegisterDiscardGuard]);
 
-  const stale = openStepStale(step, ticket, can, runtime.userId, now(), limitDays);
+  const stale = openStepStale(
+    // Choosing which price to put right is a price change, until one is chosen.
+    step.kind === 'pickPrice' ? { kind: 'changePrice' } : step,
+    ticket,
+    can,
+    runtime.userId,
+    now(),
+    limitDays,
+  );
   // A step that asked an owner instead (a discount, a cancel, a DP fix, a refund or a lower bill
   // beyond this person) says so.
   const asked = (): void => {
     closeStep();
     setDone(ta('approvals.done.asked'));
   };
+  const correction = priceToCorrect(ticket?.quoteLines ?? []);
   const stepProps = {
     chrome,
     ticketId,
@@ -588,6 +616,7 @@ export function TicketDetail({
         <PriceChangeStep
           {...stepProps}
           mode="change"
+          onCorrect={correction === null ? null : () => setStep(correction)}
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
           total={ticket?.quoteTotal ?? 0}
           onDone={(said) => {
@@ -610,6 +639,35 @@ export function TicketDetail({
             closeStep();
             setDone(tn(said));
           }}
+          onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
+        />
+      );
+    case 'pickPrice':
+      return (
+        <PriceToCorrectStep
+          {...stepProps}
+          onCancel={() => setStep({ kind: 'changePrice' })}
+          lines={(ticket?.quoteLines ?? []).filter(correctableLine)}
+          onPick={(line) =>
+            setStep({ kind: 'correctPrice', lineId: line.id, was: line.amount, line })
+          }
+        />
+      );
+    case 'correctPrice':
+      return (
+        <PriceCorrectionStep
+          {...stepProps}
+          onCancel={() =>
+            setStep(correction?.kind === 'pickPrice' ? correction : { kind: 'changePrice' })
+          }
+          line={step.line}
+          discounted={discountsStanding(ticket?.quoteLines ?? [])}
+          total={ticket?.quoteTotal ?? 0}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.priceCorrected'));
+          }}
+          onAsked={asked}
           onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
         />
       );
@@ -1714,6 +1772,7 @@ export function TicketDetail({
       <Section title={tn('repair.ticket.price')} action={action} testID={`${testID}.price`}>
         {row.quoteLines.map((line) => {
           const counted = line.status === 'intake' || line.status === 'applied';
+          const corrected = correctedFrom(line);
           return (
             <View key={line.id} style={styles.line} testID={`${testID}.line.${line.id}`}>
               <View style={[repairStyles.row, styles.lineRow]}>
@@ -1733,6 +1792,11 @@ export function TicketDetail({
                   testID={`${testID}.line.${line.id}.status`}
                 >
                   {lineCaption(line, row)}
+                </Text>
+              )}
+              {corrected === null ? null : (
+                <Text style={styles.lineKind} testID={`${testID}.line.${line.id}.corrected`}>
+                  {corrected}
                 </Text>
               )}
               {line.status === 'proposed' && perLine ? (
