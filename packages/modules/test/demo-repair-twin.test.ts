@@ -8,7 +8,7 @@ import { DEFAULT_STORE_WEEK, storeDayBounds, storeDayOf } from '@bolusi/schemas'
 import { expect, test } from 'vitest';
 
 import type { DemoRepairRole } from '../src/repair/demo.js';
-import { collectedBy } from '../src/repair/flows.js';
+import { collectedBy, otherPhone } from '../src/repair/flows.js';
 import { repairModule } from '../src/repair/index.js';
 import type { StoreHoursRecord } from '../src/repair/store-hours.js';
 import {
@@ -107,6 +107,9 @@ async function read(w: World) {
     waiting: ticket.waiting ? 1 : 0,
     promised: ticket.estimatedReadyAt === null ? 0 : 1,
     notes: ticket.events.filter((e: { kind: string }) => e.kind === 'repair.note_added').length,
+    calls: ticket.events.filter((e: { kind: string }) => e.kind === 'repair.customer_called')
+      .length,
+    other: Number(otherPhone(ticket) ?? 0),
     taker: String(collectedBy(ticket) ?? '').length,
     customer: ticket.customerId === w.customerId ? 1 : 0,
     named: String(ticket.customerName).length,
@@ -186,6 +189,8 @@ const types = does('setRepairTypes', 'counter', () => ({
 const waits = does('setCustomerWaiting', 'counter', () => ({ waiting: true }));
 const moveReady = does('changeReadyBy', 'counter', () => ({ estimatedReadyAt: null }));
 const note = does('addNote', 'technician', () => ({ note: 'Baut hilang' }));
+const call = does('logCall', 'technician', () => ({ answered: false }));
+const other = does('correctTicketDetails', 'counter', () => ({ otherPhone: '+62 812 3333 4444' }));
 const downPayment = does('recordDownPayment', 'counter', () => ({ amount: 100_000 }));
 const correctDownPayment = does('correctDownPayment', 'owner', () => ({
   amount: 60_000,
@@ -955,6 +960,10 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a note': (w) => note(w),
   'a note by the counter': (w) => note(w, {}, 'counter'),
   'a note on one already home': async (w) => (await collected(w), await note(w)),
+  'a call nobody answered': (w) => call(w),
+  'a call about one already home': async (w) => (await collected(w), await call(w)),
+  'another number': (w) => other(w),
+  'the same other number again': (w) => twice(() => other(w)),
   'handed over to someone else': async (w) => (
     await repaired(w),
     await give(w, { collectedBy: 'Maria' })

@@ -135,6 +135,7 @@ type Section = (typeof SECTIONS)[number];
 const PROBLEM_FIELD: Readonly<Record<IntakeProblem, string>> = {
   customerName: 'repair.desk.intake.name',
   customerPhone: 'repair.desk.intake.phone',
+  otherPhone: 'repair.desk.intake.otherPhone',
   messagesAgreed: 'repair.desk.intake.messages',
   deviceBrand: 'repair.desk.intake.brand',
   deviceModel: 'repair.desk.intake.model',
@@ -440,6 +441,7 @@ export function IntakePage({
                   update={update}
                   nameError={problemText('customerName')}
                   phoneError={problemText('customerPhone')}
+                  other={{ error: problemText('otherPhone') }}
                   messages={{ sends: sendsMessages, error: problemText('messagesAgreed') }}
                   same={same}
                   onNotSame={() => {
@@ -637,6 +639,7 @@ export function CustomerFields({
   update,
   nameError,
   phoneError,
+  other,
   currentCustomerId,
   messages,
   same,
@@ -647,6 +650,8 @@ export function CustomerFields({
   readonly update: (patch: Partial<IntakeDraft>) => void;
   readonly nameError: string | undefined;
   readonly phoneError: string | undefined;
+  /** Offers a second number, as an intake and its correction do; absent on a booking. */
+  readonly other?: { readonly error: string | undefined } | undefined;
   /** The customer a correction starts from, never offered as a match for itself. */
   readonly currentCustomerId?: string | undefined;
   /** Asking about automatic WhatsApp messages; absent where it is not asked (a correction). */
@@ -714,6 +719,33 @@ export function CustomerFields({
     </div>
   ));
 
+  // Their phone stays in the store, so another number may be the only way to reach them.
+  const otherPhone =
+    other === undefined ? null : draft.otherPhone === null ? (
+      <Button
+        label={tn('repair.customer.addOther')}
+        icon={Plus}
+        variant="text"
+        size="sm"
+        edge="start"
+        className="self-start"
+        onClick={() => update({ otherPhone: '' })}
+        data-testid="repair.desk.intake.addOther"
+      />
+    ) : (
+      <TextField
+        label={tn('repair.customer.otherPhone')}
+        placeholder={tn('repair.customer.phoneHint')}
+        value={draft.otherPhone}
+        onChange={(event) => update({ otherPhone: phoneText(event.target.value) })}
+        inputMode="tel"
+        autoComplete="off"
+        error={other.error}
+        autoFocus={draft.otherPhone === ''}
+        data-testid="repair.desk.intake.otherPhone"
+      />
+    );
+
   if (customer.kind === 'existing') {
     return (
       <div className="flex flex-col gap-4">
@@ -742,6 +774,7 @@ export function CustomerFields({
             />
           )}
         </div>
+        {otherPhone}
         {booked}
         {question}
       </div>
@@ -774,6 +807,7 @@ export function CustomerFields({
           data-testid="repair.desk.intake.phone"
         />
       </div>
+      {otherPhone}
       {offered.length > 0 ? (
         <div data-testid="repair.desk.intake.matches" onKeyDown={withinMatches}>
           {asked === null ? (

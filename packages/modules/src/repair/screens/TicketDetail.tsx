@@ -133,6 +133,7 @@ import {
   waitingFact,
   customerWaits,
   collectedBy,
+  otherPhone,
 } from '../flows.js';
 import { readyByDone } from '../ready-by-and-notes.js';
 import {
@@ -156,6 +157,7 @@ import {
   ticketMove,
   ticketPageActions,
   ticketPhotos,
+  lastCall,
   ticketNotes,
 } from '../ticket-view.js';
 import {
@@ -220,6 +222,7 @@ import {
   UnrepairableStep,
   WorkPhotosStep,
   AddNoteStep,
+  LogCallStep,
   ChangeReadyByStep,
 } from './TicketSteps.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
@@ -607,6 +610,16 @@ export function TicketDetail({
           onDone={() => {
             closeStep();
             setDone(tn('repair.done.noteAdded'));
+          }}
+        />
+      );
+    case 'logCall':
+      return (
+        <LogCallStep
+          {...stepProps}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.callLogged'));
           }}
         />
       );
@@ -1244,11 +1257,14 @@ export function TicketDetail({
   }[] {
     const inventory = runtime.inventory;
     return [
-      ...layout.more.map((action) => ({
-        key: action,
-        label: label(action),
-        onPress: () => perform(action, row),
-      })),
+      // A call is asked about once the number is tapped.
+      ...layout.more
+        .filter((action) => action !== 'logCall')
+        .map((action) => ({
+          key: action,
+          label: label(action),
+          onPress: () => perform(action, row),
+        })),
       ...(runtime.printing === undefined
         ? []
         : [
@@ -1329,6 +1345,9 @@ export function TicketDetail({
     const moveReady = contextual('changeReadyBy');
     const taker = collectedBy(row);
     const notes = ticketNotes(row);
+    const other = otherPhone(row);
+    const rang = lastCall(row);
+    const called = actions.includes('logCall') ? () => setStep({ kind: 'logCall' }) : undefined;
     const wait = waitingFact(row, can.intake);
     const messages = messagesFact(row, sendsMessages, can.intake);
     // Who told the customer their phone waits, and when: so nobody messages them twice in a day.
@@ -1446,9 +1465,22 @@ export function TicketDetail({
                   </CoachedView>
                   {contextual('correctDetails', 'end')}
                 </View>
+                {/* Tap to call: the counter rings the customer when the phone is ready or a price
+                    changes, and is asked on the way back whether they answered. */}
                 {row.customerPhone === null ? null : (
-                  // Tap to call: the counter rings the customer when the phone is ready or a price changes.
-                  <CallPhone phone={row.customerPhone} testID={`${testID}.phone`} />
+                  <CallPhone
+                    phone={row.customerPhone}
+                    onCalled={called}
+                    testID={`${testID}.phone`}
+                  />
+                )}
+                {other === null ? null : (
+                  <CallPhone phone={other} onCalled={called} testID={`${testID}.otherPhone`} />
+                )}
+                {rang === null ? null : (
+                  <Text style={repairStyles.caption} testID={`${testID}.lastCall`}>
+                    {rang}
+                  </Text>
                 )}
                 <View style={styles.deviceBox}>
                   <CatalogPhoto

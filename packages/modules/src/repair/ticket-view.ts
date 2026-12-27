@@ -1,7 +1,7 @@
 // A servisan's page as both the phone and the PC show it: which step an action opens, whether an
 // open step still leads somewhere, what a price line and each photo are called. The apps only draw
 // these, so the two never disagree on what a servisan offers.
-import { formatDayTime, formatMoney } from '@bolusi/i18n';
+import { formatDayTime, formatDayTimeInText, formatMoney } from '@bolusi/i18n';
 import type { ThumbnailRef } from '@bolusi/schemas';
 
 import {
@@ -94,6 +94,7 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
     case 'reopenCancelled':
     case 'changeReadyBy':
     case 'addNote':
+    case 'logCall':
     case 'correctDetails':
     case 'assign':
     case 'changePrice':
@@ -114,6 +115,18 @@ export function ticketNotes(
       meta: [event.actorName, formatDayTime(event.at)].filter((part) => part !== null).join(' · '),
     }))
     .reverse();
+}
+
+/** The last call to the customer, so nobody rings them twice: "Ditelepon hari ini 14.00 · Tidak diangkat". */
+export function lastCall(ticket: Pick<TicketDetailRow, 'events' | 'location'>): string | null {
+  if (ticket.location !== 'in_store') return null;
+  const call = ticket.events.filter((event) => event.kind === REPAIR_OP.customerCalled).at(-1);
+  return call === undefined
+    ? null
+    : [
+        tn('repair.call.last', { at: formatDayTimeInText(call.at) }),
+        tn(call.detail['answered'] === true ? 'repair.call.answered' : 'repair.call.unanswered'),
+      ].join(' · ');
 }
 
 /** The steps a repair's "Jenis servisan" is asked before, while it has none. */

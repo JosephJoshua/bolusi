@@ -482,6 +482,7 @@ export function IntakeWizard({
             options={options}
             nameError={problemText('customerName')}
             phoneError={problemText('customerPhone')}
+            other={{ error: problemText('otherPhone') }}
             messages={{
               sends: sendsMessages,
               error: problemText('messagesAgreed'),

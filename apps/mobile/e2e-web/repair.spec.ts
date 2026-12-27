@@ -2228,3 +2228,36 @@ test('a phone collected by someone else names them on the page', async ({ page }
   await page.getByTestId('repair.ticket.collectedBy').scrollIntoViewIfNeeded();
   await shoot(page, 'other-taker-shown');
 });
+
+test('a second number is asked for quietly at the intake', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.newIntake');
+  await fill(page, 'repair.intake.customer.name', 'Markus Kogoya');
+  await fill(page, 'repair.intake.customer.phone', '081244556677');
+  await shoot(page, 'intake-other-phone-link');
+  await tap(page, 'repair.intake.customer.addOther');
+  await fill(page, 'repair.intake.customer.otherPhone', '081355556666');
+  await shoot(page, 'intake-other-phone');
+});
+
+test('ringing the customer asks whether they answered, and the page says so', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-1');
+  await tap(page, 'repair.ticket.action.correctDetails');
+  await tap(page, 'repair.correct.customer.addOther');
+  await fill(page, 'repair.correct.customer.otherPhone', '081355556666');
+  await tap(page, 'repair.correct.primary');
+  await expect(page.getByTestId('repair.ticket.otherPhone')).toBeVisible();
+  // No dialler here, and the browser takes no more taps while it waits for one.
+  await page.evaluate(() => {
+    const { navigation } = window as unknown as { navigation: EventTarget };
+    navigation.addEventListener('navigate', (event) => event.preventDefault());
+  });
+  await tap(page, 'repair.ticket.otherPhone');
+  await expect(page.getByTestId('repair.logCall.primary')).toBeDisabled();
+  await shoot(page, 'call-step');
+  await tap(page, 'repair.logCall.answered.no');
+  await tap(page, 'repair.logCall.primary');
+  await expect(page.getByTestId('repair.ticket.lastCall')).toContainText('Tidak diangkat');
+  await shoot(page, 'call-logged');
+});

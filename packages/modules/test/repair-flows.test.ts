@@ -293,6 +293,8 @@ async function perform(
         { ticketId, estimatedReadyAt: harness.now() + 7 * 86_400_000 },
         userId,
       );
+    case 'logCall':
+      return harness.run('logCall', { ticketId, answered: false }, userId);
     case 'addNote':
       return harness.run('addNote', { ticketId, note: 'Telepon sore' }, userId);
     case 'changeCancelFee': {
@@ -461,6 +463,7 @@ describe('ticket actions', () => {
       'sendOut',
       'claim',
       'proposePrice',
+      'logCall',
       'addNote',
     ]);
     // Unassigned, the counter's next step is picking a technician; once assigned, pricing leads.
@@ -470,6 +473,7 @@ describe('ticket actions', () => {
       'changePrice',
       'correctDetails',
       'changeReadyBy',
+      'logCall',
       'addNote',
       'cancel',
     ]);
@@ -479,6 +483,7 @@ describe('ticket actions', () => {
       'assign',
       'correctDetails',
       'changeReadyBy',
+      'logCall',
       'addNote',
       'cancel',
     ]);
@@ -565,35 +570,35 @@ describe('ticket actions', () => {
     expect(layout({}, tech, mine)).toEqual({
       next: 'start',
       alternative: null,
-      more: ['waitForParts', 'sendOut', 'claim', 'addNote'],
+      more: ['waitForParts', 'sendOut', 'claim', 'logCall', 'addNote'],
     });
     // At the bench the one real fork is running out of parts.
     expect(layout({ outcome: 'in_repair', technicianId: mine }, tech, mine)).toEqual({
       next: 'markRepaired',
       alternative: 'waitForParts',
-      more: ['markUnrepairable', 'sendOut', 'addNote'],
+      more: ['markUnrepairable', 'sendOut', 'logCall', 'addNote'],
     });
     expect(layout({ outcome: 'waiting_for_parts', technicianId: mine }, tech, mine)).toEqual({
       next: 'resume',
       alternative: null,
-      more: ['markUnrepairable', 'sendOut', 'addNote'],
+      more: ['markUnrepairable', 'sendOut', 'logCall', 'addNote'],
     });
     // Someone else's repair is theirs to work on: this person can only take it over.
     expect(layout({ outcome: 'in_repair', technicianId: h.storeOwnerId }, tech, mine)).toEqual({
       next: null,
       alternative: null,
-      more: ['claim', 'addNote'],
+      more: ['claim', 'logCall', 'addNote'],
     });
     // The counter: pick a technician, settle a price change, hand the phone back.
     expect(layout({}, cashier, h.cashierId)).toEqual({
       next: 'assign',
       alternative: null,
-      more: ['sendOut', 'addNote'],
+      more: ['sendOut', 'logCall', 'addNote'],
     });
     expect(layout({ technicianId: mine }, cashier, h.cashierId)).toEqual({
       next: null,
       alternative: null,
-      more: ['sendOut', 'addNote'],
+      more: ['sendOut', 'logCall', 'addNote'],
     });
     expect(
       layout(
@@ -601,17 +606,17 @@ describe('ticket actions', () => {
         cashier,
         h.cashierId,
       ),
-    ).toEqual({ next: 'decidePrice', alternative: null, more: ['sendOut', 'addNote'] });
+    ).toEqual({ next: 'decidePrice', alternative: null, more: ['sendOut', 'logCall', 'addNote'] });
     expect(layout({ outcome: 'repaired', technicianId: mine }, cashier, h.cashierId)).toEqual({
       next: 'handover',
       alternative: null,
-      more: ['addNote'],
+      more: ['logCall', 'addNote'],
     });
     // A repaired phone back on the bench is the rare case: the technician finds it under "Lainnya".
     expect(layout({ outcome: 'repaired', technicianId: mine }, tech, mine)).toEqual({
       next: null,
       alternative: null,
-      more: ['reopen', 'addNote'],
+      more: ['reopen', 'logCall', 'addNote'],
     });
   });
 });
@@ -643,6 +648,7 @@ describe('servisan walks', () => {
     'cancel',
     'changeCancelFee',
     'changeReadyBy',
+    'logCall',
     'addNote',
   ];
   const ONE_COMMAND: readonly TicketAction[] = ['start', 'resume', 'reopen'];

@@ -45,6 +45,8 @@ import {
   setCustomerWaitingHandler,
   addNoteHandler,
   addNoteInput,
+  logCallHandler,
+  logCallInput,
   changeReadyByHandler,
   changeReadyByInput,
   setCustomerWaitingInput,
@@ -680,6 +682,11 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.read,
       input: addNoteInput,
       handler: addNoteHandler,
+    },
+    logCall: {
+      permission: REPAIR_PERMISSION.read,
+      input: logCallInput,
+      handler: logCallHandler,
     },
     setStoreMessages: {
       permission: REPAIR_PERMISSION.setUncollectedDays,

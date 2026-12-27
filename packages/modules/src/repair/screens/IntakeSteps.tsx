@@ -164,6 +164,7 @@ export function CustomerStep({
   update,
   nameError,
   phoneError,
+  other,
   currentCustomerId,
   messages,
   same,
@@ -173,6 +174,8 @@ export function CustomerStep({
 }: StepProps & {
   readonly nameError: string | undefined;
   readonly phoneError: string | undefined;
+  /** Offers a second number, as an intake and its correction do; absent on a booking. */
+  readonly other?: { readonly error: string | undefined } | undefined;
   /** The customer a correction starts from, never offered as a match for itself. */
   readonly currentCustomerId?: string | undefined;
   /** Asking about automatic WhatsApp messages; absent where it is not asked (a correction). */
@@ -225,6 +228,33 @@ export function CustomerStep({
       </View>
     );
 
+  // Their phone stays in the store, so another number may be the only way to reach them.
+  const otherPhone =
+    other === undefined ? null : draft.otherPhone === null ? (
+      <View style={styles.otherPhone}>
+        <TextButton
+          label={tn('repair.customer.addOther')}
+          icon="add"
+          onPress={() => update({ otherPhone: '' })}
+          testID={`${testID}.addOther`}
+        />
+      </View>
+    ) : (
+      <View style={repairStyles.gap}>
+        <RefusedField problems={['otherPhone']}>
+          <TextInput
+            label={tn('repair.customer.otherPhone')}
+            placeholder={tn('repair.customer.phoneHint')}
+            value={draft.otherPhone}
+            onChangeText={(typed) => update({ otherPhone: phoneText(typed) })}
+            keyboardType="phone-pad"
+            errorMessage={other.error}
+            testID={`${testID}.otherPhone`}
+          />
+        </RefusedField>
+      </View>
+    );
+
   if (customer.kind === 'existing') {
     return (
       <View>
@@ -253,6 +283,7 @@ export function CustomerStep({
             )}
           </InlineAction>
         </Card>
+        {otherPhone}
         {booked}
         {question}
       </View>
@@ -355,6 +386,7 @@ export function CustomerStep({
         </RefusedField>
       </View>
       {typedIn === 'phone' ? matches : null}
+      {otherPhone}
       {booked}
       {question}
     </View>
@@ -1548,6 +1580,8 @@ const CHECK_ROW_CHROME = 2 * space.lg + space.md;
 
 const styles = StyleSheet.create({
   messages: { marginTop: space.xl },
+  // The text, not the hit box, lines up with the field above.
+  otherPhone: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },
   useRow: { ...type.bodyBold, color: color.primary },
   messagesQuestion: {
     ...type.body,

@@ -1672,7 +1672,13 @@ export const readyByChangedRule: Rule = async (op, { db }) => {
   requireStep(ticket, 'readyBy', ticket, op.type);
 };
 
-/** A note by the counter or a technician, while the phone is the store's to answer for. */
+/** Another number for the customer, while the phone is in the store. */
+export const otherPhoneSetRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'correct', ticket, op.type);
+};
+
+/** A note or a call by the counter or a technician, while the phone is the store's to answer for. */
 export const noteAddedRule: Rule = async (op, { db, holdsPermission }) => {
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'note', ticket, op.type);

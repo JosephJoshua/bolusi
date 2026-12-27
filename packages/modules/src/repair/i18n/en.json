@@ -79,7 +79,9 @@
     "storeJobWithdrawn": "Phone back at the store that repairs it, or lost there",
     "quoteCorrected": "Price fixed",
     "readyByChanged": "Ready date changed",
-    "noteAdded": "Note"
+    "noteAdded": "Note",
+    "customerCalled": "Customer called",
+    "otherPhoneSet": "Other number changed"
   },
   "action": {
     "assign": "Assign technician",
@@ -122,7 +124,8 @@
     "takeBack": "Phone is back",
     "customerAgreed": "Customer agreed",
     "changeReadyBy": "Change ready date",
-    "addNote": "Write a note"
+    "addNote": "Write a note",
+    "logCall": "Record a call"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -272,7 +275,9 @@
     "name": "Customer name",
     "phone": "Phone number (recommended)",
     "phoneHint": "0812…",
-    "phoneOptional": "Phone number (optional)"
+    "phoneOptional": "Phone number (optional)",
+    "addOther": "Add another number",
+    "otherPhone": "Other number"
   },
   "device": {
     "stillHere": "This phone is still in the store: {number}",
@@ -591,7 +596,8 @@
     "priceCorrected": "Price fixed.",
     "readyByChanged": "Ready: {date}.",
     "readyByUnknown": "Ready: not sure yet.",
-    "noteAdded": "Note saved."
+    "noteAdded": "Note saved.",
+    "callLogged": "Call recorded."
   },
   "passcode": {
     "show": "Show",
@@ -635,7 +641,8 @@
     "correctAmount": "Enter the correct amount.",
     "collectedBy": "Enter who collects it first.",
     "readyBy": "Pick a day first.",
-    "note": "Write a note first."
+    "note": "Write a note first.",
+    "call": "Choose whether they answered first."
   },
   "discardPhotos": {
     "title": "Leave without saving?",
@@ -1417,7 +1424,8 @@
     "agreedYes": "Agreed to WhatsApp updates",
     "agreedNo": "No WhatsApp updates",
     "byReply": "Customer, by WhatsApp reply",
-    "collectedBy": "Collected by {name}"
+    "collectedBy": "Collected by {name}",
+    "removed": "Removed"
   },
   "cancelFee": {
     "paid": "Billed {bill} now, {amount} paid.",
@@ -3424,5 +3432,12 @@
     "noBill": "No cost yet",
     "lost": "Reported lost there",
     "claimOf": "Warranty claim on repair {number}"
+  },
+  "call": {
+    "title": "Did they answer?",
+    "answered": "Answered",
+    "unanswered": "No answer",
+    "note": "What the customer said (optional)",
+    "last": "Called {at}"
   }
 }

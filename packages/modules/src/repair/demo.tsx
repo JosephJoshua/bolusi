@@ -119,7 +119,13 @@ import type { ClaimReason } from './claim-reason.js';
 import { sortedSkills } from './commands.js';
 import { downPaymentFix, downPaymentFixRefusal } from './down-payment-fix.js';
 import { imeiInvalid, normalizePhone, recordedAs } from './contact.js';
-import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
+import {
+  otherPhone,
+  partsInWork,
+  reopenTarget,
+  ticketMoneyTarget,
+  uncollectedBefore,
+} from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoApprovalKinds } from './demo-approval-kinds.js';
 import { demoStoreHours } from './store-hours-demo.js';
@@ -539,6 +545,8 @@ const INTAKE_SLOTS = ['front', 'back', 'left', 'right', 'top', 'bottom'];
 const HISTORY_ONLY: ReadonlySet<string> = new Set([
   REPAIR_OP.customerWaitingSet,
   REPAIR_OP.noteAdded,
+  REPAIR_OP.customerCalled,
+  REPAIR_OP.otherPhoneSet,
   REPAIR_OP.messagesAgreedSet,
   REPAIR_OP.quoteChangeProposed,
   REPAIR_OP.quoteProposalDeclined,
@@ -2714,6 +2722,7 @@ export function demoRepairRuntime(
       });
       tickets = [{ ...created, bookedAt: bookings.bookedAt(id) }, ...tickets];
       const messagesAgreed = (input['messagesAgreed'] ?? null) as boolean | null;
+      if (typeof input['otherPhone'] === 'string') setOtherPhone(id, input['otherPhone']);
       if (input['waiting'] === true) {
         waitingSince.set(id, clock.tick());
         update(id, REPAIR_OP.customerWaitingSet, { waiting: true }, { waiting: true });
@@ -3068,6 +3077,17 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       demoStep('note', t);
       return update(t.id, REPAIR_OP.noteAdded, {}, { note: String(input['note']) });
+    },
+    logCall: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('note', t);
+      const answered = input['answered'] === true;
+      return update(
+        t.id,
+        REPAIR_OP.customerCalled,
+        {},
+        { answered, note: String(input['note'] ?? '') },
+      );
     },
     setUncollectedDays: (input) => {
       uncollectedLimit = Number(input['days']);
@@ -3627,6 +3647,11 @@ export function demoRepairRuntime(
           removed.length === 0 ? { field: 'peripherals' } : { field: 'peripherals', removed },
         );
       }
+      const other = input['otherPhone'] as string | null | undefined;
+      if (other !== undefined && other !== otherPhone(t)) {
+        const saved = setOtherPhone(t.id, other);
+        if (changes.length === 0) return saved;
+      }
       if (changes.length === 0) throw REPAIR_REFUSALS.refuse('nothingChanged');
       const phoneChanged = changes.some((c) => ['brand', 'model', 'imei'].includes(c.field));
       if (phoneChanged && (handedOver || t.claimOfTicketId !== null)) {
@@ -3653,6 +3678,11 @@ export function demoRepairRuntime(
       );
     },
   };
+
+  function setOtherPhone(id: string, phone: string | null): { ticketId: string } {
+    const kept = phone === null ? null : normalizePhone(phone);
+    return update(id, REPAIR_OP.otherPhoneSet, {}, { otherPhone: kept });
+  }
 
   /** The customer the store already knows by this name and number. */
   function typedBefore(typed: {

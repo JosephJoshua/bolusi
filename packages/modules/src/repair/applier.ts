@@ -2512,6 +2512,18 @@ export const noteAddedApplier: ProjectionApplier<RepairDatabase> = async (db, op
   await recordEvent(db, op, { note });
 };
 
+/** A call to the customer: history alone, which the page reads the last one from (`lastCall`). */
+export const customerCalledApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { answered, note } = payloadOf<{ answered: boolean; note: string }>(op);
+  await recordEvent(db, op, { answered, note });
+};
+
+/** The customer's other number: history alone, the latest being theirs now (`otherPhone`). */
+export const otherPhoneSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { phone } = payloadOf<{ phone: string | null }>(op);
+  await recordEvent(db, op, { otherPhone: phone });
+};
+
 // ── bookings (Janji servis) ─────────────────────────────────────────────────────────────────────
 
 interface BookingDetails {

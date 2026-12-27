@@ -92,6 +92,7 @@ import {
   waitingFact,
   customerWaits,
   collectedBy,
+  otherPhone,
 } from '../flows.js';
 import { readyByDone } from '../ready-by-and-notes.js';
 import { flaggedMissing } from '../phone-check.js';
@@ -117,6 +118,7 @@ import {
   ticketPageActions,
   ticketPhotos,
   type TicketPhoto,
+  lastCall,
   ticketNotes,
 } from '../ticket-view.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
@@ -208,6 +210,7 @@ import {
   UnrepairableDialog,
   WorkPhotosDialog,
   AddNoteDialog,
+  LogCallDialog,
   ChangeReadyByDialog,
 } from './steps.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
@@ -706,6 +709,12 @@ export function TicketPane({
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-muted">
             {row.customerPhone === null ? null : (
               <CopyablePhone phone={row.customerPhone} testId="repair.desk.ticket.phone" />
+            )}
+            {otherPhone(row) === null ? null : (
+              <CopyablePhone phone={otherPhone(row) ?? ''} testId="repair.desk.ticket.otherPhone" />
+            )}
+            {lastCall(row) === null ? null : (
+              <span data-testid="repair.desk.ticket.lastCall">{lastCall(row)}</span>
             )}
             <span>
               {tn('repair.desk.receivedBy', {
@@ -1675,6 +1684,8 @@ export function TicketPane({
         );
       case 'addNote':
         return <AddNoteDialog {...common} onDone={() => finishStep('repair.done.noteAdded')} />;
+      case 'logCall':
+        return <LogCallDialog {...common} onDone={() => finishStep('repair.done.callLogged')} />;
       case 'changeCancelFee':
         return (
           <ChangeCancelFeeDialog

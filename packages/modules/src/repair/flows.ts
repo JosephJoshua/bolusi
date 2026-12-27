@@ -791,6 +791,7 @@ export type TicketAction =
   | 'reopenCancelled'
   | 'changeReadyBy'
   | 'addNote'
+  | 'logCall'
   | 'cancel';
 
 /**
@@ -859,7 +860,7 @@ export function ticketActions(
   // the record.
   if (can.intake && stepAllowed('correct', ticket)) actions.push('correctDetails');
   if (can.intake && stepAllowed('readyBy', ticket)) actions.push('changeReadyBy');
-  if ((can.intake || can.work) && stepAllowed('note', ticket)) actions.push('addNote');
+  if ((can.intake || can.work) && stepAllowed('note', ticket)) actions.push('logCall', 'addNote');
   // The counter, who cannot cancel, asks an owner to (an approval request).
   if ((can.cancel || can.intake) && stepAllowed('cancel', ticket)) actions.push('cancel');
   if (
@@ -1373,6 +1374,7 @@ export function correctionDraft(ticket: TicketDetailRow): IntakeDraft {
   return {
     ...emptyIntakeDraft(),
     customer: { kind: 'new', name: ticket.customerName, phone: ticket.customerPhone ?? '' },
+    otherPhone: otherPhone(ticket),
     device: {
       brand: ticket.deviceBrand,
       model: ticket.deviceModel,
@@ -1442,6 +1444,7 @@ export function toCorrectionInput(
       decodeScreenLock(ticket.devicePasscode).kind === 'unknown' &&
       typed === ticket.devicePasscode);
   const opened = initial.customer.kind === 'new' ? initial.customer : null;
+  const other = draft.otherPhone?.trim() || null;
   return {
     ticketId: ticket.id,
     customer:
@@ -1463,6 +1466,7 @@ export function toCorrectionInput(
       color: draft.device.color.trim(),
       imei: draft.device.imei.trim() || null,
     },
+    ...(draft.otherPhone === initial.otherPhone ? {} : { otherPhone: other }),
     ...(sameLock ? {} : { passcode }),
     complaint: draft.complaint.trim(),
     // One already recorded keeps its recorded label, so a renamed list entry is not a change.
@@ -1773,7 +1777,8 @@ export type TicketStep =
         | 'markLost'
         | 'reopenCancelled'
         | 'changeReadyBy'
-        | 'addNote';
+        | 'addNote'
+        | 'logCall';
     }
   | { readonly kind: 'proposal'; readonly lineId: string }
   /** `was`: what the line counted at when the step opened. */
@@ -1813,6 +1818,7 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   reopenCancelled: ['reopenCancelled'],
   changeReadyBy: ['changeReadyBy'],
   addNote: ['addNote'],
+  logCall: ['logCall'],
   proposal: ['decidePrice'],
 };
 
@@ -1869,6 +1875,13 @@ export function staleStep(
   if (ticket.outcome === 'cancelled') return { kind: 'cancelled' };
   if (step.kind === 'handover' && ticket.pendingProposals > 0) return { kind: 'proposalPending' };
   return { kind: 'changed' };
+}
+
+/** The customer's other number, to reach them on while their phone is in the store; else null. */
+export function otherPhone(ticket: Pick<TicketDetailRow, 'events'>): string | null {
+  const set = ticket.events.filter((event) => event.kind === REPAIR_OP.otherPhoneSet).at(-1);
+  const phone = set?.detail['otherPhone'];
+  return typeof phone === 'string' ? phone : null;
 }
 
 /** Who took a phone that is home, when it was not its customer; else null. */
@@ -2236,6 +2249,8 @@ const zIntakeDraft = z.strictObject({
     }),
     z.strictObject({ kind: z.literal('new'), name: z.string(), phone: z.string() }),
   ]),
+  /** Another number for the customer, as typed; null until its field is opened. */
+  otherPhone: z.string().nullable().default(null),
   device: z
     .strictObject({
       brand: z.string(),
@@ -2394,6 +2409,7 @@ export function emptyIntakeDraft(): IntakeDraft {
     kind: 'intake',
     step: 0,
     customer: { kind: 'new', name: '', phone: '' },
+    otherPhone: null,
     device: { brand: '', model: '', color: '', imei: '', lockKind: 'none', passcode: '' },
     complaint: '',
     repairTypes: [],
@@ -2500,6 +2516,7 @@ export type IntakeStep = (typeof INTAKE_STEPS)[number];
 export type IntakeProblem =
   | 'customerName'
   | 'customerPhone'
+  | 'otherPhone'
   | 'messagesAgreed'
   | 'deviceBrand'
   | 'deviceImei'
@@ -2522,6 +2539,7 @@ export type IntakeProblem =
 export const INTAKE_PROBLEM_KEY: Readonly<Record<IntakeProblem, RepairKey>> = {
   customerName: 'repair.problem.customerName',
   customerPhone: 'repair.problem.customerPhone',
+  otherPhone: 'repair.problem.customerPhone',
   messagesAgreed: 'repair.problem.messagesAgreed',
   deviceBrand: 'repair.problem.deviceBrand',
   deviceModel: 'repair.problem.deviceModel',
@@ -2574,6 +2592,7 @@ export function stepProblems(
       if (draft.customer.kind === 'new' && phoneInvalid(draft.customer.phone)) {
         problems.push('customerPhone');
       }
+      if (phoneInvalid(draft.otherPhone ?? '')) problems.push('otherPhone');
       if (asksMessages(draft, sendsMessages) && draft.messagesAgreed === null) {
         problems.push('messagesAgreed');
       }
@@ -2839,6 +2858,7 @@ export function toOpenTicketInput(
       draft.customer.kind === 'existing'
         ? { customerId: draft.customer.customerId }
         : { name: draft.customer.name.trim(), phone: draft.customer.phone.trim() || null },
+    otherPhone: draft.otherPhone?.trim() || null,
     device: {
       brand: draft.device.brand.trim(),
       model: draft.device.model.trim(),

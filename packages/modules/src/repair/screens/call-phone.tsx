@@ -7,15 +7,23 @@ import { openLink } from '../../screen-kit/screens/open-link.js';
 
 export function CallPhone({
   phone,
+  onCalled,
   testID,
 }: {
   readonly phone: string;
+  /** Runs once the dialler opened. */
+  readonly onCalled?: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   return (
     <Pressable
       accessibilityRole="link"
-      onPress={() => void openLink(`tel:${phone}`)}
+      onPress={() =>
+        void openLink(`tel:${phone}`).then(
+          () => onCalled?.(),
+          () => undefined,
+        )
+      }
       style={styles.phone}
       testID={testID}
     >

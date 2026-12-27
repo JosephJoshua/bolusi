@@ -27,6 +27,8 @@ import {
   storeSkillsChangedApplier,
   customerWaitingSetApplier,
   noteAddedApplier,
+  customerCalledApplier,
+  otherPhoneSetApplier,
   readyByChangedApplier,
   messageFailedApplier,
   messagesAgreedSetApplier,
@@ -172,6 +174,7 @@ import {
   ownStoreSettingRule,
   customerWaitingSetRule,
   noteAddedRule,
+  otherPhoneSetRule,
   readyByChangedRule,
   messageFailedRule,
   messagesAgreedSetRule,
@@ -638,6 +641,16 @@ export const readyByChangedPayload = z.object({ estimatedReadyAt: zMsEpoch.nulla
 
 /** What the next person should know about a servisan. Staff alone read it. */
 export const noteAddedPayload = z.object({ note: z.string().trim().min(1).max(MAX_TEXT) }).strict();
+
+/** A call to the customer: whether they answered, and what was said ('' when nobody wrote it). */
+export const customerCalledPayload = z
+  .object({ answered: z.boolean(), note: z.string().trim().max(MAX_TEXT) })
+  .strict();
+
+/** A second number for the customer; null takes it away. */
+export const otherPhoneSetPayload = z
+  .object({ phone: z.string().trim().min(1).max(40).nullable() })
+  .strict();
 
 /** A store's automatic WhatsApp: on or off, and its limit in rupiah a month. */
 export const storeMessagesChangedPayload = z
@@ -1923,6 +1936,26 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     rule: noteAddedRule,
     // The counter's and the technicians' both: the rule asks for either.
     permission: REPAIR_PERMISSION.read,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.customerCalled]: {
+    schemaVersion: 1,
+    payload: customerCalledPayload,
+    reversal: 'Not reversed: the call was made; a note says what was wrong about it.',
+    apply: customerCalledApplier,
+    rule: noteAddedRule,
+    permission: REPAIR_PERMISSION.read,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.otherPhoneSet]: {
+    schemaVersion: 1,
+    payload: otherPhoneSetPayload,
+    reversal: 'Reversed by another repair.other_phone_set with the number it was, or null.',
+    apply: otherPhoneSetApplier,
+    rule: otherPhoneSetRule,
+    permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
   },

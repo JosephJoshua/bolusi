@@ -79,7 +79,9 @@
     "storeJobWithdrawn": "HP kembali di toko yang memperbaiki, atau hilang di sana",
     "quoteCorrected": "Harga diperbaiki",
     "readyByChanged": "Estimasi selesai diubah",
-    "noteAdded": "Catatan"
+    "noteAdded": "Catatan",
+    "customerCalled": "Pelanggan ditelepon",
+    "otherPhoneSet": "Nomor lain diubah"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -122,7 +124,8 @@
     "takeBack": "HP sudah kembali",
     "customerAgreed": "Pelanggan setuju",
     "changeReadyBy": "Ubah estimasi selesai",
-    "addNote": "Tulis catatan"
+    "addNote": "Tulis catatan",
+    "logCall": "Catat telepon"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -272,7 +275,9 @@
     "name": "Nama pelanggan",
     "phone": "No. HP",
     "phoneHint": "0812…",
-    "phoneOptional": "No. HP (opsional)"
+    "phoneOptional": "No. HP (opsional)",
+    "addOther": "Tambah nomor lain",
+    "otherPhone": "Nomor lain"
   },
   "device": {
     "stillHere": "HP ini masih di toko: {number}",
@@ -591,7 +596,8 @@
     "priceCorrected": "Harga diperbaiki.",
     "readyByChanged": "Estimasi selesai: {date}.",
     "readyByUnknown": "Estimasi selesai: belum pasti.",
-    "noteAdded": "Catatan disimpan."
+    "noteAdded": "Catatan disimpan.",
+    "callLogged": "Telepon dicatat."
   },
   "passcode": {
     "show": "Tampilkan",
@@ -635,7 +641,8 @@
     "correctAmount": "Isi harga yang benar.",
     "collectedBy": "Isi nama yang mengambil dulu.",
     "readyBy": "Pilih hari dulu.",
-    "note": "Tulis catatan dulu."
+    "note": "Tulis catatan dulu.",
+    "call": "Pilih diangkat atau tidak dulu."
   },
   "discardPhotos": {
     "title": "Keluar tanpa menyimpan?",
@@ -1417,7 +1424,8 @@
     "agreedYes": "Setuju dikabari lewat WhatsApp",
     "agreedNo": "Tidak dikabari lewat WhatsApp",
     "byReply": "Pelanggan, lewat balasan WhatsApp",
-    "collectedBy": "Diambil oleh {name}"
+    "collectedBy": "Diambil oleh {name}",
+    "removed": "Dihapus"
   },
   "cancelFee": {
     "paid": "Biaya sekarang {bill}, sudah dibayar {amount}.",
@@ -3424,5 +3432,12 @@
     "noBill": "Belum ada biaya",
     "lost": "HP dilaporkan hilang di sana",
     "claimOf": "Klaim garansi servisan {number}"
+  },
+  "call": {
+    "title": "Telepon diangkat?",
+    "answered": "Diangkat",
+    "unanswered": "Tidak diangkat",
+    "note": "Kata pelanggan (opsional)",
+    "last": "Ditelepon {at}"
   }
 }

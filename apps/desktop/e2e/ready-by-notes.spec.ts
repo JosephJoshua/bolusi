@@ -104,6 +104,21 @@ for (const [width, height] of [
     await notes.scrollIntoViewIfNeeded();
     await check(`notes-${size}`);
 
+    await page.getByTestId('repair.desk.ticket.more').click();
+    await page.getByRole('menuitem', { name: 'Catat telepon' }).click();
+    await page.getByTestId('repair.desk.logCall.answered.no').click();
+    await check(`call-${size}`);
+    await page.getByTestId('repair.desk.logCall.submit').click();
+    await expect(page.getByTestId('repair.desk.ticket.lastCall')).toContainText('Tidak diangkat');
+    await page.getByTestId('repair.desk.ticket.action.correctDetails').click();
+    await check(`other-phone-link-${size}`);
+    await page.getByTestId('repair.desk.intake.addOther').click();
+    await page.getByTestId('repair.desk.intake.otherPhone').fill('081355556666');
+    await check(`other-phone-${size}`);
+    await page.getByTestId('repair.desk.correct.submit').click();
+    await expect(page.getByTestId('repair.desk.ticket.otherPhone')).toBeVisible();
+    await check(`called-${size}`);
+
     // Someone other than the customer takes a finished phone home, and the servisan names them.
     await openTicket('K7Q-0009', 'Ester Mandowen');
     await page.getByTestId('repair.desk.ticket.action.handover').click();

@@ -7,13 +7,22 @@ import { initI18n } from '@bolusi/i18n';
 
 import { REPAIR_OP } from '../src/repair/constants.js';
 import { customerMessageUrl } from '../src/repair/customer-message.js';
-import { collectedBy, repairAbilities, ticketActions } from '../src/repair/flows.js';
+import {
+  collectedBy,
+  correctionDraft,
+  correctionOptions,
+  otherPhone,
+  repairAbilities,
+  ticketActions,
+  toCorrectionInput,
+} from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import { storeIntakeOptions } from '../src/repair/intake-options.js';
 import { historyEntry } from '../src/repair/labels.js';
 import type { TicketDetailRow, TicketEventRow } from '../src/repair/queries.js';
-import { ticketNotes } from '../src/repair/ticket-view.js';
+import { lastCall, ticketNotes } from '../src/repair/ticket-view.js';
 
 import {
   intake,
@@ -126,6 +135,60 @@ describe('notes', () => {
     await h.run('addNote', { ticketId, note: 'Siap diambil' }, h.cashierId);
     await h.run('returnDevice', await paidHandover(h, ticketId), h.cashierId);
     await refused(h.run('addNote', { ticketId, note: 'x' }, h.cashierId), 'returned');
+  });
+});
+
+describe('reaching the customer', () => {
+  test('a second number is kept from the intake, changed in Ubah data, and taken away', async () => {
+    const { h, ticketId } = await received(7307, { otherPhone: '+62 812 3333 4444' });
+    expect(otherPhone(await read(h, ticketId))).toBe('081233334444');
+    const same = { ticketId, otherPhone: '0812-3333-4444' };
+    await refused(h.run('correctTicketDetails', same, h.cashierId), 'nothing');
+    await h.run('correctTicketDetails', { ticketId, otherPhone: '081355556666' }, h.cashierId);
+    const changed = await read(h, ticketId);
+    expect(otherPhone(changed)).toBe('081355556666');
+    expect(entry(changed, REPAIR_OP.otherPhoneSet).detail).toBe('0813-5555-6666');
+    // Only the number changed, so the history does not say the details were corrected.
+    expect(changed.events.some((e) => e.kind === REPAIR_OP.ticketDetailsCorrected)).toBe(false);
+    await refused(
+      h.run('correctTicketDetails', { ticketId, otherPhone: '12' }, h.cashierId),
+      'VALIDATION_FAILED',
+    );
+    await h.run('correctTicketDetails', { ticketId, otherPhone: null }, h.cashierId);
+    expect(otherPhone(await read(h, ticketId))).toBeNull();
+  });
+
+  test('the form sends the other number only when it was changed', async () => {
+    const { h, ticketId } = await received(7308, { otherPhone: '081233334444' });
+    const row = await read(h, ticketId);
+    const draft = correctionDraft(row);
+    expect(draft.otherPhone).toBe('081233334444');
+    const options = correctionOptions(
+      storeIntakeOptions((await h.query('intakeOptionSettings', {}, h.cashierId)).rows[0]),
+      row,
+    );
+    const sent = (otherPhone: string | null) =>
+      toCorrectionInput(row, draft, { ...draft, otherPhone }, options, '');
+    expect(sent(draft.otherPhone)).not.toHaveProperty('otherPhone');
+    expect(sent('')).toMatchObject({ otherPhone: null });
+  });
+
+  test('a call says whether they answered, and the last one shows until the phone goes home', async () => {
+    const { h, ticketId } = await received(7309);
+    expect(lastCall(await read(h, ticketId))).toBeNull();
+    await h.run('logCall', { ticketId, answered: true, note: 'Ambil besok pagi' }, h.technicianId);
+    h.advance(60_000);
+    const called = await read(h, ticketId);
+    expect(lastCall(called)).toMatch(/^Ditelepon .* · Diangkat$/);
+    expect(entry(called, REPAIR_OP.customerCalled).detail).toBe('Diangkat\nAmbil besok pagi');
+    await h.run('logCall', { ticketId, answered: false }, h.cashierId);
+    expect(lastCall(await read(h, ticketId))).toContain('Tidak diangkat');
+    const stranger = h.run('logCall', { ticketId, answered: true }, h.zeroUserId);
+    await refused(stranger, 'PERMISSION_DENIED');
+    await repair(h, ticketId);
+    await h.run('returnDevice', await paidHandover(h, ticketId), h.cashierId);
+    expect(lastCall(await read(h, ticketId))).toBeNull();
+    await refused(h.run('logCall', { ticketId, answered: true }, h.cashierId), 'returned');
   });
 });
 

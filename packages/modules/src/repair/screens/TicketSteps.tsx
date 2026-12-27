@@ -118,7 +118,7 @@ import { QrisStep, useQrStepBack } from '../../money/screens/QrisStep.js';
 import type { ItemRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { PartSearchList } from '../../inventory/screens/UsedParts.js';
-import { useAddNote, useChangeReadyBy } from '../ready-by-and-notes.js';
+import { useAddNote, useChangeReadyBy, useLogCall } from '../ready-by-and-notes.js';
 import { usePartSearch } from '../../inventory/take-part.js';
 
 export interface StepProps {
@@ -781,6 +781,51 @@ export function ChangeReadyByStep({
         onChange={form.pick}
         testID={`${testID}.day`}
       />
+    </FlowScreen>
+  );
+}
+
+/** Asked after ringing the customer: did they answer? Leaving it records nothing. */
+export function LogCallStep({
+  chrome,
+  ticketId,
+  stale,
+  onDone,
+  onCancel,
+  testID = 'repair.logCall',
+}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
+  const form = useLogCall(ticketId, onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.call.title')}
+      dirty={form.complete}
+      onBack={onCancel}
+      primaryLabel={t('core.action.save')}
+      onPrimary={form.submit}
+      primaryDisabled={!form.complete}
+      primaryHint={tn('repair.hint.call')}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      stale={stale}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <SegmentedControl
+        options={form.options}
+        value={form.answered}
+        onChange={form.setAnswered}
+        testID={`${testID}.answered`}
+      />
+      <View style={repairStyles.gap}>
+        <TextInput
+          label={tn('repair.call.note')}
+          value={form.note}
+          onChangeText={form.setNote}
+          multiline
+          testID={`${testID}.note`}
+        />
+      </View>
     </FlowScreen>
   );
 }

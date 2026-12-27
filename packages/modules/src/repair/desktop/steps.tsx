@@ -142,7 +142,7 @@ import { logSlipPrinted, outputSlip, type SlipOutcome } from '../slip-output.js'
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { AccessoryChips, CustomerFields, DeviceFields } from './Intake.js';
-import { useAddNote, useChangeReadyBy } from '../ready-by-and-notes.js';
+import { useAddNote, useChangeReadyBy, useLogCall } from '../ready-by-and-notes.js';
 import {
   MoneyField,
   PrinterProblemBanner,
@@ -1046,6 +1046,60 @@ export function ChangeReadyByDialog({
   );
 }
 
+/** Catat telepon: did the customer answer, and what they said. */
+export function LogCallDialog({
+  ticketId,
+  stale,
+  onDone,
+  onClose,
+}: StepDialogProps): React.JSX.Element {
+  const form = useLogCall(ticketId, onDone);
+  const leave = useLeaveGuard(stale === null && (form.complete || form.note !== ''), onClose);
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.call.title')}
+        runner={form.runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId="repair.desk.logCall"
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={t('core.action.save')}
+              variant="primary"
+              onClick={form.submit}
+              busy={form.runner.busy}
+              disabled={!form.complete || stale !== null}
+              data-testid="repair.desk.logCall.submit"
+            />
+          </>
+        }
+      >
+        <ChoiceList
+          label={tn('repair.call.title')}
+          options={form.options}
+          value={form.answered}
+          onChange={form.setAnswered}
+          testId="repair.desk.logCall.answered"
+          testIdPerOption
+        />
+        <TextArea
+          className="mt-4"
+          label={tn('repair.call.note')}
+          rows={2}
+          value={form.note}
+          onChange={(event) => form.setNote(event.target.value)}
+          data-testid="repair.desk.logCall.note"
+        />
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
 /** A note for whoever works on the phone or meets its customer next. */
 export function AddNoteDialog({
   ticketId,
@@ -1727,6 +1781,7 @@ export function CorrectDetailsDialog({
                         update={update}
                         nameError={problemText('customerName')}
                         phoneError={problemText('customerPhone')}
+                        other={{ error: problemText('otherPhone') }}
                         currentCustomerId={ticket.customerId}
                       />
                     </section>

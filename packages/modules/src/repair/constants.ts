@@ -199,6 +199,10 @@ export const REPAIR_OP = {
   readyByChanged: 'repair.ready_by_changed',
   /** A note for whoever works on the phone or meets its customer next. */
   noteAdded: 'repair.note_added',
+  /** The customer was rung, and whether they answered. */
+  customerCalled: 'repair.customer_called',
+  /** Another number to reach the customer on while their phone is in the store. */
+  otherPhoneSet: 'repair.other_phone_set',
   /** The store's automatic WhatsApp turned on or off, and what it may cost a month. */
   storeMessagesChanged: 'repair.store_messages_changed',
   /** The customer agreed to automatic WhatsApp messages about this servisan, or no longer does. */

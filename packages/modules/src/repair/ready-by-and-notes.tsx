@@ -1,5 +1,6 @@
-// Two small steps on a servisan, the same on the phone and the PC: the day the phone is promised
-// for moved, which the customer can be told at once, and a note for whoever has the phone next.
+// Small steps on a servisan, the same on the phone and the PC: the day the phone is promised for
+// moved, which the customer can be told at once, a note for whoever has the phone next, and a call
+// to the customer.
 // Each app only draws the form.
 import { formatDayTime } from '@bolusi/i18n';
 import { useState } from 'react';
@@ -79,6 +80,35 @@ export function readyByDone(moved: Pick<TicketDetailRow, 'estimatedReadyAt'>, no
   return at === null
     ? tn('repair.done.readyByUnknown')
     : tn('repair.done.readyByChanged', { date: bookingDayLabel(at, now) });
+}
+
+/** After ringing the customer: did they answer, and what they said, if it is worth keeping. */
+export function useLogCall(ticketId: string, onDone: () => void) {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const [answered, setAnswered] = useState<'yes' | 'no' | ''>('');
+  const [note, setNote] = useState('');
+  const submit = (): void => {
+    if (answered === '') return;
+    void runner
+      .run(() => runtime.run('logCall', { ticketId, answered: answered === 'yes', note }))
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    options: [
+      { value: 'yes' as const, label: tn('repair.call.answered') },
+      { value: 'no' as const, label: tn('repair.call.unanswered') },
+    ],
+    answered,
+    setAnswered,
+    note,
+    setNote,
+    complete: answered !== '',
+    submit,
+  };
 }
 
 export function useAddNote(ticketId: string, onDone: () => void) {
