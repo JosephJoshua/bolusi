@@ -220,11 +220,11 @@ describe('a price change waiting for the customer', () => {
       headers: { 'content-type': 'application/json' },
     });
 
-  /** A server that shows `IN_REPAIR`, then answers the POST with `answer`. */
-  function serverWith(answer: { status: number; body: unknown }) {
+  /** A server that shows `shown`, then answers the POST with `answer`. */
+  function serverWith(answer: { status: number; body: unknown }, shown: unknown = IN_REPAIR) {
     return vi.fn<typeof fetch>((_url, init) =>
       Promise.resolve(
-        init?.method === 'POST' ? json(answer.status, answer.body) : json(200, IN_REPAIR),
+        init?.method === 'POST' ? json(answer.status, answer.body) : json(200, shown),
       ),
     );
   }
@@ -255,6 +255,42 @@ describe('a price change waiting for the customer', () => {
     );
     expect(screen.queryByTestId('pending-prices')).toBeNull();
     expect(squashed(screen.getByTestId('money'))).toContain('TotalRp900.000');
+  });
+
+  test('of a few prices the customer picks one, asked once more, or none of them', async () => {
+    const OTHER = '0191e000-0000-7000-8000-0000000000aa';
+    const offered = {
+      ...IN_REPAIR,
+      pendingPrices: [
+        { ...IN_REPAIR.pendingPrices[0]!, description: 'Layar (Original)', choice: 'c1' },
+        {
+          lineId: OTHER,
+          description: 'Layar (KW)',
+          amount: 100_000,
+          customerAnswers: true,
+          choice: 'c1',
+        },
+      ],
+    };
+    const server = serverWith({ status: 200, body: IN_REPAIR }, offered);
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+    await screen.findByTestId('pick-price');
+    expect(screen.queryByTestId('pending-prices')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pilih Layar (KW)' }));
+    expect(posted(server)).toEqual([]);
+    expect(screen.getByText('Pilih Layar (KW), Rp 100.000?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kembali' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tolak semua' }));
+    expect(screen.getByText('Tolak semua pilihan ini?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kembali' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pilih Layar (KW)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, pilih ini' }));
+    await waitFor(() =>
+      expect(server).toHaveBeenCalledWith(
+        `/v1/public/status/K7M2Q9XA4BRS/prices/${OTHER}`,
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ answer: 'agree' }) }),
+      ),
+    );
   });
 
   test('declining says the store will get in touch; Kembali takes the question back', async () => {

@@ -1430,6 +1430,7 @@ export interface RepairQuoteLines {
   amount: number;
   askedAt: number | null;
   askFailed: string | null;
+  choiceId: string | null;
   createdAt: number;
   createdBy: string;
   customerAgreed: number | null;

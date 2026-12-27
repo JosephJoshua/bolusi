@@ -351,6 +351,27 @@ const STEPS: Steps<World> = {
       categoryId: w.parts,
       archived: true,
     }),
+  'phone called off': (w, s) =>
+    w.repair('owner').run('cancelTicket', {
+      ticketId: s['servisan'].ticketId,
+      reason: 'Mati total',
+      fee: 0,
+    }),
+  'phone given to the shop': (w, s) =>
+    w.repair('owner').run('releaseDevice', {
+      ticketId: s['servisan'].ticketId,
+      reason: 'Diberikan ke toko',
+      photo: w.receipt(),
+      signature: w.receipt(),
+    }),
+  // The server prices it at nothing; here its owner says so.
+  'a part out of it': async (w, s) => {
+    const { movementId } = (await w.inventory('counter').run('takeFromPhone', {
+      itemId: w.screen,
+      phone: { id: useOf(s).id, label: useOf(s).label },
+    })) as { movementId: string };
+    return owner(w).run('priceStock', { movementId, unitCost: 0 });
+  },
 };
 
 const of = 'inventory';
@@ -470,6 +491,11 @@ const WATCHED: Readonly<Record<string, Watched<World>>> = {
     of,
     query: 'partsForUse',
     input: (_, s) => s['servisan'] && { useKind: 'repair_ticket', useId: s['servisan'].ticketId },
+  },
+  partsFromPhone: {
+    of,
+    query: 'partsFromPhone',
+    input: (_, s) => s['servisan'] && { phoneId: s['servisan'].ticketId },
   },
   useCost: {
     of,

@@ -70,6 +70,8 @@ export const zPublicRepairStatus = z
           description: z.string(),
           amount: zIdr,
           customerAnswers: z.boolean(),
+          /** The offer it is one of, when the customer picks one of a few; null or absent for none. */
+          choice: z.string().nullable().optional(),
         })
         .strict(),
     ),

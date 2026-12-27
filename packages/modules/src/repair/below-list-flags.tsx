@@ -4,6 +4,7 @@
 // taken off intake's list; "Biaya pembatalan lebih rendah", a cancel charging less than the
 // servisan should have cost while its record does not show it. The owner looks at each and marks it
 // checked; and a servisan two devices changed without knowing of each other. Shared by Perlu dicek on the phone and the PC.
+import { sameDamage, shopDamage, type ShopDamage } from './shop-damage.js';
 import {
   PLATFORM_PERMISSION,
   mayCheckConflict,
@@ -29,6 +30,7 @@ import {
   cancelBase,
   NO_CANCEL_FEES,
   standardCancelFee,
+  type TicketDetailRow,
   type TicketEventRow,
   type TicketPhotoRow,
   type TicketSummaryRow,
@@ -356,6 +358,73 @@ export async function readCancelFeesLow(
         base: cancelBase({ standard, finished, quoteTotal: ticket.quoteTotal }),
         finished,
         reason: detail?.outcomeNote ?? null,
+        by: event?.actorName ?? null,
+        at: event?.at ?? conflict.detectedAt,
+      };
+    }),
+  );
+}
+
+/** A phone the shop damaged while repairing it, for an owner to look at (`repair:shop_damage`). */
+export interface ShopDamageFlag {
+  readonly conflictId: string;
+  readonly ticket: TicketSummaryRow;
+  /** As it stands now; null once it was taken away again. */
+  readonly damage: ShopDamage | null;
+  /** What it said at its worst since the flag, when that is not what it says now. */
+  readonly said: ShopDamage | null;
+  /** Who changed it last, when someone did. */
+  readonly changedBy: string | null;
+  /** Who wrote it down first, and when. */
+  readonly by: string | null;
+  readonly at: number;
+}
+
+/**
+ * What stands now, beside the costliest word written since the flag: a big breakage turned into a
+ * small one before an owner looked still shows.
+ */
+function damageSince(
+  events: TicketDetailRow['events'],
+  flaggedBy: string,
+): Pick<ShopDamageFlag, 'damage' | 'said' | 'changedBy'> {
+  const said = events.filter(({ kind }) => kind === REPAIR_OP.shopDamageSet);
+  const since = said.slice(
+    Math.max(
+      0,
+      said.findIndex(({ id }) => id === flaggedBy),
+    ),
+  );
+  const damage = shopDamage({ events });
+  const worst = since
+    .map((event) => shopDamage({ events: [event] }))
+    .filter((one) => one !== null)
+    .reduce<ShopDamage | null>(
+      (most, one) => (most === null || (one.cost ?? -1) > (most.cost ?? -1) ? one : most),
+      null,
+    );
+  return {
+    damage,
+    said: sameDamage(worst, damage) ? null : worst,
+    changedBy: since.length > 1 ? since.at(-1)!.actorName : null,
+  };
+}
+
+/** What the shop broke that no owner has checked yet. */
+export async function readShopDamage(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly ShopDamageFlag[] | null> {
+  const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.shopDamage);
+  if (flagged === null) return null;
+  return Promise.all(
+    flagged.map(async ({ conflict, ticket }) => {
+      const events = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0]?.events ?? [];
+      const event = events.find((row) => row.id === conflict.opAId);
+      return {
+        conflictId: conflict.id,
+        ticket,
+        ...damageSince(events, conflict.opAId),
         by: event?.actorName ?? null,
         at: event?.at ?? conflict.detectedAt,
       };

@@ -35,6 +35,7 @@ export { TransferDraftCard, type TransferDraftCardProps } from './TransferDraftC
 export { TransfersPage, type TransfersPageProps } from './TransfersPage.js';
 export type { TransferFilter } from '../transfers/queries.js';
 export type { KirimanView } from '../transfers/form.js';
+export { PartsFromPhoneSection } from './FromPhone.js';
 export { UsedPartsSection, type UsedPartsSectionProps } from './UsedParts.js';
 export {
   ITEM_RECORD_KIND,

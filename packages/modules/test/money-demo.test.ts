@@ -23,7 +23,9 @@ test('its cash is still to count today, at any hour', async () => {
       },
       () => undefined,
     );
-    const [drawer] = (await demo.query('cashDrawer', {})).rows as Parameters<typeof drawerState>[0][];
+    const [drawer] = (await demo.query('cashDrawer', {})).rows as Parameters<
+      typeof drawerState
+    >[0][];
     // Times are whole milliseconds, as a device records them: queries refuse anything else.
     expect(JSON.stringify(demo.documentMoney('t-demo-a'))).toContain('"paid":350000');
     expect(JSON.stringify(demo.documentMoney('t-demo-a'))).not.toMatch(/\d\.\d/);

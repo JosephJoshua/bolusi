@@ -19,7 +19,7 @@ import {
   type DomainError,
   type OpRule,
 } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
+import type { MediaRef, SignedOperation } from '@bolusi/schemas';
 
 import { approvedInput, approvedPermit } from '../approvals/permits.js';
 import { INVENTORY_ITEM_ENTITY } from '../inventory/constants.js';
@@ -109,6 +109,7 @@ import type {
   intakeOptionsChangedPayload,
   quoteChangedPayload,
   quoteCorrectedPayload,
+  priceChoicesOfferedPayload,
   quoteChangeProposedPayload,
   quoteProposalDeclinedPayload,
   phonesCheckedPayload,
@@ -128,10 +129,12 @@ import type {
 import {
   readyToCollect,
   servisanOpen,
+  releasableFrom,
   stepRefusal,
   type TicketStepFacts,
   type TicketStepName,
 } from './machine.js';
+import { choicesOpen } from './price-choices.js';
 import { pricesForModels, type PriceRow } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
 import { openTrip, sameOutsideJobs, type TripEvent } from './outside-jobs.js';
@@ -249,6 +252,8 @@ export const REPAIR_REFUSALS = defineRefusals(
     'followUpAlreadySent',
     'released',
     'notUncollected',
+    'phoneNotOurs',
+    'onePartEach',
     'otherStorePhone',
     'lost',
     'outside',
@@ -277,6 +282,9 @@ export const REPAIR_REFUSALS = defineRefusals(
     'closureNotFound',
     'closureCancelled',
     'noteNotYours',
+    'choicesNotYours',
+    'choicesOnlyUnpriced',
+    'choicesWaiting',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -929,6 +937,8 @@ export interface QuoteLineState {
   readonly amount: number;
   readonly typedAmount: number | null;
   readonly status: QuoteLineStatus;
+  /** The offer of a few prices it belongs to. */
+  readonly choiceId: string | null;
 }
 
 async function findLine(
@@ -938,7 +948,7 @@ async function findLine(
 ): Promise<QuoteLineState | undefined> {
   const row = await db
     .selectFrom('repairQuoteLines')
-    .select(['id', 'kind', 'description', 'amount', 'typedAmount', 'status'])
+    .select(['id', 'kind', 'description', 'amount', 'typedAmount', 'status', 'choiceId'])
     .where('id', '=', lineId)
     .where('ticketId', '=', op.entityId)
     .where('storeId', '=', storeOf(op))
@@ -1015,6 +1025,34 @@ export function requireCorrectable<
     });
   }
   return line;
+}
+
+/**
+ * Each price offered to pick from is for the whole servisan, so another price waits for the pick:
+ * otherwise the customer would pick one on top of a price already agreed.
+ */
+async function requireNoChoiceWaiting(
+  db: Db,
+  ref: TicketRef,
+  ticket: TicketState,
+  event: string,
+): Promise<void> {
+  const waiting = await db
+    .selectFrom('repairQuoteLines')
+    .select('id')
+    .where('ticketId', '=', ref.entityId)
+    .where('storeId', '=', storeOf(ref))
+    .where('status', '=', 'proposed')
+    .where('choiceId', 'is not', null)
+    .executeTakeFirst();
+  if (waiting !== undefined) {
+    throw invalidTransition(
+      ticket,
+      event,
+      'choicesWaiting',
+      `the customer is still to pick a price for servisan ${ticket.id}`,
+    );
+  }
 }
 
 async function requireFreshLine(db: Db, ticket: TicketState, lineId: string, event: string) {
@@ -1377,6 +1415,8 @@ export const ticketRepairTypesChangedRule: Rule = async (op, { db, holdsPermissi
       message: `user ${op.userId} neither takes in nor works on phones`,
     });
   }
+  // The prices waiting are for the repairs as they stand.
+  await requireNoChoiceWaiting(db, op, ticket, op.type);
   const { repairTypes } = payloadOf<{ repairTypes: RecordedRepairType[] }>(op);
   const row = await db
     .selectFrom('repairTickets')
@@ -1685,20 +1725,41 @@ export const otherPhoneSetRule: Rule = async (op, { db }) => {
   requireStep(ticket, 'correct', ticket, op.type);
 };
 
-/** A note or a call by the counter or a technician, while the phone is the store's to answer for. */
-export const noteAddedRule: Rule = async (op, { db, holdsPermission }) => {
-  const ticket = await loadTicket(db, op);
-  requireStep(ticket, 'note', ticket, op.type);
+async function requireCounterOrBench(
+  userId: string,
+  holdsPermission: Parameters<Rule>[1]['holdsPermission'],
+): Promise<void> {
   if (
-    !(await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) &&
-    !(await holdsPermission(op.userId, REPAIR_PERMISSION.work))
+    !(await holdsPermission(userId, REPAIR_PERMISSION.intake)) &&
+    !(await holdsPermission(userId, REPAIR_PERMISSION.work))
   ) {
     throw refuse('noteNotYours', {
       code: 'PERMISSION_DENIED',
       details: { permissionId: REPAIR_PERMISSION.work },
-      message: `user ${op.userId} neither takes in phones nor repairs them`,
+      message: `user ${userId} neither takes in phones nor repairs them`,
     });
   }
+}
+
+/** A note or a call by the counter or a technician, while the phone is the store's to answer for. */
+export const noteAddedRule: Rule = async (op, { db, holdsPermission }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'note', ticket, op.type);
+  await requireCounterOrBench(op.userId, holdsPermission);
+};
+
+/** What the shop broke, said by whoever was there, while the phone is the store's to answer for. */
+export const shopDamageSetRule: Rule = async (op, { db, holdsPermission }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'shopDamage', ticket, op.type);
+  await requireCounterOrBench(op.userId, holdsPermission);
+};
+
+/** The risks the customer agreed to, written down by whoever told them, before the work is done. */
+export const risksAgreedRule: Rule = async (op, { db, holdsPermission }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'risks', ticket, op.type);
+  await requireCounterOrBench(op.userId, holdsPermission);
 };
 
 /** The customer's yes or no to automatic messages, while the phone is in the store. */
@@ -2309,7 +2370,60 @@ export const quoteChangeProposedRule: Rule = async (op, ctx) => {
   requireStep(ticket, 'price', ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
   await requireNotBelowCharged(db, op, ticket, line.amount, op.type);
+  await requireNoChoiceWaiting(db, op, ticket, op.type);
   await requireFreshLine(db, ticket, line.lineId, op.type);
+};
+
+/**
+ * A few prices the customer picks one from: only for a servisan that charges nothing yet, by the
+ * counter or a technician, each repair type with the terms the owner gave it.
+ */
+export const priceChoicesOfferedRule: Rule = async (op, { db, holdsPermission }) => {
+  const { choices } = payloadOf<Payload<typeof priceChoicesOfferedPayload>>(op);
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'price', ticket, op.type);
+  if (
+    !(await holdsPermission(op.userId, REPAIR_PERMISSION.quoteChange)) &&
+    !(await holdsPermission(op.userId, REPAIR_PERMISSION.work))
+  ) {
+    throw refuse('choicesNotYours', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: REPAIR_PERMISSION.work },
+      message: `user ${op.userId} neither prices nor repairs phones`,
+    });
+  }
+  const lines = await db
+    .selectFrom('repairQuoteLines')
+    .select(['amount', 'status'])
+    .where('ticketId', '=', ticket.id)
+    .where('storeId', '=', storeOf(op))
+    .execute();
+  const quoteLines = lines.map((line) => ({
+    amount: Number(line.amount),
+    status: line.status as QuoteLineStatus,
+  }));
+  if (!choicesOpen({ claimOfTicketId: ticket.claimOfTicketId, quoteLines })) {
+    throw invalidTransition(
+      ticket,
+      op.type,
+      'choicesOnlyUnpriced',
+      `servisan ${ticket.id} already has a price, or one waiting`,
+    );
+  }
+  for (const { lineId } of choices) await requireFreshLine(db, ticket, lineId, op.type);
+  const types = choices.flatMap(({ repairType }) => (repairType === null ? [] : [repairType]));
+  if (types.length === 0) return;
+  const row = await db
+    .selectFrom('repairTickets')
+    .select('repairTypesJson')
+    .where('id', '=', ticket.id)
+    .executeTakeFirstOrThrow();
+  const { lists } = await readIntakeOptionSettings(db, op.tenantId, storeOf(op));
+  requireRepairTypeTerms(
+    types,
+    await termVersions(db, op, lists),
+    JSON.parse(row.repairTypesJson) as RecordedRepairType[],
+  );
 };
 
 /**
@@ -2343,6 +2457,7 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   await requireNotBelowCharged(db, op, ticket, line.amount, op.type);
   await requireClaimChargePermission(op, holdsPermission, ticket, line.amount);
   if (!line.fromProposal) {
+    await requireNoChoiceWaiting(db, op, ticket, op.type);
     await requireFreshLine(db, ticket, line.lineId, op.type);
     return;
   }
@@ -2354,6 +2469,18 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
       op.type,
       'priceChangeDifferent',
       `quote line ${line.lineId} is a ${proposal!.kind}`,
+    );
+  }
+  // A technician's price may be settled at another; one the customer picked is the price offered.
+  if (
+    proposal!.choiceId !== null &&
+    (proposal!.amount !== line.amount || proposal!.description !== line.description)
+  ) {
+    throw invalidTransition(
+      ticket,
+      op.type,
+      'priceChangeDifferent',
+      `quote line ${line.lineId} was offered at ${String(proposal!.amount)}`,
     );
   }
 };
@@ -2370,6 +2497,7 @@ async function correctionOf(
   const change = asked.amount - asked.was;
   checkTotal(ticket.quoteTotal, change);
   await requireNotBelowCharged(db, ref, ticket, change, REPAIR_OP.quoteCorrected);
+  await requireNoChoiceWaiting(db, ref, ticket, REPAIR_OP.quoteCorrected);
   return { ticket, line, change };
 }
 
@@ -2477,10 +2605,15 @@ async function freeHandoverPermitted(
   return permit >= (await listFloorAt(ctx.db, op, device, types, since));
 }
 
+/** Its customer signed the phone over to the shop. */
+const givenUp = (op: SignedOperation): boolean =>
+  payloadOf<{ readonly signature?: unknown }>(op).signature != null;
+
 /**
  * Lepas HP (owner decision 2026-12-01): an owner lets go of a finished phone nobody collected, once
  * it has waited the store's days (the "Lama belum diambil" flag). The time is the earlier of the signing
  * phone's clock and the server's, so a clock set forward cannot make a phone wait long enough.
+ * A phone its customer gave to the shop waits for nothing: their signature stands in for the days.
  */
 export const deviceReleasedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
@@ -2495,9 +2628,20 @@ export const deviceReleasedRule: Rule = async (op, ctx) => {
   requireStep(
     ticket,
     'release',
-    { ...ticket, forStore, waitedFrom: uncollectedBefore(days, at) },
+    {
+      ...ticket,
+      forStore,
+      waitedFrom: releasableFrom(givenUp(op), uncollectedBefore(days, at)),
+    },
     op.type,
   );
+  const { photo, signature } = payloadOf<{ photo: MediaRef; signature?: MediaRef | null }>(op);
+  if (signature?.mediaId === photo.mediaId) {
+    throw refuse('customerAgreementMismatch', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'signature', issue: 'is the photo of the phone' },
+    });
+  }
 };
 
 /**

@@ -771,6 +771,9 @@ describe('the phones a part fits', () => {
       );
     expect(await names('Galaxy S10')).toStrictEqual(['LCD S10', 'Tempered S10']);
     expect(await names('Galaxy S10 Plus')).toStrictEqual(['LCD S10 Plus', 'Tempered S10']);
+    // As staff write it at the counter, the series left out.
+    expect(await names('S10')).toStrictEqual(['LCD S10', 'Tempered S10']);
+    expect(await names('S10Plus')).toStrictEqual(['LCD S10 Plus', 'Tempered S10']);
   });
 
   test('a part for a phone of OnePlus is found, with a plus of its own or without', async () => {

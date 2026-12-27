@@ -56,6 +56,7 @@ import type { OutsideJob } from '../outside-jobs.js';
 import type { StoreJobOut } from '../store-jobs.js';
 import { usePriceOutsideJob, type OutsidePriceForm } from '../outside-pay.js';
 
+import { useDecideChoice, useOfferPrices } from '../offer-prices.js';
 import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import {
@@ -1177,13 +1178,14 @@ export function ReleaseDeviceStep({
   onRegisterDiscardGuard,
   testID = 'repair.release',
 }: StepProps & {
-  /** Whole days the phone waited uncollected, for the explanation; null while not read. */
+  /** Whole days the phone waited uncollected; null when its customer gives it to the shop. */
   readonly waited: number | null;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const release = useReleaseDevice(ticketId, onDone);
-  const { runner, reason, setReason, photo, setPhoto, complete, submit } = release;
+  const givenUp = waited === null;
+  const release = useReleaseDevice(ticketId, givenUp, onDone);
+  const { runner, reason, setReason, photo, setPhoto, signature, complete, submit } = release;
   const discard = useDiscardConfirm({
     dirty: stale === null && release.dirty,
     onRegisterDiscardGuard,
@@ -1196,18 +1198,25 @@ export function ReleaseDeviceStep({
         if (captured !== undefined && captured !== null) setPhoto(captured.mediaRef);
       });
   };
+  const sign = (): void => {
+    void runner
+      .run(() => runtime.captureSignature({ title: tn('repair.handover.signature') }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null) release.setSignature(captured.mediaRef);
+      });
+  };
 
   return (
     <FlowScreen
       chrome={chrome}
-      title={tn('repair.release.title')}
+      title={tn(givenUp ? 'repair.action.giveToShop' : 'repair.release.title')}
       dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
-      primaryLabel={tn('repair.action.release')}
+      primaryLabel={tn(givenUp ? 'repair.release.givenAction' : 'repair.action.release')}
       primaryVariant="destructive"
       onPrimary={submit}
       primaryDisabled={!complete}
-      primaryHint={tn(photo === null ? 'repair.release.photoNeeded' : 'repair.hint.reason')}
+      primaryHint={release.missing ?? undefined}
       overlay={discard.overlay}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -1215,19 +1224,21 @@ export function ReleaseDeviceStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      {waited === null ? null : (
-        <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
-          {tn('repair.release.explain', { days: waited })}
-        </Text>
+      <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
+        {waited === null
+          ? tn('repair.release.givenExplain')
+          : tn('repair.release.explain', { days: waited })}
+      </Text>
+      {givenUp ? null : (
+        <TextInput
+          label={tn('repair.release.reason')}
+          placeholder={tn('repair.release.reasonHint')}
+          value={reason}
+          onChangeText={setReason}
+          multiline
+          testID={`${testID}.reason`}
+        />
       )}
-      <TextInput
-        label={tn('repair.release.reason')}
-        placeholder={tn('repair.release.reasonHint')}
-        value={reason}
-        onChangeText={setReason}
-        multiline
-        testID={`${testID}.reason`}
-      />
       <View style={repairStyles.gap}>
         <TileGrid testID={`${testID}.grid`}>
           <PhotoSlot
@@ -1241,6 +1252,25 @@ export function ReleaseDeviceStep({
             onPress={takePhoto}
             testID={`${testID}.photo`}
           />
+          {givenUp ? (
+            <PhotoSlot
+              label={tn('repair.handover.signature')}
+              emptyIcon="signature"
+              image={
+                signature === null ? null : (
+                  <PhotoThumb
+                    photo={capturedThumbnailRef(signature)}
+                    testID={`${testID}.signatureThumb`}
+                  />
+                )
+              }
+              actionLabel={tn(
+                signature === null ? 'repair.handover.sign' : 'repair.handover.signAgain',
+              )}
+              onPress={sign}
+              testID={`${testID}.signature`}
+            />
+          ) : null}
         </TileGrid>
       </View>
     </FlowScreen>
@@ -1965,6 +1995,7 @@ export function PriceChangeStep({
   onAsked,
   onReduce,
   onCorrect = null,
+  onOffer = null,
   onCancel,
   onRegisterDiscardGuard,
   testID = `repair.price.${mode}`,
@@ -1981,6 +2012,8 @@ export function PriceChangeStep({
   readonly onReduce?: ((amount: number) => void) | undefined;
   /** Opens the correction of a price already on it instead; null with none to put right. */
   readonly onCorrect?: (() => void) | null;
+  /** Opens the offer of a few prices to pick from; null once the servisan has a price. */
+  readonly onOffer?: (() => void) | null;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const [kind, setKind] = useState<PriceKind>('part');
@@ -2001,6 +2034,17 @@ export function PriceChangeStep({
     testID,
   });
 
+  // Rarely needed, so it comes after the list's own prices, or after the form where it has none.
+  const offerLink =
+    onOffer === null ? null : (
+      <View style={styles.correctAsk}>
+        <TextButton
+          label={tn('repair.price.choicesAsk')}
+          onPress={() => discard.requestLeave(onOffer)}
+          testID={`${testID}.offer`}
+        />
+      </View>
+    );
   return (
     <FlowScreen
       chrome={chrome}
@@ -2083,6 +2127,7 @@ export function PriceChangeStep({
           </Section>
         </View>
       )}
+      {form.listed.length === 0 ? null : offerLink}
       {form.lastPaid === null ? null : (
         <LastPaidNote fact={form.lastPaid} testID={`${testID}.lastPaid`} />
       )}
@@ -2147,6 +2192,7 @@ export function PriceChangeStep({
           {form.askedBecause}
         </Text>
       )}
+      {form.listed.length === 0 ? offerLink : null}
     </FlowScreen>
   );
 }
@@ -2395,7 +2441,157 @@ export function ProposalStep({
   );
 }
 
+/** Two or three prices for the customer to pick from, a grade to a row or each named by hand. */
+export function OfferPricesStep({
+  chrome,
+  ticketId,
+  stale,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'repair.offerPrices',
+}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
+  const form = useOfferPrices(ticketId, onDone);
+  const discard = useDiscardConfirm({
+    dirty: stale === null && form.dirty,
+    onRegisterDiscardGuard,
+    testID,
+  });
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.price.choicesTitle')}
+      dirty="asks"
+      onBack={() => discard.requestLeave(onCancel)}
+      overlay={discard.overlay}
+      question={form.small?.text}
+      primaryLabel={form.small?.keepLabel ?? tn('repair.action.saveChoices')}
+      onPrimary={form.small?.keep ?? form.submit}
+      primaryDisabled={!form.complete}
+      primaryHint={form.hint ?? undefined}
+      secondary={
+        form.small === null
+          ? undefined
+          : {
+              label: t('core.action.back'),
+              onPress: form.small.back,
+              testID: `${testID}.small.back`,
+            }
+      }
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      stale={stale}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      {form.title === null ? null : <Text style={styles.offerTitle}>{form.title}</Text>}
+      <Text style={[repairStyles.muted, styles.consequence]}>{form.help}</Text>
+      {form.loading
+        ? null
+        : form.fields.map((field, index) => (
+            <View key={field.key} style={index === 0 ? null : styles.offerPair}>
+              {field.label !== null ? null : (
+                <View style={styles.offerName}>
+                  <TextInput
+                    label={tn('repair.price.choiceName', { number: index + 1 })}
+                    value={field.name}
+                    onChangeText={(text) => form.setName(field.key, text)}
+                    maxLength={200}
+                    testID={`${testID}.${field.key}.name`}
+                  />
+                </View>
+              )}
+              <TextInput
+                label={field.label ?? tn('repair.price.choiceAmount', { number: index + 1 })}
+                prefix={tn('repair.desk.currency')}
+                value={field.amount === null ? '' : groupedRupiah(String(field.amount))}
+                onChangeText={(text) => {
+                  if (acceptsRupiahText(text)) form.setAmount(field.key, parseRupiah(text));
+                }}
+                keyboardType="number-pad"
+                selectTextOnFocus
+                testID={`${testID}.${field.key}.amount`}
+              />
+            </View>
+          ))}
+    </FlowScreen>
+  );
+}
+
+/** Which of the prices offered the customer picks, or none of them. */
+export function PickPriceStep({
+  chrome,
+  ticketId,
+  stale,
+  choices,
+  total,
+  onDone,
+  onCancel,
+  testID = 'repair.pickPrice',
+}: Omit<StepProps, 'onDone'> & {
+  readonly onDone: (said: string) => void;
+  readonly choices: readonly QuoteLineRow[];
+  /** The agreed total now, which the picked price is added to. */
+  readonly total: number;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const bleed = useBleed();
+  const form = useDecideChoice({ ticketId, choices, total }, onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn(form.refusing ? 'repair.price.choicesDeclineAsk' : 'repair.price.choicesPick')}
+      dirty={false}
+      onBack={onCancel}
+      question={form.refusing ? tn('repair.price.choicesDeclineMeans') : undefined}
+      primaryLabel={tn(
+        form.refusing ? 'repair.action.declineChoicesYes' : 'repair.action.pickChoice',
+      )}
+      onPrimary={form.refusing ? form.declineAll : form.agree}
+      primaryDisabled={!form.refusing && form.pickedId === null}
+      primaryHint={form.refusing ? undefined : (form.hint ?? undefined)}
+      secondary={
+        form.refusing
+          ? { label: t('core.action.back'), onPress: form.keep, testID: `${testID}.keep` }
+          : {
+              label: tn('repair.action.declineChoices'),
+              onPress: form.askRefuse,
+              testID: `${testID}.none`,
+            }
+      }
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      stale={stale}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <Rows style={bleedMargins(bleed)}>
+        {(form.refusing ? [] : form.options).map((option) => (
+          <ListRow
+            key={option.id}
+            primaryText={option.label}
+            below={<Text style={styles.offerAmount}>{option.amount}</Text>}
+            selected={option.id === form.pickedId}
+            bleed={bleed}
+            onPress={() => form.pick(option.id)}
+            testID={`${testID}.${option.id}`}
+          />
+        ))}
+      </Rows>
+      {form.refusing || form.totalLine === null ? null : (
+        <Text style={styles.newTotal} testID={`${testID}.newTotal`}>
+          {form.totalLine}
+        </Text>
+      )}
+    </FlowScreen>
+  );
+}
+
 const styles = StyleSheet.create({
+  offerTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
+  offerAmount: { ...type.heading, ...numeric, color: color.text },
+  offerName: { marginBottom: space.md },
+  offerPair: { marginTop: space.xl },
   claimReason: { marginBottom: space.lg },
   method: { gap: space.md },
   // The text, not the hit box, lines up with the field above.

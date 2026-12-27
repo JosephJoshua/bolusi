@@ -20,6 +20,7 @@ export function line(overrides: Partial<QuoteLineRow>): QuoteLineRow {
     approved: false,
     typedAmount: null,
     loweredBy: 0,
+    choiceId: null,
     ...overrides,
   };
 }

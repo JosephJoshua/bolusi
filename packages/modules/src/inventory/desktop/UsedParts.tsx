@@ -409,6 +409,59 @@ function PutBackDialog({
   );
 }
 
+/** One sparepart to pick from a list: its name, what else tells it apart, and its stock here. */
+export function PartOption({
+  row,
+  note,
+  selected,
+  onPick,
+  testId,
+}: {
+  readonly row: ItemRow;
+  readonly note: string | null;
+  readonly selected: boolean;
+  readonly onPick: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <li>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={selected}
+        onClick={onPick}
+        className={
+          selected
+            ? 'flex w-full cursor-pointer items-center gap-3 rounded-sm bg-info-bg px-3 py-2 text-left'
+            : 'flex w-full cursor-pointer items-center gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-alt'
+        }
+        data-testid={testId}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-body font-semibold text-text">{row.name}</span>
+          {note === null ? null : (
+            <OverflowText text={note} className="text-small text-text-muted" />
+          )}
+        </span>
+        <span
+          className={
+            row.onHand < 0
+              ? 'tabular shrink-0 text-small font-semibold text-danger'
+              : 'tabular shrink-0 text-small text-text-muted'
+          }
+        >
+          {ti('inventory.pick.stock', { count: stockText(row.onHand) })}
+        </span>
+        <Check
+          size={16}
+          aria-hidden
+          className={selected ? 'shrink-0 text-primary' : 'invisible shrink-0'}
+        />
+      </button>
+    </li>
+  );
+}
+
 /**
  * The search over the store's spareparts and its list, the parts that fit the phone first: the take
  * dialog's and Tunggu sparepart's. A USB scanner types a code and presses Enter, which `onCode` gets.
@@ -434,46 +487,16 @@ export function PartSearchList({
   const { text, setText, searchText, query, retry } = search;
   const typed = text.trim();
 
-  const choice = (row: ItemRow): React.JSX.Element => {
-    const selected = pickedId === row.id;
-    return (
-      <li key={row.id}>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={selected}
-          onClick={() => onPick(row)}
-          className={
-            selected
-              ? 'flex w-full cursor-pointer items-center gap-3 rounded-sm bg-info-bg px-3 py-2 text-left'
-              : 'flex w-full cursor-pointer items-center gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-alt'
-          }
-          data-testid={`${testId}.choice.${row.id}`}
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-body font-semibold text-text">{row.name}</span>
-            {row.fits === null ? null : (
-              <OverflowText text={row.fits} className="text-small text-text-muted" />
-            )}
-          </span>
-          <span
-            className={
-              row.onHand < 0
-                ? 'tabular shrink-0 text-small font-semibold text-danger'
-                : 'tabular shrink-0 text-small text-text-muted'
-            }
-          >
-            {ti('inventory.pick.stock', { count: stockText(row.onHand) })}
-          </span>
-          <Check
-            size={16}
-            aria-hidden
-            className={selected ? 'shrink-0 text-primary' : 'invisible shrink-0'}
-          />
-        </button>
-      </li>
-    );
-  };
+  const choice = (row: ItemRow): React.JSX.Element => (
+    <PartOption
+      key={row.id}
+      row={row}
+      note={row.fits}
+      selected={pickedId === row.id}
+      onPick={() => onPick(row)}
+      testId={`${testId}.choice.${row.id}`}
+    />
+  );
 
   return (
     <>

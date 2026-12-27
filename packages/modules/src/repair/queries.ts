@@ -188,6 +188,8 @@ export interface QuoteLineRow {
   readonly typedAmount: number | null;
   /** All that corrections took off it, which a discount limit counts. */
   readonly loweredBy: number;
+  /** The offer it is one of, when the customer picks one of a few prices; null for any other line. */
+  readonly choiceId: string | null;
   readonly status: QuoteLineStatus;
   readonly reason: string | null;
   readonly customerAgreed: boolean | null;
@@ -1505,6 +1507,7 @@ export async function getTicketHandler(
           amount: Number(line.amount),
           typedAmount: line.typedAmount === null ? null : Number(line.typedAmount),
           loweredBy: Number(line.loweredBy ?? 0),
+          choiceId: line.choiceId,
           status: line.status as QuoteLineStatus,
           reason: line.reason,
           customerAgreed: line.customerAgreed === null ? null : Number(line.customerAgreed) === 1,

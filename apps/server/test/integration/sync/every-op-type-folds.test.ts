@@ -95,6 +95,8 @@ function forTenantOn(handle: Kysely<DB>): ForTenant {
 const CONSIGNED_PAYOUT = 12_000;
 
 const RELEASED_AT = 1_726_000_000_000 + 46 * 86_400_000;
+/** Lepas HP and what follows it: the journey's last ops, judged on that day. */
+const RELEASED_OPS = 4;
 
 /** Recorded in the command of the change just before it, though the two are no unit. */
 const WITH_PREVIOUS: ReadonlySet<string> = new Set([
@@ -239,6 +241,7 @@ function journey(world: ChainWorld): OpSpec[] {
   const customer = id(1);
   const ticket = id(2);
   const cancelledTicket = id(3);
+  const usedBattery = id(0x9fb);
   const lostTicket = id(0x2e0);
   const claimTicket = id(0x2e4);
   const hopelessTicket = id(0x2e6);
@@ -1274,8 +1277,16 @@ function journey(world: ChainWorld): OpSpec[] {
       ...onTicket(type, payload),
       entityId: hopelessTicket,
     });
+    const toCheck = opened(hopelessTicket, formatTicketNumber(world.deviceId, 5), id(0x2e7));
     return [
-      opened(hopelessTicket, formatTicketNumber(world.deviceId, 5), id(0x2e7)),
+      // Taken in at Rp 0 to be checked first, then priced by the customer's pick.
+      {
+        ...toCheck,
+        payload: {
+          ...toCheck.payload,
+          quoteLines: [{ lineId: id(0x2e7), kind: 'labour', description: 'Cek dulu', amount: 0 }],
+        },
+      },
       // Another store's phone: taken in by the same command that opens its servisan.
       {
         type: 'repair.store_job_taken',
@@ -1284,6 +1295,30 @@ function journey(world: ChainWorld): OpSpec[] {
         payload: { fromStoreId: OTHER_STORE, ticketId: hopelessTicket },
       },
       { ...on('repair.ticket_claimed', { from: null }), schemaVersion: 2 },
+      on('repair.price_choices_offered', {
+        choices: [
+          {
+            lineId: id(0x2f8),
+            description: 'Ganti layar (Original)',
+            amount: 850_000,
+            repairType: screen,
+          },
+          { lineId: id(0x2f9), description: 'Lem layar', amount: 100_000, repairType: null },
+        ],
+      }),
+      {
+        ...on('repair.quote_changed', {
+          lineId: id(0x2f8),
+          kind: 'part',
+          description: 'Ganti layar (Original)',
+          amount: 850_000,
+          reason: 'Ganti layar (Original)',
+          customerAgreed: true,
+          fromProposal: true,
+          waitsForCustomer: false,
+        }),
+        schemaVersion: 2,
+      },
       on('repair.work_photos_added', { stage: 'before', photos: [photo(7)] }),
       { ...on('repair.work_started', {}), schemaVersion: 2 },
       on('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
@@ -1802,6 +1837,10 @@ function journey(world: ChainWorld): OpSpec[] {
       note: 'Telepon lagi sore',
     }),
     onTicket('repair.other_phone_set', { phone: '081233334444' }),
+    onTicket('repair.shop_damage_set', { damage: { what: 'Kabel layar putus', cost: 150_000 } }),
+    onTicket('repair.risks_agreed', {
+      agreed: { risks: ['dead'], other: '', dataErase: false },
+    }),
     // The customer waits in the store while it is worked on.
     onTicket('repair.customer_waiting_set', { waiting: true }),
     onBooking(0xb01, 'repair.booking_made', booking),
@@ -3553,7 +3592,49 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'repair_ticket',
       entityId: cancelledTicket,
       timestamp: RELEASED_AT,
-      payload: { reason: 'Tidak diambil', photo: photo(16) },
+      schemaVersion: 2,
+      payload: { reason: 'Tidak diambil', photo: photo(16), signature: null },
+    },
+    // A battery listed for that phone out of it into stock, now that the phone is the shop's.
+    {
+      type: 'inventory.item_added',
+      entityType: 'inventory_item',
+      entityId: usedBattery,
+      storeId: null,
+      timestamp: RELEASED_AT + 1,
+      payload: {
+        name: 'Baterai A14 bekas',
+        nameAuto: false,
+        code: null,
+        barcode: null,
+        categoryId: null,
+        values: {},
+        tags: [],
+        fits: [{ brand: 'Samsung', model: 'Galaxy A14' }],
+      },
+    },
+    {
+      type: 'inventory.stock_received',
+      entityType: 'inventory_movement',
+      entityId: id(0x9fa),
+      timestamp: RELEASED_AT + 2,
+      payload: {
+        itemId: usedBattery,
+        qty: 1,
+        source: {
+          kind: 'donor_phone',
+          id: cancelledTicket,
+          label: formatTicketNumber(world.deviceId, 2),
+        },
+      },
+    },
+    // As the server's own follow-up prices it, which this journey does not run.
+    {
+      type: 'inventory.stock_costed',
+      entityType: 'inventory_cost',
+      entityId: id(0x9fa),
+      timestamp: RELEASED_AT + 3,
+      payload: { itemId: usedBattery, unitCost: 0 },
     },
   ];
 }
@@ -3775,7 +3856,11 @@ async function foldJourney(): Promise<ChainWorld> {
   const ops = [builder.genesis(), ...signAsCommands(builder, journey(world))];
 
   const identity = await provenIdentity(db, world);
-  const result = await processPushBatch(productionDeps(), identity, ops.slice(0, -1 - GUDANG_OPS));
+  const result = await processPushBatch(
+    productionDeps(),
+    identity,
+    ops.slice(0, -RELEASED_OPS - GUDANG_OPS),
+  );
   // Harga kirim is written only at a Gudang: the store is one for these two.
   await db
     .updateTable('stores')
@@ -3785,13 +3870,13 @@ async function foldJourney(): Promise<ChainWorld> {
   const atGudang = await processPushBatch(
     productionDeps(),
     identity,
-    ops.slice(-1 - GUDANG_OPS, -1),
+    ops.slice(-RELEASED_OPS - GUDANG_OPS, -RELEASED_OPS),
   );
   await db.updateTable('stores').set({ kind: 'store' }).where('id', '=', world.storeId).execute();
   const released = await processPushBatch(
     productionDeps(RELEASED_AT + 60_000),
     identity,
-    ops.slice(-1),
+    ops.slice(-RELEASED_OPS),
   );
 
   const refused = [...result.results, ...atGudang.results, ...released.results]
@@ -3852,7 +3937,8 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
       outcome: 'cancelled',
       location: 'returned',
       downPayment: null,
-      repairTypesJson: '[]',
+      // The grade of the price the customer picked.
+      repairTypesJson: expect.stringContaining('"item":"original"'),
     },
     ...[6, 7].map((counter) => ({
       ticketNumber: formatTicketNumber(world.deviceId, counter),

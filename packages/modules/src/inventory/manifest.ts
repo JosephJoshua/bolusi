@@ -97,6 +97,8 @@ import {
   moveRusakInput,
   moveToRusakHandler,
   moveToRusakInput,
+  takeFromPhoneHandler,
+  takeFromPhoneInput,
   takePartHandler,
   usePartInput,
 } from './commands.js';
@@ -124,6 +126,7 @@ import {
   listCategoriesQuery,
   listItemsQuery,
   partsForUseQuery,
+  partsFromPhoneQuery,
   takenFieldValuesQuery,
   receivedStockQuery,
   movementsByIdQuery,
@@ -453,6 +456,11 @@ export function inventoryModuleManifest(
         input: putBackPartInput,
         handler: putBackPartHandler,
       },
+      takeFromPhone: {
+        permission: INVENTORY_PERMISSION.receive,
+        input: takeFromPhoneInput,
+        handler: takeFromPhoneHandler,
+      },
       moveToRusak: {
         permission: INVENTORY_PERMISSION.count,
         input: moveToRusakInput,
@@ -614,6 +622,7 @@ export function inventoryModuleManifest(
       slowParts: slowPartsQuery,
       waitedItems: waitedItemsQuery,
       partsForUse: partsForUseQuery,
+      partsFromPhone: partsFromPhoneQuery,
       takenFieldValues: takenFieldValuesQuery,
       itemsFitting: itemsFittingQuery,
       listCategories: listCategoriesQuery,

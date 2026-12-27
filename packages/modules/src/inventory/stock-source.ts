@@ -30,7 +30,11 @@ export interface StockSourceTarget {
    * the op's store. Returns how the source reads in stock history (an order number), which the op
    * must carry.
    */
-  check(input: StockSourceCheck): Promise<{ readonly label: string }>;
+  check(input: StockSourceCheck): Promise<{
+    readonly label: string;
+    /** The phone it came out of: only a sparepart listed for that phone may come in. */
+    readonly fits?: { readonly brand: string; readonly model: string };
+  }>;
   /**
    * For a sink: refuse unless `qty` of this part may come back from it into the op's store (a
    * cancelled sale), returning its label as `check` does. Absent: nothing comes back from it.

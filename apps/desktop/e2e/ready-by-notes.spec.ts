@@ -80,6 +80,16 @@ for (const [width, height] of [
       await page.getByText(name).first().click();
     };
 
+    // At the intake it is one line until it is needed.
+    await page.keyboard.press('F2');
+    await page.getByTestId('repair.desk.intake.addRisks').scrollIntoViewIfNeeded();
+    await check(`intake-risks-link-${size}`);
+    await page.getByTestId('repair.desk.intake.addRisks').click();
+    await page.getByTestId('repair.desk.intake.risks.data').scrollIntoViewIfNeeded();
+    await check(`intake-risks-${size}`);
+
+    await page.reload();
+    await toBoard(page);
     await openTicket('K7Q-0012', 'Yohanis Wenda');
     await page.getByTestId('repair.desk.ticket.readyBy').scrollIntoViewIfNeeded();
     await check(`fact-${size}`);
@@ -103,6 +113,20 @@ for (const [width, height] of [
     await expect(notes).toContainText('Telepon pelanggan sore saja.');
     await notes.scrollIntoViewIfNeeded();
     await check(`notes-${size}`);
+
+    await page.getByTestId('repair.desk.ticket.more').click();
+    await page.getByRole('menuitem', { name: 'Catat risiko dan izin data' }).click();
+    const risks = page.getByTestId('repair.desk.agreeRisks');
+    await expect(page.getByTestId('repair.desk.agreeRisks.submit')).toBeDisabled();
+    await check(`risks-empty-${size}`);
+    await risks.getByRole('button', { name: 'HP bisa mati total' }).click();
+    await risks.getByText('Jangan', { exact: true }).click();
+    await check(`risks-${size}`);
+    await page.getByTestId('repair.desk.agreeRisks.submit').click();
+    const agreed = page.getByTestId('repair.desk.ticket.risks');
+    await expect(agreed).toContainText('Data jangan dihapus');
+    await agreed.scrollIntoViewIfNeeded();
+    await check(`risks-shown-${size}`);
 
     await page.getByTestId('repair.desk.ticket.more').click();
     await page.getByRole('menuitem', { name: 'Catat telepon' }).click();

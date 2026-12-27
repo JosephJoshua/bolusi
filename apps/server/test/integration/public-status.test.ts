@@ -293,6 +293,7 @@ test('a link code shows the customer their servisan, without a token', async () 
       {
         lineId: expect.any(String),
         description: 'Baterai',
+        choice: null,
         amount: 250_000,
         customerAnswers: true,
       },

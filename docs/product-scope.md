@@ -2899,8 +2899,35 @@ stay out of the everyday screens and read simply. Intake is no longer than befor
 - **A note on a customer.** One text on their page in Pelanggan, written by whoever takes phones in and
   read by everyone who reads the customer. It shows when they are picked at an intake and on their
   servisan. Nothing shows until there is one, and it never reaches the customer.
-- The server is released before the apps: `repair.ready_by_changed`, `repair.note_added`,
-  `repair.customer_called`, `repair.other_phone_set` and `repair.customer_noted` are new, and `repair.device_returned` is v4.
+- **Two or three prices to choose from.** For a servisan that charges nothing yet, "Tawarkan 2 atau 3
+  pilihan harga" sits in "Ubah harga" (and in a technician's "Ajukan tambahan biaya"). A repair done in part grades
+  shows a row for each grade, filled from Daftar harga where the store has a price; any other is typed
+  by name. Each price is for the whole servisan. The customer picks one at the counter, by WhatsApp or
+  on their status page. The pick becomes the price and sets the part grade, so the warranty and the
+  slip follow it; the others are off, and "Tolak semua" turns them all down.
+  Nothing counts, no other price is added and the repairs stay the same until the pick, which is at
+  the price offered. A warranty claim and a servisan with a price have no choices.
+- **Risks the customer agrees to.** "Catat risiko dan izin data" is one line at the intake, and sits
+  under "Lainnya" until the work is done, since a risk is often found on looking. Staff explain, then
+  tick: the phone may die, the screen may crack, no longer water resistant, fingerprint or Face ID may
+  stop, or one they type, and "Data di HP boleh dihapus?" Boleh or Jangan. The servisan shows it with
+  who wrote it and when, the intake slip prints it above the signature, and the history keeps every
+  change. After the work is done nothing can be added, so breakage is not explained away. A warranty
+  claim asks anew.
+- **Something the shop broke.** "Catat kerusakan oleh toko" under "Lainnya", while the phone is in the store:
+  what broke, and what it costs the shop if known. Counter staff or a technician write it. The owner
+  sees it in Perlu dicek, once a servisan; the customer never does. The cost is a note: only the part
+  taken from stock or the money paid out in Kas counts in the books. It can be changed or removed; the
+  history keeps every change, and a note made smaller before the owner looked shows what it said.
+- **Parts from a dead phone.** Only from a phone the shop may keep. An owner lets go of one left past the
+  store's days as before, or sooner when the customer gives it to the shop and signs ("HP diberikan ke
+  toko", with a photo). Its servisan then has "Sparepart dari HP ini", where whoever may receive goods
+  takes working parts into stock one at a time, at a cost of Rp 0. Only a sparepart that Barang lists for
+  that phone, one of each. Barang shows which phone each came from. It never sets what bought pieces cost.
+- The server is released before the apps: `repair.shop_damage_set`, the stock source `donor_phone`, `repair.ready_by_changed`, `repair.note_added`,
+  `repair.customer_called`, `repair.other_phone_set`, `repair.customer_noted`,
+  `repair.risks_agreed` and
+  `repair.price_choices_offered` are new, `repair.device_returned` is v4 and `repair.device_released` is v2.
 
 ## Closing a store (2026-12-27)
 

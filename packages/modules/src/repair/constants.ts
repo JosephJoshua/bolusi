@@ -103,6 +103,7 @@ export const REPAIR_OP = {
    */
   unrepairableMarked: 'repair.unrepairable_marked',
   quoteChangeProposed: 'repair.quote_change_proposed',
+  priceChoicesOffered: 'repair.price_choices_offered',
   quoteChanged: 'repair.quote_changed',
   quoteProposalDeclined: 'repair.quote_proposal_declined',
   /** A mistyped price put right on its own line (Koreksi harga). */
@@ -204,6 +205,10 @@ export const REPAIR_OP = {
   customerCalled: 'repair.customer_called',
   /** Another number to reach the customer on while their phone is in the store. */
   otherPhoneSet: 'repair.other_phone_set',
+  /** The risks the customer agreed to, and whether the phone's data may be erased. */
+  risksAgreed: 'repair.risks_agreed',
+  /** What the shop broke while repairing it, and what that costs the shop. */
+  shopDamageSet: 'repair.shop_damage_set',
   /** The store's automatic WhatsApp turned on or off, and what it may cost a month. */
   storeMessagesChanged: 'repair.store_messages_changed',
   /** The customer agreed to automatic WhatsApp messages about this servisan, or no longer does. */
@@ -484,6 +489,8 @@ export function sentOutPhotoSlot(mediaId: string): string {
 
 /** The photo of a released phone, as the owner let it go. */
 export const RELEASE_PHOTO_SLOT = 'released';
+/** The customer's signature giving a phone up to the shop, on the same release. */
+export const RELEASE_SIGNATURE_SLOT = 'released_signature';
 
 /** The largest rupiah amount one price line may carry, either way. */
 export const MAX_LINE_AMOUNT = 1_000_000_000_000;
@@ -496,6 +503,10 @@ export type QuoteLineKind = (typeof QUOTE_LINE_KINDS)[number];
  * toward the total; `proposed` lines are a technician's suggestion awaiting the cashier; `declined`
  * proposals stay visible but never count.
  */
+/** How many prices a customer may be offered to pick one from. */
+export const PRICE_CHOICES_MIN = 2;
+export const PRICE_CHOICES_MAX = 3;
+
 export const QUOTE_LINE_STATUSES = ['intake', 'applied', 'proposed', 'declined'] as const;
 export type QuoteLineStatus = (typeof QUOTE_LINE_STATUSES)[number];
 
@@ -543,6 +554,8 @@ export const REPAIR_CONFLICT_KEY = {
   claimArrivedLate: 'repair_ticket.claim_arrived_late',
   /** Not two devices: a claim blamed on a failed part that nobody put into Rusak. */
   claimPartMissing: 'repair_ticket.claim_part_missing',
+  /** Not two devices: every phone the shop damaged waits for an owner. */
+  shopDamage: 'repair_ticket.shop_damage',
   /** Not two devices: a part taken offline for a servisan another device had cancelled meanwhile. */
   partAfterCancel: 'repair_ticket.part_after_cancel',
   /** Another store's phone taken in offline after that store recorded it back or lost: its refusal's key. */

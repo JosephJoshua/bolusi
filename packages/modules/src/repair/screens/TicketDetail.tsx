@@ -108,6 +108,7 @@ import {
   canChangeClaimReason,
   canSetRepairTypes,
   canTakeParts,
+  donorPhone,
   canUseParts,
   partUse,
   claimIntakeDraft,
@@ -162,6 +163,7 @@ import {
   lastCall,
   ticketNotes,
 } from '../ticket-view.js';
+import { choicesOpen, choicesWith, waitingAmount, waitingDecisions } from '../price-choices.js';
 import {
   ActionErrorBanner,
   DownPaymentRows,
@@ -200,6 +202,7 @@ import { ti } from '../../inventory/i18n.js';
 import type { UsedPartRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { awaitedPart } from '../awaited-part.js';
+import { PartsFromPhoneSection, TakeFromPhoneStep } from '../../inventory/screens/FromPhone.js';
 import { PutBackStep, TakePartStep, UsedPartsSection } from '../../inventory/screens/UsedParts.js';
 import { WrongGradeSection } from './WrongGradeSection.js';
 import {
@@ -218,6 +221,8 @@ import {
   PriceChangeStep,
   PriceCorrectionStep,
   PriceToCorrectStep,
+  OfferPricesStep,
+  PickPriceStep,
   ProposalStep,
   ClaimReasonStep,
   RepairTypesStep,
@@ -227,7 +232,11 @@ import {
   LogCallStep,
   ChangeReadyByStep,
 } from './TicketSteps.js';
+import { agreedRisks, risksLines, risksMeta } from '../agreed-risks.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
+import { damageCostText, damageMeta, shopDamage } from '../shop-damage.js';
+import { AgreeRisksStep } from './AgreedRisks.js';
+import { ShopDamageStep } from './ShopDamage.js';
 import { RecordName } from '../../screen-kit/screens/record-name.js';
 
 /** The open step, if any. A proposal keeps the line as it was opened, for when no fresher read is at hand. */
@@ -260,6 +269,7 @@ type Step =
   | { readonly kind: 'outsidePrice'; readonly job: OutsideJob }
   | { readonly kind: 'print' }
   | { readonly kind: 'takePart' }
+  | { readonly kind: 'takeFromPhone' }
   | { readonly kind: 'putBackPart'; readonly part: UsedPartRow }
   | { readonly kind: 'approval'; readonly requestId: string }
   | { readonly kind: 'refund' }
@@ -438,6 +448,8 @@ export function TicketDetail({
     setDone(ta('approvals.done.asked'));
   };
   const correction = priceToCorrect(ticket?.quoteLines ?? []);
+  const offer =
+    ticket !== undefined && choicesOpen(ticket) ? () => setStep({ kind: 'offerPrices' }) : null;
   const stepProps = {
     chrome,
     ticketId,
@@ -563,7 +575,13 @@ export function TicketDetail({
           waited={limitDays === null ? null : uncollectedDays(ticket, limitDays, now())}
           onDone={() => {
             closeStep();
-            setDone(tn('repair.release.done'));
+            setDone(
+              tn(
+                limitDays === null || uncollectedDays(ticket, limitDays, now()) === null
+                  ? 'repair.done.givenToShop'
+                  : 'repair.release.done',
+              ),
+            );
           }}
         />
       );
@@ -604,6 +622,30 @@ export function TicketDetail({
             closeStep();
             if (tell) sendMessage('readyBy', moved);
             setDone(readyByDone(moved, now()));
+          }}
+        />
+      );
+    case 'shopDamage':
+      if (ticket === undefined) break;
+      return (
+        <ShopDamageStep
+          {...stepProps}
+          ticket={ticket}
+          onDone={(said) => {
+            closeStep();
+            setDone(said);
+          }}
+        />
+      );
+    case 'agreeRisks':
+      if (ticket === undefined) break;
+      return (
+        <AgreeRisksStep
+          {...stepProps}
+          ticket={ticket}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.risksAgreed'));
           }}
         />
       );
@@ -686,6 +728,7 @@ export function TicketDetail({
           {...stepProps}
           mode="change"
           onCorrect={correction === null ? null : () => setStep(correction)}
+          onOffer={offer}
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
           total={ticket?.quoteTotal ?? 0}
           onDone={(said) => {
@@ -701,6 +744,7 @@ export function TicketDetail({
         <PriceChangeStep
           {...stepProps}
           mode="propose"
+          onOffer={offer}
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
           total={ticket?.quoteTotal ?? 0}
           // The new line sits lower on the page, so the press is answered in words.
@@ -709,6 +753,16 @@ export function TicketDetail({
             setDone(tn(said));
           }}
           onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
+        />
+      );
+    case 'offerPrices':
+      return (
+        <OfferPricesStep
+          {...stepProps}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.choicesOffered'));
+          }}
         />
       );
     case 'pickPrice':
@@ -741,6 +795,19 @@ export function TicketDetail({
         />
       );
     case 'proposal':
+      if (step.line.choiceId !== null) {
+        return (
+          <PickPriceStep
+            {...stepProps}
+            choices={choicesWith(step.line, ticket?.quoteLines ?? [])}
+            total={ticket?.quoteTotal ?? 0}
+            onDone={(said) => {
+              closeStep();
+              setDone(said);
+            }}
+          />
+        );
+      }
       return (
         <ProposalStep
           {...stepProps}
@@ -812,6 +879,24 @@ export function TicketDetail({
           }}
         />
       );
+    case 'takeFromPhone': {
+      const phone = ticket === undefined ? null : donorPhone(ticket);
+      if (ticket === undefined || phone === null || runtime.inventory === undefined) break;
+      return (
+        <InventoryRuntimeProvider runtime={runtime.inventory}>
+          <TakeFromPhoneStep
+            chrome={chrome}
+            phone={phone}
+            device={{ brand: ticket.deviceBrand, model: ticket.deviceModel }}
+            onCancel={closeStep}
+            onDone={() => {
+              closeStep();
+              setDone(ti('inventory.fromPhone.done'));
+            }}
+          />
+        </InventoryRuntimeProvider>
+      );
+    }
     case 'takePart':
     case 'putBackPart': {
       const inventory = runtime.inventory;
@@ -981,7 +1066,7 @@ export function TicketDetail({
     );
   };
   const label = (action: TicketAction): string =>
-    ticketActionLabel(action, can, ticket?.technicianId ?? null);
+    ticketActionLabel(action, can, ticket?.technicianId ?? null, ticket?.quoteLines);
 
   // One banner at a time: a refusal of what they just did (WhatsApp not opening included;
   // dismissing it shows what it covered), then a rejected op from sync, then what their last action
@@ -1331,6 +1416,7 @@ export function TicketDetail({
     // Beside the technician's name the verb alone says it: "Pilih" or "Ganti".
     const shortAssignKey: RepairKey =
       row.technicianId === null ? 'repair.action.assignShort' : 'repair.action.reassignShort';
+    const donor = donorPhone(row);
     const contextual = (action: TicketAction, edge?: 'end'): ReactNode =>
       besideFact(action, row) && actions.includes(action) && primary !== action ? (
         <TextButton
@@ -1339,7 +1425,10 @@ export function TicketDetail({
               ? tn(shortAssignKey)
               : action === 'changeCancelFee'
                 ? tn('repair.cancelFee.short')
-                : action === 'correctDetails' || action === 'changeReadyBy'
+                : action === 'correctDetails' ||
+                    action === 'changeReadyBy' ||
+                    action === 'agreeRisks' ||
+                    action === 'shopDamage'
                   ? t('core.action.edit')
                   : label(action)
           }
@@ -1353,6 +1442,8 @@ export function TicketDetail({
     const moveReady = contextual('changeReadyBy');
     const taker = collectedBy(row);
     const notes = ticketNotes(row);
+    const risks = agreedRisks(row);
+    const damage = shopDamage(row);
     const other = otherPhone(row);
     const rang = lastCall(row);
     const called = (phone: string) =>
@@ -1620,6 +1711,29 @@ export function TicketDetail({
                       </InlineAction>
                     </Fact>
                   ))}
+                  {damage === null ? null : (
+                    <Fact
+                      label={tn('repair.damage.title')}
+                      value={damage.what}
+                      action={contextual('shopDamage')}
+                      testID={`${testID}.shopDamage`}
+                      wide
+                    >
+                      <Text style={styles.damageCost}>{damageCostText(damage)}</Text>
+                      <Text style={repairStyles.muted}>{damageMeta(damage)}</Text>
+                    </Fact>
+                  )}
+                  {risks === null ? null : (
+                    <Fact
+                      label={tn('repair.risks.title')}
+                      value={risksLines(risks)}
+                      action={contextual('agreeRisks')}
+                      testID={`${testID}.risks`}
+                      wide
+                    >
+                      <Text style={repairStyles.muted}>{risksMeta(risks)}</Text>
+                    </Fact>
+                  )}
                   {renderRepairTypes(row)}
                   {renderClaimReason(row)}
                   {renderClaimLinks(row)}
@@ -1825,6 +1939,13 @@ export function TicketDetail({
                     onOpenPart={onOpenPart}
                     testID={`${testID}.parts`}
                   />
+                  {donor === null ? null : (
+                    <PartsFromPhoneSection
+                      phone={donor}
+                      onTake={() => setStep({ kind: 'takeFromPhone' })}
+                      testID={`${testID}.fromPhone`}
+                    />
+                  )}
                 </InventoryRuntimeProvider>
               )}
             </>
@@ -1886,7 +2007,8 @@ export function TicketDetail({
   }
 
   function renderPrice(row: TicketDetailRow, action: ReactNode): React.JSX.Element {
-    const pending = row.quoteLines.filter((line) => line.status === 'proposed');
+    const pending = waitingDecisions(row.quoteLines);
+    const adds = waitingAmount(row.quoteLines);
     // A proposal can only be decided while the ticket is open; on a closed one it is history.
     const deciding = actions.includes('decidePrice');
     // The bottom action already opens the first proposal; per-line buttons only when there are more.
@@ -1925,7 +2047,7 @@ export function TicketDetail({
                   {corrected}
                 </Text>
               )}
-              {line.status === 'proposed' && perLine ? (
+              {perLine && pending.includes(line) ? (
                 <View style={styles.lineAction}>
                   <TextButton
                     label={tn('repair.action.decidePrice')}
@@ -2033,11 +2155,11 @@ export function TicketDetail({
             />
           </View>
         )}
-        {!deciding || pending.length === 0 ? null : (
+        {!deciding || adds === null ? null : (
           // The total is what the customer agreed to; what a decision would add is said, not summed.
           <Text style={styles.lineWarning} testID={`${testID}.pendingTotal`}>
             {tn('repair.price.pendingTotal', {
-              amount: formatMoney(pending.reduce((sum, line) => sum + line.amount, 0)),
+              amount: formatMoney(adds),
             })}
           </Text>
         )}
@@ -2243,6 +2365,7 @@ export function TicketDetail({
 const SHEET_BLEED = { left: space.lg, right: space.lg };
 
 const styles = StyleSheet.create({
+  damageCost: { ...type.bodySm, color: color.text },
   notes: { gap: space.md },
   outsideOwed: { ...type.bodySm, color: color.warning, fontWeight: '600' },
   untold: { marginBottom: space.md },

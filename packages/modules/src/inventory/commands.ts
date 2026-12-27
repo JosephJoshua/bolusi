@@ -864,6 +864,29 @@ export function putBackPartHandler(
   );
 }
 
+// ── parts out of a dead phone ───────────────────────────────────────────────────────────────────
+
+export const takeFromPhoneInput = z
+  .object({
+    itemId: z.string().min(1),
+    /** The servisan whose phone the shop may keep, and its number; the rule checks both. */
+    phone: z.object({ id: z.string().min(1), label: z.string().min(1).max(60) }).strict(),
+  })
+  .strict();
+
+/** One part out of a dead phone into stock. The server prices it: it cost the shop nothing. */
+export function takeFromPhoneHandler(
+  input: z.output<typeof takeFromPhoneInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ movementId: string }> {
+  const op = stockReceivedOp(ctx, {
+    itemId: input.itemId,
+    qty: 1,
+    source: { kind: 'donor_phone', ...input.phone },
+  });
+  return { ops: [op], result: { movementId: op.entityId } };
+}
+
 // ── Rusak ──────────────────────────────────────────────────────────────────────────────────────
 
 export const moveRusakInput = z

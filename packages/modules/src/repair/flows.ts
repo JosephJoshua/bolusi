@@ -40,6 +40,8 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import type { MoneyTarget } from '../money/kas.js';
 import type { VideoMediaRef } from '../screen-kit/media.js';
 import type { CorrectTicketDetailsInput, OpenTicketInput } from './commands.js';
+import { agreedRisks, zAgreedRisks } from './agreed-risks.js';
+import { shopDamage } from './shop-damage.js';
 import { imeiInvalid, phoneInvalid } from './contact.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import { tn, type RepairKey } from './i18n.js';
@@ -69,8 +71,10 @@ import {
   type IntakeOption,
   type IntakeOptionLists,
 } from './intake-options.js';
+import type { DonorPhone } from '../inventory/queries.js';
 import { belowList } from './listed-quote.js';
-import { standingOf, stepAllowed } from './machine.js';
+import { releasableFrom, standingOf, stepAllowed } from './machine.js';
+import { choiceWaits } from './price-choices.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SCREEN_LOCK_KINDS, decodeScreenLock, encodeScreenLock } from './screen-lock.js';
 import type { BookingRow } from './bookings.queries.js';
@@ -816,6 +820,13 @@ export function partUse(ticket: Pick<TicketSummaryRow, 'id' | 'ticketNumber'>): 
   return { kind: 'repair_ticket', id: ticket.id, label: ticket.ticketNumber };
 }
 
+/** The phone as stock names it once the shop may keep it (Lepas HP); null for every other servisan. */
+export function donorPhone(
+  ticket: Pick<TicketSummaryRow, 'id' | 'ticketNumber' | 'location'>,
+): DonorPhone | null {
+  return stepAllowed('salvage', ticket) ? { id: ticket.id, label: ticket.ticketNumber } : null;
+}
+
 export type TicketAction =
   | 'decidePrice'
   | 'claim'
@@ -835,9 +846,13 @@ export type TicketAction =
   | 'undoHandover'
   | 'changeCancelFee'
   | 'release'
+  /** The customer gives the phone to the shop: Lepas HP before the store's days, signed. */
+  | 'giveToShop'
   | 'markLost'
   | 'reopenCancelled'
   | 'changeReadyBy'
+  | 'agreeRisks'
+  | 'shopDamage'
   | 'addNote'
   | 'logCall'
   | 'cancel';
@@ -859,7 +874,7 @@ export function ticketActions(
     | 'readyAt'
     | 'claims'
     | 'forStore'
-  >,
+  > & { readonly quoteLines?: TicketDetailRow['quoteLines'] | undefined },
   can: RepairAbilities,
   userId: string,
   now: number = Date.now(),
@@ -900,8 +915,10 @@ export function ticketActions(
   const assigning = can.assign && stepAllowed('assign', ticket);
   const assignFirst = ticket.technicianId === null;
   if (assigning && assignFirst) actions.push('assign');
-  if (pricing && can.quoteChange) actions.push('changePrice');
-  else if (pricing && can.work) actions.push('proposePrice');
+  // Each price offered to pick from is for the whole servisan, so nothing joins it until the pick.
+  const priced = pricing && !choiceWaits(ticket.quoteLines ?? []);
+  if (priced && can.quoteChange) actions.push('changePrice');
+  else if (priced && can.work) actions.push('proposePrice');
   if (assigning && !assignFirst) actions.push('assign');
   if (working && ticket.outcome === 'repaired') actions.push('reopen');
   // What intake wrote down is put right while the phone is here; after pickup the signed slip is
@@ -909,6 +926,8 @@ export function ticketActions(
   if (can.intake && stepAllowed('correct', ticket)) actions.push('correctDetails');
   if (can.intake && stepAllowed('readyBy', ticket)) actions.push('changeReadyBy');
   if ((can.intake || can.work) && stepAllowed('note', ticket)) actions.push('logCall', 'addNote');
+  if ((can.intake || can.work) && stepAllowed('risks', ticket)) actions.push('agreeRisks');
+  if ((can.intake || can.work) && stepAllowed('shopDamage', ticket)) actions.push('shopDamage');
   // The counter, who cannot cancel, asks an owner to (an approval request).
   if ((can.cancel || can.intake) && stepAllowed('cancel', ticket)) actions.push('cancel');
   if (
@@ -927,6 +946,11 @@ export function ticketActions(
     stepAllowed('release', { ...ticket, waitedFrom: uncollectedBefore(uncollectedLimit, now) })
   ) {
     actions.push('release');
+  } else if (
+    can.release &&
+    stepAllowed('release', { ...ticket, waitedFrom: releasableFrom(true, now) })
+  ) {
+    actions.push('giveToShop');
   }
   if (can.release && stepAllowed('markLost', ticket)) actions.push('markLost');
   // A step already asked of someone else waits on the page, where its asker may take it back:
@@ -1015,13 +1039,14 @@ export function finishedRepair(ticket: {
  */
 export const FINAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
   'release',
+  'giveToShop',
   'cancel',
   'undoHandover',
   'markLost',
 ]);
 
-/** HP hilang waits in the menu only: the end of the page keeps one red link, not a stack of them. */
-const MENU_ONLY_FINALS: ReadonlySet<TicketAction> = new Set(['markLost']);
+/** The rare ones wait in the menu only: the end of the page keeps one red link, not a stack of them. */
+const MENU_ONLY_FINALS: ReadonlySet<TicketAction> = new Set(['giveToShop', 'markLost']);
 
 /** The final moves offered, for the menu or for the end of the page. */
 export function finalActions(
@@ -1049,8 +1074,11 @@ export const CONTEXTUAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
  */
 export function besideFact(
   action: TicketAction,
-  ticket: Pick<TicketSummaryRow, 'outcome'>,
+  ticket: Pick<TicketSummaryRow, 'outcome'> & Partial<Pick<TicketDetailRow, 'events'>>,
 ): boolean {
+  // Beside what was agreed; under "Lainnya" while nothing is.
+  if (action === 'agreeRisks') return agreedRisks({ events: ticket.events ?? [] }) !== null;
+  if (action === 'shopDamage') return shopDamage({ events: ticket.events ?? [] }) !== null;
   if (action === 'correctDetails' && ticket.outcome === 'cancelled') return false;
   return CONTEXTUAL_ACTIONS.has(action);
 }
@@ -1086,7 +1114,8 @@ const BENCH_WORK: ReadonlySet<TicketAction> = new Set([
 
 export function arrangeTicketActions(
   actions: readonly TicketAction[],
-  ticket: Pick<TicketSummaryRow, 'outcome' | 'technicianId'>,
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'technicianId'> &
+    Partial<Pick<TicketDetailRow, 'events'>>,
   userId: string,
 ): TicketActionLayout {
   // Someone else's repair is theirs to work on; this user first takes it over ("Ambil alih").
@@ -1226,21 +1255,29 @@ export function ticketMoneyActions(
 
 /**
  * Whether taking a part for this servisan is a correction rather than work: once the phone went
- * home, an owner putting the record right finds it under "Lainnya", not beside the parts.
+ * home or became the shop's, an owner putting the record right finds it under "Lainnya", not beside the parts.
  */
 export function takePartIsCorrection(ticket: Pick<TicketSummaryRow, 'location'>): boolean {
-  return ticket.location === 'returned';
+  return ticket.location !== 'in_store';
 }
 
 /**
  * Whether this user may change what is being repaired now. Mirrors the op's rule: the counter or a
- * technician, while the servisan is open (the warranty taken home must not change).
+ * technician, while the servisan is open (the warranty taken home must not change), and not while the
+ * customer picks from a few prices for the repairs as they stand.
  */
 export function canSetRepairTypes(
-  ticket: Pick<TicketDetailRow, 'location' | 'outAt' | 'outcome' | 'claimOfTicketId'>,
+  ticket: Pick<
+    TicketDetailRow,
+    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'quoteLines'
+  >,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): boolean {
-  return (can.intake || can.work) && stepAllowed('repairTypes', ticket);
+  return (
+    (can.intake || can.work) &&
+    stepAllowed('repairTypes', ticket) &&
+    !choiceWaits(ticket.quoteLines)
+  );
 }
 
 /** Whether this user may put right why a finished claim's phone came back. Mirrors the op's rule. */
@@ -1549,7 +1586,10 @@ export function claimReasonStale(
 
 /** Why an open repair type step can no longer finish. */
 export function repairTypesStale(
-  ticket: Pick<TicketDetailRow, 'location' | 'outAt' | 'outcome' | 'claimOfTicketId'>,
+  ticket: Pick<
+    TicketDetailRow,
+    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'quoteLines'
+  >,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): StaleStep | null {
   if (canSetRepairTypes(ticket, can)) return null;
@@ -1836,8 +1876,12 @@ export type TicketStep =
         | 'markLost'
         | 'reopenCancelled'
         | 'changeReadyBy'
+        | 'agreeRisks'
+        | 'shopDamage'
         | 'addNote'
-        | 'logCall';
+        | 'logCall'
+        /** Two or three prices for the customer to pick from. */
+        | 'offerPrices';
     }
   | { readonly kind: 'proposal'; readonly lineId: string }
   /** `was`: what the line counted at when the step opened. */
@@ -1868,14 +1912,17 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   changePrice: ['changePrice'],
   correctPrice: ['changePrice'],
   proposePrice: ['proposePrice'],
+  offerPrices: ['changePrice', 'proposePrice'],
   handover: ['handover'],
   correctDetails: ['correctDetails'],
   undoHandover: ['undoHandover'],
   changeCancelFee: ['changeCancelFee'],
-  release: ['release'],
+  release: ['release', 'giveToShop'],
   markLost: ['markLost'],
   reopenCancelled: ['reopenCancelled'],
   changeReadyBy: ['changeReadyBy'],
+  agreeRisks: ['agreeRisks'],
+  shopDamage: ['shopDamage'],
   addNote: ['addNote'],
   logCall: ['logCall'],
   proposal: ['decidePrice'],
@@ -2315,6 +2362,8 @@ const zIntakeDraft = z.strictObject({
   ]),
   /** Another number for the customer, as typed; null until its field is opened. */
   otherPhone: z.string().nullable().default(null),
+  /** The risks the customer agrees to; null until that part of the form is opened. */
+  agreedRisks: zAgreedRisks.nullable().default(null),
   device: z
     .strictObject({
       brand: z.string(),
@@ -2474,6 +2523,7 @@ export function emptyIntakeDraft(): IntakeDraft {
     step: 0,
     customer: { kind: 'new', name: '', phone: '' },
     otherPhone: null,
+    agreedRisks: null,
     device: { brand: '', model: '', color: '', imei: '', lockKind: 'none', passcode: '' },
     complaint: '',
     repairTypes: [],
@@ -2923,6 +2973,7 @@ export function toOpenTicketInput(
         ? { customerId: draft.customer.customerId }
         : { name: draft.customer.name.trim(), phone: draft.customer.phone.trim() || null },
     otherPhone: draft.otherPhone?.trim() || null,
+    agreedRisks: draft.agreedRisks,
     device: {
       brand: draft.device.brand.trim(),
       model: draft.device.model.trim(),

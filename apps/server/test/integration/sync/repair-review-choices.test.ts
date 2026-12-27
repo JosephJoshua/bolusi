@@ -683,6 +683,21 @@ test('every servisan a technician gave up on waits for an owner, once', async ()
   expect(await flags(REPAIR_CONFLICT_KEY.unrepairable)).toEqual(waiting);
 });
 
+test('what the shop broke waits for the owner once', async () => {
+  const s = await store(7415);
+  await s.pushPc(opened(s.pc));
+  const broke = (cost: number | null) =>
+    ticketOp('repair.shop_damage_set', { damage: { what: 'Kabel layar putus', cost } });
+  const [first] = await s.pushAni([broke(null)]);
+  const waiting = [
+    expect.objectContaining({ entityId: TICKET, severity: 'significant', opAId: first!.id }),
+  ];
+  expect(await flags(REPAIR_CONFLICT_KEY.shopDamage)).toEqual(waiting);
+  // Its cost, before anyone looked: still one flag.
+  await s.pushAni([broke(150_000)]);
+  expect(await flags(REPAIR_CONFLICT_KEY.shopDamage)).toEqual(waiting);
+});
+
 test('a phone given back as beyond repair below the store fee is flagged, at the fee it is not', async () => {
   const s = await store(7412);
   const set: OpSpec = {

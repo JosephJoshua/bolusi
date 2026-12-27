@@ -1,6 +1,8 @@
 // The catalog key for each stored repair value. Values are stored as stable keys (a check, a
 // peripheral, a photo slot) so either language reads them; a key this build does not know shows as
 // it was stored. An intake list item the owner named shows that name instead.
+import { risksText, zAgreedRisks } from './agreed-risks.js';
+import { damageText, zShopDamage } from './shop-damage.js';
 import { tm } from '../money/i18n.js';
 import { type PaymentDeposit } from '../money/payment-entry.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
@@ -417,9 +419,12 @@ const ACTION_KEY: Readonly<Record<TicketAction, RepairKey>> = {
   undoHandover: 'repair.action.undoHandover',
   changeCancelFee: 'repair.action.changeCancelFee',
   release: 'repair.action.release',
+  giveToShop: 'repair.action.giveToShop',
   markLost: 'repair.action.markLost',
   reopenCancelled: 'repair.action.reopenCancelled',
   changeReadyBy: 'repair.action.changeReadyBy',
+  agreeRisks: 'repair.action.agreeRisks',
+  shopDamage: 'repair.action.shopDamage',
   addNote: 'repair.action.addNote',
   logCall: 'repair.action.logCall',
   cancel: 'repair.action.cancel',
@@ -605,6 +610,13 @@ export function eventNote(
   const other = detail['otherPhone'];
   if (other !== undefined)
     lines.push(typeof other === 'string' ? formatPhone(other) : tn('repair.history.removed'));
+  const agreed = zAgreedRisks.safeParse(detail['agreed']);
+  if (agreed.success) lines.push(risksText(agreed.data) || tn('repair.history.removed'));
+  const broke = detail['shopDamage'];
+  if (broke !== undefined) {
+    const damage = zShopDamage.safeParse(broke);
+    lines.push(damage.success ? damageText(damage.data) : tn('repair.history.removed'));
+  }
   const taker = detail['collectedBy'];
   if (typeof taker === 'string') lines.push(tn('repair.history.collectedBy', { name: taker }));
   // Who took the phone for repair elsewhere, and the number to reach them on.

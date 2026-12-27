@@ -58,6 +58,8 @@ import {
 } from '../index.js';
 import { permissionsFor, PRESET_ROLE_ABILITIES, ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
 import { demoClock } from '../shared/demo-clock.js';
+import { releasableFrom } from './machine.js';
+import { sameDamage, shopDamage, type ShopDamage } from './shop-damage.js';
 import { judgedPort, type DemoCommands } from '../shared/demo-judge.js';
 import { demoRefill } from './demo-refused.js';
 import { repairModule } from './manifest.js';
@@ -107,6 +109,7 @@ import {
   DEFAULT_UNCOLLECTED_DAYS,
   REVIEW_WINDOW_DAYS,
   RELEASE_PHOTO_SLOT,
+  RELEASE_SIGNATURE_SLOT,
   sentOutPhotoSlot,
   IN_PROGRESS_OUTCOMES,
   REPAIR_CONFLICT_KEY,
@@ -118,6 +121,14 @@ import {
   type RepairOutcome,
   type UnrepairableReason,
 } from './constants.js';
+import {
+  agreedRisks,
+  hasRisks,
+  NO_RISKS,
+  sameRisks,
+  sortedRisks,
+  type AgreedRisks,
+} from './agreed-risks.js';
 import type { ClaimReason } from './claim-reason.js';
 import { sortedSkills } from './commands.js';
 import { downPaymentFix, downPaymentFixRefusal } from './down-payment-fix.js';
@@ -137,6 +148,7 @@ import { demoPrices } from './price-demo.js';
 import { LEARN_PAGES, putAwayMark } from './learn-pages.js';
 import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
 import { priceGaps } from './price-gaps.queries.js';
+import { withPickedType, type PriceChoice } from './price-choices.js';
 import type { PriceRow } from './price-rows.js';
 import { phoneKey } from './device-models.js';
 import type { DetailChange } from './applier.js';
@@ -229,6 +241,8 @@ import {
   judgeIntakePrice,
   judgeJoin,
   judgeClaimReason,
+  judgeChoices,
+  judgeNoChoice,
   judgeCorrection,
   judgePrice,
   judgeRename,
@@ -551,8 +565,11 @@ const HISTORY_ONLY: ReadonlySet<string> = new Set([
   REPAIR_OP.noteAdded,
   REPAIR_OP.customerCalled,
   REPAIR_OP.otherPhoneSet,
+  REPAIR_OP.risksAgreed,
+  REPAIR_OP.shopDamageSet,
   REPAIR_OP.messagesAgreedSet,
   REPAIR_OP.quoteChangeProposed,
+  REPAIR_OP.priceChoicesOffered,
   REPAIR_OP.quoteProposalDeclined,
   REPAIR_OP.priceChangeAsked,
   REPAIR_OP.partGradesChecked,
@@ -584,6 +601,7 @@ function line(
     approved: false,
     typedAmount: null,
     loweredBy: 0,
+    choiceId: null,
     ...extra,
   };
 }
@@ -2765,6 +2783,10 @@ export function demoRepairRuntime(
       tickets = [{ ...created, bookedAt: bookings.bookedAt(id) }, ...tickets];
       const messagesAgreed = (input['messagesAgreed'] ?? null) as boolean | null;
       if (typeof input['otherPhone'] === 'string') setOtherPhone(id, input['otherPhone']);
+      const agreed = (input['agreedRisks'] ?? null) as AgreedRisks | null;
+      if (agreed !== null && hasRisks(agreed)) {
+        update(id, REPAIR_OP.risksAgreed, {}, { agreed: sortedRisks(agreed) });
+      }
       if (input['waiting'] === true) {
         waitingSince.set(id, clock.tick());
         update(id, REPAIR_OP.customerWaitingSet, { waiting: true }, { waiting: true });
@@ -3115,6 +3137,35 @@ export function demoRepairRuntime(
         throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
       return update(t.id, REPAIR_OP.readyByChanged, { estimatedReadyAt }, { estimatedReadyAt });
     },
+    setShopDamage: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('shopDamage', t);
+      const damage = (input['damage'] ?? null) as ShopDamage | null;
+      const was = shopDamage(t);
+      if (sameDamage(damage, was)) throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
+      const done = update(t.id, REPAIR_OP.shopDamageSet, {}, { shopDamage: damage });
+      // The server flags it for the owner, one flag a servisan.
+      if (!conflicts.waits(REPAIR_CONFLICT_KEY.shopDamage, t.id)) {
+        conflicts.raise({
+          entryId: t.id,
+          opAId: find(t.id).events.at(-1)!.id,
+          detectedAt: clock.now(),
+          conflictKey: REPAIR_CONFLICT_KEY.shopDamage,
+          entityType: REPAIR_TICKET_ENTITY,
+          authors: [actor.userId],
+        });
+        notify();
+      }
+      return done;
+    },
+    agreeRisks: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('risks', t);
+      const agreed = input['agreed'] as AgreedRisks;
+      if (sameRisks(agreed, agreedRisks(t) ?? NO_RISKS))
+        throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
+      return update(t.id, REPAIR_OP.risksAgreed, {}, { agreed: sortedRisks(agreed) });
+    },
     addNote: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('note', t);
@@ -3152,6 +3203,50 @@ export function demoRepairRuntime(
     proposeQuoteChange: (input) => {
       judgeLine(input, false);
       return priceLine(input, 'proposed', 'repair.quote_change_proposed');
+    },
+    offerPriceChoices: (input) => {
+      const t = find(String(input['ticketId']));
+      const choices = (
+        input['choices'] as {
+          description: string;
+          amount: number;
+          repairType: { item: string; grade: string } | null;
+        }[]
+      ).map(({ description, amount, repairType }, index) => ({
+        lineId: `choice-${t.id}-${String(t.quoteLines.length + index)}`,
+        description,
+        amount,
+        repairType:
+          repairType === null
+            ? null
+            : recordedTypes(
+                [repairType.item],
+                { [repairType.item]: repairType.grade },
+                t.repairTypes,
+              )[0]!,
+      }));
+      judgeChoices(judged(), t);
+      const choiceId = `choices-${t.id}-${String(t.events.length)}`;
+      const at = clock.tick();
+      return update(
+        t.id,
+        REPAIR_OP.priceChoicesOffered,
+        {
+          quoteLines: [
+            ...t.quoteLines,
+            ...choices.map((choice) =>
+              line('part', choice.description, choice.amount, {
+                id: choice.lineId,
+                status: 'proposed',
+                createdBy: actor.userId,
+                createdAt: at,
+                choiceId,
+              }),
+            ),
+          ],
+        },
+        { choices },
+      );
     },
     // Not agreed yet: the change waits for the customer, like a proposal.
     changeQuote: (input) => {
@@ -3256,6 +3351,7 @@ export function demoRepairRuntime(
     setRepairTypes: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('repairTypes', t);
+      judgeNoChoice(t);
       const repairTypes = recordedTypes(input['repairTypes'], input['grades'], t.repairTypes);
       return update(t.id, 'repair.ticket_repair_types_changed', { repairTypes }, { repairTypes });
     },
@@ -3470,15 +3566,26 @@ export function demoRepairRuntime(
     },
     releaseDevice: (input) => {
       const t = find(String(input['ticketId']));
-      demoStep('release', { ...t, waitedFrom: uncollectedBefore(uncollectedLimit, clock.now()) });
+      const signature = (input['signature'] ?? null) as MediaRef | null;
+      demoStep('release', {
+        ...t,
+        waitedFrom: releasableFrom(
+          signature !== null,
+          uncollectedBefore(uncollectedLimit, clock.now()),
+        ),
+      });
       return update(
         t.id,
         'repair.device_released',
         {
           location: 'released',
-          photos: [...t.photos, photoRow(RELEASE_PHOTO_SLOT, input['photo'] as MediaRef)],
+          photos: [
+            ...t.photos,
+            photoRow(RELEASE_PHOTO_SLOT, input['photo'] as MediaRef),
+            ...(signature === null ? [] : [photoRow(RELEASE_SIGNATURE_SLOT, signature)]),
+          ],
         },
-        { reason: String(input['reason']) },
+        { reason: String(input['reason']), ...(signature === null ? {} : { givenUp: true }) },
       );
     },
     sendDeviceOut: (input) => {
@@ -3853,8 +3960,32 @@ export function demoRepairRuntime(
     detail: Readonly<Record<string, unknown>>,
   ) {
     const decided = { ...decision, decidedBy: actor.userId, decidedAt: clock.tick() };
-    const quoteLines = t.quoteLines.map((l) => (l.id === lineId ? { ...l, ...decided } : l));
-    update(t.id, kind, { quoteLines }, detail);
+    const choiceId = t.quoteLines.find((l) => l.id === lineId)?.choiceId ?? null;
+    const quoteLines = t.quoteLines.map((l) =>
+      l.id === lineId
+        ? { ...l, ...decided }
+        : choiceId !== null && l.choiceId === choiceId && l.status === 'proposed'
+          ? // The other prices to pick from: a pick is a no to them, a no is one to them all.
+            {
+              ...l,
+              ...decided,
+              status: 'declined' as const,
+              customerAgreed: null,
+              amount: l.amount,
+              description: l.description,
+              decisionNote: decided.status === 'declined' ? (decided.decisionNote ?? '') : '',
+            }
+          : l,
+    );
+    const picked =
+      decided.status !== 'applied'
+        ? null
+        : (t.events
+            .filter((event) => event.kind === REPAIR_OP.priceChoicesOffered)
+            .flatMap((event) => event.detail['choices'] as readonly PriceChoice[])
+            .find((choice) => choice.lineId === lineId)?.repairType ?? null);
+    const repairTypes = picked === null ? t.repairTypes : withPickedType(t.repairTypes, picked);
+    update(t.id, kind, { quoteLines, repairTypes }, detail);
     return { ticketId: t.id, lineId };
   }
 
@@ -4026,6 +4157,11 @@ export function demoRepairRuntime(
         throw REPAIR_REFUSALS.refuse('partsNotYours', { code: 'PERMISSION_DENIED' });
       }
       return t.ticketNumber;
+    },
+    donorPhone: (ticketId) => {
+      const t = find(ticketId);
+      demoStep('salvage', t);
+      return { label: t.ticketNumber, brand: t.deviceBrand, model: t.deviceModel };
     },
     subscribe: (listener) => {
       listeners.add(listener);

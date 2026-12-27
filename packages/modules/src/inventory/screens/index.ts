@@ -5,6 +5,7 @@ export { TransferDraftCard, type TransferDraftCardProps } from './transfers/Tran
 export { TransfersSurface, type TransfersSurfaceProps } from './transfers/TransfersSurface.js';
 export { OpnameSurface, type OpnameShow, type OpnameSurfaceProps } from './opname/OpnameSurface.js';
 export { SheetScanStep } from './opname/SheetScanStep.js';
+export { PartsFromPhoneSection, TakeFromPhoneStep } from './FromPhone.js';
 export {
   PutBackStep,
   TakePartStep,

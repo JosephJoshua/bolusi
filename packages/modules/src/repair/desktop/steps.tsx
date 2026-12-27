@@ -119,6 +119,7 @@ import {
   usePriceCorrection,
   type PriceChangeDone,
 } from '../price-change.js';
+import { useDecideChoice, useOfferPrices } from '../offer-prices.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
   cancelFeeText,
@@ -144,6 +145,10 @@ import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { AccessoryChips, CustomerFields, DeviceFields } from './Intake.js';
 import { useAddNote, useChangeReadyBy, useLogCall } from '../ready-by-and-notes.js';
+import { useAgreeRisks } from '../agree-risks.js';
+import { MAX_SHOP_DAMAGE } from '../shop-damage.js';
+import { useShopDamage } from '../shop-damage-form.js';
+import { AgreedRisksFields } from './AgreedRisks.js';
 import {
   MoneyField,
   PrinterProblemBanner,
@@ -1116,6 +1121,147 @@ export function LogCallDialog({
   );
 }
 
+/** What the shop broke while repairing the phone, and what it costs the shop. */
+export function ShopDamageDialog({
+  ticket,
+  stale,
+  onDone,
+  onClose,
+}: Omit<StepDialogProps, 'ticketId'> & {
+  readonly ticket: TicketDetailRow;
+}): React.JSX.Element {
+  const form = useShopDamage(ticket, onDone);
+  const leave = useLeaveGuard(stale === null && form.dirty, onClose);
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.damage.title')}
+        description={tn('repair.damage.explain')}
+        runner={form.runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId="repair.desk.shopDamage"
+        note={
+          form.removing
+            ? {
+                id: 'repair.desk.shopDamage.question',
+                text: tn('repair.damage.removeAsk'),
+                tone: 'question',
+              }
+            : form.hint
+        }
+        footer={
+          form.removing ? (
+            <>
+              <Button
+                label={t('core.action.back')}
+                onClick={form.keep}
+                disabled={form.runner.busy}
+                data-testid="repair.desk.shopDamage.keep"
+              />
+              <Button
+                label={tn('repair.damage.removeYes')}
+                variant="danger"
+                onClick={form.remove}
+                aria-describedby="repair.desk.shopDamage.question"
+                busy={form.runner.busy}
+                disabled={stale !== null}
+                data-testid="repair.desk.shopDamage.removeYes"
+              />
+            </>
+          ) : (
+            <>
+              {form.recorded ? (
+                <Button
+                  label={tn('repair.damage.remove')}
+                  variant="dangerText"
+                  onClick={form.askRemove}
+                  disabled={form.runner.busy || stale !== null}
+                  data-testid="repair.desk.shopDamage.remove"
+                />
+              ) : null}
+              <CancelButton onClick={leave.requestClose} />
+              <Button
+                label={t('core.action.save')}
+                variant="primary"
+                onClick={form.submit}
+                busy={form.runner.busy}
+                disabled={!form.changed || stale !== null}
+                data-testid="repair.desk.shopDamage.submit"
+              />
+            </>
+          )
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <TextArea
+            label={tn('repair.damage.what')}
+            placeholder={tn('repair.damage.whatHint')}
+            value={form.what}
+            onChange={(event) => form.setWhat(event.target.value)}
+            maxLength={MAX_SHOP_DAMAGE}
+            autoFocus
+            data-testid="repair.desk.shopDamage.what"
+          />
+          <MoneyField
+            label={tn('repair.damage.cost')}
+            value={form.cost}
+            onChange={form.setCost}
+            data-testid="repair.desk.shopDamage.cost"
+          />
+        </div>
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+/** What the customer agreed to, asked once the phone is here: a risk is often found on looking. */
+export function AgreeRisksDialog({
+  ticket,
+  stale,
+  onDone,
+  onClose,
+}: Omit<StepDialogProps, 'ticketId'> & {
+  readonly ticket: TicketDetailRow;
+}): React.JSX.Element {
+  const form = useAgreeRisks(ticket, onDone);
+  const leave = useLeaveGuard(stale === null && form.changed, onClose);
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.risks.title')}
+        runner={form.runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        testId="repair.desk.agreeRisks"
+        note={form.hint}
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={t('core.action.save')}
+              variant="primary"
+              onClick={form.submit}
+              busy={form.runner.busy}
+              disabled={!form.changed || stale !== null}
+              data-testid="repair.desk.agreeRisks.submit"
+            />
+          </>
+        }
+      >
+        <AgreedRisksFields
+          value={form.value}
+          onChange={form.setValue}
+          testId="repair.desk.agreeRisks"
+        />
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
 /** A note for whoever works on the phone or meets its customer next. */
 export function AddNoteDialog({
   ticketId,
@@ -1172,12 +1318,14 @@ export function ReleaseDeviceDialog({
   onDone,
   onClose,
 }: StepDialogProps & {
-  /** Whole days the phone waited uncollected, for the explanation; null while not read. */
+  /** Whole days the phone waited uncollected; null when its customer gives it to the shop. */
   readonly waited: number | null;
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const release = useReleaseDevice(ticketId, onDone);
-  const { runner, reason, setReason, photo, setPhoto, complete, submit } = release;
+  const givenUp = waited === null;
+  const release = useReleaseDevice(ticketId, givenUp, onDone);
+  const { runner, reason, setReason, photo, setPhoto, signature, complete, submit } = release;
+  const signatureState = usePhotoState(signature === null ? null : capturedThumbnailRef(signature));
   const leave = useLeaveGuard(stale === null && release.dirty, onClose);
   const photoState = usePhotoState(photo === null ? null : capturedThumbnailRef(photo));
   const media = useCapture(runner);
@@ -1191,18 +1339,23 @@ export function ReleaseDeviceDialog({
   return (
     <>
       <StepDialog
-        title={tn('repair.release.title')}
-        description={waited === null ? undefined : tn('repair.release.explain', { days: waited })}
+        title={tn(givenUp ? 'repair.action.giveToShop' : 'repair.release.title')}
+        description={
+          waited === null
+            ? tn('repair.release.givenExplain')
+            : tn('repair.release.explain', { days: waited })
+        }
         runner={runner}
         stale={stale}
         onRequestClose={leave.requestClose}
         size="sm"
         testId="repair.desk.release"
+        note={release.missing}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />
             <Button
-              label={tn('repair.action.release')}
+              label={tn(givenUp ? 'repair.release.givenAction' : 'repair.action.release')}
               variant="danger"
               onClick={submit}
               busy={runner.busy}
@@ -1213,14 +1366,16 @@ export function ReleaseDeviceDialog({
         }
       >
         <div className="flex flex-col gap-4">
-          <TextArea
-            label={tn('repair.release.reason')}
-            placeholder={tn('repair.release.reasonHint')}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            autoFocus
-            data-testid="repair.desk.release.reason"
-          />
+          {givenUp ? null : (
+            <TextArea
+              label={tn('repair.release.reason')}
+              placeholder={tn('repair.release.reasonHint')}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              autoFocus
+              data-testid="repair.desk.release.reason"
+            />
+          )}
           <div className="grid grid-cols-2 gap-4">
             <CaptureTile
               label={tn('repair.release.photo')}
@@ -1230,6 +1385,30 @@ export function ReleaseDeviceDialog({
               onCapture={takePhoto}
               testId="repair.desk.release.photo"
             />
+            {givenUp ? (
+              <CaptureTile
+                label={tn('repair.handover.signature')}
+                actionLabel={tn(
+                  signature === null ? 'repair.handover.sign' : 'repair.handover.signAgain',
+                )}
+                state={signature === null ? null : signatureState}
+                labels={photoLabels()}
+                icon={Signature}
+                whole
+                onCapture={() =>
+                  void media
+                    .capture(() =>
+                      runtime.captureSignature({ title: tn('repair.handover.signature') }),
+                    )
+                    .then((captured) => {
+                      if (captured !== undefined && captured !== null) {
+                        release.setSignature(captured.mediaRef);
+                      }
+                    })
+                }
+                testId="repair.desk.release.signature"
+              />
+            ) : null}
           </div>
         </div>
       </StepDialog>
@@ -2019,6 +2198,7 @@ export function PriceChangeDialog({
   onAsked,
   onReduce,
   onCorrect = null,
+  onOffer = null,
   onClose,
 }: Omit<StepDialogProps, 'onDone'> & {
   readonly onDone: (said: PriceChangeDone) => void;
@@ -2033,6 +2213,8 @@ export function PriceChangeDialog({
   readonly onReduce?: ((amount: number) => void) | undefined;
   /** Opens the correction of a price already on it instead; null with none to put right. */
   readonly onCorrect?: (() => void) | null;
+  /** Opens the offer of a few prices to pick from; null once the servisan has a price. */
+  readonly onOffer?: (() => void) | null;
 }): React.JSX.Element {
   const [kind, setKind] = useState<PriceKind>('part');
   const [description, setDescription] = useState('');
@@ -2050,6 +2232,20 @@ export function PriceChangeDialog({
     stale === null && (description.trim() !== '' || amount !== null || reason.trim() !== ''),
     onClose,
   );
+  // Rarely needed, so it comes after the list's own prices, or at the form's end where it has none:
+  // beside the hint there, so it takes no line of its own.
+  const besideHint = form.listed.length === 0 && mode === 'change';
+  const offerLink =
+    onOffer === null ? null : (
+      <Button
+        label={tn('repair.price.choicesAsk')}
+        variant="text"
+        size="sm"
+        className={besideHint ? '-my-2 -mr-2 shrink-0' : '-my-2 -ml-2 self-start'}
+        onClick={() => leave.leaveFor(onOffer)}
+        data-testid={`${testId}.offer`}
+      />
+    );
   return (
     <>
       <StepDialog
@@ -2174,6 +2370,7 @@ export function PriceChangeDialog({
               </div>
             </div>
           )}
+          {form.listed.length === 0 ? null : offerLink}
           {form.lastPaid === null ? null : (
             <LastPaidNote fact={form.lastPaid} testId={`${testId}.lastPaid`} />
           )}
@@ -2230,8 +2427,12 @@ export function PriceChangeDialog({
               {form.askedBecause}
             </p>
           ) : mode === 'change' && form.belowBillLine === null && form.small === null ? (
-            <p className="text-small text-text-muted">{tn('repair.price.waitsHint')}</p>
+            <div className="flex items-center justify-between gap-4">
+              <p className="min-w-0 text-small text-text-muted">{tn('repair.price.waitsHint')}</p>
+              {besideHint ? offerLink : null}
+            </div>
           ) : null}
+          {form.listed.length === 0 && !besideHint ? offerLink : null}
         </div>
       </StepDialog>
       {leave.confirm}
@@ -2501,6 +2702,186 @@ export function ProposalDialog({
       </StepDialog>
       {leave.confirm}
     </>
+  );
+}
+
+/** Two or three prices for the customer to pick from, a grade to a row or each named by hand. */
+export function OfferPricesDialog({
+  ticketId,
+  stale,
+  onDone,
+  onClose,
+}: StepDialogProps): React.JSX.Element {
+  const form = useOfferPrices(ticketId, onDone);
+  const leave = useLeaveGuard(stale === null && form.dirty, onClose);
+  const testId = 'repair.desk.offerPrices';
+  const blocked = !form.complete || stale !== null;
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.price.choicesTitle')}
+        runner={form.runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        testId={testId}
+        note={
+          form.small === null
+            ? form.hint
+            : { id: `${testId}.question`, text: form.small.text, tone: 'question' }
+        }
+        footer={
+          form.small !== null ? (
+            <SmallPriceAnswers
+              small={form.small}
+              busy={form.runner.busy}
+              disabled={blocked}
+              testId={testId}
+            />
+          ) : (
+            <>
+              <CancelButton onClick={leave.requestClose} />
+              <Button
+                label={tn('repair.action.saveChoices')}
+                variant="primary"
+                onClick={form.submit}
+                busy={form.runner.busy}
+                disabled={blocked}
+                data-testid={`${testId}.submit`}
+              />
+            </>
+          )
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div>
+            {form.title === null ? null : (
+              <p className="text-body font-semibold text-text">{form.title}</p>
+            )}
+            <p className="text-body text-text-muted">{form.help}</p>
+          </div>
+          {form.loading
+            ? null
+            : form.fields.map((field, index) => (
+                <div
+                  key={field.key}
+                  className={
+                    field.label === null ? 'grid grid-cols-[minmax(0,1fr)_180px] gap-4' : undefined
+                  }
+                >
+                  {field.label !== null ? null : (
+                    <TextField
+                      label={tn('repair.price.choiceName', { number: index + 1 })}
+                      value={field.name}
+                      onChange={(event) => form.setName(field.key, event.target.value)}
+                      maxLength={200}
+                      autoFocus={index === 0}
+                      data-testid={`${testId}.${field.key}.name`}
+                    />
+                  )}
+                  <MoneyField
+                    label={field.label ?? tn('repair.price.amount')}
+                    value={field.amount}
+                    onChange={(amount) => form.setAmount(field.key, amount)}
+                    data-testid={`${testId}.${field.key}.amount`}
+                  />
+                </div>
+              ))}
+        </div>
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+/** Which of the prices offered the customer picks, or none of them. */
+export function PickPriceDialog({
+  ticketId,
+  stale,
+  choices,
+  total,
+  onDone,
+  onClose,
+}: Omit<StepDialogProps, 'onDone'> & {
+  readonly onDone: (said: string) => void;
+  readonly choices: readonly QuoteLineRow[];
+  /** The agreed total now, which the picked price is added to. */
+  readonly total: number;
+}): React.JSX.Element {
+  const form = useDecideChoice({ ticketId, choices, total }, onDone);
+  return (
+    <StepDialog
+      title={tn(form.refusing ? 'repair.price.choicesDeclineAsk' : 'repair.price.choicesPick')}
+      runner={form.runner}
+      stale={stale}
+      onRequestClose={onClose}
+      testId="repair.desk.pickPrice"
+      note={
+        form.refusing
+          ? {
+              id: 'repair.desk.pickPrice.question',
+              text: tn('repair.price.choicesDeclineMeans'),
+              tone: 'question',
+            }
+          : form.hint
+      }
+      footer={
+        form.refusing ? (
+          <>
+            <Button
+              label={t('core.action.back')}
+              onClick={form.keep}
+              disabled={form.runner.busy}
+              data-testid="repair.desk.pickPrice.keep"
+            />
+            <Button
+              label={tn('repair.action.declineChoicesYes')}
+              variant="primary"
+              onClick={form.declineAll}
+              aria-describedby="repair.desk.pickPrice.question"
+              busy={form.runner.busy}
+              disabled={stale !== null}
+              data-testid="repair.desk.pickPrice.declineAll"
+            />
+          </>
+        ) : (
+          <>
+            <Button
+              label={tn('repair.action.declineChoices')}
+              onClick={form.askRefuse}
+              disabled={form.runner.busy || stale !== null}
+              data-testid="repair.desk.pickPrice.none"
+            />
+            <Button
+              label={tn('repair.action.pickChoice')}
+              variant="primary"
+              onClick={form.agree}
+              busy={form.runner.busy}
+              disabled={form.pickedId === null || stale !== null}
+              data-testid="repair.desk.pickPrice.agree"
+            />
+          </>
+        )
+      }
+    >
+      {form.refusing ? null : (
+        <>
+          <ChoiceList
+            label={tn('repair.price.choicesPick')}
+            options={form.options.map((option) => ({
+              value: option.id,
+              label: option.label,
+              amount: option.amount,
+            }))}
+            value={form.pickedId}
+            onChange={form.pick}
+            testId="repair.desk.pickPrice.choice"
+          />
+          {form.totalLine === null ? null : (
+            <p className="tabular mt-4 font-semibold text-text">{form.totalLine}</p>
+          )}
+        </>
+      )}
+    </StepDialog>
   );
 }
 

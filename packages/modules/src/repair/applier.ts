@@ -24,6 +24,8 @@ import {
   type ProjectionOperation,
   type ProjectionTableManifest,
 } from '@bolusi/core';
+import type { AgreedRisks } from './agreed-risks.js';
+import type { ShopDamage } from './shop-damage.js';
 import type { AnyMediaRef, ClosedDays, MediaRef, VideoRef } from '@bolusi/schemas';
 
 import {
@@ -49,6 +51,7 @@ import {
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   RELEASE_PHOTO_SLOT,
+  RELEASE_SIGNATURE_SLOT,
   sentOutPhotoSlot,
   REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
@@ -72,6 +75,7 @@ import {
 } from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
 import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
+import { withPickedType, type PriceChoice } from './price-choices.js';
 import { openTrip } from './outside-jobs.js';
 import { returnsLike, settleLostBills, settleOutsidePrice } from './store-jobs.js';
 import { canonicalJson } from '../shared/canonical-json.js';
@@ -197,6 +201,7 @@ export const repairQuoteLinesTable: ProjectionTableManifest = {
     ask_failed: 'text',
     typed_amount: 'integer',
     lowered_by: 'integer',
+    choice_id: 'text',
   },
   primaryKey: ['id'],
   entityType: REPAIR_TICKET_ENTITY,
@@ -1091,6 +1096,12 @@ async function replayEarlierChanges(db: Db, op: ProjectionOperation): Promise<bo
       await correctPending(db, op, event.id, detail);
       continue;
     }
+    if (event.kind === REPAIR_OP.quoteChanged && detail['fromProposal'] === true) {
+      const lineId = detail['lineId'] as string;
+      const choiceId = await choiceOf(db, op, lineId);
+      if (choiceId !== null) await recordPickedType(db, op, lineId, choiceId);
+      continue;
+    }
     const change = TICKET_CHANGES[event.kind];
     if (change === undefined) continue;
     await writeTicketChange(
@@ -1590,6 +1601,9 @@ async function approveLine(
   },
   decision: LineDecision,
 ): Promise<void> {
+  const choiceId = await choiceOf(db, op, lineId);
+  // Only one of the prices offered to pick from is ever agreed to.
+  if (choiceId !== null && (await choiceMade(db, op, choiceId, lineId))) return;
   await db
     .updateTable('repairQuoteLines')
     .set({
@@ -1610,6 +1624,77 @@ async function approveLine(
     .where('status', 'in', ['proposed', 'declined'])
     .execute();
   await settleCorrections(db, op, lineId);
+  if (choiceId === null) return;
+  await declineLine(db, op, lineId, { ...decision, note: '' });
+  await recordPickedType(db, op, lineId, choiceId);
+}
+
+/** The offer a price line is one of, or null for a line that is no choice (or not here yet). */
+async function choiceOf(db: Db, op: ProjectionOperation, lineId: string): Promise<string | null> {
+  const line = await db
+    .selectFrom('repairQuoteLines')
+    .select('choiceId')
+    .where('id', '=', lineId)
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .executeTakeFirst();
+  return line?.choiceId ?? null;
+}
+
+/** Whether another price of the same offer was already agreed to. */
+async function choiceMade(
+  db: Db,
+  op: ProjectionOperation,
+  choiceId: string,
+  lineId: string,
+): Promise<boolean> {
+  const other = await db
+    .selectFrom('repairQuoteLines')
+    .select('id')
+    .where('choiceId', '=', choiceId)
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .where('status', '=', 'applied')
+    .where('id', '!=', lineId)
+    .executeTakeFirst();
+  return other !== undefined;
+}
+
+/**
+ * The servisan is repaired at the grade whose price the customer picked: that repair type takes the
+ * place of the same one on it, so its warranty, its slip and the list's floor follow the pick.
+ */
+async function recordPickedType(
+  db: Db,
+  op: ProjectionOperation,
+  lineId: string,
+  choiceId: string,
+): Promise<void> {
+  const offer = await db
+    .selectFrom('repairTicketEvents')
+    .select('detailJson')
+    .where('id', '=', choiceId)
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .executeTakeFirst();
+  const ticket = await db
+    .selectFrom('repairTickets')
+    .select('repairTypesJson')
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .executeTakeFirst();
+  if (offer === undefined || ticket === undefined) return;
+  const { choices } = JSON.parse(offer.detailJson) as { choices: readonly PriceChoice[] };
+  const picked = choices.find((choice) => choice.lineId === lineId)?.repairType ?? null;
+  if (picked === null) return;
+  const types = JSON.parse(ticket.repairTypesJson) as RecordedRepairType[];
+  await writeTicketChange(
+    db,
+    op.entityId,
+    storeIdOf(op),
+    { repairTypesJson: canonicalJson(withPickedType(types, picked)) },
+    op.timestamp,
+  );
 }
 
 /**
@@ -1665,6 +1750,7 @@ async function declineLine(
   lineId: string,
   decision: LineDecision,
 ): Promise<void> {
+  const choiceId = await choiceOf(db, op, lineId);
   await db
     .updateTable('repairQuoteLines')
     .set({
@@ -1673,7 +1759,8 @@ async function declineLine(
       decidedAt: decision.at,
       decisionNote: decision.note,
     })
-    .where('id', '=', lineId)
+    // A no to one of the prices offered to pick from is a no to them all.
+    .where((eb) => (choiceId === null ? eb('id', '=', lineId) : eb('choiceId', '=', choiceId)))
     .where('ticketId', '=', op.entityId)
     .where('storeId', '=', storeIdOf(op))
     .where('status', '=', 'proposed')
@@ -1750,6 +1837,41 @@ export const quoteChangeProposedApplier: ProjectionApplier<RepairDatabase> = asy
     amount: payload.amount,
     reason: payload.reason,
   });
+};
+
+/** Each price waits on its own line, marked with the offer it is one of (this op's id). */
+export const priceChoicesOfferedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { choices } = payloadOf<{ choices: readonly PriceChoice[] }>(op);
+  await db
+    .insertInto('repairQuoteLines')
+    .values(
+      choices.map((choice) => ({
+        id: choice.lineId,
+        tenantId: op.tenantId,
+        storeId: storeIdOf(op),
+        ticketId: op.entityId,
+        kind: 'part',
+        description: choice.description,
+        amount: choice.amount,
+        status: 'proposed',
+        reason: null,
+        customerAgreed: null,
+        createdBy: op.userId,
+        createdAt: op.timestamp,
+        decidedBy: null,
+        decidedAt: null,
+        decisionNote: null,
+        choiceId: op.id,
+      })),
+    )
+    .execute();
+  // The pick reads what was offered from this entry, so it is there before one is settled.
+  await recordEvent(db, op, { choices });
+  let settled = false;
+  for (const { lineId } of choices) {
+    if (await settleEarlierDecisions(db, op, lineId)) settled = true;
+  }
+  if (settled) await refreshQuoteTotal(db, op);
 };
 
 export const quoteChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
@@ -1878,10 +2000,22 @@ export const handoverReversedApplier: ProjectionApplier<RepairDatabase> = async 
  * (`settleHandover`); its history keeps why, and the photo stays on the servisan.
  */
 export const deviceReleasedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
-  const { reason, photo } = payloadOf<{ reason: string; photo: MediaRef }>(op);
-  await recordEvent(db, op, { reason });
+  const {
+    reason,
+    photo,
+    signature = null,
+  } = payloadOf<{ reason: string; photo: MediaRef; signature?: MediaRef | null }>(op);
+  await recordEvent(db, op, { reason, ...(signature === null ? {} : { givenUp: true }) });
   await settleHandover(db, op.entityId, storeIdOf(op), op.timestamp);
-  await insertPhotos(db, op, [[RELEASE_PHOTO_SLOT, photo]], true);
+  await insertPhotos(
+    db,
+    op,
+    [
+      [RELEASE_PHOTO_SLOT, photo],
+      ...(signature === null ? [] : ([[RELEASE_SIGNATURE_SLOT, signature]] as const)),
+    ],
+    true,
+  );
 };
 
 /** Servis di luar: who has the phone, with a photo of it as it left. The work has started. */
@@ -2538,6 +2672,18 @@ export const customerCalledApplier: ProjectionApplier<RepairDatabase> = async (d
 export const otherPhoneSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { phone } = payloadOf<{ phone: string | null }>(op);
   await recordEvent(db, op, { otherPhone: phone });
+};
+
+/** What the shop broke: history alone, the latest standing (`shopDamage`). */
+export const shopDamageSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { damage } = payloadOf<{ damage: ShopDamage | null }>(op);
+  await recordEvent(db, op, { shopDamage: damage === null ? null : { ...damage } });
+};
+
+/** What the customer agreed to: history alone, the latest standing (`agreedRisks`). */
+export const risksAgreedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { agreed } = payloadOf<{ agreed: AgreedRisks }>(op);
+  await recordEvent(db, op, { agreed: { ...agreed } });
 };
 
 // ── bookings (Janji servis) ─────────────────────────────────────────────────────────────────────

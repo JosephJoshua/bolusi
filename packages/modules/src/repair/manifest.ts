@@ -45,6 +45,10 @@ import {
   setStoreMessagesInput,
   setCustomerWaitingHandler,
   addNoteHandler,
+  agreeRisksHandler,
+  agreeRisksInput,
+  setShopDamageHandler,
+  setShopDamageInput,
   addNoteInput,
   logCallHandler,
   logCallInput,
@@ -106,6 +110,8 @@ import {
   markWaitingForPartsInput,
   openTicketHandler,
   openTicketInput,
+  offerPriceChoicesHandler,
+  offerPriceChoicesInput,
   proposeQuoteChangeHandler,
   proposeQuoteChangeInput,
   recordDownPaymentHandler,
@@ -487,6 +493,11 @@ export const repairModuleManifest = {
       input: proposeQuoteChangeInput,
       handler: proposeQuoteChangeHandler,
     },
+    offerPriceChoices: {
+      permission: REPAIR_PERMISSION.read,
+      input: offerPriceChoicesInput,
+      handler: offerPriceChoicesHandler,
+    },
     changeQuote: {
       permission: REPAIR_PERMISSION.quoteChange,
       input: changeQuoteInput,
@@ -683,6 +694,16 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.intake,
       input: changeReadyByInput,
       handler: changeReadyByHandler,
+    },
+    setShopDamage: {
+      permission: REPAIR_PERMISSION.read,
+      input: setShopDamageInput,
+      handler: setShopDamageHandler,
+    },
+    agreeRisks: {
+      permission: REPAIR_PERMISSION.read,
+      input: agreeRisksInput,
+      handler: agreeRisksHandler,
     },
     addNote: {
       permission: REPAIR_PERMISSION.read,

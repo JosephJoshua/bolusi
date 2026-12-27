@@ -2251,6 +2251,49 @@ test('a second number is asked for quietly at the intake', async ({ page }) => {
   await shoot(page, 'intake-other-phone');
 });
 
+test('the risks a customer agrees to are one line at the intake, and read on the servisan', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.newIntake');
+  await fill(page, 'repair.intake.customer.name', 'Markus Kogoya');
+  await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.device.brandChoice.Samsung');
+  await fill(page, 'repair.intake.device.model', 'Galaxy A12');
+  await tap(page, 'repair.intake.primary');
+  await fill(page, 'repair.intake.condition.complaint', 'Mati setelah kena air');
+  await tap(page, 'repair.intake.condition.restOk');
+  await page.getByTestId('repair.intake.condition.addRisks').scrollIntoViewIfNeeded();
+  await shoot(page, 'intake-risks-link');
+  await tap(page, 'repair.intake.condition.addRisks');
+  await tap(page, 'repair.intake.condition.risks.item.dead');
+  await tap(page, 'repair.intake.condition.risks.item.screen');
+  await tap(page, 'repair.intake.condition.risks.data.no');
+  await page.getByTestId('repair.intake.condition.risks.data').scrollIntoViewIfNeeded();
+  await shoot(page, 'intake-risks');
+  await tap(page, 'repair.intake.primary');
+  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
+  await fill(page, 'repair.intake.price.description.0', 'Cek dulu');
+  await tap(page, 'repair.intake.primary');
+  const review = page.getByTestId('repair.intake.review.risks');
+  await expect(review).toContainText('Data jangan dihapus');
+  await review.scrollIntoViewIfNeeded();
+  await shoot(page, 'intake-risks-review');
+  await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.print.back');
+  const agreed = page.getByTestId('repair.ticket.risks');
+  await expect(agreed).toContainText('HP bisa mati total');
+  await agreed.scrollIntoViewIfNeeded();
+  await shoot(page, 'risks-shown');
+  await tap(page, 'repair.ticket.action.agreeRisks');
+  await expect(page.getByTestId('repair.agreeRisks.primary')).toBeDisabled();
+  await tap(page, 'repair.agreeRisks.data.yes');
+  await shoot(page, 'risks-step');
+  await tap(page, 'repair.agreeRisks.primary');
+  await expect(agreed).toContainText('Data boleh dihapus');
+});
+
 test('ringing the customer asks whether they answered, and the page says so', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.row.t-1');

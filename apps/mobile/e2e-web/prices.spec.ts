@@ -122,7 +122,7 @@ test('on a tablet the price list has room for every phone', async ({ page }) => 
 });
 
 /** An intake up to its price step: a Samsung Galaxy A12 in for its screen and battery, both original. */
-async function toIntakePrice(page: Page, role: Role): Promise<void> {
+async function toIntakePrice(page: Page, role: Role, repairs = true): Promise<void> {
   await page.goto(`/?screen=repair&state=${role}`);
   await toServisan(page);
   await tap(page, 'repair.board.newIntake');
@@ -132,10 +132,12 @@ async function toIntakePrice(page: Page, role: Role): Promise<void> {
   await fill(page, 'repair.intake.device.model', 'Galaxy A12');
   await tap(page, 'repair.intake.primary');
   await fill(page, 'repair.intake.condition.complaint', 'Layar pecah, baterai cepat habis');
-  await tap(page, 'repair.intake.condition.repairType.screen');
-  await tap(page, 'repair.intake.condition.repairType.battery');
-  await tap(page, 'repair.intake.condition.grade.screen.pick.original');
-  await tap(page, 'repair.intake.condition.grade.battery.pick.original');
+  if (repairs) {
+    await tap(page, 'repair.intake.condition.repairType.screen');
+    await tap(page, 'repair.intake.condition.repairType.battery');
+    await tap(page, 'repair.intake.condition.grade.screen.pick.original');
+    await tap(page, 'repair.intake.condition.grade.battery.pick.original');
+  }
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
   for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
@@ -193,11 +195,14 @@ test('the counter cannot take a listed price lower', async ({ page }) => {
   await expect(page.getByTestId('repair.intake.primary')).toBeEnabled();
 });
 
-test('a servisan taken in at Rp 0 gets its first price from the list', async ({ page }) => {
-  await toIntakePrice(page, 'counter');
+/** A servisan of a screen repair on the list, taken in at Rp 0 to be checked first, open. */
+async function takenAtNothing(page: Page, repairs = true): Promise<void> {
+  await toIntakePrice(page, 'counter', repairs);
   // The customer wants it checked first: the list's lines out, Rp 0 to start.
-  await tap(page, 'repair.intake.price.remove.1');
-  await tap(page, 'repair.intake.price.remove.0');
+  if (repairs) {
+    await tap(page, 'repair.intake.price.remove.1');
+    await tap(page, 'repair.intake.price.remove.0');
+  }
   await expect(page.getByTestId('repair.intake.price.description.0.field')).toHaveValue('');
   await fill(page, 'repair.intake.price.description.0', 'Cek dulu');
   await tap(page, 'repair.intake.primary');
@@ -205,6 +210,69 @@ test('a servisan taken in at Rp 0 gets its first price from the list', async ({ 
   await tap(page, 'repair.intake.primary');
   await expect(page.getByTestId('repair.print')).toBeVisible();
   await tap(page, 'repair.print.back');
+}
+
+test('the customer picks one of the prices offered', async ({ page }) => {
+  await takenAtNothing(page);
+  // Each price is for all its repairs, the battery too.
+  await tap(page, 'repair.ticket.action.changePrice');
+  await tap(page, 'repair.price.change.offer');
+  await expect(page.getByTestId('repair.offerPrices.original.amount.field')).toHaveValue('675.000');
+  await expect(page.getByTestId('repair.offerPrices')).toContainText(
+    'sudah termasuk Ganti baterai',
+  );
+  await shoot(page, 'choices-offer');
+  // One price is no choice.
+  await fill(page, 'repair.offerPrices.oem.amount', '');
+  await fill(page, 'repair.offerPrices.kw.amount', '');
+  await expect(page.getByTestId('repair.offerPrices')).toContainText('Isi minimal 2 harga.');
+  await shoot(page, 'choices-one');
+  await fill(page, 'repair.offerPrices.kw.amount', '475000');
+  await tap(page, 'repair.offerPrices.primary');
+  await expect(page.getByTestId('repair.offerPrices')).toHaveCount(0);
+  await expect(page.getByTestId('repair.ticket.total')).toHaveText('Rp 0');
+  await shoot(page, 'choices-waiting');
+  await tap(page, 'repair.ticket.action.decidePrice');
+  await page
+    .getByTestId('repair.pickPrice')
+    .getByText('Ganti layar (KW)', { exact: false })
+    .click();
+  await shoot(page, 'choices-pick');
+  await tap(page, 'repair.pickPrice.primary');
+  await expect(page.getByTestId('repair.ticket.total')).toHaveText('Rp 475.000');
+  await expect(page.getByText('Harga servisan: Rp 475.000.')).toBeVisible();
+  await shoot(page, 'choices-picked');
+});
+
+test('three prices named by hand, all refused', async ({ page }) => {
+  await takenAtNothing(page, false);
+  await tap(page, 'repair.ticket.action.changePrice');
+  await tap(page, 'repair.price.change.offer');
+  for (const [key, name, amount] of [
+    ['1', 'LCD bekas', '300000'],
+    ['2', 'LCD baru', '500000'],
+    ['3', 'LCD asli', '900000'],
+  ] as const) {
+    await fill(page, `repair.offerPrices.${key}.name`, name);
+    await fill(page, `repair.offerPrices.${key}.amount`, amount);
+  }
+  await shoot(page, 'choices-typed');
+  await tap(page, 'repair.offerPrices.primary');
+  // No other price joins them before the pick.
+  await expect(page.getByTestId('repair.ticket.action.changePrice')).toHaveCount(0);
+  await tap(page, 'repair.ticket.action.decidePrice');
+  await shoot(page, 'choices-three');
+  await tap(page, 'repair.pickPrice.none');
+  await expect(page.getByTestId('repair.pickPrice')).toContainText('Tolak semua harga?');
+  await shoot(page, 'choices-refuse');
+  await tap(page, 'repair.pickPrice.primary');
+  await expect(page.getByText(/Semua harga ditolak\./)).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.total')).toHaveText('Rp 0');
+  await shoot(page, 'choices-refused');
+});
+
+test('a servisan taken in at Rp 0 gets its first price from the list', async ({ page }) => {
+  await takenAtNothing(page);
   await tap(page, 'repair.ticket.action.changePrice');
   await expect(page.getByTestId('repair.price.change.listed')).toContainText(
     'Ganti layar (Original)',

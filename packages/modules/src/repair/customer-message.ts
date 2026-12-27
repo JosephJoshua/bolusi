@@ -220,6 +220,16 @@ export function customerMessage(
   }
   if (kind === 'priceChange') {
     const waiting = ticket.quoteLines.filter((line) => line.status === 'proposed');
+    // Prices to pick one from have no total together.
+    if (waiting.some((line) => line.choiceId !== null)) {
+      return [
+        tn('repair.message.priceChoices', { name, device: phone }),
+        number,
+        ...waiting.map(priceLine),
+        ...track,
+        tn('repair.message.askPick'),
+      ].join('\n');
+    }
     const total = ticket.quoteTotal + waiting.reduce((sum, line) => sum + line.amount, 0);
     return [
       tn('repair.message.priceChange', { name, device: phone }),

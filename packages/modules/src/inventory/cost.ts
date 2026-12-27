@@ -19,7 +19,8 @@
 // the average, and the last ones out take what is left, so 3 parts bought for Rp 2.660.000 leave as
 // 886.667 + 886.667 + 886.666. Only a priced receipt moves the average: the worth over the pieces,
 // rounded half up. A receipt with no price yet adds stock at the average, and says so: the
-// average is then not complete. A receipt an owner voided stands apart until the movement that took
+// average is then not complete. A part out of a dead phone (`donor_phone`) cost nothing, which is the
+// average only while no other stock is there. A receipt an owner voided stands apart until the movement that took
 // its parts back out: its pieces are on hand and worth what they came in at, then leave with
 // exactly that, and whatever comes or goes in between is weighed without them. So the average and
 // every other movement's cost are as if it never came, and what the stock was worth meanwhile stays.
@@ -286,6 +287,8 @@ export function foldCost(
     ordered.flatMap((m) => (m.kind === 'reversed' && m.useId !== null ? [m.useId] : [])),
   );
   let average: number | null = null;
+  /** The average is 0 only because the stock came out of dead phones: a real price replaces it. */
+  let onlyFree = false;
   let value = 0;
   let unpriced = 0;
   const at = new Map<string, number | null>();
@@ -452,9 +455,10 @@ export function foldCost(
         const after = movement.counted ?? before + movement.qty;
         held.set(movement.place, after);
         counts.set(movement.id, after - before);
-        if (movement.unitCost !== null && average === null) {
+        if (movement.unitCost !== null && (average === null || onlyFree)) {
           // Modal awal: counted stock's price starts the average, never moves one.
           average = movement.unitCost;
+          onlyFree = false;
           moved.set(movement.id, total() * movement.unitCost - value);
           value = total() * movement.unitCost;
         } else {
@@ -503,6 +507,15 @@ export function foldCost(
         } else if (movement.unitCost === null) {
           unpriced += 1;
           shift(movement, movement.qty, onHand);
+        } else if (
+          movement.useKind === 'donor_phone' &&
+          onHand !== 0 &&
+          (average === null || onHand < 0)
+        ) {
+          // A part out of a dead phone says nothing about what the others cost: with those not priced
+          // yet it waits with them, and below zero it stands in for one that left, at the average.
+          shift(movement, movement.qty, onHand);
+          if (average !== null) repriced.set(movement.id, movement.qty * average);
         } else if (average === null || onHand <= 0) {
           // Its price becomes the average: what is on hand after it, all at what these cost.
           const cost = receiptCost(movement);
@@ -526,8 +539,10 @@ export function foldCost(
             }
           }
           value = now;
+          onlyFree = movement.useKind === 'donor_phone';
           average = movement.unitCost;
         } else {
+          onlyFree &&= movement.useKind === 'donor_phone';
           const cost = receiptCost(movement);
           value += cost;
           moved.set(movement.id, cost);
@@ -653,7 +668,8 @@ export function heldBefore(
 
 /**
  * The count Modal awal goes on: the first count that found stock, while nothing has a cost
- * here yet (no price on any movement but a voided receipt, no average). Undefined otherwise.
+ * here yet (no price on any movement but a voided receipt or a part out of a dead phone, no
+ * average). Undefined otherwise.
  */
 export function openingCount<T extends CostMovement>(
   movements: readonly T[],
@@ -663,9 +679,13 @@ export function openingCount<T extends CostMovement>(
     movements.flatMap((m) => (m.kind === 'reversed' && m.useId !== null ? [m.useId] : [])),
   );
   const priced = movements.some(
-    (m) => m.unitCost !== null && !(m.useId !== null && voided.has(m.useId)),
+    (m) =>
+      m.unitCost !== null &&
+      m.useKind !== 'donor_phone' &&
+      !(m.useId !== null && voided.has(m.useId)),
   );
-  if (fold.average !== null || priced) return undefined;
+  // An average of 0 with nothing priced is parts out of dead phones alone.
+  if ((fold.average ?? 0) !== 0 || priced) return undefined;
   return movements
     .filter((m) => m.kind === 'counted' && m.place === 'stock' && (m.counted ?? 0) > 0)
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))[0];

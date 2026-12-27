@@ -156,6 +156,36 @@ describe('the average cost fold', () => {
     expect(fold.average).toBe(70_000);
   });
 
+  test('a part out of a dead phone never says what the others cost', () => {
+    const free = (id: string, at: number) =>
+      move(id, at, 'received', 1, { unitCost: 0, useKind: 'donor_phone', useId: id });
+    const average = (...moves: CostMovement[]) => foldCost(moves, OWN_ITEM).average;
+    const counted = move('a', 1, 'counted', 5, { counted: 5 });
+    // Counted and not priced yet: it waits with them, and their price is theirs.
+    expect(average(counted, free('b', 2))).toBeNull();
+    expect(average(counted, free('b', 2), move('c', 3, 'received', 1, { unitCost: 300 }))).toBe(
+      300,
+    );
+    // The only stock: it cost nothing, until something with a price joins it.
+    expect(average(free('a', 1))).toBe(0);
+    expect(average(free('a', 1), move('b', 2, 'counted', 4, { counted: 5, unitCost: 300 }))).toBe(
+      300,
+    );
+    // Below zero it stands in for one that left, at what that one left at.
+    const below = foldCost(
+      [
+        move('a', 1, 'received', 1, { unitCost: 300 }),
+        move('b', 2, 'taken', -3),
+        free('c', 3),
+        move('d', 4, 'taken', -1),
+      ],
+      OWN_ITEM,
+    );
+    expect(below.average).toBe(300);
+    expect(below.at.get('d')).toBe(300);
+    expect(below.repriced.get('c')).toBe(300);
+  });
+
   test('parts sent to another store leave at the average and leave less to mix with', () => {
     const fold = foldCost(
       [

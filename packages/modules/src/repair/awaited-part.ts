@@ -175,12 +175,13 @@ export async function ticketsAwaitingParts(
 
 /**
  * Where a part comes in that a waiting servisan is told about: a supplier's delivery, Titip jual or
- * replacement for a returned part, and a Kiriman.
+ * replacement for a returned part, one taken out of a dead phone, and a Kiriman.
  */
 const ARRIVALS: ReadonlySet<string> = new Set([
   'purchase_receipt',
   'consignment_receipt',
   'return_replacement',
+  'donor_phone',
   'transfer_arrival',
 ]);
 

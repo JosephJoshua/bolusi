@@ -88,6 +88,8 @@ import {
   type IntakeOptionLists,
 } from '../intake-options.js';
 import { REPAIR_PERMISSION } from '../constants.js';
+import { NO_RISKS } from '../agreed-risks.js';
+import { AgreedRisksFields } from './AgreedRisks.js';
 import { tn } from '../i18n.js';
 import {
   CHECK_STATE_KEY,
@@ -1489,6 +1491,28 @@ export function ConditionFields({
             rows={2}
             data-testid="repair.desk.intake.notes"
           />
+          {/* Rarely needed, so one line until it is. */}
+          {draft.agreedRisks === null ? (
+            <Button
+              label={tn('repair.action.agreeRisks')}
+              icon={Plus}
+              variant="text"
+              size="sm"
+              edge="start"
+              className="self-start"
+              onClick={() => update({ agreedRisks: NO_RISKS })}
+              data-testid="repair.desk.intake.addRisks"
+            />
+          ) : (
+            <div>
+              <p className="mb-2 text-small font-semibold text-text">{tn('repair.risks.title')}</p>
+              <AgreedRisksFields
+                value={draft.agreedRisks}
+                onChange={(agreedRisks) => update({ agreedRisks })}
+                testId="repair.desk.intake.risks"
+              />
+            </div>
+          )}
         </>
       )}
     </div>

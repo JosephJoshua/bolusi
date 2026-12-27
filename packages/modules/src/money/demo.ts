@@ -2479,7 +2479,11 @@ export function demoCountConflicts(options: {
   readonly actor: () => string;
   readonly hasPermission: (permission: string) => boolean;
   readonly notify: () => void;
-}): ConflictsPort & { readonly raise: (flag: DemoFlag) => void } {
+}): ConflictsPort & {
+  readonly raise: (flag: DemoFlag) => void;
+  /** Whether a flag of `key` on `entityId` still waits for an owner. */
+  readonly waits: (key: string, entityId: string) => boolean;
+} {
   let practised = [...options.practised];
   const rowOf = (flag: DemoFlag, n: number): ConflictRow => ({
     id: `c-demo-${String(n + 1)}`,
@@ -2573,6 +2577,10 @@ export function demoCountConflicts(options: {
     colleagueHasPermission: () => false,
     limitOf: () => null,
     newId: () => `c-new-${String(Math.random()).slice(2, 10)}`,
+    waits: (key, entityId) =>
+      rows.some(
+        (row) => row.conflictKey === key && row.entityId === entityId && row.status === 'surfaced',
+      ),
     raise: (flag) => {
       rows.push(rowOf(flag, rows.length));
     },
