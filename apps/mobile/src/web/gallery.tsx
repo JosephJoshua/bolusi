@@ -88,6 +88,8 @@ import {
   demoBetweenStores,
   demoKonterBon,
   demoLateDevice,
+  demoRefused,
+  demoRefusedRows,
   demoSharedBank,
   demoNewStore,
   demoNewHere,
@@ -582,7 +584,9 @@ function AppMode({
       onPushRouteTaken={() => setPushRoute(null)}
       devices={devices}
       locked={false}
-      sync={demoSyncInput()}
+      sync={demoSyncInput(
+        demoRefused(window.location.search) ? { rejected: demoRefusedRows(HARNESS_NOW) } : {},
+      )}
       onSyncNow={noop}
       onRetryMedia={noop}
       onRetryUsers={noop}

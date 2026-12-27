@@ -2563,6 +2563,9 @@ Agreed with the owner on 2026-12-25 ("Yes, all three").
   "Rina: 4 catatan ditolak", until its maker marks it checked.
   Once the maker has left, an owner of the store opens the line, reads it and marks it checked. What was refused stays with its maker
   (owner, 2026-12-26).
+- **"Isi lagi"** beside a refused intake or sale opens its form filled in, so nobody types it again
+  (owner, 2026-12-27). It keeps its number, and saving it clears the refusal. How a sale was paid and
+  the customer's yes to messages are asked again. Tukar barang is redone from its sale.
 
 ## Goods a supplier sent that were never ordered (2026-12-26)
 

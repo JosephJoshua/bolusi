@@ -59,7 +59,9 @@ import {
 import { permissionsFor, PRESET_ROLE_ABILITIES, ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
 import { demoClock } from '../shared/demo-clock.js';
 import { judgedPort, type DemoCommands } from '../shared/demo-judge.js';
+import { demoRefill } from './demo-refused.js';
 import { repairModule } from './manifest.js';
+export { demoRefused, demoRefusedRows } from './demo-refused.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import type { ApprovalRow } from '../approvals/queries.js';
@@ -4535,6 +4537,8 @@ export function demoRepairRuntime(
       return () => listeners.delete(listener);
     },
     ticketSyncStatuses: () => Promise.resolve({ 't-1': ['local'] }),
+    refused: (opId: string) =>
+      Promise.resolve(demoRefill(opId, inventory.demoItemNamed('Tempered glass 9D'))),
     // The ledger as the screens read it: the store's methods, a servisan's payments and the Kas.
     money: {
       query: async (name: string, input: Input) => {

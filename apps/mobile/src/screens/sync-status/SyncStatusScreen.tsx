@@ -732,7 +732,7 @@ const styles = StyleSheet.create({
   section: { marginTop: space.xl },
   sectionTitle: { ...type.bodyBold, color: color.text },
   sectionText: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  refill: { alignItems: 'flex-start', marginTop: space.sm },
+  refill: { flex: 1, alignItems: 'flex-start', marginTop: space.sm },
   sectionAction: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },
   rows: {
     marginTop: space.md,

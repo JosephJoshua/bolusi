@@ -6,6 +6,7 @@ import {
   translateErrorCode,
   translateOpType,
   translateRejection,
+  keepNumbersWhole,
 } from '@bolusi/i18n';
 import {
   colleagueRefusalLine,
@@ -471,19 +472,22 @@ function OpList({
       {rows.map((row) => {
         const opType = translateOpType(row.type);
         const time = formatRelative(now - row.at);
+        const subject = row.subject === null ? null : keepNumbersWhole(row.subject);
         const refill = refillOf?.(row) ?? null;
         return (
-          <li key={row.opId} className="flex flex-col gap-1 px-3 py-2">
-            <span className="text-body text-text">
-              {held ? opType : translateRejection(row.rejectionCode, row.rejectionReason)}
-            </span>
-            <span className="text-small text-text-muted">
-              {held
-                ? [...(row.subject === null ? [] : [row.subject]), time].join(' · ')
-                : row.subject === null
-                  ? t('sync.rejected.opMeta', { opType, time })
-                  : t('sync.rejected.opMetaSubject', { opType, subject: row.subject, time })}
-            </span>
+          <li key={row.opId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-body text-text">
+                {held ? opType : translateRejection(row.rejectionCode, row.rejectionReason)}
+              </span>
+              <span className="text-small text-text-muted">
+                {held
+                  ? [...(subject === null ? [] : [subject]), time].join(' · ')
+                  : subject === null
+                    ? t('sync.rejected.opMeta', { opType, time })
+                    : t('sync.rejected.opMetaSubject', { opType, subject, time })}
+              </span>
+            </div>
             {refill === null ? null : <RefillAction row={row} refill={refill} />}
           </li>
         );
@@ -502,14 +506,13 @@ function RefillAction({
 }): React.JSX.Element {
   const { gone, busy, press } = useRefill(refill);
   return gone ? (
-    <span className="text-small text-text">{t('sync.rejected.refillGone')}</span>
+    <span className="basis-full text-small text-text">{t('sync.rejected.refillGone')}</span>
   ) : (
     <Button
       label={t('sync.rejected.refill')}
       size="sm"
       busy={busy}
       onClick={press}
-      className="mt-1 self-start"
       data-testid={`desktop.sync.refill.${row.opId}`}
     />
   );

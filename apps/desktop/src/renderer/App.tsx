@@ -89,7 +89,7 @@ import {
   SALES_MODULE_ID,
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/desktop';
-import { dataArriving, dataStalled } from '@bolusi/device/models/sync-status/model';
+import { dataArriving, dataStalled, type RefillOf } from '@bolusi/device/models/sync-status/model';
 import { storeKindOf } from '@bolusi/device/models/staff/stores';
 import { Button, PortalHost, setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
 import { CircleAlert, Lock, LogOut, RefreshCw, Users } from 'lucide-react';
@@ -145,6 +145,7 @@ import {
   demoAiLimitsFor,
   demoDevicesFor,
   demoStaffFor,
+  demoRefusedSync,
   type DemoPerson,
 } from './demo.js';
 import { refuseStrayFiles } from './stray-files.js';
@@ -1340,6 +1341,22 @@ function demoNameOf(userId: string): string | null {
 }
 
 /** The seeded demo (the dev server in a browser, and the demo build): four people, no core. */
+/** Status data in the made-up store, when its URL says work of it was refused. */
+function DemoSync({ refillOf }: { readonly refillOf: RefillOf }): React.JSX.Element | null {
+  const [open, setOpen] = useState(false);
+  return demoRefusedSync === null ? null : (
+    <SyncStatusButton
+      input={demoRefusedSync}
+      open={open}
+      onOpenChange={setOpen}
+      onSyncNow={() => undefined}
+      onReenrol={() => undefined}
+      onMarkRejectedHandled={() => undefined}
+      refillOf={refillOf}
+    />
+  );
+}
+
 function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Element {
   const [person, setPerson] = useState<DemoPerson>(DEMO_PEOPLE[0]!);
   const [pushOpened, donePushOpened] = usePushOpened();
@@ -1468,6 +1485,9 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
                 },
               }),
             )}
+            sync={
+              demoRefusedSync === null ? undefined : (refillOf) => <DemoSync refillOf={refillOf} />
+            }
             {...drafts}
             onPractice={setPractising}
             pushOpened={pushOpened}

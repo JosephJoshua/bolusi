@@ -11,6 +11,7 @@ import {
 } from '@bolusi/core';
 import type { ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
+import type { SyncStatusInput } from '@bolusi/device/models/sync-status/model';
 import { deviceList } from '@bolusi/device/models/devices/model';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { createDemoStaff } from '@bolusi/device/models/staff/demo';
@@ -20,6 +21,8 @@ import {
   demoBetweenStores,
   demoKonterBon,
   demoLateDevice,
+  demoRefused,
+  demoRefusedRows,
   demoSharedBank,
   demoNewStore,
   demoNewHere,
@@ -140,6 +143,46 @@ async function signaturePng({ strokes, pad }: DrawnSignature): Promise<Uint8Arra
 
 /** The page setting that fills the demo's Perlu dicek (`busy=1`), set by the layout check. */
 export const DEMO_BUSY_KEY = 'bolusi.demo.attention';
+
+const syncedAt = Date.now();
+/** What Status data shows once some of the made-up store's work was refused; else null (no sync here). */
+export const demoRefusedSync: SyncStatusInput | null = demoRefused(
+  window.localStorage.getItem(DEMO_BUSY_KEY) ?? '',
+)
+  ? {
+      state: {
+        cursor: 0,
+        devicesDirectoryVersion: 0,
+        lastSuccessfulSyncAt: syncedAt,
+        lastPushAt: syncedAt,
+        lastPullAt: syncedAt,
+        pushHalted: false,
+        syncDisabled: false,
+        syncDisabledReason: null,
+        lastSyncError: null,
+        backoffUntil: null,
+        tokenRejectedSince: null,
+        tokenRejectedCount: 0,
+        readSet: null,
+        backfill: null,
+        resendRefusedAfter: null,
+        lastServerTime: syncedAt,
+        lastServerTimeReceivedAt: syncedAt,
+      },
+      loopState: 'idle',
+      pendingOperationCount: 0,
+      pendingMediaCount: 0,
+      rejected: demoRefusedRows(syncedAt),
+      colleagueRefusals: [],
+      quarantined: [],
+      media: [],
+      isOffline: false,
+      manualSyncBusy: false,
+      manualSyncError: null,
+      firstSync: null,
+      now: syncedAt,
+    }
+  : null;
 /** Set to `?newcomer=1`, everyone is new here and is offered Latihan. */
 export const DEMO_NEW_KEY = 'bolusi.demo.new';
 
