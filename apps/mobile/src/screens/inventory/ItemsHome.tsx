@@ -357,7 +357,7 @@ export function ItemsHome({
           bleed
           testID="items.sections"
         />
-        {section === 'stock' ? null : <LearnHere page={section} />}
+        {section === 'stock' || section === 'arrivals' ? null : <LearnHere page={section} />}
       </View>
     ) : undefined;
   const title = ti('inventory.list.title');
