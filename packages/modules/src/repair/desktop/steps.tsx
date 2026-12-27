@@ -2232,14 +2232,16 @@ export function PriceChangeDialog({
     stale === null && (description.trim() !== '' || amount !== null || reason.trim() !== ''),
     onClose,
   );
-  // Rarely needed, so it comes after the list's own prices, or after the form where it has none.
+  // Rarely needed, so it comes after the list's own prices, or at the form's end where it has none:
+  // beside the hint there, so it takes no line of its own.
+  const besideHint = form.listed.length === 0 && mode === 'change';
   const offerLink =
     onOffer === null ? null : (
       <Button
         label={tn('repair.price.choicesAsk')}
         variant="text"
         size="sm"
-        className="-my-2 -ml-2 self-start"
+        className={besideHint ? '-my-2 -mr-2 shrink-0' : '-my-2 -ml-2 self-start'}
         onClick={() => leave.leaveFor(onOffer)}
         data-testid={`${testId}.offer`}
       />
@@ -2425,9 +2427,12 @@ export function PriceChangeDialog({
               {form.askedBecause}
             </p>
           ) : mode === 'change' && form.belowBillLine === null && form.small === null ? (
-            <p className="text-small text-text-muted">{tn('repair.price.waitsHint')}</p>
+            <div className="flex items-center justify-between gap-4">
+              <p className="min-w-0 text-small text-text-muted">{tn('repair.price.waitsHint')}</p>
+              {besideHint ? offerLink : null}
+            </div>
           ) : null}
-          {form.listed.length === 0 ? offerLink : null}
+          {form.listed.length === 0 && !besideHint ? offerLink : null}
         </div>
       </StepDialog>
       {leave.confirm}
