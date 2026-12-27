@@ -100,7 +100,7 @@ for (const [width, height] of [
     await nav('Kas');
     await page.getByTestId('money.desk.kas.tabs.history').click();
     await expect(page.getByTestId('money.desk.history')).toBeVisible();
-    await expect(page.getByTestId('money.desk.history.print')).toHaveCount(0);
+    await expect(page.getByTestId('money.desk.history.table.print')).toHaveCount(0);
     await page.getByTestId('money.desk.kas.tabs.today').click();
     await page.getByTestId('money.desk.kas.count').click();
     await page.getByTestId('money.desk.count.counted').fill('2000');
@@ -109,7 +109,7 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.count.submit').click();
     await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
     await page.getByTestId('money.desk.kas.tabs.history').click();
-    await expect(page.getByTestId('money.desk.history.print')).toBeVisible();
+    await expect(page.getByTestId('money.desk.history.table.print')).toBeVisible();
     await check(`history-${size}`);
   });
 }

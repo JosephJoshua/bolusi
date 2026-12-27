@@ -35,7 +35,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Inbox,
-  Printer,
   ReceiptText,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -1172,17 +1171,6 @@ function History({
             data-testid={`${testId}.today`}
           />
         )}
-        {paper === null || loaded === null || !canPrintDay(loaded.rows) ? null : (
-          <Button
-            label={tm('money.daySummary.print')}
-            icon={Printer}
-            variant="text"
-            size="sm"
-            busy={paper.printing}
-            onClick={() => paper.print(day)}
-            data-testid={`${testId}.print`}
-          />
-        )}
         <SearchField
           value={view.text}
           onChange={(text) => setView(changeView(view, { text }))}
@@ -1232,6 +1220,15 @@ function History({
           view.facets.kinds.length + view.facets.staff.length + view.facets.methods.length > 0
         }
         download={loaded === null ? null : download}
+        print={
+          paper === null || loaded === null || !canPrintDay(loaded.rows)
+            ? undefined
+            : {
+                label: tm('money.daySummary.print'),
+                busy: paper.printing,
+                start: () => paper.print(day),
+              }
+        }
         onResetFilters={() => setView(changeView(view, { facets: NO_HISTORY_FACETS }))}
         selectedId={selected}
         onSelect={(row) => setSelected(row.id)}
