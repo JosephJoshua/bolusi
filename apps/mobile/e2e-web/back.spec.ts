@@ -102,8 +102,18 @@ test('the second tap of a double tap on a sheet lands on nothing', async ({ page
   const close = seen(page, 'attention.handoverPhotos.check');
   const box = (await close.boundingBox())!;
   const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
-  // Watched from before the tap: the guard stands for a moment only, which a busy machine misses.
-  const guard = page.getByTestId('tap-guard').waitFor({ state: 'attached' });
+  // Watched from before the tap and by the page itself: the guard stands for a moment only, which
+  // looking for it now and then misses on a busy machine.
+  const guard = page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        new MutationObserver((_, observer) => {
+          if (document.querySelector('[data-testid="tap-guard"]') === null) return;
+          observer.disconnect();
+          resolve();
+        }).observe(document.body, { childList: true, subtree: true });
+      }),
+  );
   await page.mouse.click(...at);
   await guard;
   await page.mouse.click(...at);
