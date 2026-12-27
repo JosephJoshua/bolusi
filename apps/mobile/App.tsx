@@ -1343,8 +1343,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
       .then((login) =>
         setEnrollment((s) => {
           const next = afterLogin(s, login, { mayRequest: browser !== null });
-          // The password is not kept once it has done its job.
-          return next.step === 'confirm' ? { ...next, password: '' } : next;
+          // A web page does not keep the password once it has done its job.
+          return browser !== null && next.step === 'confirm' ? { ...next, password: '' } : next;
         }),
       )
       .catch((error: unknown) =>

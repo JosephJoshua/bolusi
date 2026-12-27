@@ -12,6 +12,9 @@ const ASK_FOR_MS = 15_000;
 /** A place read a moment ago is still where the phone is. */
 const STILL_HERE_MS = 10_000;
 
+/** The place found while the person was asked, for the reading that follows at once. */
+let found: { readonly place: Place; readonly at: number } | null = null;
+
 function locate(timeout: number): Promise<Place | GeolocationPositionError> {
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
@@ -29,18 +32,22 @@ function locate(timeout: number): Promise<Place | GeolocationPositionError> {
 
 export const browserLocation: LocationAccess = {
   async ask() {
-    const found = await locate(ASK_FOR_MS);
-    if (found === null || !('code' in found)) return 'granted';
+    const answer = await locate(ASK_FOR_MS);
+    if (answer === null || !('code' in answer)) {
+      found = { place: answer, at: Date.now() };
+      return 'granted';
+    }
     // A place not found in time is the next step's to say.
-    return found.code === found.PERMISSION_DENIED
+    return answer.code === answer.PERMISSION_DENIED
       ? 'denied'
-      : found.code === found.POSITION_UNAVAILABLE
+      : answer.code === answer.POSITION_UNAVAILABLE
         ? 'off'
         : 'granted';
   },
   async fix(timeoutMs) {
-    const found = await locate(timeoutMs);
-    return found !== null && 'code' in found ? null : found;
+    if (found !== null && Date.now() - found.at < STILL_HERE_MS) return found.place;
+    const answer = await locate(timeoutMs);
+    return answer !== null && 'code' in answer ? null : answer;
   },
 };
 

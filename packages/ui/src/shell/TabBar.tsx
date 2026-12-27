@@ -141,7 +141,6 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     borderRightWidth: border.hairline,
     borderRightColor: color.border,
-    paddingTop: space.md,
   },
   // On a tablet the tabs sit under the content's column, not at the far edges of the screen.
   // No gutter of its own: each tab's padding already holds its label off the screen's edge, and six
@@ -173,7 +172,7 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   wordWidth: { flexShrink: 0 },
-  railTabs: { gap: space.xs },
+  railTabs: { gap: space.xs, paddingTop: space.md },
   railTab: {
     paddingHorizontal: space.xs,
     justifyContent: 'center',
@@ -224,15 +223,13 @@ export function TabBar<K extends string>({
     const width = event.nativeEvent.layout.width;
     setWords((was) => (was[word] === width ? was : { ...was, [word]: width }));
   };
-  // Every place in view on a phone held sideways too; past that the rail scrolls.
+  // Every place in view on a phone held sideways too: closer together, and past that it scrolls.
+  const tight = height < space.md + tabs.length * (RAIL_TAB + space.xs);
   const railTab = {
-    minHeight: Math.max(
-      size.header,
-      Math.min(RAIL_TAB, Math.floor((height - space.md) / tabs.length) - space.xs),
-    ),
+    minHeight: tight ? Math.max(touch.min, Math.floor(height / tabs.length)) : RAIL_TAB,
   };
   const places = (
-    <View style={rail ? styles.railTabs : styles.tabs} accessibilityRole="tablist">
+    <View style={rail ? (tight ? null : styles.railTabs) : styles.tabs} accessibilityRole="tablist">
       {tabs.map((tab, index) => {
         const chosen = tab.key === selected;
         return (

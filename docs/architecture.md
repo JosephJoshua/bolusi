@@ -297,7 +297,8 @@ fails a build, a boot or a test rather than waiting for review:
   (`apps/desktop/src/core/permissions.ts`), so a new module needs no PC wiring for either.
 - A form's state, rules and command live in one shared hook in the module's `.tsx`
   (`repair/work-steps.tsx`, `purchasing/actions.tsx`); the phone screen (`screens/`) and
-  the PC screen (`desktop/`) only lay it out, so a later web app gets the same behaviour.
+  the PC screen (`desktop/`) only lay it out. The web app draws both: the PC's on a computer or
+  tablet, the phone's on a phone (`apps/web/src/phone`).
   Running a command from either is refused (`bolusi/commands-in-hooks`).
 - Typed search goes through a `SearchSource` and `searchIndexFor`, which match fuzzily.
 - A step that stays open (a form, photos, a signature) re-checks its target against
