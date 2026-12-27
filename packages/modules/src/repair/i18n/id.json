@@ -1326,7 +1326,7 @@
       "ready": "Mohon bawa nota saat mengambil HP.",
       "cancelled": "HP Anda bisa diambil di toko.",
       "returned": "Diambil {date}",
-      "released": "HP ini tidak diambil kembali. Hubungi toko kalau ada pertanyaan.",
+      "released": "HP ini tidak diambil kembali. Hubungi toko jika ada pertanyaan.",
       "lost": "Mohon maaf, HP Anda tidak ditemukan. Hubungi toko untuk penyelesaiannya.",
       "readyDue": "Bawa nota dan {amount} saat mengambil HP.",
       "priceFirst": "HP bisa diambil setelah perubahan harga di bawah ini disepakati.",

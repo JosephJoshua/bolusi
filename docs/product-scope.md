@@ -2901,10 +2901,19 @@ stay out of the everyday screens and read simply. Intake is no longer than befor
   who wrote it and when, the intake slip prints it above the signature, and the history keeps every
   change. After the work is done nothing can be added, so breakage is not explained away. A warranty
   claim asks anew.
-- The server is released before the apps: `repair.ready_by_changed`, `repair.note_added`,
+- **Something the shop broke.** "Catat rusak oleh toko" under "Lainnya", while the phone is in the store:
+  what broke, and what it costs the shop if known. Counter staff or a technician write it. The owner
+  sees it in Perlu dicek, once a servisan; the customer never does. The cost is a note: only the part
+  taken from stock or the money paid out in Kas counts in the books. Emptying it takes it away, and the
+  history keeps every change.
+- **Parts from a dead phone.** Only from a phone the shop may keep. An owner lets go of one left past the
+  store's days as before, or sooner when the customer gives it to the shop and signs ("HP diberikan ke
+  toko", with a photo). Its servisan then has "Sparepart dari HP ini", where whoever may receive goods
+  takes working parts into stock one at a time, at a cost of Rp 0. Barang shows which phone each came from.
+- The server is released before the apps: `repair.shop_damage_set`, the stock source `donor_phone`, `repair.ready_by_changed`, `repair.note_added`,
   `repair.customer_called`, `repair.other_phone_set`, `repair.customer_noted`,
   `repair.risks_agreed` and
-  `repair.price_choices_offered` are new, and `repair.device_returned` is v4.
+  `repair.price_choices_offered` are new, `repair.device_returned` is v4 and `repair.device_released` is v2.
 
 ## Closing a store (2026-12-27)
 

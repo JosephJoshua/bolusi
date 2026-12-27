@@ -63,7 +63,7 @@ stateDiagram-v2
   cancelled --> handedOver: device_returned (fee settled)
   handedOver --> repaired: handover_reversed (24 h, owner/Manajer)
   handedOver --> cancelled: handover_reversed (cancelled one)
-  repaired --> released: device_released (owner, past the store's days, reason + photo)
+  repaired --> released: device_released (owner, past the store's days with a reason, or signed over by the customer, + photo)
   cancelled --> released
   cancelled --> received: ticket_reopened (owner, in store, never handed over, nothing charged)
   cancelled --> in_repair: ticket_reopened (to the outcome before the cancel)
@@ -114,25 +114,25 @@ bill stands over any `repair.outside_priced`. After the handover the server alon
 `repair.store_job_withdrawn` when that handover is taken back or the phone is lost, which clears the
 bill.
 
-| Step                    | Server rule demands                                                                                | Screen offers it when                      |
-| ----------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| Ambil (claim)           | open; not already yours; v2 names whom it takes from                                               | open, not yours, not repaired              |
-| Ganti teknisi           | open; new person holds `repair.work`                                                               | open + assign                              |
-| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo                                | same three outcomes                        |
-| Tunggu sparepart        | received or in repair; a named part (v2) is on the business's list                                 | same                                       |
-| Servis di luar          | received, in repair or waiting, not out already; the counter or its holder; a photo                | same                                       |
-| HP sudah kembali        | out; the counter or any technician                                                                 | same                                       |
-| Selesai                 | in repair; an after photo since the last start; author holds it (takes over); a claim's reason     | in repair                                  |
-| Ubah alasan kembali     | a warranty claim, repaired; owner or Manajer; a failed part is one the earlier repair took         | same                                       |
-| Ubah harga / usul harga | open; owner permission for anything lowering the bill                                              | open; counter changes, technician proposes |
-| Batalkan                | open; never handed over; fee below the store's (a finished phone's price) counts against the limit | open, never handed over                    |
-| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed                           | same                                       |
-| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim; no limit                        | same                                       |
-| Ubah biaya batal        | cancelled; fee not below what was charged; only a lower fee counts against a limit                 | cancelled + cancel permission              |
-| Lepas HP                | in the store, repaired or cancelled, waited the store's days, not another store's phone; owners    | same (Lama belum diambil)                  |
-| HP hilang               | in the store (any status, Tidak ditemukan too); owners only; reason                                | same                                       |
-| Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited                      | same                                       |
-| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min                                     | the toast after that change                |
+| Step                    | Server rule demands                                                                                                            | Screen offers it when                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| Ambil (claim)           | open; not already yours; v2 names whom it takes from                                                                           | open, not yours, not repaired              |
+| Ganti teknisi           | open; new person holds `repair.work`                                                                                           | open + assign                              |
+| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo                                                            | same three outcomes                        |
+| Tunggu sparepart        | received or in repair; a named part (v2) is on the business's list                                                             | same                                       |
+| Servis di luar          | received, in repair or waiting, not out already; the counter or its holder; a photo                                            | same                                       |
+| HP sudah kembali        | out; the counter or any technician                                                                                             | same                                       |
+| Selesai                 | in repair; an after photo since the last start; author holds it (takes over); a claim's reason                                 | in repair                                  |
+| Ubah alasan kembali     | a warranty claim, repaired; owner or Manajer; a failed part is one the earlier repair took                                     | same                                       |
+| Ubah harga / usul harga | open; owner permission for anything lowering the bill                                                                          | open; counter changes, technician proposes |
+| Batalkan                | open; never handed over; fee below the store's (a finished phone's price) counts against the limit                             | open, never handed over                    |
+| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed                                                       | same                                       |
+| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim; no limit                                                    | same                                       |
+| Ubah biaya batal        | cancelled; fee not below what was charged; only a lower fee counts against a limit                                             | cancelled + cancel permission              |
+| Lepas HP                | in the store, repaired or cancelled, waited the store's days or signed over by the customer, not another store's phone; owners | same (Lama belum diambil)                  |
+| HP hilang               | in the store (any status, Tidak ditemukan too); owners only; reason                                                            | same                                       |
+| Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited                                                  | same                                       |
+| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min                                                                 | the toast after that change                |
 
 A phone is finished for a cancel's limit from its Selesai until an undo takes
 that Selesai back, even when its work is started again (`finishedRepair`).
