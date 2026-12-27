@@ -3,6 +3,8 @@ import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { unreadMessages } from '@bolusi/device/models/chat/view';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
+import { conversationShown } from '../app/conversation-shown.js';
+
 const NO_CHAT = (): (() => void) => () => undefined;
 
 /** The sound of a new chat message: softer while Bolusi is in front, none in the chat itself. */
@@ -19,7 +21,7 @@ export function useNewMessageSound(chat: ChatController | undefined): void {
     seen.current = unread;
     if (unread === null || before === null || unread <= before) return;
     const front = document.hasFocus();
-    if (front && document.querySelector('[data-conversation]') !== null) return;
+    if (front && conversationShown() !== null) return;
     playChatSound(front);
   }, [unread]);
 }

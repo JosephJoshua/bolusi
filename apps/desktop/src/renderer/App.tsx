@@ -75,6 +75,7 @@ import { useDecisionPrompt, type ApprovalPinPort } from './approval-pin.js';
 import { createCoreRepairRuntime, windowCapture } from './core-runtime.js';
 import { printersBridge } from './print.js';
 import type { SettingsAccess } from './settings/access.js';
+import { useStayingHere } from './staying-here.js';
 import { documentMimeOf } from '@bolusi/schemas';
 import { forgetOpenedFiles } from './chat/files.js';
 import { Counter, type CounterPerson } from './Counter.js';
@@ -163,14 +164,6 @@ const DEMO_CHAT_VOICES: Omit<StaffChatVoices, 'load'> = {
     }),
   usePlayback: voicePlaybackOf(createSilentVoiceDeck(7_000), WINDOW_VOICE_TUNING),
 };
-
-/** How often typing and clicking count as "still here" for the idle lock. */
-const ACTIVITY_EVERY_MS = 5_000;
-/**
- * How long a photo or signature being waited for (the customer signing on the paired phone) keeps
- * the idle lock away without a click: a hand-off takes minutes, a PC left open must still lock.
- */
-const CAPTURE_KEEPS_AWAKE_MS = 15 * 60_000;
 
 export function App(): React.JSX.Element {
   // The webcam, signature and phone dialogs, once for the window; leaving the counter backs out.
@@ -352,28 +345,9 @@ function LiveApp({
     if (showingSwitcher) client.call('session.refresh').catch(() => undefined);
   }, [client, showingSwitcher]);
 
-  // Typing and clicking keep the idle lock away, as touches do on the phone.
-  useEffect(() => {
-    let last = 0;
-    const onActivity = (): void => {
-      const now = Date.now();
-      if (now - last < ACTIVITY_EVERY_MS) return;
-      last = now;
-      client.call('session.recordActivity').catch(() => undefined);
-    };
-    window.addEventListener('pointerdown', onActivity, true);
-    window.addEventListener('keydown', onActivity, true);
-    // Waiting on the customer to sign or a photo from the phone is being here too, for a while.
-    const waiting = window.setInterval(() => {
-      const since = dialogs.waitingSince();
-      if (since !== null && Date.now() - since < CAPTURE_KEEPS_AWAKE_MS) onActivity();
-    }, ACTIVITY_EVERY_MS);
-    return () => {
-      window.removeEventListener('pointerdown', onActivity, true);
-      window.removeEventListener('keydown', onActivity, true);
-      window.clearInterval(waiting);
-    };
-  }, [client, dialogs]);
+  // Typing and clicking keep the idle lock away, as touches do on the phone, and so does waiting on
+  // the customer to sign or a photo from the phone, for a while.
+  useStayingHere(client, dialogs.waitingSince);
 
   // Locked or switched: whatever was being captured is backed out of, not left over the lock.
   const inShell = zone.kind === 'shell';

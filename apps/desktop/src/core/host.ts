@@ -1755,6 +1755,9 @@ export function createCoreHost(deps: CoreHostDeps) {
     'session.recordActivity'() {
       session?.recordActivity();
     },
+    // The window is back in view: its computer or browser may have slept past the idle deadline.
+    'session.checkIdle': () =>
+      session?.tick().catch((error: unknown) => warn('idle lock tick failed', error)),
     'session.updateWorkspace'(next: UserWorkspace) {
       session?.updateWorkspace(next);
     },

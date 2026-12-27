@@ -23,6 +23,7 @@ import {
   useStoreVisits,
   useWindowStaffChat,
 } from '@desktop/renderer/person-controls.js';
+import { useStayingHere } from '@desktop/renderer/staying-here.js';
 import { useWindowVoiceRecorder, WINDOW_VOICE_DECK } from '@desktop/renderer/window-voice.js';
 import { PLATFORM_PERMISSION, type HeldPhone } from '@bolusi/core';
 import type { EnrollmentController } from '@bolusi/device/bootstrap/enrollment';
@@ -43,7 +44,7 @@ import { AppWithPractice } from '@mobile/src/practice/AppWithPractice.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useStayingHere, useTicking } from './activity.js';
+import { useTicking } from './activity.js';
 import { useApprovalPrompt } from './approval-prompt.js';
 import { browserCamera, browserVideo } from './camera.js';
 import { useNewMessageSound } from './chat-arrivals.js';
@@ -209,7 +210,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
     () => (browserVideo === null ? undefined : { record: recordVideo, play: playVideo }),
     [recordVideo, playVideo],
   );
-  const facePicker = usePersonPhotoPicker();
+  const facePicker = usePersonPhotoPicker(userId);
   const alerts = useBrowserAlerts(client, userId, signedIn ? deviceId : null);
   const offer = useNotificationOffer(alerts);
   const tapped = usePushTaps();
@@ -239,7 +240,11 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
     [client],
   );
 
-  useStayingHere(client, camera.surface ?? signature.surface ?? video.surface ?? scan.surface);
+  const capturing = (camera.surface ?? signature.surface ?? video.surface ?? scan.surface) !== null;
+  const capturingSince = useRef<number | null>(null);
+  if (!capturing) capturingSince.current = null;
+  else capturingSince.current ??= Date.now();
+  useStayingHere(client, () => capturingSince.current);
   const now = useTicking(state.device === 'active' && !signedIn);
   // Asked once this browser is registered: it may otherwise clear unsent work when space runs low.
   const registered = state.device === 'active';

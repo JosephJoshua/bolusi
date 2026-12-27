@@ -11,6 +11,15 @@ import type { VideoMedia } from '@mobile/src/media/VideoHost.js';
 
 import { takeBytes } from './blobs.js';
 
+/** The clip last shown. Its url stands until the next one, so it still plays after a lock. */
+let clipShown: string | null = null;
+
+function showClip(url: string): string {
+  if (clipShown !== null) URL.revokeObjectURL(clipShown);
+  clipShown = url;
+  return url;
+}
+
 export function coreMedia(
   client: CoreClient,
   userId: string,
@@ -55,7 +64,7 @@ export function coreMedia(
         const clip = playableVideo(
           await client.call<CoreVideoLoad>('media.loadVideo', userId, { mediaId, sha256, mime }),
         );
-        if (clip.kind === 'ready') return { kind: 'cached', uri: clip.url };
+        if (clip.kind === 'ready') return { kind: 'cached', uri: showClip(clip.url) };
         return { kind: clip.kind === 'unavailable' ? 'unavailable' : 'mismatch' };
       }
       const photo = await client.call<ThumbnailState>('repair.loadThumbnail', userId, {

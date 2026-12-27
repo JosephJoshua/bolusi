@@ -199,8 +199,6 @@ function recorderOf(stream: MediaStream): VideoRecorderPort {
 }
 
 function Player({ uri }: { readonly uri: string }): React.JSX.Element {
-  // The clip's url goes with its player.
-  useEffect(() => () => URL.revokeObjectURL(uri), [uri]);
   return (
     <video src={uri} controls autoPlay playsInline style={{ ...FILL, objectFit: 'contain' }} />
   );

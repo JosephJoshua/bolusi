@@ -159,6 +159,13 @@ test('a Manajer asks for their browser, and the owner lets it in from theirs', a
   await page.goBack();
 });
 
+test('every place is in view on a very narrow phone', async () => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(on(page, 'shell-tabs.chat')).toBeInViewport({ ratio: 1 });
+  await shot(page, 'phone-8-narrow');
+  await page.setViewportSize(PHONE.viewport);
+});
+
 test('turned sideways it stays the phone app, with every place in view', async () => {
   await page.setViewportSize({ width: 839, height: 340 });
   await expect(on(page, 'shell-tabs.chat')).toBeInViewport({ ratio: 1 });

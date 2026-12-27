@@ -57,6 +57,11 @@ const BOLD_LETTER = 0.65;
  * Worked out from the words, not measured, so it holds from the first frame on every screen.
  */
 export function barLabelMaxScale(labels: readonly string[], width: number): number {
+  return Math.max(1, Math.floor(barLabelFit(labels, width) * 20) / 20);
+}
+
+/** The scale at which the labels just fit: under 1 on a screen narrower than the phones sold today. */
+export function barLabelFit(labels: readonly string[], width: number): number {
   const words = labels
     .map((label) => Math.max(0, ...label.split(/\s+/).map((word) => word.length)))
     .sort((a, b) => a - b);
@@ -70,8 +75,7 @@ export function barLabelMaxScale(labels: readonly string[], width: number): numb
     const room = width - held * touch.min - rest.length * 2 * space.xs;
     fits = Math.min(fits, room / (letters * BOLD_LETTER * type.caption.fontSize));
   }
-  if (fits === Infinity) return 1;
-  return Math.max(1, Math.floor(fits * 20) / 20);
+  return fits === Infinity ? 1 : fits;
 }
 
 export function railWidth(textScale: number): number {
@@ -130,10 +134,6 @@ export function RailFrame({
 const PREVIEW_SCALE = previewFontScale ?? 1;
 
 const styles = StyleSheet.create({
-  uncapped: {
-    fontSize: type.caption.fontSize / PREVIEW_SCALE,
-    lineHeight: type.caption.lineHeight / PREVIEW_SCALE,
-  },
   frame: { flex: 1 },
   frameRow: { flexDirection: 'row' },
   bar: { backgroundColor: color.surface },
@@ -211,13 +211,19 @@ export function TabBar<K extends string>({
   );
   // Along the bottom the labels grow with the system font only as far as their words still fit
   // side by side, one word a line at most.
-  const maxScale = rail
-    ? undefined
-    : barLabelMaxScale(
-        tabs.map((tab) => tab.label),
-        Math.min(width, size.contentMax),
-      );
-  const uncapped = maxScale !== undefined && maxScale < PREVIEW_SCALE ? styles.uncapped : null;
+  const labels = tabs.map((tab) => tab.label);
+  const barWidth = Math.min(width, size.contentMax);
+  const maxScale = rail ? undefined : barLabelMaxScale(labels, barWidth);
+  // On a very narrow screen they are drawn smaller, so the last place is never cut off.
+  const shrink = rail ? 1 : Math.min(1, barLabelFit(labels, barWidth));
+  const drawnAt = shrink / (maxScale !== undefined && maxScale < PREVIEW_SCALE ? PREVIEW_SCALE : 1);
+  const uncapped =
+    drawnAt === 1
+      ? null
+      : {
+          fontSize: type.caption.fontSize * drawnAt,
+          lineHeight: type.caption.lineHeight * drawnAt,
+        };
   // Measured again whenever the text is (a new font size remounts it), so the latest width stands.
   const measureWord = (word: string) => (event: LayoutChangeEvent) => {
     const width = event.nativeEvent.layout.width;

@@ -22,21 +22,36 @@ interface Cutting {
   readonly done: (jpeg: string | null) => void;
 }
 
-/** The two places a profile photo comes from, and the page they are cut on while one is open. */
-export function usePersonPhotoPicker(): {
+/**
+ * The two places a profile photo comes from, and the page they are cut on while one is open. It
+ * closes when `userId` changes (the lock, another person), and a picture chosen by then is dropped.
+ */
+export function usePersonPhotoPicker(userId: string): {
   readonly picker: PersonPhotoPicker;
   readonly page: React.JSX.Element | null;
 } {
   const [cutting, setCutting] = useState<Cutting | null>(null);
+  const person = useRef(userId);
+  const close = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    person.current = userId;
+    return () => close.current?.();
+  }, [userId]);
   const picker = useMemo((): PersonPhotoPicker => {
     const taking =
       (from: 'camera' | 'gallery'): PersonPhotoTaking =>
       async () => {
+        const asked = person.current;
         const file = await pickFace(from);
         if (file === null) return 'closed';
         const picture = await createImageBitmap(file).catch(() => null);
         if (picture === null) return 'unreadable';
-        const jpeg = await new Promise<string | null>((done) => setCutting({ picture, done }));
+        const jpeg = await new Promise<string | null>((done) => {
+          if (person.current !== asked) return done(null);
+          close.current = () => done(null);
+          setCutting({ picture, done });
+        });
+        close.current = null;
         setCutting(null);
         picture.close();
         return jpeg === null ? 'closed' : { jpeg };
