@@ -34,7 +34,13 @@ import {
   type StockJournal,
   type StockSourceKind,
 } from '@bolusi/modules/inventory';
-import { landedTotals, type LandedLine, type ReturnOutcome } from '@bolusi/modules/purchasing';
+import {
+  RETURN_STOCK_SOURCE,
+  landedTotals,
+  type LandedLine,
+  type ReturnOutcome,
+  type StockOutcome,
+} from '@bolusi/modules/purchasing';
 import {
   PROFIT_ACCOUNTS,
   PROFIT_LINES,
@@ -900,7 +906,7 @@ export async function stockJournalOf(
               ...event,
               kind: 'shelf',
               source: {
-                kind: outcome === 'refused' ? 'return_refused' : 'return_replacement',
+                kind: RETURN_STOCK_SOURCE[outcome],
                 id: row.id,
               },
             },
@@ -923,8 +929,7 @@ export async function stockJournalOf(
       continue;
     }
     const source = {
-      kind:
-        row.outcome === 'refused' ? ('return_refused' as const) : ('return_replacement' as const),
+      kind: RETURN_STOCK_SOURCE[row.outcome as StockOutcome],
       id: row.id,
     };
     const pieces = Number(row.qty);

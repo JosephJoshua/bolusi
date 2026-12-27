@@ -1,7 +1,7 @@
 // Belanja's Supplier tab on the counter PC, and one supplier opened from it: what this store still has running
 // with them (bills left to pay, orders with parts to come, returns with parts still there) and its
 // credit. A record opens beside the Belanja table; "Pesan barang" starts an order to them.
-import { formatDay, formatDayInText, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatDay, formatMoney, formatPhone, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -27,7 +27,7 @@ import { billChipIn, billRowLines } from '../payments/pay-form.js';
 import { wholeParts } from '../../shared/whole-parts.js';
 import { orderChip } from '../order-form.js';
 import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
-import { returnChip, returnProgress } from '../returns/return-form.js';
+import { returnChip, returnProgress, returnWhen } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { useSupplierPage, type SupplierStanding } from '../supplier-page.js';
 import { SupplierDialog } from './dialogs.js';
@@ -344,12 +344,7 @@ function Standing({
               key={ret.id}
               title={ret.returnNumber}
               chip={{ label: tp(returnChip(ret).key), ...returnChip(ret) }}
-              lines={[
-                wholeParts([
-                  returnProgress(ret),
-                  tp('purchasing.return.sent', { date: formatDayInText(ret.sentAt) }),
-                ]),
-              ]}
+              lines={[wholeParts([returnProgress(ret), returnWhen(ret)])]}
               onClick={() => onOpen({ kind: 'return', id: ret.id })}
               testId={`${testId}.return.${ret.id}`}
             />

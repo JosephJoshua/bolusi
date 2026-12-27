@@ -33,7 +33,8 @@ import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import {
   useSendReturn,
   useSettleReturn,
-  useUndoReturnAnswer,
+  useUndoReturn,
+  type ReturnUndo,
   useVoidSupplierCredit,
 } from '../actions.js';
 import {
@@ -45,7 +46,7 @@ import {
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
 import { wholeParts } from '../../shared/whole-parts.js';
-import type { ReturnCreditRow, ReturnDetailRow, ReturnSettlementRow } from '../returns/queries.js';
+import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
 import {
   OUTCOME_LABEL,
   PLACE_LABEL,
@@ -261,8 +262,8 @@ export interface ReturnDetailProps {
   readonly onShipping: (row: ReturnDetailRow, shipping: ReturnShippingRow) => void;
   /** Batalkan kredit: a credit note entered wrong (only for whoever reads the store's bills). */
   readonly onVoidCredit: (row: ReturnDetailRow, credit: ReturnCreditRow) => void;
-  /** Batalkan hasil retur: an answer entered wrong (owners). */
-  readonly onUndoAnswer: (row: ReturnDetailRow, answer: ReturnSettlementRow) => void;
+  /** Batalkan hasil retur, an answer entered wrong (owners), or Batalkan retur, all of it. */
+  readonly onUndo: (row: ReturnDetailRow, undo: ReturnUndo) => void;
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
   readonly hideBack?: boolean | undefined;
@@ -276,7 +277,7 @@ export function ReturnDetail({
   onSettle,
   onShipping,
   onVoidCredit,
-  onUndoAnswer,
+  onUndo,
   notice,
   onClearNotice,
   hideBack = false,
@@ -301,7 +302,8 @@ export function ReturnDetail({
       case 'voidCredit':
         return onVoidCredit(row, to.credit);
       case 'undoAnswer':
-        return onUndoAnswer(row, to.answer);
+      case 'cancel':
+        return onUndo(row, to);
     }
   };
   return (
@@ -376,38 +378,38 @@ export function VoidCreditStep({
   );
 }
 
-// ── undoing an answer ─────────────────────────────────────────────────────────────────────────
+// ── undoing an answer, or the return ─────────────────────────────────────────────────────────────────────────
 
-export interface UndoAnswerStepProps {
+export interface UndoReturnStepProps {
   readonly chrome: ScreenChrome;
   readonly row: ReturnDetailRow;
-  readonly answer: ReturnSettlementRow;
+  readonly undo: ReturnUndo;
   readonly onDone: () => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }
 
-/** Batalkan hasil retur: an answer entered wrong, with why. It stays in the history. */
-export function UndoAnswerStep({
+/** Batalkan hasil retur, or the return itself: entered wrong, with why. It stays in the history. */
+export function UndoReturnStep({
   chrome,
   row,
-  answer,
+  undo,
   onDone,
   onCancel,
-  testID = 'purchasing.undoAnswer',
-}: UndoAnswerStepProps): React.JSX.Element {
-  const form = useUndoReturnAnswer(row, answer, onDone);
+  testID = `purchasing.${undo.kind}`,
+}: UndoReturnStepProps): React.JSX.Element {
+  const form = useUndoReturn(row, undo, onDone);
   return (
     <FlowScreen
       chrome={chrome}
-      title={tp('purchasing.return.undo')}
+      title={form.action}
       dirty={form.reason.trim() !== ''}
       onBack={onCancel}
       // An answer that cannot be undone says why and what to do: there is nothing to press.
       {...(form.blocked
         ? {}
         : {
-            primaryLabel: tp('purchasing.return.undo'),
+            primaryLabel: form.action,
             primaryVariant: 'destructive' as const,
             onPrimary: form.save,
             primaryDisabled: !form.ready,

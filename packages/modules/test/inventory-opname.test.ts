@@ -8,7 +8,12 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { OpnameReview, OpnameSheet } from '../src/inventory/opname/queries.js';
-import { lossValue, stockAt, type StoreMovement } from '../src/inventory/opname/state.js';
+import {
+  foldOpnameLines,
+  lossValue,
+  stockAt,
+  type StoreMovement,
+} from '../src/inventory/opname/state.js';
 import type { OpnameRow } from '../src/inventory/opname/queries.js';
 import { reviewFilterCount } from '../src/inventory/opname/view.js';
 import { MANAGER_LIMITS, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -371,13 +376,6 @@ describe('stock opname', () => {
       h.storeOwnerId,
     );
     expect((await sheet(h, opnameId)).lines.find((l) => l.itemId === lcd)!.recount).toBe(true);
-    // Back to counting; the one who counted it may not count it again.
-    h.advance(1_000);
-    await expectRefused(
-      count(h, opnameId, [{ itemId: lcd, counted: 6 }], h.managerId),
-      'INVALID_TRANSITION',
-      'inventory.refusal.recountByOther',
-    );
     // Asked again without a note, the first one is still shown to whoever counts.
     await h.runInventory(
       'askOpnameRecount',
@@ -394,6 +392,7 @@ describe('stock opname', () => {
     );
     await count(h, opnameId, [{ itemId: lcd, counted: 10 }], h.storeOwnerId);
     await h.runInventory('submitOpname', { opnameId }, h.storeOwnerId);
+    expect((await review(h, opnameId)).lines.map((l) => l.sameCounter)).toEqual([false]);
     await h.runInventory(
       'approveOpname',
       { opnameId, missingAsZero: false, note: null },
@@ -401,6 +400,82 @@ describe('stock opname', () => {
     );
     // Closed, the note is its approver's.
     expect((await sheet(h, opnameId)).opname.closeNote).toBeNull();
+  });
+
+  test('a store with one person counting finishes a recount, and the review says so', async () => {
+    const h = await harness(8121);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    const battery = await addItem(h, 'Baterai Redmi Note 10', 4);
+    const { opnameId } = await start(h, h.storeOwnerId);
+    const parts = (stock: number) => [
+      { itemId: lcd, counted: stock },
+      { itemId: battery, counted: 4 },
+    ];
+    const again = async () =>
+      Object.fromEntries(
+        (await review(h, opnameId)).lines.map((l) => [
+          l.itemId,
+          [l.recountPending, l.sameCounter, l.counted],
+        ]),
+      );
+    const ask = async () => {
+      h.advance(1_000);
+      await h.runInventory(
+        'askOpnameRecount',
+        { opnameId, itemIds: [lcd], note: null },
+        h.storeOwnerId,
+      );
+      h.advance(1_000);
+    };
+    await count(h, opnameId, parts(6), h.managerId);
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    await ask();
+    expect(await again()).toEqual({ [lcd]: [true, false, 6], [battery]: [false, false, 4] });
+    await count(h, opnameId, [{ itemId: lcd, counted: 10 }], h.managerId);
+    expect(await again()).toEqual({ [lcd]: [false, true, 10], [battery]: [false, false, 4] });
+
+    // Sent back once more and counted by another person, nobody counted it twice.
+    await ask();
+    await count(h, opnameId, [{ itemId: lcd, counted: 9 }], h.storeOwnerId);
+    expect((await again())[lcd]).toEqual([false, false, 9]);
+    // Whose count was sent back has the last word again: said.
+    await count(h, opnameId, [{ itemId: lcd, counted: 10 }], h.managerId);
+    expect((await again())[lcd]).toEqual([false, true, 10]);
+
+    // It stays on the record, and a Manajer still never approves what they counted.
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    await expectRefused(
+      h.runInventory('approveOpname', { opnameId, missingAsZero: false, note: null }, h.managerId),
+      'INVALID_TRANSITION',
+      'inventory.refusal.countedInOpname',
+    );
+    await h.runInventory(
+      'approveOpname',
+      { opnameId, missingAsZero: false, note: null },
+      h.ownerId,
+    );
+    expect((await again())[lcd]).toEqual([false, true, 10]);
+  });
+
+  test('a count off a sheet printed before the ask, by a phone that had not heard, is no recount', () => {
+    const at = { countedAt: 50, itemId: 'lcd', place: 'stock', userId: 'ani' } as const;
+    const recounts = new Map([
+      ['lcd', { itemId: 'lcd', askedBy: 'andi', askedAt: 100, fromUser: 'ani' }],
+    ]);
+    const lineWith = (countedAt: number) =>
+      foldOpnameLines({
+        opnameId: 'o',
+        itemIds: ['lcd'],
+        counts: [
+          { ...at, id: 'c1', counted: 6, sheetId: null, at: 50 },
+          { ...at, id: 'c2', counted: 6, sheetId: 's', countedAt, at: 120 },
+        ],
+        recounts,
+        movements: new Map(),
+        uncountedAt: 200,
+      })[0]!;
+    expect(lineWith(40)).toMatchObject({ recountPending: true, sameCounter: false });
+    expect(lineWith(110)).toMatchObject({ recountPending: false, sameCounter: true });
   });
 
   test('counting ended too early opens again by asking for a part nobody counted', async () => {

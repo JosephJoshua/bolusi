@@ -5,7 +5,6 @@
  */
 import {
   formatDay,
-  formatDayInText,
   formatMoney,
   formatPhone,
   keepNumbersWhole,
@@ -65,7 +64,7 @@ import {
 import { wholeParts } from '../../shared/whole-parts.js';
 import type { ReturnRow } from '../returns/queries.js';
 import { ClaimsSection } from './ClaimScreens.js';
-import { returnChip, returnProgress } from '../returns/return-form.js';
+import { returnChip, returnProgress, returnWhen } from '../returns/return-form.js';
 import { useConsignmentDebts } from '../consignment-page.js';
 import { gudangStandingText, useGudangAccounts } from '../gudang/account.js';
 import type { GudangAccountRow } from '../gudang/queries.js';
@@ -776,10 +775,7 @@ export const ReturnListRow = memo(function ReturnListRow({
   testID,
 }: ReturnListRowProps): React.JSX.Element {
   const chip = returnChip(row);
-  const meta = wholeParts([
-    bySupplier ? null : row.returnNumber,
-    tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) }),
-  ]);
+  const meta = wholeParts([bySupplier ? null : row.returnNumber, returnWhen(row)]);
   return (
     <RecordRow
       title={bySupplier ? row.returnNumber : row.supplierName}

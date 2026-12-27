@@ -37,6 +37,8 @@ export interface ReturnRow {
   readonly sent: number;
   /** Pieces still with the supplier, waiting on an outcome. */
   readonly open: number;
+  /** Recorded by mistake: everything it sent is back where it was kept. */
+  readonly cancelled: boolean;
 }
 
 export interface ReturnSettlementRow {
@@ -46,7 +48,10 @@ export interface ReturnSettlementRow {
   readonly userName: string | null;
   readonly note: string | null;
   readonly lines: readonly ReturnAnswerLine[];
-  /** What it brought in is all still here, so it can be undone. Never true for a credited one. */
+  /**
+   * What it brought in is all still here, so it can be undone. Never true for a credited one or a
+   * cancelled return.
+   */
   readonly reversible: boolean;
 }
 
@@ -90,6 +95,7 @@ function storeReturns(qctx: Qctx) {
       'r.sentAt',
       sentOf(eb).as('sent'),
       settledOf(eb).as('settled'),
+      cancelledOf(eb).as('cancelled'),
     ])
     .where('r.tenantId', '=', qctx.tenantId)
     .where('r.storeId', '=', qctx.storeId);
@@ -117,6 +123,15 @@ function settledOf(eb: ReturnsBuilder) {
     .whereRef('st.returnId', '=', 'r.id');
 }
 
+/** The outcomes cancelling a return: one when it was, else none. */
+function cancelledOf(eb: ReturnsBuilder) {
+  return eb
+    .selectFrom('purchasingReturnSettlements as ct')
+    .select((sub) => sub.fn.countAll<number | string>().as('n'))
+    .whereRef('ct.returnId', '=', 'r.id')
+    .where('ct.outcome', '=', 'cancelled');
+}
+
 type RawReturn = Awaited<ReturnType<ReturnType<typeof storeReturns>['execute']>>[number];
 
 function toRow(raw: RawReturn): ReturnRow {
@@ -132,6 +147,7 @@ function toRow(raw: RawReturn): ReturnRow {
     sentAt: Number(raw.sentAt),
     sent,
     open: Math.max(0, sent - Number(raw.settled)),
+    cancelled: Number(raw.cancelled) > 0,
   };
 }
 
@@ -266,6 +282,7 @@ export async function getReturnHandler(
               reversible:
                 outcome === 'unbilled' ||
                 (bringsStock(outcome) &&
+                  outcome !== 'cancelled' &&
                   (await isReversible(
                     qctx.db as unknown as Kysely<InventoryDatabase>,
                     {

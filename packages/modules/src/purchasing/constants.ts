@@ -5,7 +5,7 @@
 // is never stored on the order: each receipt is its own entity, so two phones receiving the same
 // order offline never collide, and the order's state is read from its receipts.
 
-import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { INVENTORY_PERMISSION, type OutsideStockSourceKind } from '../inventory/constants.js';
 
 export const PURCHASING_MODULE_ID = 'purchasing' as const;
 
@@ -215,12 +215,24 @@ export const OWNER_FUNDS = 'owner' as const;
  * What came of returned parts: the supplier sent the same part back as a replacement (into stock),
  * refused the return (back where they were kept), or gave credit for them (a credit note).
  */
-export const RETURN_OUTCOMES = ['replaced', 'refused', 'credited', 'unbilled'] as const;
+export const RETURN_ANSWERS = ['replaced', 'refused', 'credited', 'unbilled'] as const;
+export type ReturnAnswer = (typeof RETURN_ANSWERS)[number];
+/**
+ * Every way a returned part is closed: the supplier's answers, and `cancelled` for a return
+ * recorded by mistake, whose goods never left the store and are all back where they were kept.
+ */
+export const RETURN_OUTCOMES = [...RETURN_ANSWERS, 'cancelled'] as const;
 export type ReturnOutcome = (typeof RETURN_OUTCOMES)[number];
-/** The answers that bring goods back into the store. */
-export type StockOutcome = Extract<ReturnOutcome, 'replaced' | 'refused'>;
+/** The outcomes that bring goods back into the store, and the stock source each is filed under. */
+export const RETURN_STOCK_SOURCE = {
+  replaced: 'return_replacement',
+  refused: 'return_refused',
+  cancelled: 'return_cancelled',
+} as const satisfies Partial<Record<ReturnOutcome, OutsideStockSourceKind>>;
+export type StockOutcome = keyof typeof RETURN_STOCK_SOURCE;
+export const STOCK_OUTCOMES = Object.keys(RETURN_STOCK_SOURCE) as readonly StockOutcome[];
 export const bringsStock = (outcome: ReturnOutcome): outcome is StockOutcome =>
-  outcome === 'replaced' || outcome === 'refused';
+  outcome in RETURN_STOCK_SOURCE;
 
 /**
  * Who sends parts back to a supplier and notes how they travel: whoever buys for the store

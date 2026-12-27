@@ -496,6 +496,16 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
         : [],
     ),
   );
+  // Those of a cancelled return never left it either: both its moves name the return's number.
+  const cancelled = new Set(
+    moved.flatMap((row) =>
+      row.kind === 'received' && row.useKind === 'return_cancelled' ? [row.useLabel] : [],
+    ),
+  );
+  const neverLeft = (row: MovementRecord): boolean =>
+    (row.useId !== null && undone.has(row.useId)) ||
+    ((row.useKind === 'supplier_return' || row.useKind === 'return_cancelled') &&
+      cancelled.has(row.useLabel));
   return items.map(toPart).map((item) => {
     const own = moved.filter((row) => row.itemId === item.id);
     return {
@@ -503,7 +513,7 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
       lots: named.filter((row) => row.itemId === item.id),
       moves: own.flatMap((row) => {
         const qty = placeQty({ ...row, qty: Number(row.qty) }, 'rusak');
-        if (qty === 0 || (row.useId !== null && undone.has(row.useId))) return [];
+        if (qty === 0 || neverLeft(row)) return [];
         const kind = lotIds.has(row.id)
           ? ('lot' as const)
           : row.kind === 'sent' && row.useKind === 'supplier_return'

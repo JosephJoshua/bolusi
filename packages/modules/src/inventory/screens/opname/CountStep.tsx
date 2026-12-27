@@ -17,7 +17,7 @@ import { MAX_TYPED_COUNT } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { useCountPart } from '../../opname/actions.js';
 import type { OpnameRow, OpnameSheetLine } from '../../opname/queries.js';
-import { countedByText, nextCountable, shownCount } from '../../opname/view.js';
+import { countedByText, nextLine, ownRecount, shownCount } from '../../opname/view.js';
 import { useInventoryRuntime } from '../../runtime.js';
 
 export interface CountStepProps {
@@ -67,7 +67,7 @@ export function CountStep({
   const [rusak, setRusak] = useState<number | null>(before.rusak);
   const missing = counted === null || (rusak === null && line.awaits.rusak !== null);
   const wrong = typedWrong.stock || typedWrong.rusak;
-  const next = scanned ? null : nextCountable(lines, line.itemId, runtime.userId);
+  const next = scanned ? null : nextLine(lines, line.itemId);
   const who =
     line.countedByName === null || line.recount ? null : countedByText(line.countedByName);
   const details = [
@@ -114,6 +114,11 @@ export function CountStep({
         <View style={styles.chip}>
           <Chip label={ti('inventory.opname.sheet.recount')} icon="retry" tone="warning" />
         </View>
+      ) : null}
+      {ownRecount(line, runtime.userId) ? (
+        <Text style={styles.note} testID={`${testID}.own`}>
+          {ti('inventory.opname.count.own')}
+        </Text>
       ) : null}
       {line.recount && opname.closeNote !== null && opname.closeNote !== '' ? (
         <Text style={styles.note} testID={`${testID}.note`}>
