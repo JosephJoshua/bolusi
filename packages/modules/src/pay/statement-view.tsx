@@ -47,7 +47,7 @@ import { dayStart } from '../screen-kit/days.js';
 import type { ThrDue, ThrHoliday } from './thr.js';
 import { usualSalary } from './work-days.js';
 
-/** "Komisi teknisi 10% dari laba", or that it is off. */
+/** "Komisi teknisi 10% dari untung", or that it is off. */
 export function storeCommissionLine(rates: {
   readonly storeCommission: number | null;
   readonly salesCommission: number | null;

@@ -1,8 +1,8 @@
-// "Cocokkan mutasi", shared by the phone and the PC: the transfer, QRIS and EDC payments the
+// "Cek catatan bank", shared by the phone and the PC: the transfer, QRIS and EDC payments the
 // counter took by hand, for an owner to tick off against the bank statement. A payment Xendit
 // confirmed is not here, nor a cancelled one. One flagged missing stays, with who took it and who
 // flagged it, until it is found (matched) or cancelled. Card payments are ticked off a settlement at
-// a time ("Settlement EDC"): the machine's slip beside what Bolusi has, and only where the two
+// a time ("Tutup EDC"): the machine's slip beside what Bolusi has, and only where the two
 // differ, payment by payment. The store's own QRIS is ticked off a day at a time (qris-days.ts).
 import {
   formatDay,
@@ -171,7 +171,7 @@ export function checksCount(checks: PaymentChecks, today: number): PaymentChecks
   };
 }
 
-/** One line of Cocokkan mutasi: a payment or deposit, a card settlement, or a day's own QRIS. */
+/** One line of Cek catatan bank: a payment or deposit, a card settlement, or a day's own QRIS. */
 export type CheckItem =
   | { readonly id: string; readonly entry: MoneyEntryRow; readonly card: null; readonly day: null }
   | CheckSet;

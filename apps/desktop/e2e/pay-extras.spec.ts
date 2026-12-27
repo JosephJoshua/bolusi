@@ -162,7 +162,9 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.desk.storeCommission.percent')).toHaveValue('7,5');
     await check(`${size}-percent-comma`);
     await page.getByTestId('pay.desk.storeCommission.submit').click();
-    await expect(page.getByTestId('pay.desk.rate')).toContainText('Komisi teknisi 7,5% dari laba');
+    await expect(page.getByTestId('pay.desk.rate')).toContainText(
+      'Komisi teknisi 7,5% dari untung',
+    );
 
     // F2 with a person open is for that person, and counts what they owe already.
     await table.getByText('Siti Rahayu').first().click();

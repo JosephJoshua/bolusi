@@ -1,4 +1,4 @@
-// A deposit the owner found missing from the statement (Cocokkan mutasi) gets a next step (owner
+// A deposit the owner found missing from the statement (Cek catatan bank) gets a next step (owner
 // decision 2026-12-09): a kasbon for whoever deposited it, or the store's loss. Either takes the
 // deposit back off its bank account's book and closes the flag; only an owner does it, once.
 import { sql } from 'kysely';
@@ -220,7 +220,7 @@ describe('"Setor ke pemilik"', () => {
     await denied(h.money('checkPayment', { entryId, outcome: 'matched' }, h.managerId));
     await h.money('checkPayment', { entryId, outcome: 'matched' }, h.ownerId);
     expect(await waiting(h)).toEqual([]);
-    // Taken back, it waits again; Cocokkan mutasi, the bank's list, never shows it.
+    // Taken back, it waits again; Cek catatan bank, the bank's list, never shows it.
     await h.money('checkPayment', { entryId, outcome: null }, h.ownerId);
     expect(await waiting(h)).toEqual([{ id: entryId, checkedOutcome: null }]);
     expect(await openChecks(h)).toEqual([]);

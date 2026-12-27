@@ -1,6 +1,6 @@
 /**
- * Card machines on the counter PC: Settlement EDC, where the counter records a machine's slip at
- * closing, and a settlement opened from Cocokkan mutasi to its slip and payments. The rules are the
+ * Card machines on the counter PC: Tutup EDC, where the counter records a machine's slip at
+ * closing, and a settlement opened from Cek catatan bank to its slip and payments. The rules are the
  * phone's (card-settlement-form.tsx, payment-checks.tsx); only the layout differs.
  */
 import { formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
@@ -31,7 +31,7 @@ import { ReceiptTile, type TaskProps } from './KasDialogs.js';
 import { AmountField, AmountLine, MoneyDialog } from './parts.js';
 import { ReceiptViewer } from './ReceiptViewer.js';
 
-/** Settlement EDC: the slip's photo and total; saved, whether Bolusi has the same. */
+/** Tutup EDC: the slip's photo and total; saved, whether Bolusi has the same. */
 export function CardSettlementDialog({ onDone, onClose }: TaskProps): React.JSX.Element {
   const form = useCardSettlement(onDone);
   const { runner, last } = form;

@@ -246,7 +246,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
         await page.getByRole('button', { name: 'Keluar', exact: true }).click();
         await expect(page.getByTestId('money.desk.move')).toBeHidden();
         await page.getByTestId('money.desk.kas.count').click();
-        await expect(page.getByTestId('money.desk.count')).toContainText('belum settlement');
+        await expect(page.getByTestId('money.desk.count')).toContainText('belum ditutup');
         await check(`kas-count-cards-${size}`);
         await page.keyboard.press('Escape');
         await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
@@ -2356,7 +2356,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     );
     await page.getByTestId('desktop.beranda.card.cash.open').click();
     // A money card lands on where the money sits.
-    await expect(page.getByRole('tab', { name: 'Posisi kas' })).toHaveAttribute(
+    await expect(page.getByRole('tab', { name: 'Uang saat ini' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
@@ -2643,7 +2643,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`payment-checks-found-${size}`);
     // A deposit not on the statement: the owner settles it as the depositor's kasbon or a loss.
     await page
-      .getByRole('button', { name: /^Tidak ada di mutasi: Transfer BRI Rp.1\.500\.000/ })
+      .getByRole('button', { name: /^Tidak ada di catatan bank: Transfer BRI Rp.1\.500\.000/ })
       .click();
     const settle = page.locator('[data-testid^="money.desk.checks.settle."]').first();
     await expect(settle).toBeEnabled();

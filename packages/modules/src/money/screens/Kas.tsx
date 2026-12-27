@@ -91,11 +91,11 @@ export interface KasBoardProps {
   readonly onHistory?: (() => void) | undefined;
   /** Non-cash payments to tick off against the statement (owners). */
   readonly onChecks?: (() => void) | undefined;
-  /** Settlement EDC, where the store has a card machine. */
+  /** Tutup EDC, where the store has a card machine. */
   readonly onCards?: (() => void) | undefined;
-  /** Posisi kas: every drawer and account. */
+  /** Uang saat ini: every drawer and account. */
   readonly onPositions?: (() => void) | undefined;
-  /** Peralatan dan pinjaman, beside Posisi kas: what else the owners have and owe. */
+  /** Peralatan dan pinjaman, beside Uang saat ini: what else the owners have and owe. */
   readonly onBooks?: (() => void) | undefined;
   /** What the store owed and was owed before Bolusi (owners), worded by the place that opens it. */
   readonly beforeBolusi?: KasLink | undefined;
@@ -602,8 +602,8 @@ const styles = StyleSheet.create({
 });
 
 /**
- * The board's rows that open something: moving cash first, then Cocokkan mutasi, Riwayat and Posisi
- * kas; Peralatan dan pinjaman and starting with Bolusi stand apart, at the end of the page.
+ * The board's rows that open something: moving cash first, then Cek catatan bank, Riwayat and Uang
+ * saat ini; Peralatan dan pinjaman and starting with Bolusi stand apart, at the end of the page.
  */
 function KasLinks({
   onCards,
@@ -620,7 +620,7 @@ function KasLinks({
   testID,
 }: {
   readonly onCards?: (() => void) | undefined;
-  /** What waits for Settlement EDC, under its name. */
+  /** What waits for Tutup EDC, under its name. */
   readonly cards?: string | undefined;
   readonly onMove?: (() => void) | undefined;
   readonly onHistory?: (() => void) | undefined;
@@ -632,7 +632,7 @@ function KasLinks({
   readonly onChecks?: (() => void) | undefined;
   /** First on the screen, right under the header: no gap above. */
   readonly leading?: boolean | undefined;
-  /** Counts the drawer blind: Posisi kas names no drawer. */
+  /** Counts the drawer blind: Uang saat ini names no drawer. */
   readonly blind?: boolean | undefined;
   readonly testID: string;
 }): React.JSX.Element | null {

@@ -705,14 +705,16 @@ describe('Jual: a cart from a penawaran with a DP', () => {
     later.push(vi.spyOn(Date, 'now').mockImplementation(() => now() + 40 * 86_400_000));
     await toCart();
     expect(at(`${CART}.quote`).textContent).toContain('kedaluwarsa');
-    await sellWithQuote();
+    // The first cash of that later day asks to open the drawer first.
+    await sellWithQuote(() => pressSoon('money.desk.openFirst.cancel'));
   });
 
   /** Pays the rest in cash, and finds the quote under Terjual. */
-  async function sellWithQuote(): Promise<void> {
+  async function sellWithQuote(asked = () => Promise.resolve()): Promise<void> {
     fireEvent.click(within(at(`${CART}.pay.line1.methods`)).getByRole('radio', { name: 'Tunai' }));
     await waitFor(() => expect(at(`${CART}.save`)).toHaveProperty('disabled', false));
     press(`${CART}.save`);
+    await asked();
     await screen.findByTestId(`${CART}.done`);
     fireEvent.click(navButton('Pesanan'));
     fireEvent.click(

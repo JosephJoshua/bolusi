@@ -118,7 +118,7 @@ export interface DemoInventoryOptions {
   readonly limitOf: (permission: string) => number | null;
   /** The file the preview "picks" for the sheet of debts from before Bolusi. */
   readonly openingSheet?: (() => PickedFile) | undefined;
-  /** The bank statement the preview's picker reads for Cocokkan mutasi. */
+  /** The bank statement the preview's picker reads for Cek catatan bank. */
   readonly statementFile?: (() => Promise<PickedFile>) | undefined;
   /** Who is acting now (the preview can switch user). */
   readonly actor: () => DemoInventoryActor;

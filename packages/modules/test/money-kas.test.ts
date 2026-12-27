@@ -1313,7 +1313,7 @@ describe('a manager’s refund limit, as the step says it', () => {
   });
 });
 
-describe('Cocokkan mutasi', () => {
+describe('Cek catatan bank', () => {
   const transfer: PaymentAccountRow = {
     id: 'a3',
     kind: 'transfer',
@@ -1392,7 +1392,7 @@ describe('Cocokkan mutasi', () => {
   });
 });
 
-describe('Posisi kas lines', () => {
+describe('Uang saat ini lines', () => {
   beforeAll(() => {
     initI18n({ locale: 'id' });
     registerMoneyCatalog({ id: idCatalog, en: enCatalog });

@@ -1,5 +1,5 @@
 /**
- * File mutasi on the counter PC: the phone's step (money/screens/StatementCheck.tsx) as a dialog
+ * File catatan bank on the counter PC: the phone's step (money/screens/StatementCheck.tsx) as a dialog
  * over the worklist it ticks off.
  */
 import { formatMoney } from '@bolusi/i18n';

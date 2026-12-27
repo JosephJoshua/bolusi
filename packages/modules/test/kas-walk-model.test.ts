@@ -2,7 +2,7 @@
 // "Kas"). The Kasir at the counter sells for cash, takes cash out for the owner or a store cost
 // (asking the owner above the drawer's limit, as the form asks, and recording it once approved),
 // takes cash to the bank, and counts the drawers blind. The owner's phone moves change money to the
-// second drawer, ticks deposits off against the statement (Cocokkan mutasi), writes off one that
+// second drawer, ticks deposits off against the statement (Cek catatan bank), writes off one that
 // never arrived, and settles counts. Cash also goes missing unrecorded now and then, and some
 // deposits never reach the bank. Whatever the interleaving, once everything is synced and each
 // drawer counted and settled one last time:
@@ -45,7 +45,7 @@ interface Deposit {
   readonly id: string;
   readonly amount: number;
   readonly arrives: boolean;
-  /** What the owner did with it in Cocokkan mutasi. */
+  /** What the owner did with it in Cek catatan bank. */
   state: 'open' | 'matched' | 'missing' | 'written off';
 }
 
@@ -307,7 +307,7 @@ test('Kas while the store works offline: the books end at exactly the cash there
         cash.set(second, cash.get(second)! + want);
         path.push(`owner moves ${want / 1000}k to the second drawer`);
       } else if (roll < 0.67) {
-        // Cocokkan mutasi on the owner's phone.
+        // Cek catatan bank on the owner's phone.
         await sync(owner);
         const checks = (await owner.moneyQuery('paymentChecks', {}, owner.storeOwnerId)).rows as {
           id: string;

@@ -108,7 +108,7 @@ for (const [width, height] of [
     await expect(fact).toContainText('350.000');
     await check(`pane-left-${size}`);
 
-    // ── Posisi kas names the customers' money inside the drawers ───────────────────────────────
+    // ── Uang saat ini names the customers' money inside the drawers ───────────────────────────────
     await navButton(page, 'Kas').first().click();
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     await expect(page.getByTestId('money.desk.positions.deposits.total')).toHaveText(
