@@ -1181,17 +1181,17 @@ describe('repair settings on the PC', () => {
     renderApp();
     await openSettings('uncollected');
     const days = (await screen.findByTestId('repair.desk.uncollected.days')) as HTMLInputElement;
-    expect(days.value).toBe('60');
+    expect(days.value).toBe('30');
     fireEvent.change(days, { target: { value: '400' } });
     fireEvent.click(byTestId('repair.desk.uncollected.save'));
     expect(screen.getByTestId('repair.desk.uncollected').textContent).toContain('1 sampai 365');
     expect(callsTo('repair.run').some((args) => args[1] === 'setUncollectedDays')).toBe(false);
 
-    fireEvent.change(days, { target: { value: '30' } });
+    fireEvent.change(days, { target: { value: '45' } });
     fireEvent.click(byTestId('repair.desk.uncollected.save'));
     await screen.findByTestId('toast');
     const run = callsTo('repair.run').find((args) => args[1] === 'setUncollectedDays');
-    expect(run?.[2]).toEqual({ days: 30 });
+    expect(run?.[2]).toEqual({ days: 45 });
   });
 
   it('renames, hides and adds intake items, then saves the list once', async () => {

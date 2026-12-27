@@ -195,6 +195,8 @@ export const repairQuoteLinesTable: ProjectionTableManifest = {
     decision_note: 'text',
     asked_at: 'integer',
     ask_failed: 'text',
+    typed_amount: 'integer',
+    lowered_by: 'integer',
   },
   primaryKey: ['id'],
   entityType: REPAIR_TICKET_ENTITY,
@@ -1363,6 +1365,7 @@ export const ticketOpenedApplier: ProjectionApplier<RepairDatabase> = async (db,
   // Ops judged after the intake but signed earlier have folded already; their changes and their
   // price lines (inserted then, with no ticket to total) count now.
   if (await replayEarlierChanges(db, op)) {
+    for (const line of payload.quoteLines) await settleCorrections(db, op, line.lineId);
     await refreshQuoteTotal(db, op);
     await settleOutside(db, op.entityId, storeId, op.timestamp);
   }
@@ -1577,6 +1580,8 @@ async function approveLine(
       ...(terms.kind === undefined ? {} : { kind: terms.kind }),
       description: terms.description,
       amount: terms.amount,
+      typedAmount: null,
+      loweredBy: null,
       status: 'applied',
       customerAgreed: terms.customerAgreed ? 1 : 0,
       decidedBy: decision.by,
@@ -1587,6 +1592,54 @@ async function approveLine(
     .where('ticketId', '=', op.entityId)
     .where('storeId', '=', storeIdOf(op))
     .where('status', 'in', ['proposed', 'declined'])
+    .execute();
+  await settleCorrections(db, op, lineId);
+}
+
+/**
+ * What a price line counts at once every correction to it is counted, from the amount it was agreed
+ * at. Each correction names the amount it replaced, and corrections are followed from one to the
+ * next that way, so one signed on a phone whose clock ran behind ends where the server judged it.
+ * Nothing for a line not here yet, or not agreed: whatever adds or agrees to it settles it again.
+ */
+async function settleCorrections(db: Db, op: ProjectionOperation, lineId: string): Promise<void> {
+  const events = await db
+    .selectFrom('repairTicketEvents')
+    .select('detailJson')
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .where('kind', '=', REPAIR_OP.quoteCorrected)
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  const left = events
+    .map((event) => JSON.parse(event.detailJson) as { lineId: string; was: number; amount: number })
+    .filter((correction) => correction.lineId === lineId);
+  if (left.length === 0) return;
+  const line = await db
+    .selectFrom('repairQuoteLines')
+    .select(['amount', 'typedAmount'])
+    .where('id', '=', lineId)
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .where('status', 'in', ['intake', 'applied'])
+    .executeTakeFirst();
+  if (line === undefined) return;
+  const typedAmount = Number(line.typedAmount ?? line.amount);
+  const loweredBy = left.reduce((sum, one) => sum + Math.max(0, one.was - one.amount), 0);
+  let amount = typedAmount;
+  for (;;) {
+    const next = left.findIndex((one) => one.was === amount);
+    if (next === -1) break;
+    amount = left[next]!.amount;
+    left.splice(next, 1);
+  }
+  await db
+    .updateTable('repairQuoteLines')
+    .set({ amount, typedAmount, loweredBy })
+    .where('id', '=', lineId)
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
     .execute();
 }
 
@@ -1715,6 +1768,7 @@ export const quoteChangedApplier: ProjectionApplier<RepairDatabase> = async (db,
       })
       .execute();
     if (waits) await settleEarlierDecisions(db, op, payload.lineId);
+    else await settleCorrections(db, op, payload.lineId);
   }
   await refreshQuoteTotal(db, op);
   await recordEvent(db, op, {
@@ -1729,6 +1783,13 @@ export const quoteChangedApplier: ProjectionApplier<RepairDatabase> = async (db,
       : { waitsForCustomer: payload.waitsForCustomer }),
     ...answeredOnPage(op),
   });
+};
+
+export const quoteCorrectedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const payload = payloadOf<{ lineId: string }>(op);
+  await recordEvent(db, op, payload);
+  await settleCorrections(db, op, payload.lineId);
+  await refreshQuoteTotal(db, op);
 };
 
 export const quoteProposalDeclinedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {

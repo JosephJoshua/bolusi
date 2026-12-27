@@ -1402,11 +1402,13 @@ export interface RepairQuoteLines {
   description: string;
   id: string | null;
   kind: string;
+  loweredBy: number | null;
   reason: string | null;
   status: string;
   storeId: string;
   tenantId: string;
   ticketId: string;
+  typedAmount: number | null;
 }
 
 export interface RepairStoreCancelFees {
