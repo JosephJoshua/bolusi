@@ -19,7 +19,6 @@ import {
   RAIL_WIDTH,
   RailFrame,
   TabBar,
-  barLabelFit,
   barLabelMaxScale,
   railWidth,
   useTabsAsRail,
@@ -362,17 +361,17 @@ describe('how far the bottom tab labels grow with the system font', () => {
     expect(barLabelMaxScale(owner, 200)).toBe(1);
   });
 
-  test('on a very narrow screen the labels are drawn smaller, so all six stay in view', () => {
+  test('on a very narrow screen the tabs give up their side padding, never the type size', () => {
     const labels = ['Beranda', 'Jual', 'Servisan', 'Kas', 'Barang', 'Chat'];
-    expect(barLabelFit(labels, 360)).toBeGreaterThanOrEqual(1);
-    const scale = barLabelFit(labels, 320);
-    expect(scale).toBeLessThan(1);
-    const taken = labels.reduce(
-      (sum, label) =>
-        sum +
-        Math.max(touch.min, label.length * 0.65 * type.caption.fontSize * scale + 2 * space.xs),
-      0,
-    );
-    expect(taken).toBeLessThanOrEqual(320.01);
+    const tabs = labels.map((label) => ({ key: label, label, icon: 'home' as const }));
+    const padding = (width: number) => {
+      Object.assign(__windowMetrics, { width, height: 640, fontScale: 1 });
+      const bar = render(<TabBar tabs={tabs} selected="Kas" onSelect={() => undefined} />);
+      const style = bar.get('ui.tabBar.Servisan').props['style'] as unknown;
+      const drawn = typeof style === 'function' ? (style as (s: object) => unknown)({}) : style;
+      return (StyleSheet.flatten(drawn as never) as Record<string, unknown>)['paddingHorizontal'];
+    };
+    expect(padding(360)).toBe(space.xs);
+    expect(padding(320)).toBe(0);
   });
 });

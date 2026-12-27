@@ -61,7 +61,7 @@ export function barLabelMaxScale(labels: readonly string[], width: number): numb
 }
 
 /** The scale at which the labels just fit: under 1 on a screen narrower than the phones sold today. */
-export function barLabelFit(labels: readonly string[], width: number): number {
+function barLabelFit(labels: readonly string[], width: number): number {
   const words = labels
     .map((label) => Math.max(0, ...label.split(/\s+/).map((word) => word.length)))
     .sort((a, b) => a - b);
@@ -134,6 +134,10 @@ export function RailFrame({
 const PREVIEW_SCALE = previewFontScale ?? 1;
 
 const styles = StyleSheet.create({
+  uncapped: {
+    fontSize: type.caption.fontSize / PREVIEW_SCALE,
+    lineHeight: type.caption.lineHeight / PREVIEW_SCALE,
+  },
   frame: { flex: 1 },
   frameRow: { flexDirection: 'row' },
   bar: { backgroundColor: color.surface },
@@ -206,24 +210,16 @@ export function TabBar<K extends string>({
   const [words, setWords] = useState<Readonly<Record<string, number>>>({});
   const wordsOf = (label: string) => label.split(/\s+/).filter((word) => word !== '');
   const widest = (label: string) => Math.max(0, ...wordsOf(label).map((word) => words[word] ?? 0));
-  const floors = tabs.map((tab) =>
-    Math.max(touch.min, Math.ceil(widest(tab.label)) + 2 * space.xs),
-  );
   // Along the bottom the labels grow with the system font only as far as their words still fit
   // side by side, one word a line at most.
   const labels = tabs.map((tab) => tab.label);
   const barWidth = Math.min(width, size.contentMax);
   const maxScale = rail ? undefined : barLabelMaxScale(labels, barWidth);
-  // On a very narrow screen they are drawn smaller, so the last place is never cut off.
-  const shrink = rail ? 1 : Math.min(1, barLabelFit(labels, barWidth));
-  const drawnAt = shrink / (maxScale !== undefined && maxScale < PREVIEW_SCALE ? PREVIEW_SCALE : 1);
-  const uncapped =
-    drawnAt === 1
-      ? null
-      : {
-          fontSize: type.caption.fontSize * drawnAt,
-          lineHeight: type.caption.lineHeight * drawnAt,
-        };
+  const uncapped = maxScale !== undefined && maxScale < PREVIEW_SCALE ? styles.uncapped : null;
+  // On a very narrow screen the tabs give up their side padding, so the last place is never cut
+  // off: a short label's touch target already keeps the words beside it apart.
+  const side = !rail && barLabelFit(labels, barWidth) < 1 ? 0 : space.xs;
+  const floors = tabs.map((tab) => Math.max(touch.min, Math.ceil(widest(tab.label)) + 2 * side));
   // Measured again whenever the text is (a new font size remounts it), so the latest width stands.
   const measureWord = (word: string) => (event: LayoutChangeEvent) => {
     const width = event.nativeEvent.layout.width;
@@ -250,7 +246,7 @@ export function TabBar<K extends string>({
             style={({ pressed }) => [
               styles.tab,
               rail ? styles.railTab : styles.barTab,
-              rail ? railTab : { minWidth: floors[index] },
+              rail ? railTab : { minWidth: floors[index], paddingHorizontal: side },
               pressed && styles.pressed,
             ]}
             testID={`${testID}.${tab.key}`}
