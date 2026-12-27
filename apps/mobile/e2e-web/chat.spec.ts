@@ -1066,14 +1066,11 @@ test('a message that waits is changed before anyone reads it', async ({ page }) 
   await shoot(page, 'waiting-changed');
 });
 
-test('a photo that will never come is said on its message, to its writer and to others', async ({
-  page,
-}) => {
+test('a photo that will never come is said on its message', async ({ page }) => {
   await open(page, 'left');
   const lost = page.getByTestId('chat-lost');
-  // The newest is drawn first.
-  await expect(lost.first()).toHaveText('Foto gagal dikirim. Kirim lagi sebagai pesan baru.');
-  await expect(lost.last()).toHaveText('Foto gagal dikirim.');
+  // Nobody can write here any more, so its writer is not told to send it again.
+  await expect(lost).toHaveText(['Foto gagal dikirim.', 'Foto gagal dikirim.']);
   await expect(page.getByTestId('chat-tick-lost').first()).toBeVisible();
   await atRest(lost.last());
   await shoot(page, 'lost-photo');

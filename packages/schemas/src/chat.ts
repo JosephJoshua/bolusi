@@ -654,10 +654,11 @@ export type ChatSyncResponse = z.infer<typeof zChatSyncResponse>;
  * line about a pinned message nor the reactions behind "+", so it is sent neither. One below 2 reads
  * no line about a group's admins, which it is not sent, and no document but a PDF and no location:
  * it is sent their names or a link in words instead. From 2 it keeps which messages the person
- * starred: a cache an older app fetched lacks that and is fetched again.
+ * starred, and from 3 which files will never come: a cache an older app fetched lacks that and is
+ * fetched again.
  */
 export const CHAT_LEVEL_HEADER = 'X-Chat-Level';
-export const CHAT_LEVEL = 2;
+export const CHAT_LEVEL = 3;
 
 /** How long after a person last had the app in front of them they still count as online. */
 export const CHAT_ONLINE_MS = 90_000;

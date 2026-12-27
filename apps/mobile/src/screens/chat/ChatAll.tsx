@@ -130,13 +130,14 @@ export function ChatAll({
     const heading = (key: string, text: string): Row => ({ kind: 'heading', key, text });
     const above =
       named.length === 0 ? [] : [heading('h-names', t('auth.chat.find.names')), ...named];
-    const about = heading('h-finds', t('auth.chat.find.messages'));
+    // Over messages alone it would say nothing.
+    const about = named.length === 0 ? [] : [heading('h-finds', t('auth.chat.find.messages'))];
     if (search.stage === 'searching') {
-      return [...above, about, note(t('auth.chat.find.searching'), true)];
+      return [...above, ...about, note(t('auth.chat.find.searching'), true)];
     }
     if (search.stage === 'offline')
-      return [...above, about, note(t('auth.chat.all.searchOffline'))];
-    if (search.stage === 'failed') return [...above, about, note(t('auth.chat.find.failed'))];
+      return [...above, ...about, note(t('auth.chat.all.searchOffline'))];
+    if (search.stage === 'failed') return [...above, ...about, note(t('auth.chat.find.failed'))];
     // Nothing found at all is said once; no messages under found names says nothing more.
     if (finds.length === 0) {
       if (above.length > 0) return above;
@@ -144,7 +145,7 @@ export function ChatAll({
     }
     return [
       ...above,
-      about,
+      ...about,
       ...finds.map((find): Row => ({ kind: 'find', key: `find-${find.messageId}`, find })),
       ...(search.loadingMore ? [note(t('auth.chat.find.searching'), true)] : []),
     ];

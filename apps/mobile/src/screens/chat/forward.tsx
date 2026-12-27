@@ -50,6 +50,10 @@ export function ForwardSheet({
       testID="chat-forward"
       footer={
         <View style={styles.foot}>
+          <ChosenChats
+            titles={chosenTitles(state, names, chosen, now)}
+            testID="chat-forward-chosen"
+          />
           {note === null ? null : (
             <Text
               style={[styles.note, picker.peopleMissing ? styles.problem : null]}
@@ -78,7 +82,6 @@ export function ForwardSheet({
         clearLabel={t('core.action.clearSearch')}
         testID="chat-forward-search"
       />
-      <ChosenChats titles={chosenTitles(state, names, chosen, now)} testID="chat-forward-chosen" />
       <TargetList state={state} names={names} now={now} picker={picker} testID="chat-forward" />
     </Sheet>
   );
@@ -129,7 +132,7 @@ export function TargetList({
   );
 }
 
-/** Who it goes to, over the list: a search hides the ticked rows, and the button only counts them. */
+/** Who it goes to, over the button: scrolling and a search hide the ticked rows, and the button only counts them. */
 export function ChosenChats({
   titles,
   testID,
@@ -147,7 +150,7 @@ export function ChosenChats({
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg, paddingTop: space.sm },
   bleed: { marginHorizontal: -space.lg },
-  chosen: { ...type.bodySm, color: color.text, paddingTop: space.sm },
+  chosen: { ...type.bodySm, color: color.text },
   empty: { ...type.body, color: color.textMuted, padding: space.lg, textAlign: 'center' },
   foot: { gap: space.sm },
   note: { ...type.bodySm, color: color.textMuted },

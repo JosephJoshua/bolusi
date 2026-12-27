@@ -196,6 +196,10 @@ function Choosing({
       footer={
         ready === null || nothing ? undefined : (
           <View style={styles.foot}>
+            <ChosenChats
+              titles={chosenTitles(state, names, chosen, now())}
+              testID="share-in-chosen"
+            />
             {note === null ? null : (
               <Text
                 style={[styles.note, picker.peopleMissing ? styles.problem : null]}
@@ -257,10 +261,6 @@ function Choosing({
             accessibilityLabel={t('auth.chat.forward.search')}
             clearLabel={t('core.action.clearSearch')}
             testID="share-in-search"
-          />
-          <ChosenChats
-            titles={chosenTitles(state, names, chosen, now())}
-            testID="share-in-chosen"
           />
           <TargetList state={state} names={names} now={now()} picker={picker} testID="share-in" />
         </>

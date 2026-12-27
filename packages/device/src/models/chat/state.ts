@@ -345,18 +345,17 @@ export function withChange(state: ChatState, change: ChatChange): ChatState {
 }
 
 /**
- * A message still waiting goes out as rewritten. The rewrite goes after it all the same: the server
- * may already have the old words from a call whose answer is not here, and else it changes nothing.
+ * A message still in the queue holds its last words itself, also one refused while they were being
+ * rewritten. After one that waits the rewrite goes all the same: the server may already have the old
+ * words from a call whose answer is not here, and else it changes nothing.
  */
 function withEdit(
   state: ChatState,
   change: Extract<ChatChange, { type: 'message.edit' }>,
 ): ChatState {
-  const waits = state.outbox.some(
-    (item) => isSendOf(item, change.messageId) && item.refused === null,
-  );
+  const send = state.outbox.find((item) => isSendOf(item, change.messageId));
   const item: ChatPending = { change, refused: null, title: titleOf(state, change) };
-  if (!waits) return { ...state, outbox: [...state.outbox, item] };
+  if (send === undefined) return { ...state, outbox: [...state.outbox, item] };
   const rewritten = state.outbox
     .filter(
       (one) => one.change.type !== 'message.edit' || one.change.messageId !== change.messageId,
@@ -369,22 +368,34 @@ function withEdit(
               ...one.change,
               body: change.body,
               // Someone whose name was taken out is not called by it.
-              mentions: one.change.mentions.filter((userId) =>
-                stillNamed(change.body, state.people.get(userId)?.name),
-              ),
+              mentions: stillNamed(state, one.change, change.body),
             },
           }
         : one,
     );
-  return { ...state, outbox: [...rewritten, item] };
+  return { ...state, outbox: send.refused === null ? [...rewritten, item] : rewritten };
 }
 
 const isSendOf = (item: ChatPending, messageId: string): boolean =>
   item.change.type === 'message.send' && item.change.messageId === messageId;
 
-/** Whether the words still have "@Name"; of someone whose name is not known here, taken as yes. */
-const stillNamed = (body: string, name: string | undefined): boolean =>
-  name === undefined || mentionsIn(body, [{ userId: '', name }]).length > 0;
+/**
+ * Those a message named whom its new words name too. Someone whose name the old words do not have
+ * either (renamed since, or not known here) stays: nobody took it out.
+ */
+function stillNamed(
+  state: ChatState,
+  sent: Extract<ChatChange, { type: 'message.send' }>,
+  body: string,
+): string[] {
+  const people = sent.mentions.map((userId) => ({
+    userId,
+    name: state.people.get(userId)?.name ?? '',
+  }));
+  const before = mentionsIn(sent.body, people);
+  const after = mentionsIn(body, people);
+  return sent.mentions.filter((userId) => !before.includes(userId) || after.includes(userId));
+}
 
 /** The person has seen a conversation up to `throughSeq`, and the unread mark this device knew of. */
 export function withRead(

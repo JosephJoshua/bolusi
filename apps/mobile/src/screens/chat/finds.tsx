@@ -54,7 +54,7 @@ export const FindRow = memo(function FindRow({
       {scoped ? null : <ChatFaceView face={face} />}
       <View style={styles.words}>
         <View style={styles.line}>
-          <ValueText lines={1} style={styles.title}>
+          <ValueText lines={2} style={styles.title}>
             {scoped ? (find.author ?? find.title) : find.title}
           </ValueText>
           <Text style={styles.time}>{find.time}</Text>
@@ -69,7 +69,8 @@ export const FindRow = memo(function FindRow({
               />
             </View>
           )}
-          <ValueText lines={2} style={styles.previewText}>
+          {/* A deleted message, or words edited away, is read here: most show whole. */}
+          <ValueText lines={note === null ? 2 : 5} style={styles.previewText}>
             {scoped || find.author === null ? null : `${find.author}: `}
             {find.parts.map((part, index) =>
               part.hit ? (
@@ -110,7 +111,7 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: color.surfaceAlt },
   words: { flex: 1, gap: space.xs / 2 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   title: { flex: 1, ...type.body, color: color.text },
   time: { ...type.caption, color: color.textMuted },
   // The line may take two rows: what it carries is pictured beside the first.

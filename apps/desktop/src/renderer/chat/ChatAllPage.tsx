@@ -188,7 +188,9 @@ export function ChatAllPage({
                 }}
               />
             ))}
-            {!searching || (search.stage === 'found' && finds.length === 0) ? null : (
+            {!searching ||
+            named.length === 0 ||
+            (search.stage === 'found' && finds.length === 0) ? null : (
               <Heading text={t('auth.chat.find.messages')} />
             )}
             {finds.map((find) => (

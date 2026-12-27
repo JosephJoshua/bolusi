@@ -1539,6 +1539,22 @@ test('a rewritten message that is refused is one refusal, and dropping it drops 
   ]);
 });
 
+test('words rewritten as the message is refused are the ones it keeps', async () => {
+  const s = server();
+  const chat = device(s);
+  await chat.start();
+  s.setOnline(false);
+  const id = chat.send(ROOM, 'ditolak');
+  s.setOnline(true);
+  await chat.sync();
+  // The form was open while the refusal came.
+  chat.edit(id, 'kata terakhir');
+  await chat.sync();
+  expect(chat.state().outbox).toMatchObject([
+    { change: { type: 'message.send', body: 'kata terakhir' }, refused: 'notMember' },
+  ]);
+});
+
 test('someone whose name is taken out before it is sent is not called', async () => {
   const s = server();
   const chat = device(s);

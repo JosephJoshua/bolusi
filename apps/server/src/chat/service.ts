@@ -21,7 +21,6 @@ import {
   documentName,
   type ChatLocation,
   CHAT_LOCATION_WORDS,
-  CHAT_LEVEL,
   CHAT_FILE_NAME_MAX,
   CHAT_BODY_MAX,
   CHAT_SENT_LATE_MAX_MS,
@@ -78,6 +77,7 @@ import { sql } from 'kysely';
 import { hasPermission, storesGranting } from '../auth/permissions.js';
 
 import { uuidv7 } from '../uuidv7.js';
+import { inTime } from './in-time.js';
 
 /** The person a chat call is for, as the request proved them. */
 export interface ChatActor {
@@ -2085,7 +2085,8 @@ export function readableAt<
     'event' | 'reactions' | 'body' | 'media' | 'arriving' | 'lost' | 'location'
   >,
 >(level: number, messages: readonly M[]): M[] {
-  if (level >= CHAT_LEVEL) return [...messages];
+  // What level 3 brought (`lost`) is left out by an app that lacks it.
+  if (level >= 2) return [...messages];
   const read = messages
     .filter((message) => message.event === null || EVENT_LEVEL[message.event.event] <= level)
     .map(inOlderWords);
@@ -2278,6 +2279,14 @@ export async function chatMediaLost(
   media: { readonly id: string; readonly deviceId: string },
   now: number,
 ): Promise<string[]> {
+  const known = await db
+    .selectFrom('mediaGivenUp')
+    .select('mediaId')
+    .where('mediaId', '=', media.id)
+    .where('deviceId', '=', media.deviceId)
+    .executeTakeFirst();
+  // Told again each time the app starts: nothing is new.
+  if (known !== undefined) return [];
   await lockFeed(db, tenantId);
   const marked = await db
     .insertInto('mediaGivenUp')
@@ -3526,10 +3535,13 @@ export async function overseeSearch(
     query = query.where((eb) => eb.or([hasWord(word), hadWord(word)]));
   }
   if (request.before !== null) query = query.where('m.seq', '<', String(request.before));
-  const rows = await query
-    .orderBy('m.seq', 'desc')
-    .limit(request.limit + 1)
-    .execute();
+  // Words in what was edited away have no index: a rare one is looked for in every message.
+  const rows = await inTime(db, () =>
+    query
+      .orderBy('m.seq', 'desc')
+      .limit(request.limit + 1)
+      .execute(),
+  );
   return {
     messages: await overseenMessages(db, rows.slice(0, request.limit)),
     hasMore: rows.length > request.limit,

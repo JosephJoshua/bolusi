@@ -221,6 +221,7 @@ export class MediaDrainLoop<DB> {
     this.manualPending = false;
     this.readingPending = false;
     const items = await selectDrainable(db, clock.now(), { ignoreBackoff: manual });
+    const given: { readonly id: string; readonly code: string | null }[] = [];
     for (const item of items) {
       if (this.halted || this.pauseRequested) return;
       if (this.readingPending) {
@@ -233,11 +234,16 @@ export class MediaDrainLoop<DB> {
       // remedies for LOCAL_CORRUPT / DEVICE_REVOKED are re-capture + new op, or re-enrollment.
       // Without this line the drain would spin on a rotted file forever.
       if (!isAutoRetryable(item.lastErrorCode)) {
-        await this.tellGivenUp(item.id, item.lastErrorCode);
+        given.push({ id: item.id, code: item.lastErrorCode });
         continue;
       }
       if (!(await stillQueued(db, item.id))) continue;
       if (!(await this.drainItem(item))) return;
+    }
+    // Told once every upload had its turn, so a slow connection never spends itself on this first.
+    for (const { id, code } of given) {
+      if (this.halted || this.pauseRequested || this.readingPending) return;
+      if (!(await this.tellGivenUp(id, code))) return;
     }
   }
 
@@ -307,14 +313,16 @@ export class MediaDrainLoop<DB> {
     await this.tellGivenUp(item.id, code);
   }
 
-  /** Unheard (no connection), it is told again on a later pass. */
-  private async tellGivenUp(mediaId: string, code: string | null): Promise<void> {
-    if (code === null || !GIVEN_UP_CODES.has(code) || this.toldGivenUp.has(mediaId)) return;
+  /** Unheard (no connection), it is told again on a later pass: false. */
+  private async tellGivenUp(mediaId: string, code: string | null): Promise<boolean> {
+    if (code === null || !GIVEN_UP_CODES.has(code) || this.toldGivenUp.has(mediaId)) return true;
     try {
       await this.options.transport.givenUp(mediaId);
       this.toldGivenUp.add(mediaId);
+      return true;
     } catch {
       // The item's own failure is recorded already.
+      return false;
     }
   }
 

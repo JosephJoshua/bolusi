@@ -134,6 +134,26 @@ export function useStaffChatOversight({
     };
   }, [reload]);
 
+  // A message found in a conversation begun since the list was read: the list is read again, once
+  // for each such conversation, and the find shows with it.
+  const lookedFor = useRef(new Set<string>());
+  useEffect(() => {
+    if (stage !== 'ready') return;
+    const known = new Set(conversations.map((one) => one.id));
+    const missing = search.finds
+      .map((find) => find.conversationId)
+      .filter((id) => !known.has(id) && !lookedFor.current.has(id));
+    if (missing.length === 0) return;
+    for (const id of missing) lookedFor.current.add(id);
+    listAsk.current += 1;
+    const mine = listAsk.current;
+    void oversee().then((answer) => {
+      if (listAsk.current !== mine) return;
+      if (answer.ok) setConversations(answer.value.conversations);
+      else setStage(stageOf(answer.reason));
+    });
+  }, [stage, conversations, search.finds, oversee]);
+
   const read = useCallback(
     (conversationId: string) => {
       roomAsk.current += 1;

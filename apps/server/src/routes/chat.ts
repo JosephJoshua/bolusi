@@ -31,6 +31,7 @@ import {
 } from '@bolusi/schemas';
 
 import { resolveActingUser } from '../auth/acting-user.js';
+import { SearchTooLong } from '../chat/in-time.js';
 import {
   chatActive,
   chatPresence,
@@ -324,7 +325,10 @@ export function createChatRouter(deps: ServerDeps, board: ChatTypingBoard) {
         const request = c.req.valid('json');
         const found = await withTenant(c, async (db) =>
           overseeSearch(db, await actorOf(c, db), request),
-        );
+        ).catch((error: unknown) => {
+          if (error instanceof SearchTooLong) throw new ApiError('INTERNAL');
+          throw error;
+        });
         if (found === null) throw new ApiError('PERMISSION_DENIED');
         const body: ChatOverseenHistoryResponse = {
           ...found,

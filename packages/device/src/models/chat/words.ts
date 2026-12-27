@@ -165,11 +165,13 @@ export function tickLabel(tick: ChatTick, line: ChatLine): string {
 
 /**
  * What of a message will never be there, in words; null when nothing is lost. Its writer is told
- * what to do about it.
+ * what to do about it, unless the chat takes no new message (`closed`).
  */
-function lostText(line: ChatLine): string | null {
+function lostText(line: ChatLine, closed: boolean): string | null {
   if (line.lost.length === 0) return null;
-  return t(line.mine ? 'auth.chat.lost.mine' : 'auth.chat.lost.other', { what: lostWhat(line) });
+  return t(line.mine && !closed ? 'auth.chat.lost.mine' : 'auth.chat.lost.other', {
+    what: lostWhat(line),
+  });
 }
 
 const lostWhat = (line: ChatLine): string =>
@@ -637,6 +639,7 @@ export function conversationEntries(
 ): readonly ChatEntry[] {
   const conversation = state.conversations.get(conversationId);
   const named = conversation !== undefined && conversation.kind !== 'direct';
+  const closed = conversation !== undefined && peerGone(state, conversation);
   const writer = writerName(state);
   const entries: ChatEntry[] = [];
   let day = '';
@@ -737,7 +740,7 @@ export function conversationEntries(
           : forwardGone(line)
             ? t('auth.chat.refused.forwardGone')
             : refusalText(line.refused),
-      lost: lostText(line),
+      lost: lostText(line, closed),
     });
     previous = line;
   }
