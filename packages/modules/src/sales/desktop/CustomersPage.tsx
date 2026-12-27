@@ -651,7 +651,8 @@ function CustomerPane({
   // The joined record asked to stand on its own again.
   const [parting, setParting] = useState<JoinedRecord | null>(null);
   const pane = `${testId}.pane`;
-  const customerNote = useCustomerNote(customerId);
+  const noted = useCustomerNote(customerId);
+  const customerNote = noted.status === 'ready' ? noted.data : null;
   // Beside who they are once it says something; until then it waits with their other settings.
   const noteFact = (
     <CustomerNoteFact
@@ -1089,7 +1090,7 @@ function CustomerPane({
                           testId={`${pane}.joined.${record.id}`}
                         />
                       ))}
-                      {customerNote === null ? noteFact : null}
+                      {noted.status === 'ready' && customerNote === null ? noteFact : null}
                       <Fact
                         label={tsales('sales.customerList.category')}
                         value={nameOf(categories, row.categoryId)}

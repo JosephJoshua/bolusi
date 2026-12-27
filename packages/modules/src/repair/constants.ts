@@ -510,6 +510,11 @@ export const UNREPAIRABLE_REASONS = zUnrepairableReason.options;
 export type UnrepairableReason = (typeof UNREPAIRABLE_REASONS)[number];
 
 /** Conflict keys: two devices changing a ticket's outcome or location without seeing each other. */
+/** How long a note on a customer may be typed. */
+export const CUSTOMER_NOTE_TYPED_MAX = 500;
+/** What one may hold: joining records puts their notes together, and nothing said is cut off. */
+export const CUSTOMER_NOTE_MAX = 4000;
+
 export const REPAIR_CONFLICT_KEY = {
   outcome: 'repair_ticket.outcome',
   location: 'repair_ticket.location',

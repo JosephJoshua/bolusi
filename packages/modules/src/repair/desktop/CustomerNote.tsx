@@ -14,11 +14,11 @@ export function CustomerNoteLine({
   readonly customerId: string;
   readonly testId: string;
 }): React.JSX.Element | null {
-  const note = useCustomerNote(customerId);
-  if (note === null) return null;
+  const read = useCustomerNote(customerId);
+  if (read.status !== 'ready' || read.data === null) return null;
   return (
     <p className="whitespace-pre-line break-words text-small text-text-muted" data-testid={testId}>
-      {tn('repair.customerNote.said', { note })}
+      {tn('repair.customerNote.said', { note: read.data })}
     </p>
   );
 }
@@ -93,7 +93,7 @@ export function CustomerNoteDialog({
         <TextArea
           label={tn('repair.customerNote.label')}
           rows={4}
-          maxLength={500}
+          maxLength={form.maxLength}
           value={form.note}
           onChange={(event) => form.setNote(event.target.value)}
           autoFocus

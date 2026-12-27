@@ -2,28 +2,25 @@
 // changed on their page.
 import { useState } from 'react';
 
-import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 
-import { REPAIR_PERMISSION } from './constants.js';
+import { CUSTOMER_NOTE_TYPED_MAX } from './constants.js';
 import { useRepairQuery, useRepairRuntime } from './runtime.js';
 
-/** What staff noted on this customer; null while nothing is, or while it is read. */
-export function useCustomerNote(customerId: string | null): string | null {
-  const read = useRepairQuery(
-    async (rt) =>
-      customerId === null
-        ? null
-        : ((await rt.query('customerNote', { customerId })).rows[0]?.note ?? null),
-    `customerNote:${customerId ?? ''}`,
+/** What staff noted on this customer; `data` is null while nothing is. */
+export function useCustomerNote(customerId: string): QueryState<string | null> {
+  return useRepairQuery(
+    async (rt) => (await rt.query('customerNote', { customerId })).rows[0]?.note ?? null,
+    `customerNote:${customerId}`,
   );
-  return read.status === 'ready' ? read.data : null;
 }
 
 export interface CustomerNoteForm {
-  readonly canNote: boolean;
   readonly runner: ActionRunner;
   readonly note: string;
   readonly setNote: (note: string) => void;
+  /** A note put together from joined records may be longer than one is typed. */
+  readonly maxLength: number;
   readonly changed: boolean;
   readonly submit: () => void;
 }
@@ -40,10 +37,10 @@ export function useCustomerNoteForm(
   const note = typed ?? was ?? '';
   const changed = note.trim() !== (was ?? '');
   return {
-    canNote: runtime.hasPermission(REPAIR_PERMISSION.intake),
     runner,
     note,
     setNote,
+    maxLength: Math.max(CUSTOMER_NOTE_TYPED_MAX, was?.length ?? 0),
     changed,
     submit: () => {
       if (!changed) return;

@@ -110,6 +110,7 @@ import {
   MAX_UNCOLLECTED_DAYS,
   MIN_UNCOLLECTED_DAYS,
   QUOTE_LINE_KINDS,
+  CUSTOMER_NOTE_MAX,
   REPAIR_CONFLICT_KEY,
   REPAIR_CUSTOMER_ENTITY,
   REPAIR_INTAKE_OPTIONS_ENTITY,
@@ -368,7 +369,9 @@ export const customerDetailsCorrectedPayload = customerRegisteredPayload
 export const customerJoinedPayload = z.object({ into: zUuid }).strict();
 export const customerSeparatedPayload = z.object({}).strict();
 /** The whole note on a customer as it reads from now on; empty takes it away. */
-export const customerNotedPayload = z.object({ note: z.string().trim().max(500) }).strict();
+export const customerNotedPayload = z
+  .object({ note: z.string().trim().max(CUSTOMER_NOTE_MAX) })
+  .strict();
 
 /** `repair.ticket_opened` v1, before intake lists were editable: six fixed photos, keys only. */
 export const ticketOpenedPayloadV1 = z

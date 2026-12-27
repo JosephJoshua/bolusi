@@ -1,11 +1,11 @@
 // The note on a customer, on the phone: read where they are served, changed on their page.
 import { t } from '@bolusi/i18n';
-import { Fact, Text, TextButton, TextInput } from '@bolusi/ui';
+import { Fact, Text, TextButton, TextInput, space } from '@bolusi/ui';
+import { StyleSheet, View } from 'react-native';
 
 import { useCustomerNote, useCustomerNoteForm } from '../customer-note-form.js';
 import { tn } from '../i18n.js';
-import { useRepairQuery } from '../runtime.js';
-import { FlowScreen, repairStyles, type RepairChrome } from './parts.js';
+import { FlowScreen, QueryView, repairStyles, type RepairChrome } from './parts.js';
 
 /** "Catatan: ..." on an intake or a servisan; nothing while nothing is noted. */
 export function CustomerNoteLine({
@@ -15,11 +15,11 @@ export function CustomerNoteLine({
   readonly customerId: string;
   readonly testID: string;
 }): React.JSX.Element | null {
-  const note = useCustomerNote(customerId);
-  if (note === null) return null;
+  const read = useCustomerNote(customerId);
+  if (read.status !== 'ready' || read.data === null) return null;
   return (
     <Text style={repairStyles.muted} testID={testID}>
-      {tn('repair.customerNote.said', { note })}
+      {tn('repair.customerNote.said', { note: read.data })}
     </Text>
   );
 }
@@ -54,49 +54,56 @@ export function CustomerNoteFact({
   );
 }
 
-/** Writing the note: it opens once what it says now is read. */
+/** Writing the note, from what it says now. */
 export function CustomerNoteStep({
   chrome,
   customerId,
-  onDone,
+  onSaved,
+  onBack,
   testID,
 }: {
   readonly chrome: RepairChrome;
   readonly customerId: string;
-  readonly onDone: () => void;
+  readonly onSaved: () => void;
+  readonly onBack: () => void;
   readonly testID: string;
-}): React.JSX.Element | null {
-  const read = useRepairQuery(
-    async (rt) => (await rt.query('customerNote', { customerId })).rows[0]?.note ?? null,
-    `customerNoteStep:${customerId}`,
-  );
-  const form = useCustomerNoteForm(customerId, read.status === 'ready' ? read.data : null, onDone);
-  if (read.status !== 'ready') return null;
+}): React.JSX.Element {
+  const read = useCustomerNote(customerId);
+  const ready = read.status === 'ready';
+  const form = useCustomerNoteForm(customerId, ready ? read.data : null, onSaved);
   return (
     <FlowScreen
       chrome={chrome}
       title={tn('repair.customerNote.title')}
       dirty={form.changed}
-      onBack={onDone}
+      onBack={onBack}
       primaryLabel={t('core.action.save')}
       onPrimary={form.submit}
-      primaryDisabled={!form.changed}
-      primaryHint={tn('repair.customerNote.unchanged')}
+      primaryDisabled={!ready || !form.changed}
+      primaryHint={ready ? tn('repair.customerNote.unchanged') : undefined}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <TextInput
-        label={tn('repair.customerNote.label')}
-        value={form.note}
-        maxLength={500}
-        onChangeText={form.setNote}
-        multiline
-        autoFocus
-        testID={`${testID}.note`}
-      />
-      <Text style={repairStyles.muted}>{tn('repair.customerNote.hint')}</Text>
+      <QueryView query={read} onBack={onBack} onRetry={onBack} testID={testID}>
+        {() => (
+          <View style={styles.field}>
+            <TextInput
+              label={tn('repair.customerNote.label')}
+              value={form.note}
+              maxLength={form.maxLength}
+              onChangeText={form.setNote}
+              multiline
+              autoFocus
+              testID={`${testID}.note`}
+            />
+            <Text style={repairStyles.muted}>{tn('repair.customerNote.hint')}</Text>
+          </View>
+        )}
+      </QueryView>
     </FlowScreen>
   );
 }
+
+const styles = StyleSheet.create({ field: { gap: space.xs } });

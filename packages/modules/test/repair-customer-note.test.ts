@@ -39,6 +39,16 @@ describe('the note on a customer', () => {
     expect(await read(kept)).toBeNull();
   });
 
+  test('of joined records can be longer than one is typed, and still changed', async () => {
+    await note(kept, 'a'.repeat(500));
+    await note(twice, 'b'.repeat(500));
+    await h.run('joinCustomers', { customerId: twice, into: kept }, h.managerId);
+    const both = (await read(kept)) ?? '';
+    expect(both).toHaveLength(1001);
+    await note(kept, `${both}!`);
+    expect(await read(kept)).toBe(`${both}!`);
+  });
+
   test('does not count as a change of their name or number', async () => {
     await note(kept, 'Suka menawar');
     const [row] = (await h.salesQuery('customer', { customerId: kept }, h.ownerId))

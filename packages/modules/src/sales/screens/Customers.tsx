@@ -217,6 +217,7 @@ export function CustomersSurface({
   testID = 'sales.customers',
 }: CustomersSurfaceProps): React.JSX.Element {
   const [shown, setShown] = useState<Shown>({ kind: 'list' });
+  const { say } = useDoneNote();
   // How the list was left, still there back from a customer.
   const [which, setWhich] = useState<CustomersShown>('all');
   const [text, setText] = useState('');
@@ -398,7 +399,11 @@ export function CustomersSurface({
         <CustomerNoteStep
           chrome={chrome}
           customerId={shown.id}
-          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          onSaved={() => {
+            say(tn('repair.customerNote.saved'));
+            setShown({ kind: 'customer', id: shown.id });
+          }}
+          onBack={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.note`}
         />
       );
@@ -1060,9 +1065,10 @@ function CustomerBody({
       testID={`${testID}.deposit.take`}
     />
   );
-  const note = useCustomerNote(row.id);
+  const noted = useCustomerNote(row.id);
+  const note = noted.status === 'ready' ? noted.data : null;
   // Beside who they are once it says something; until then it waits with their other settings.
-  const noteFact = (
+  const noteFact = (note: string | null) => (
     <CustomerNoteFact
       note={note}
       onChange={hasPermission(REPAIR_PERMISSION.intake) ? onNote : undefined}
@@ -1110,7 +1116,7 @@ function CustomerBody({
           {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
         </Text>
       </View>
-      {note === null ? null : <FactGrid>{noteFact}</FactGrid>}
+      {note === null ? null : <FactGrid>{noteFact(note)}</FactGrid>}
       {onNewServisan === undefined ? null : (
         <ButtonRow testID={`${testID}.next`}>
           <Button
@@ -1305,7 +1311,7 @@ function CustomerBody({
               testID={`${testID}.joined.${record.id}`}
             />
           ))}
-          {note === null ? noteFact : null}
+          {noted.status === 'ready' && note === null ? noteFact(null) : null}
           <Fact
             label={tsales('sales.customerList.category')}
             value={categoryLabel(categories, row.categoryId) ?? categoryNameOf(categories, row)}
