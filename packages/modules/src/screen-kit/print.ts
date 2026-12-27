@@ -8,8 +8,11 @@ export type PrintResult =
   | { readonly kind: 'cancelled' }
   /** A dialog that cannot say whether it printed (Android). */
   | { readonly kind: 'unconfirmed' }
-  /** The printer is the reason it did not print, said for the reader. */
-  | { readonly kind: 'problem'; readonly message: string };
+  /**
+   * The printer is the reason it did not print, said for the reader. `waits`: it stands in the
+   * printer's queue and comes out by itself later.
+   */
+  | { readonly kind: 'problem'; readonly message: string; readonly waits?: boolean };
 
 export interface DocumentPrinter {
   print(build: (header: PrintHeader) => PrintDocument): Promise<PrintResult>;

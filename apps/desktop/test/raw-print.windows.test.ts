@@ -7,7 +7,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
-import { sendRaw } from '../src/main/raw-print.js';
+import { sendRaw, watchPage } from '../src/main/raw-print.js';
 
 const printer = process.env['BOLUSI_TEST_PRINTER'];
 const output = process.env['BOLUSI_TEST_PRINT_FILE'];
@@ -72,6 +72,23 @@ describe.runIf(process.platform === 'win32' && printer !== undefined && output !
         .poll(async () => (await readFile(output!)).includes('BOLUSI WAITED'), { timeout: 20_000 })
         .toBe(true);
     }, 90_000);
+
+    it('finds a page in the queue by its mark, and knows once the printer took it', async () => {
+      const bytes = new TextEncoder().encode('BOLUSI MARKED\r\n');
+      await setPrinter('Pause');
+      try {
+        await sendRaw(printer!, bytes, 'Bolusi other', { watchMs: 200 });
+        await sendRaw(printer!, bytes, 'Laporan kas #0a1b2c3d', { watchMs: 200 });
+        const watch = (mark: string) => watchPage(printer!, mark, { watchMs: 1000 });
+        expect(await watch('#0a1b2c3d')).toEqual({ ok: false, problem: 'waiting' });
+        // Not in the queue: the printer has it.
+        expect(await watch('#ffffffff')).toEqual({ ok: true });
+      } finally {
+        await setPrinter('Resume');
+      }
+      expect(await watchPage(printer!, '#0a1b2c3d')).toEqual({ ok: true });
+      await expect.poll(queued, { timeout: 20_000 }).toBe(0);
+    }, 120_000);
 
     it('takes a job that must not wait off the queue', async () => {
       const bytes = new Uint8Array([0x1b, 0x70, 0, 25, 250]);

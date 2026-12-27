@@ -3,13 +3,14 @@
 // plain paper is drawn by Chromium in a hidden window and printed without a dialog. Either way the
 // job goes to the chosen printer, so nobody picks one at every print.
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { PrinterInfo, PrintProblem, PrintResult } from './bridge.js';
 import { isPrinterName, isReceiptRoll, type DeviceSettingsFile } from './device-settings.js';
-import { sendRaw } from './raw-print.js';
+import { sendRaw, watchPage } from './raw-print.js';
 
 // A slip is a few kilobytes of text, or a page with a logo and a signature; anything far past
 // that is not a slip.
@@ -79,8 +80,20 @@ async function withPage<T>(html: string, use: (page: WebContents) => Promise<T>)
   }
 }
 
-/** Prints the page on `printer`. */
-function printPage(
+/** Prints the page on `printer`, and says it is printed once the printer has taken it. */
+async function printPage(
+  html: string,
+  printer: string,
+  size: { widthMm: number; heightMm: number },
+): Promise<PrintResult> {
+  // Windows names the job after the page's title: the mark at its end finds this one in the queue.
+  const mark = `#${randomBytes(4).toString('hex')}`;
+  const queued = await queuePage(html.replace('</title>', ` ${mark}</title>`), printer, size);
+  return queued.ok && process.platform === 'win32' ? watchPage(printer, mark) : queued;
+}
+
+/** Hands the page to Windows, which holds it for the printer. */
+function queuePage(
   html: string,
   printer: string,
   size: { widthMm: number; heightMm: number },

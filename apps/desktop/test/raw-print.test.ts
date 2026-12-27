@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { DeviceSettingsFile } from '../src/main/device-settings.js';
-import { sendRaw } from '../src/main/raw-print.js';
+import { sendRaw, watchPage } from '../src/main/raw-print.js';
 
 let dir: string;
 beforeEach(async () => {
@@ -91,6 +91,21 @@ describe.skipIf(process.platform === 'win32')('raw print', () => {
       powershell: join(dir, 'missing'),
     });
     expect(result).toEqual({ ok: false, problem: 'failed' });
+  });
+
+  it.each([
+    ['taken by the printer', 0, { ok: true }],
+    ['still in the queue', 250, { ok: false, problem: 'waiting' }],
+    ['not known to be taken', 5, { ok: false, problem: 'waiting' }],
+  ])('says of a page %s so', async (_how, code, result) => {
+    const path = join(dir, 'watch');
+    await writeFile(
+      path,
+      `#!/bin/sh\nprintf '%s %s' "$BOLUSI_RAW_PRINTER" "$BOLUSI_WATCH_MARK" > "${dir}/watched.txt"\nexit ${String(code)}\n`,
+    );
+    await chmod(path, 0o755);
+    expect(await watchPage('Canon', '#0a1b2c3d', { powershell: path })).toEqual(result);
+    expect(await readFile(join(dir, 'watched.txt'), 'utf8')).toBe('Canon #0a1b2c3d');
   });
 
   it('stops waiting for a spooler that hangs', async () => {
