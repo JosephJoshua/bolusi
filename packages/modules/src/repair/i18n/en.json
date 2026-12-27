@@ -281,6 +281,7 @@
   },
   "device": {
     "stillHere": "This phone is still in the store: {number}",
+    "beenHere": "This phone was here before: {last}",
     "openStillHere": "Open repair",
     "brand": "Brand",
     "color": "Color",
@@ -1224,6 +1225,8 @@
     "sameDevice": "A claim is only for this phone."
   },
   "pastRepairs": {
+    "samePhone": "Same phone",
+    "phoneTitle": "This phone was here under another name",
     "title": "This customer’s other repairs",
     "showAll": "Show all ({count})"
   },

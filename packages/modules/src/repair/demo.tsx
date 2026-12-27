@@ -630,6 +630,8 @@ function ticket(spec: {
   refunds?: TicketDetailRow['refunds'];
   /** The customer waits in the store for it. */
   waiting?: boolean;
+  /** The number of an earlier servisan of this very phone. */
+  samePhoneAs?: string;
 }): TicketDetailRow {
   const createdAt = HARNESS_NOW - spec.hoursAgo * HOUR;
   return {
@@ -641,7 +643,7 @@ function ticket(spec: {
     deviceBrand: spec.brand,
     deviceModel: spec.model,
     deviceColor: spec.color,
-    deviceImei: demoImei(spec.number),
+    deviceImei: demoImei(spec.samePhoneAs ?? spec.number),
     complaint: spec.complaint,
     outcome: spec.outcome,
     location: spec.location ?? 'in_store',
@@ -904,6 +906,8 @@ function seedTickets(settled = false): TicketDetailRow[] {
       ticket({
         id: 't-2',
         number: 'K7Q-0011',
+        // Sold on by Yohanis Wenda since.
+        samePhoneAs: 'K7Q-0001',
         // In practice a Manajer is the Maria Kogoya there is.
         customer: settled ? 'Maria Rumbiak' : 'Maria Kogoya',
         phone: '0813-9988-1122',
@@ -1122,7 +1126,7 @@ function seedTickets(settled = false): TicketDetailRow[] {
         phone: '0812-4455-6677',
         brand: 'Oppo',
         model: 'A57',
-        color: 'Hijau',
+        color: 'Biru',
         complaint: 'Baterai cepat habis',
         outcome: 'repaired',
         technicianId: 'u-budi',

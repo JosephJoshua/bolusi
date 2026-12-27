@@ -12,7 +12,7 @@ import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft
 import {
   useDropBooking,
   useKnownBookings,
-  usePhoneStillHere,
+  useKnownPhone,
   useSameCustomerAsk,
 } from '../intake-known.js';
 import { useIntakeHints } from '../intake-hints-view.js';
@@ -163,7 +163,7 @@ export function IntakeWizard({
   const same = useSameCustomerAsk(draft);
   const bookings = useKnownBookings(draft, setDraft, options, now);
   const dropBooking = useDropBooking(draft, setDraft, options);
-  const stillHere = usePhoneStillHere(draft);
+  const knownPhone = useKnownPhone(draft);
   const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
   const problems = stepProblems(
@@ -506,7 +506,7 @@ export function IntakeWizard({
             modelError={problemText('deviceModel')}
             imeiError={problemText('deviceImei')}
             lockError={problemText('screenLock')}
-            stillHere={stillHere}
+            knownPhone={knownPhone}
             onOpenTicket={onOpenTicket}
             testID={`${testID}.device`}
           />

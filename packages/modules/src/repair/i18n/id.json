@@ -281,6 +281,7 @@
   },
   "device": {
     "stillHere": "HP ini masih di toko: {number}",
+    "beenHere": "HP ini pernah masuk toko: {last}",
     "openStillHere": "Buka servisan",
     "brand": "Merek",
     "color": "Warna",
@@ -1224,6 +1225,8 @@
     "sameDevice": "Garansi hanya berlaku untuk HP ini."
   },
   "pastRepairs": {
+    "samePhone": "HP yang sama",
+    "phoneTitle": "HP ini pernah masuk atas nama lain",
     "title": "Servisan lain pelanggan ini",
     "showAll": "Tampilkan semua ({count})"
   },

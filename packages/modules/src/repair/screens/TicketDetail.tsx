@@ -63,7 +63,7 @@ import { reminderSummary } from '../reminders.js';
 import { CallPhone } from './call-phone.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
 import { CustomerReplies } from './CustomerReplies.js';
-import { PastRepairs } from './PastRepairs.js';
+import { PastRepairs, PhoneRepairs } from './PastRepairs.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
 import {
@@ -1839,9 +1839,15 @@ export function TicketDetail({
                 testID={`${testID}.specs`}
               />
 
+              <PhoneRepairs
+                ticket={row}
+                onOpenTicket={onOpenTicket}
+                testID={`${testID}.phoneRepairs`}
+              />
               <PastRepairs
                 customerId={row.customerId}
                 ticketId={row.id}
+                imei={row.deviceImei}
                 onOpenTicket={onOpenTicket}
                 testID={`${testID}.pastRepairs`}
               />

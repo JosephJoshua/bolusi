@@ -2714,11 +2714,13 @@ stay out of the everyday screens and read simply. Intake is no longer than befor
   and signs. It shows on the servisan and on the pickup slip.
 - **A second number.** "Tambah nomor lain" under the customer's number, at the intake and in "Ubah data",
   since their own phone stays in the store. It belongs to that servisan, and
-  their next phone and a claim start with it. WhatsApp still goes to the
-  first number.
+  their next phone and a claim start with it. WhatsApp still goes to the first number.
 - **Calls.** Tapping a number on the servisan rings it, and then asks "Telepon diangkat?" with room for
   a note; leaving it records nothing. On the PC it is "Catat telepon" under "Lainnya".
   The last call shows under the numbers, so nobody rings twice.
+- **The same phone before.** An IMEI that was here before says when, at the intake, with the servisan a
+  tap away. On the servisan, earlier ones of that phone are marked "HP yang sama" among the customer's
+  own, and listed apart when it came in under another name. Nothing shows for a phone without an IMEI.
 - The server is released before the apps: `repair.ready_by_changed`, `repair.note_added`,
   `repair.customer_called` and `repair.other_phone_set` are new, and `repair.device_returned` is v4.
 

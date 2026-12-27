@@ -93,7 +93,7 @@ import type { IntakeHintsView } from '../intake-hints-view.js';
 import {
   useOfferedCustomers,
   type KnownBooking,
-  type PhoneStillHere,
+  type KnownPhone,
   type SameCustomerAsk,
 } from '../intake-known.js';
 import type { ReadyChoices } from '../ready-choices.js';
@@ -449,7 +449,7 @@ export function DeviceStep({
   imeiError,
   lockError,
   brief = false,
-  stillHere = null,
+  knownPhone = null,
   onOpenTicket,
   testID,
 }: StepProps & {
@@ -459,8 +459,8 @@ export function DeviceStep({
   readonly lockError?: string | undefined;
   /** A booking: which phone it is, without what only the phone in hand can tell. */
   readonly brief?: boolean | undefined;
-  /** The phone is in the store already, under a servisan that can be opened from here. */
-  readonly stillHere?: PhoneStillHere | null | undefined;
+  /** The phone is in the store already or was before, under a servisan opened from here. */
+  readonly knownPhone?: KnownPhone | null | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
 }): React.JSX.Element {
   const device = draft.device;
@@ -635,16 +635,16 @@ export function DeviceStep({
                 />
               </View>
             ) : null}
-            {stillHere === null ? null : (
+            {knownPhone === null ? null : (
               <View style={repairStyles.gap}>
                 <Banner
-                  variant="warning"
-                  message={stillHere.message}
+                  variant={knownPhone.tone}
+                  message={knownPhone.message}
                   {...(onOpenTicket === undefined
                     ? {}
                     : {
                         actionLabel: tn('repair.device.openStillHere'),
-                        onAction: () => onOpenTicket(stillHere.ticketId),
+                        onAction: () => onOpenTicket(knownPhone.ticketId),
                       })}
                   testID={`${testID}.stillHere`}
                 />

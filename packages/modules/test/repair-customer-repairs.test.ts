@@ -6,7 +6,7 @@ import { initI18n, keepCodeWhole } from '@bolusi/i18n';
 
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
-import { otherRepairs, pastRepairLine } from '../src/repair/customer-repairs.js';
+import { otherRepairs, pastRepairLine, samePhone } from '../src/repair/customer-repairs.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import type { TicketSummaryRow } from '../src/repair/queries.js';
 
@@ -72,7 +72,7 @@ describe("a customer's other servisan", () => {
     const [row] = await customerRepairs(h, first.customerId, second.ticketId);
 
     const line = pastRepairLine(row!);
-    expect(line.device).toBe('Samsung Galaxy A14');
+    expect(line.title).toBe('Samsung Galaxy A14');
     expect(line.detail).toContain(keepCodeWhole(row!.ticketNumber));
     const [meta, complaint] = line.detail.replace(/\u00A0/g, ' ').split('\n');
     expect(meta).toContain('Baru masuk');
@@ -84,6 +84,27 @@ describe("a customer's other servisan", () => {
     expect(home.detail.replace(/\u00A0/g, ' ').split('\n')[0]).toMatch(
       /Dibatalkan · Sudah diambil/,
     );
+  });
+
+  test('the same phone is found by its IMEI under any customer, and says so', async () => {
+    const h = await openRepairHarness(14);
+    open.push(h);
+    const first = await openTicket(h);
+    h.advance(60_000);
+    const sold = await openTicket(h, { customer: { name: 'Maria Kogoya', phone: null } });
+    h.advance(60_000);
+    const other = { brand: 'Oppo', model: 'A57', color: 'Biru', imei: '490154203237518' };
+    await openTicket(h, { customer: { customerId: first.customerId }, device: other });
+    const imei = '356789104455660';
+    const found = (await h.query('searchTickets', { text: imei }, h.cashierId))
+      .rows as TicketSummaryRow[];
+    const same = samePhone(found, imei, sold.ticketId);
+    expect(same.map((row) => row.id)).toEqual([first.ticketId]);
+    expect(pastRepairLine(same[0]!, { byCustomer: true }).title).toBe(same[0]!.customerName);
+    expect(pastRepairLine(same[0]!, { imei }).detail.replace(/\u00A0/g, ' ')).toContain(
+      'HP yang sama',
+    );
+    expect(pastRepairLine(same[0]!, { imei: other.imei }).detail).not.toMatch(/HP\syang/);
   });
 
   test('a customer with one servisan has nothing else to list', async () => {

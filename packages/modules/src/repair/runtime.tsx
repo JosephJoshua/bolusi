@@ -21,7 +21,12 @@ import {
 import type { IntakeOptionSettings } from './intake-options.js';
 import type { DeviceModelPhoto } from './device-models.js';
 import type { CancelFees, PrintSettings, StoreMessages, TicketSummaryRow } from './queries.js';
-import { PAST_REPAIRS_LIMIT, otherRepairs } from './customer-repairs.js';
+import {
+  PAST_REPAIRS_LIMIT,
+  PHONE_VISITS_MAX,
+  otherRepairs,
+  samePhone,
+} from './customer-repairs.js';
 import { dayClock, type ReminderSettings } from './reminders.js';
 import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { InventoryRuntime } from '../inventory/runtime.js';
@@ -515,6 +520,32 @@ export function useCustomerRepairs(
     } while (cursor !== null);
     return otherRepairs(rows, ticketId);
   }, `customerRepairs:${customerId}:${ticketId}`);
+}
+
+/** The servisan of this very phone (its IMEI) under other customers, newest first. */
+export function usePhoneRepairs({
+  id,
+  customerId,
+  deviceImei: imei,
+}: Pick<TicketSummaryRow, 'id' | 'customerId' | 'deviceImei'>): QueryState<
+  readonly TicketSummaryRow[]
+> {
+  return useRepairQuery(
+    async (rt) => {
+      if (imei === null || imei === '') return [];
+      const found = await rt.query('searchTickets', { text: imei, limit: PHONE_VISITS_MAX });
+      const rows = samePhone(found.rows, imei, id);
+      if (rows.length === 0) return rows;
+      // Their own are in the customer's list, under whichever record of theirs.
+      const theirs = await rt.query('listTickets', {
+        filter: { customerId, ids: rows.map((row) => row.id) },
+        limit: PHONE_VISITS_MAX,
+      });
+      const own = new Set(theirs.rows.map((row) => row.id));
+      return rows.filter((row) => !own.has(row.id));
+    },
+    `phoneRepairs:${customerId}:${id}:${imei ?? ''}`,
+  );
 }
 
 /**

@@ -45,7 +45,7 @@ import { rejectedCount, useRecordHistory } from '../../screen-kit/index.js';
 import { TicketVideoSection } from './video.js';
 import { WrongGradeSection } from './WrongGradeSection.js';
 import { CustomerReplies } from './CustomerReplies.js';
-import { PastRepairs } from './PastRepairs.js';
+import { PastRepairs, PhoneRepairs } from './PastRepairs.js';
 import {
   MESSAGE_ACTION_KEY,
   customerMessageUrl,
@@ -1158,9 +1158,15 @@ export function TicketPane({
         {renderCondition(row)}
         <DeviceSpecs brand={row.deviceBrand} model={row.deviceModel} repairs={can.work} />
 
+        <PhoneRepairs
+          ticket={row}
+          onOpenTicket={onOpenTicket}
+          testId="repair.desk.ticket.phoneRepairs"
+        />
         <PastRepairs
           customerId={row.customerId}
           ticketId={row.id}
+          imei={row.deviceImei}
           onOpenTicket={onOpenTicket}
           testId="repair.desk.ticket.pastRepairs"
         />

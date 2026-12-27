@@ -10,10 +10,10 @@ import {
   useDropBooking,
   useKnownBookings,
   useOfferedCustomers,
-  usePhoneStillHere,
+  useKnownPhone,
   useSameCustomerAsk,
   type KnownBooking,
-  type PhoneStillHere,
+  type KnownPhone,
   type SameCustomerAsk,
 } from '../intake-known.js';
 import { useIntakeLastPaid, type LastPaidFact } from '../last-paid.js';
@@ -230,7 +230,7 @@ export function IntakePage({
   const same = useSameCustomerAsk(draft);
   const bookings = useKnownBookings(draft, setDraft, options, now);
   const dropBooking = useDropBooking(draft, setDraft, options);
-  const stillHere = usePhoneStillHere(draft);
+  const knownPhone = useKnownPhone(draft);
   const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
   const problemsBy = useMemo(
@@ -460,7 +460,7 @@ export function IntakePage({
                   modelError={problemText('deviceModel')}
                   imeiError={problemText('deviceImei')}
                   lockError={problemText('screenLock')}
-                  stillHere={stillHere}
+                  knownPhone={knownPhone}
                   onOpenTicket={onOpenTicket}
                 />
               </IntakeSection>
@@ -939,7 +939,7 @@ export function DeviceFields({
   imeiError,
   lockError,
   brief = false,
-  stillHere = null,
+  knownPhone = null,
   onOpenTicket,
 }: {
   readonly draft: IntakeDraft;
@@ -951,8 +951,8 @@ export function DeviceFields({
   readonly lockError?: string | undefined;
   /** A booking: which phone it is, without what only the phone in hand can tell. */
   readonly brief?: boolean | undefined;
-  /** The phone is in the store already, under a servisan that can be opened from here. */
-  readonly stillHere?: PhoneStillHere | null | undefined;
+  /** The phone is in the store already or was before, under a servisan opened from here. */
+  readonly knownPhone?: KnownPhone | null | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
 }): React.JSX.Element {
   const device = draft.device;
@@ -1076,17 +1076,17 @@ export function DeviceFields({
                 </dl>
               )}
               {/* Right under the number that says so, not past the colours. */}
-              {stillHere === null ? null : (
+              {knownPhone === null ? null : (
                 <div data-testid="repair.desk.intake.stillHere">
                   <Banner
-                    tone="warning"
-                    message={stillHere.message}
+                    tone={knownPhone.tone}
+                    message={knownPhone.message}
                     action={
                       onOpenTicket === undefined ? undefined : (
                         <Button
                           label={tn('repair.device.openStillHere')}
                           size="sm"
-                          onClick={() => onOpenTicket(stillHere.ticketId)}
+                          onClick={() => onOpenTicket(knownPhone.ticketId)}
                           data-testid="repair.desk.intake.stillHere.open"
                         />
                       )

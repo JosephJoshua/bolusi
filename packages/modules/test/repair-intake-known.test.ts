@@ -1,10 +1,21 @@
 // What intake says it already knows (intake-known.tsx): the phone still in the store under another
 // servisan, the customer's open booking, and a customer registered under the very name typed.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
+
+import { initI18n } from '@bolusi/i18n';
 
 import type { BookingRow } from '../src/repair/bookings.queries.js';
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { emptyIntakeDraft, type IntakeDraft } from '../src/repair/flows.js';
-import { sameNamed, stillHere, withBooking, withoutBooking } from '../src/repair/intake-known.js';
+import {
+  knownPhone,
+  sameNamed,
+  stillHere,
+  withBooking,
+  withoutBooking,
+} from '../src/repair/intake-known.js';
+import { registerRepairCatalog } from '../src/repair/i18n.js';
 import type { CustomerRow, TicketSummaryRow } from '../src/repair/queries.js';
 
 import {
@@ -13,6 +24,11 @@ import {
   paidHandover,
   type RepairHarness,
 } from './support/repair-harness.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerRepairCatalog({ id: idCatalog, en: enCatalog });
+});
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -49,6 +65,13 @@ test('a phone still in the store is known by its IMEI, until it goes home', asyn
   expect((await here(h))?.id).toBe(ticketId);
   await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
   expect(await here(h)).toBeNull();
+
+  // Home again, the next intake still hears it was here; a claim, of that servisan already, does not.
+  const found = (await h.query('searchTickets', { text: IMEI }, h.cashierId))
+    .rows as readonly TicketSummaryRow[];
+  expect(knownPhone(found, IMEI, undefined, false)).toMatchObject({ ticketId, tone: 'info' });
+  expect(knownPhone(found, IMEI, undefined, true)).toBeNull();
+  expect(knownPhone(found, '490154203237518', undefined, false)).toBeNull();
 });
 
 const booking: BookingRow = {
