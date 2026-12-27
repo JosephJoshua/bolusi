@@ -194,6 +194,7 @@ export function createCoreRepairRuntime(deps: {
     newId,
     staff: () => call('pay.staff'),
     formerStaff: () => call('pay.formerStaff'),
+    elsewhereDays: (month) => call('pay.elsewhereDays', month),
     own: (at) => call('pay.own', at),
   };
 

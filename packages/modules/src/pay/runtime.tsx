@@ -54,7 +54,7 @@ export interface PayPort extends ModulePort<PayModule> {
    * server (no device holds another store's clocks); null when it could not be. Absent where the
    * device has no server to ask.
    */
-  readonly elsewhereDays?: ((month: string) => Promise<ElsewhereDays | null>) | undefined;
+  readonly elsewhereDays: ((month: string) => Promise<ElsewhereDays | null>) | undefined;
 }
 
 export interface PayRuntime extends PayPort, LiveSource {

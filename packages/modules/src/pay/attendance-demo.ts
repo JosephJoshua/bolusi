@@ -136,13 +136,13 @@ export function demoAttendance(options: {
   const lastOpen = openDayBefore(today, 1);
   const missedDay = openDayBefore(today, 3);
   const sickFrom = openDayBefore(missedDay, 3);
-  // Yosua works at two stores, and was at the other one the open day before the last.
+  // Siti works at two stores, and was at the other one the open day before the last.
   const elsewhereDay = openDayBefore(today, 2);
   const elsewhere: ElsewhereDay | null =
     options.practising === true || elsewhereDay < monthStart
       ? null
       : {
-          userId: 'u-yosua',
+          userId: 'u-siti',
           day: storeDayOf(elsewhereDay),
           store: 'Toko Sanggeng',
           inAt: elsewhereDay + (7 * 60 + 55) * MINUTE,

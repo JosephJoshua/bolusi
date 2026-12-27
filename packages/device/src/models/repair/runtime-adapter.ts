@@ -206,7 +206,7 @@ function payPort(deps: RepairRuntimeDeps) {
     formerStaff: async () =>
       deps.visiting === true ? visited('deactivated') : placed(await listDeactivatedUsers(deps.db)),
     ...(deps.ownPay === undefined ? {} : { own: deps.ownPay }),
-    ...(deps.elsewhereDays === undefined ? {} : { elsewhereDays: deps.elsewhereDays }),
+    elsewhereDays: deps.elsewhereDays,
   };
 }
 

@@ -198,7 +198,7 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.adjust.confirm.confirm').click();
     await expect(toast).toContainText('Komisi diubah');
 
-    // Once December is paid with PPh 21 on, money given now is left out of the year's tax.
+    // Once December is paid with PPh 21 on, money given now settles the year's tax again.
     await page.getByTestId('pay.desk.setBpjs').click();
     await page.getByTestId('pay.desk.bpjs.taxOn').click();
     await page.getByTestId('pay.desk.bpjs.submit').click();
@@ -212,8 +212,11 @@ for (const [width, height] of [
     await page.getByTestId(`${id}.extras.giveBonus`).click();
     await page.getByTestId('pay.desk.bonus.amount').fill('250000');
     await page.getByTestId('pay.desk.bonus.reason').fill('Akhir tahun');
+    await expect(page.getByText('Tidak ada PPh 21 yang dipotong')).toBeVisible();
+    await page.getByTestId('pay.desk.bonus.amount').fill('90000000');
     await expect(page.getByTestId('pay.desk.bonus.pph21')).toBeVisible();
     await check(`${size}-bonus-year-settled-again`);
+    await page.getByTestId('pay.desk.bonus.amount').fill('250000');
     await page.getByTestId('pay.desk.bonus.when').getByText('Bersama gaji').click();
     await page.getByTestId('pay.desk.bonus.submit').click();
     await expect(toast).toContainText(/Januari\s2027/);
