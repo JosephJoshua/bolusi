@@ -248,7 +248,7 @@ who sees them; both apps draw from it:
   first; money and stock that may be lost, most rupiah first; then the rest. A request opens
   on its answer, a list worked off elsewhere opens there, and one kind can be read alone. Requests
   have no queue on the board.
-- **Jual** (with Cek harga), **Servisan** (intake to pickup), **Kas** (the drawer; Posisi kas
+- **Jual** (with Cek harga), **Servisan** (intake to pickup), **Kas** (the drawer; Uang saat ini
   also holds Peralatan dan pinjaman).
 - **Barang**: Stok | Belanja | Kiriman | Stok opname. Belanja's views are
   Pesanan | Tagihan | Retur | Supplier.
@@ -425,6 +425,12 @@ words where staff really say them. Do not coin forms like "tersinkron".
 | Sale receipt (thermal roll)     | struk                                          | nota (that is the repair slip)               |
 | Cash drawer and its records     | Kas, laci kas                                  | cash                                         |
 | Handover                        | Serah terima, serahkan                         | pengambilan                                  |
+| What is earned after costs      | untung                                         | laba (only in the accountant's books)        |
+| The bank's list of moves        | catatan bank; Cek catatan bank                 | mutasi (once, where it is downloaded)        |
+| Closing the card machine        | tutup EDC                                      | settlement (once, the machine's button)      |
+| Where the money is now          | Uang saat ini                                  | posisi kas                                   |
+| What a supplier owes back       | saldo supplier                                 | kredit supplier                              |
+| Equipment losing value          | turun nilai                                    | penyusutan                                   |
 | Refund                          | pengembalian dana; button "Kembalikan uang"    | refund                                       |
 | Sync                            | disinkronkan, belum disinkronkan, sinkronkan   | tersinkron, terkirim                         |
 | Upload                          | dikirim, mengirim foto                         | upload, unggah                               |

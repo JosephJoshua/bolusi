@@ -1,4 +1,4 @@
-// "Settlement EDC" (owner decision 2026-12-23): the counter records the total a card machine's slip
+// "Tutup EDC" (owner decision 2026-12-23): the counter records the total a card machine's slip
 // prints at closing, and an owner checks one total a day instead of every card payment. A settlement
 // covers what the machine took since the one before it, worked out from the times.
 import { beforeAll, afterEach, describe, expect, test } from 'vitest';
@@ -158,7 +158,7 @@ describe('what a settlement covers', () => {
   });
 });
 
-describe('Cocokkan mutasi', () => {
+describe('Cek catatan bank', () => {
   test('lists a settlement instead of its payments, and one tick answers for them', async () => {
     const { pay, settle } = await shop(9811);
     await pay(10_000);
@@ -214,7 +214,7 @@ describe('Cocokkan mutasi', () => {
     await settle(4_000);
     const [settled] = await settlements();
     expect(cardLine(settled!).gap?.text.replace(/\u00a0/g, ' ')).toBe(
-      'Kurang Rp 6.000 dari catatan',
+      'Kurang Rp 6.000 dari Bolusi',
     );
     expect(checksCount({ ...checks, cards: [settled!] }, h.now() - HOUR).open).toBe(1);
   });
@@ -331,7 +331,7 @@ test('a settlement is not cancelled into the next one once that is matched', asy
   expect(summary(await settlements())).toEqual([[5_000, 15_000, 2, -10_000]]);
 });
 
-test('Posisi kas does not tell the counter what a card machine took', async () => {
+test('Uang saat ini does not tell the counter what a card machine took', async () => {
   const { pay, edc } = await shop(9861);
   await pay(10_000);
   const refs = async (by: string) =>
@@ -356,7 +356,7 @@ test('a slip may print 0, once everything the machine took went back', async () 
   expect(summary(await settlements())).toEqual([[0, 0, 1, 0]]);
 });
 
-test('someone given Cocokkan mutasi does not pass their own card payments through a colleague’s slip', async () => {
+test('someone given Cek catatan bank does not pass their own card payments through a colleague’s slip', async () => {
   const { pay, settle, edc } = await shop(9831);
   await pay(10_000, edc, h.managerId);
   const settlement = await settle(10_000);

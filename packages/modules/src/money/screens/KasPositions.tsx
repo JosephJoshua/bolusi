@@ -1,5 +1,5 @@
 /**
- * Posisi kas on a phone: every drawer with the cash in it now, then every drawer and QRIS, EDC and
+ * Uang saat ini on a phone: every drawer with the cash in it now, then every drawer and QRIS, EDC and
  * bank account with what came in and went out over the period chosen (positions.tsx).
  */
 import {
@@ -62,7 +62,7 @@ export function KasPositions({
 }
 
 /**
- * The positions themselves, with their period: the Posisi kas step's body, and the body of another
+ * The positions themselves, with their period: the Uang saat ini step's body, and the body of another
  * store's Kas (a store visit), where they are the first thing an owner looks for.
  */
 export function KasPositionsBody({

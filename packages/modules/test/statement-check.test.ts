@@ -160,7 +160,7 @@ describe('a statement against the book', () => {
     expect(result.found).toEqual([]);
   });
 
-  test('someone given Cocokkan mutasi is not asked about their own, nor what an owner flagged', async () => {
+  test('someone given Cek catatan bank is not asked about their own, nor what an owner flagged', async () => {
     h = await openRepairHarness(9734);
     await float();
     const bri = await bank('BRI toko');

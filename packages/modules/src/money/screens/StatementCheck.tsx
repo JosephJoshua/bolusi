@@ -1,5 +1,5 @@
 /**
- * File mutasi on a phone: which account the downloaded statement is of, the file, then how many
+ * File catatan bank on a phone: which account the downloaded statement is of, the file, then how many
  * payments it proves, with those it does not, so one tap ticks the proved ones off.
  */
 import { formatMoney } from '@bolusi/i18n';

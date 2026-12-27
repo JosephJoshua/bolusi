@@ -1,4 +1,4 @@
-// Cocokkan mutasi by hand on the PC: a day of the store's own QRIS is one line, opened to flag the
+// Cek catatan bank by hand on the PC: a day of the store's own QRIS is one line, opened to flag the
 // payment that never came; a payment that never came is cancelled from its own line. Screenshots go
 // to e2e/artifacts/payment-checks/.
 import { mkdtempSync } from 'node:fs';
@@ -103,7 +103,7 @@ for (const [width, height] of [
 
     // The payment that never came is cancelled where it is flagged.
     const missing = page.getByRole('row').filter({ hasText: '125.000' });
-    await expect(missing).toContainText('Tidak ada di mutasi');
+    await expect(missing).toContainText('Tidak ada di catatan bank');
     await missing.scrollIntoViewIfNeeded();
     await check(`missing-${size}`);
     await missing.getByRole('button', { name: /^Batalkan pembayaran/ }).click();

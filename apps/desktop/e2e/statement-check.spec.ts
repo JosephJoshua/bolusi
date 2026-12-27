@@ -1,4 +1,4 @@
-// Cocokkan mutasi with a downloaded statement on the PC: an owner picks the file, reads what it proves
+// Cek catatan bank with a downloaded statement on the PC: an owner picks the file, reads what it proves
 // and what it does not, and ticks the proved payments off. Screenshots go to
 // e2e/artifacts/statement-check/.
 import { mkdtempSync } from 'node:fs';

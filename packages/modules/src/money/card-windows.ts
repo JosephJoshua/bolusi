@@ -1,4 +1,4 @@
-// Which card payments a card machine's settlement covers ("Settlement EDC"): those taken since the
+// Which card payments a card machine's settlement covers ("Tutup EDC"): those taken since the
 // settlement before it. Worked out from the times, never stored, so a payment taken offline and
 // synced later joins the settlement it belongs to, and the difference follows it. Shared by the
 // rules, the queries and the server's conflict check.

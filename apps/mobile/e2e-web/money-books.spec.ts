@@ -1,6 +1,6 @@
 /**
  * Peralatan dan pinjaman on the phone: the owner reads their equipment, loans and the bank's
- * starting balance from Kas, beside Posisi kas, adds equipment, pays the loan and opens its detail.
+ * starting balance from Kas, beside Uang saat ini, adds equipment, pays the loan and opens its detail.
  */
 import type { Page } from '@playwright/test';
 

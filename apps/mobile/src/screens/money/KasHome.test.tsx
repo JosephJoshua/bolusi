@@ -482,7 +482,7 @@ describe('the drawer', () => {
     expect(plain(text(screen, 'money.kas.differences'))).not.toMatch(/Lebih|Selisih/);
     await press(screen, `money.kas.difference.${entryId}`);
     expect(plain(text(screen, 'money.settle'))).toContain('Rp 500.000');
-    expect(plain(text(screen, 'money.settle'))).toContain('tidak dihitung sebagai laba');
+    expect(plain(text(screen, 'money.settle'))).toContain('tidak dihitung sebagai untung');
     await press(screen, 'money.settle.primary');
     expect(screen.query('money.kas.differences')).toBeNull();
     const booked = await h.db
@@ -924,7 +924,7 @@ describe('Riwayat', () => {
     expect(screen.query('money.void.matched')).toBeNull();
     await press(screen, 'money.void.start');
     expect(plain(text(screen, 'money.void.matched'))).toBe(
-      'Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk. Batalkan hanya jika salah catat.',
+      'Pembayaran ini sudah cocok dengan catatan bank, jadi uangnya sudah masuk. Batalkan hanya jika salah catat.',
     );
   });
 
