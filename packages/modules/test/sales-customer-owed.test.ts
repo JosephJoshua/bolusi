@@ -4,6 +4,7 @@ import moneyId from '../src/money/i18n/id.json' with { type: 'json' };
 import { initI18n, keepCodeWhole } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
+import { bonDueAt } from '../src/sales/bon-due.js';
 import { MONEY_PERMISSION } from '../src/money/constants.js';
 import enMoneyCatalog from '../src/money/i18n/en.json' with { type: 'json' };
 import idMoneyCatalog from '../src/money/i18n/id.json' with { type: 'json' };
@@ -38,12 +39,11 @@ function debt(over: Partial<CustomerDebt>): CustomerDebt {
     awaiting: null,
     customer: 'Yakobus Mandowen',
     dueOn: null,
-    bon: true,
     ...over,
   };
 }
 
-const terms = (bonDays: number) => ({ bonDays });
+const dueIn = (days: number) => ({ dueOn: bonDueAt(NOW - 3 * DAY, days) });
 
 describe('a customer debt as their page lists it', () => {
   test('a bon from before Bolusi that fell due before a sale is paid first, though entered later', () => {
@@ -66,14 +66,14 @@ describe('a customer debt as their page lists it', () => {
     expect(listed.map((row) => row.documentId)).toEqual(['opening', 'sale']);
   });
 
-  test('a sale on bon falls due by the category days and opens its sale', () => {
-    const line = owedLine(debt({}), terms(14), NOW);
+  test('a sale on bon falls due on its day and opens its sale', () => {
+    const line = owedLine(debt(dueIn(14)), NOW);
     expect(line).toMatchObject({
       label: `Bon ${keepCodeWhole('J-K7Q-0042')}`,
       overdue: false,
       saleId: 'd',
     });
-    expect(owedLine(debt({}), terms(2), NOW).overdue).toBe(true);
+    expect(owedLine(debt(dueIn(2)), NOW).overdue).toBe(true);
   });
 
   test('a bon from before Bolusi falls due on its own day and opens nothing', () => {
@@ -82,7 +82,7 @@ describe('a customer debt as their page lists it', () => {
       documentLabel: 'Bon sebelum Bolusi',
       dueOn: NOW - DAY,
     });
-    expect(owedLine(opening, terms(30), NOW)).toMatchObject({
+    expect(owedLine(opening, NOW)).toMatchObject({
       label: 'Bon sebelum Bolusi',
       overdue: true,
       saleId: null,
@@ -92,22 +92,22 @@ describe('a customer debt as their page lists it', () => {
 
   test('a servisan on bon falls due like any bon', () => {
     const repair = debt({ documentKind: 'repair.ticket', documentLabel: 'K7Q-0010' });
-    expect(owedLine(repair, terms(2), NOW).overdue).toBe(true);
+    expect(owedLine({ ...repair, ...dueIn(2) }, NOW).overdue).toBe(true);
     // An owner's one-off word has no day to pay by.
-    expect(owedLine({ ...repair, bon: false }, terms(2), NOW).overdue).toBe(false);
+    expect(owedLine(repair, NOW).overdue).toBe(false);
   });
 
   test('a bon is on time all of the day it falls due, at the store', () => {
     // Noon at the store (WIT, UTC+9), taken three days ago for three days.
-    expect(owedLine(debt({}), terms(3), NOW).overdue).toBe(false);
+    expect(owedLine(debt(dueIn(3)), NOW).overdue).toBe(false);
     const midnight = Date.UTC(2026, 11, 16, 15);
-    expect(owedLine(debt({}), terms(3), midnight - 2).overdue).toBe(false);
-    expect(owedLine(debt({}), terms(3), midnight).overdue).toBe(true);
+    expect(owedLine(debt(dueIn(3)), midnight - 2).overdue).toBe(false);
+    expect(owedLine(debt(dueIn(3)), midnight).overdue).toBe(true);
   });
 
   test('Titipan spent past what was in it is owed with no due date', () => {
     const short = debt({ documentKind: 'customer_deposit', documentLabel: 'Titipan' });
-    expect(owedLine(short, terms(1), NOW)).toMatchObject({
+    expect(owedLine(short, NOW)).toMatchObject({
       label: 'Kekurangan titipan',
       overdue: false,
       saleId: null,
@@ -118,7 +118,7 @@ describe('a customer debt as their page lists it', () => {
     const bill = customerBill(
       { name: 'Yakobus', phone: '0813-4455-6677' },
       [
-        debt({}),
+        debt(dueIn(14)),
         debt({
           documentKind: 'sales.opening_bon',
           documentId: 'o',
@@ -127,7 +127,6 @@ describe('a customer debt as their page lists it', () => {
         }),
         debt({ documentKind: 'customer_deposit', documentId: 'c', documentLabel: 'Titipan' }),
       ],
-      terms(14),
       null,
       [{ bank: 'BCA', number: '1234567890', holder: 'Bolusi Cell' }],
     );

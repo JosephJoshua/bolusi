@@ -7,8 +7,42 @@ import { Banner, Button, ConfirmDialog } from '@bolusi/ui-web';
 import { ta } from '../../approvals/i18n.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import { tsales } from '../i18n.js';
+import type { PaymentCancelAsks } from '../payment-cancel-ask.js';
 import type { SaleCancel } from '../sale-cancel.js';
 import type { SaleReturn } from '../sale-return.js';
+
+function AskWaiting({
+  message,
+  onWithdraw,
+  testId,
+}: {
+  readonly message: string;
+  /** Takes back this person's waiting ask, under the words. */
+  readonly onWithdraw: (() => void) | undefined;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <div data-testid={testId}>
+      <Banner
+        tone="warning"
+        icon={Clock}
+        message={message}
+        footer={
+          onWithdraw === undefined ? undefined : (
+            <Button
+              label={ta('approvals.action.withdraw')}
+              variant="dangerText"
+              size="sm"
+              edge="start"
+              onClick={onWithdraw}
+              data-testid={`${testId}.withdraw`}
+            />
+          )
+        }
+      />
+    </div>
+  );
+}
 
 function AskStatus({
   status,
@@ -30,27 +64,7 @@ function AskStatus({
   readonly testId: string;
 }): React.JSX.Element | null {
   if (status === 'waiting') {
-    return (
-      <div data-testid={testId}>
-        <Banner
-          tone="warning"
-          icon={Clock}
-          message={copy.waiting}
-          footer={
-            onWithdraw === undefined ? undefined : (
-              <Button
-                label={ta('approvals.action.withdraw')}
-                variant="dangerText"
-                size="sm"
-                edge="start"
-                onClick={onWithdraw}
-                data-testid={`${testId}.withdraw`}
-              />
-            )
-          }
-        />
-      </div>
-    );
+    return <AskWaiting message={copy.waiting} onWithdraw={onWithdraw} testId={testId} />;
   }
   if (status === 'answerFirst') {
     return (
@@ -142,6 +156,29 @@ export function ReturnStatus({
         onWithdraw={sale.askWithdraw}
         testId={testId}
       />
+    </>
+  );
+}
+
+/** Each cancel of one of the sale's payments still waiting for an answer. */
+export function PaymentCancelStatus({
+  asks,
+  testId,
+}: {
+  readonly asks: PaymentCancelAsks;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <WithdrawConfirm withdraw={asks.withdraw} testId={testId} />
+      {asks.waiting.map((ask, index) => (
+        <AskWaiting
+          key={ask.id}
+          message={ask.message}
+          onWithdraw={ask.onWithdraw}
+          testId={`${testId}.${String(index)}`}
+        />
+      ))}
     </>
   );
 }

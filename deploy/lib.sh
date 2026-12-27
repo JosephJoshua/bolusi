@@ -67,6 +67,8 @@ write_pgbackrest_conf() {
     repo1-s3-key-secret=$BACKUP_S3_SECRET_ACCESS_KEY
     repo1-cipher-type=aes-256-cbc
     repo1-cipher-pass=$(cat "$BACKUP_PASSPHRASE_FILE")
+    # The database is thousands of small files: sent one by one, a copy takes minutes.
+    repo1-bundle=y
     # Two weekly full backups and every change since the older one.
     repo1-retention-full=2
     compress-type=zst

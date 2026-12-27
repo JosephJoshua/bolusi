@@ -86,6 +86,30 @@ test('the counter keeps a Reseller’s cart as a quote, then sells it from Pesan
   await shoot(page, 'list-sold');
 });
 
+test('a quote sold at the usual prices is sold, not left waiting', async ({ page }) => {
+  await quoteForAgustina(page);
+  await tap(page, 'sell.sections.quotes');
+  await page
+    .getByTestId(/^sales\.quotes\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.quotes.quote.primary');
+  await expect(page.getByTestId('sales.sell.checkout.quote').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Gunakan harga biasa' }).first().click();
+  await expect(page.getByTestId('sales.sell.checkout.quote').first()).toContainText(
+    'selesai setelah penjualan disimpan',
+  );
+  await shoot(page, 'usual-prices');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await tap(page, 'sales.sell.done.primary');
+  await tap(page, 'sell.sections.quotes');
+  await tap(page, 'sales.quotes.filter.sold');
+  await expect(page.getByTestId(/^sales\.quotes\.row\.[^.]+$/).first()).toContainText('J-');
+});
+
 test('a quote no longer wanted is withdrawn with a reason', async ({ page }) => {
   await quoteForAgustina(page);
   await tap(page, 'sell.sections.quotes');

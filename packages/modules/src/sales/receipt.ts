@@ -134,7 +134,7 @@ export interface SaleOwing {
 
 /**
  * `payments` are the ones made at the sale that still count, `balance` what its money document owes
- * now, `bonDays` the buyer's (null for nobody named, or unread). A bon paid off or lowered since
+ * now, `bonDays` the sale's (null for nobody named). A bon paid off or lowered since
  * is still on the receipt, but nobody owes it.
  */
 export function saleOwing(
