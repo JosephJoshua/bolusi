@@ -1526,6 +1526,13 @@
       "note": "{name} juga mengembalikan {amount} ({time}). Cek apakah pelanggan menerima uangnya dua kali, lalu minta kembali kelebihannya.",
       "other": "Pengembalian lain"
     },
+    "quoteSoldTwice": {
+      "title": "Penawaran terjual dua kali",
+      "quote": "Penawaran {number}",
+      "note": "Juga terjual di {number} ({amount}, {name}, {time}). Cek apakah pelanggan benar membeli dua kali. Jika tidak, batalkan salah satu penjualan.",
+      "settled": "Salah satu penjualannya sudah dibatalkan.",
+      "other": "Penjualan lain"
+    },
     "countRedone": {
       "title": "Selisih kas berkurang tanpa diselesaikan",
       "note": "Selisih sebelumnya belum selesai. Cek uang di laci kas."

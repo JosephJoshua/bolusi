@@ -210,7 +210,11 @@ export function judgeCheckout(sold: boolean, total: number, paid: number): void 
   if (total < paid) throw refuse('belowPaid');
 }
 
-export function judgeClaim(book: DemoSalesBook, sale: SaleRow, warrantyDays: number): void {
+export function judgeClaim(
+  book: DemoSalesBook,
+  sale: Pick<SaleRow, 'soldAt'>,
+  warrantyDays: number,
+): void {
   if (warrantyDays === 0) throw refuse('noWarranty');
   if (!withinReturnDays(sale.soldAt, book.now, warrantyDays)) throw refuse('pastWarranty');
 }

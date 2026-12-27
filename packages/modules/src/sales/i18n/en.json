@@ -523,6 +523,8 @@
       "returned": "Returned"
     },
     "detail": {
+      "paymentCancelWaiting": "Cancelling the {method} payment of {amount} is waiting for approval.",
+      "paymentCancelAnswer": "Cancelling the {method} payment of {amount} is waiting for your answer in To check.",
       "title": "Sale {number}",
       "items": "Items",
       "payments": "Payments",

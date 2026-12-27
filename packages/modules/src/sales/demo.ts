@@ -10,6 +10,7 @@ import { DEMO_ACCESSORY_PRICES, DEMO_SERVICES } from '../inventory/demo-services
 import type { RusakCause } from '../inventory/constants.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION } from '../money/constants.js';
 import { bonDueAt } from './bon-due.js';
+import type { BonTermsThen } from './bon-history.js';
 import {
   DAY_MS,
   DEFAULT_BON_DAYS,
@@ -65,6 +66,7 @@ import {
   priceRuleCostRows,
   priceRuleRows,
   type ArrivedLateSaleRow,
+  type QuoteSoldTwiceRow,
   type CategoryPrice,
   type CheckoutCart,
   type LostCartRow,
@@ -109,12 +111,17 @@ import { saleAllows, saleStage } from './machine.js';
 
 type Input = Readonly<Record<string, unknown>>;
 
+/** The sale of a penawaran another device had sold too. */
+export const DEMO_QUOTE_TWICE_SALE_ID = '01920000-0000-7000-8000-00000000a7e2';
 /** A return made offline before its days ran out that reached the server after: Perlu dicek lists it. */
 export const DEMO_LATE_RETURN_ID = '01920000-0000-7000-8000-00000000a7e1';
 const HOUR = 60 * 60 * 1000;
 
 /** A recorded demo sale as Riwayat lists it. */
-function dayRow(sale: SaleRow): DaySaleRow {
+/** A sale as it was rung up; its bon days are its category's as they are now. */
+type RecordedSale = Omit<SaleRow, 'bonDays'>;
+
+function dayRow(sale: RecordedSale): DaySaleRow {
   return {
     id: sale.id,
     saleNumber: sale.saleNumber,
@@ -365,6 +372,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   subject: (input: Input) => ApprovalSubject | null;
   /** A customer's bon terms besides this servisan, as the `handoverBon` query reads them. */
   handoverBon: (customerId: string, ticketId: string) => CustomerTermsRow;
+  /** When a servisan taken home on bon at `since` falls due; null for a customer without a limit then. */
+  repairDueOn: (customerId: string, since: number) => number | null;
   /** Every sale rung up here, cancelled ones too. */
   readonly sales: () => readonly Pick<SaleRow, 'id' | 'saleNumber' | 'soldBy' | 'soldAt'>[];
   /** Whether this cart was rung up, cancelled since or not. */
@@ -415,7 +424,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     },
   ];
   /** Every price category there ever was: a price left on one taken off can still be cleared. */
-  const everListed = new Set(categories.map((row) => row.id));
+  /** Every category there has been, with its bon days: one taken off the list keeps them. */
+  const everListed = new Map(categories.map((row) => [row.id, row.bonDays]));
+  const bonDaysOf = (categoryId: string): number => everListed.get(categoryId) ?? DEFAULT_BON_DAYS;
   let minted = 0;
   let sales = 0;
   // Bon entered on "Mulai menggunakan Bolusi", cancelled ones kept.
@@ -451,7 +462,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     return held === null ? null : { ...opened.terms, ...held };
   };
   // Sales rung up, as the `sale` query reads them.
-  const recorded = new Map<string, SaleRow>();
+  const recorded = new Map<string, RecordedSale>();
   // Warranty days by item category: glass a week, chargers a month, cases none.
   let roundingStep: number = DEFAULT_CASH_ROUNDING;
   let openingAnswer: OpeningAnswerRow = { none: false, by: null, at: null };
@@ -570,8 +581,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const set = categorySet.get(kept) ?? demoCategoryOf(kept);
     return categories.some((row) => row.id === set) ? set : deps.tenantId;
   };
-  /** The limits as they stood until each change, oldest first: `bonLimitsThen` in the demo. */
-  const limitsUntil: { until: number; of: (customerId: string) => number }[] = [];
+  /** The bon terms as they stood until each change, oldest first: `bonTermsThen` in the demo. */
+  const limitsUntil: { until: number; of: (customerId: string) => BonTermsThen }[] = [];
   const keepLimits = (): void => {
     const own = new Map(bonSet);
     const filed = new Map(categorySet);
@@ -580,12 +591,16 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       until: clock.tick(),
       of: (customerId) => {
         const id = filed.get(customerId) ?? demoCategoryOf(customerId);
-        return own.get(customerId) ?? (listed.find((row) => row.id === id) ?? listed[0]!).bonLimit;
+        const category = listed.find((row) => row.id === id) ?? listed[0]!;
+        return { limit: own.get(customerId) ?? category.bonLimit, categoryId: category.id };
       },
     });
   };
-  const bonLimitThen = (customerId: string, at: number): number =>
-    (limitsUntil.find(({ until }) => at < until)?.of ?? bonLimitOf)(customerId);
+  const bonTermsThen = (customerId: string, at: number): BonTermsThen =>
+    limitsUntil.find(({ until }) => at < until)?.of(customerId) ?? {
+      limit: bonLimitOf(customerId),
+      categoryId: categoryOf(customerId),
+    };
   const bonLimitOf = (customerId: string): number =>
     bonSet.get(keptOf(customerId)) ??
     (categories.find((row) => row.id === categoryOf(customerId)) ?? categories[0]!).bonLimit;
@@ -732,7 +747,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     .sort((a, b) => a.createdAt - b.createdAt)
     .forEach((row, n) => {
       const bon: DemoOpeningBon = {
-        id: `s-bon-${row.id}`,
+        id: n === 1 ? DEMO_QUOTE_TWICE_SALE_ID : `s-bon-${row.id}`,
         saleNumber: `J-DEMO-B${String(n + 1)}`,
         customerId: row.id,
         total: 350_000,
@@ -925,7 +940,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   /** By the new sale: the pieces swapped into it that keep their paket. */
   const keptFor = new Map<string, readonly KeptPieces[]>();
   /** What swaps did to a sale's pakets, as the real sale reads it (`saleSwaps`). */
-  const swapsNow = (sale: SaleRow): SaleRow['swaps'] =>
+  const swapsNow = (sale: RecordedSale): SaleRow['swaps'] =>
     swapsOf(
       [...recorded.values()].map((one) => ({
         id: one.id,
@@ -949,6 +964,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       ? undefined
       : {
           ...sale,
+          bonDays: bonDaysOf(sale.categoryId),
           swaps: keptFor.size === 0 ? NO_SWAPS : swapsNow(sale),
           left: deps.billedOn?.(id) ?? sale.total - sale.returnedAmount,
           depositAfter:
@@ -1092,19 +1108,33 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   // back from Pelanggan or Kas lowers it.
   const owedOn = (saleId: string): number =>
     deps.owedOn === undefined ? (recorded.get(saleId)?.bon ?? 0) : Math.max(0, deps.owedOn(saleId));
+  /** The terms a servisan went home on: the kept record's, else its own. */
+  const repairTermsThen = (customerId: string, since: number): BonTermsThen => {
+    const kept = bonTermsThen(keptOf(customerId), since);
+    return kept.limit > 0 ? kept : bonTermsThen(customerId, since);
+  };
   const repairsOwed = (customerId: string): OpenBon[] =>
     recordsOf(keptOf(customerId)).flatMap((one) =>
-      (deps.repairOwed?.(one.id) ?? []).map(({ id, owed, since }) => ({
-        documentId: id,
-        bon: [one.id, keptOf(one.id)].some((record) => bonLimitThen(record, since) > 0),
-        soldAt: since,
-        dueOn: null,
-        owed,
-      })),
+      (deps.repairOwed?.(one.id) ?? []).map(({ id, owed, since }) => {
+        const terms = repairTermsThen(one.id, since);
+        return {
+          documentId: id,
+          bon: terms.limit > 0,
+          soldAt: since,
+          dueOn: bonDueAt(since, bonDaysOf(terms.categoryId)),
+          owed,
+        };
+      }),
     );
+  const repairDueOn = (customerId: string, since: number): number | null => {
+    const terms = repairTermsThen(customerId, since);
+    return terms.limit > 0 ? bonDueAt(since, bonDaysOf(terms.categoryId)) : null;
+  };
+  const saleDueOn = ({ id, soldAt }: { id: string; soldAt: number }): number =>
+    bonDueAt(soldAt, bonDaysOf(recorded.get(id)!.categoryId));
   const openBon = (customerId: string): OpenBon[] =>
     [
-      ...sold.map((sale) => ({ ...sale, dueOn: null })),
+      ...sold.map((sale) => ({ ...sale, dueOn: saleDueOn(sale) })),
       ...openingBons.map((bon) => ({ ...bon, soldAt: bon.recordedAt })),
     ]
       .filter((bon) => keptOf(bon.customerId) === keptOf(customerId))
@@ -1155,6 +1185,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       openingBons.find((bon) => bon.id === documentId)?.customerId ??
       null,
     handoverBon,
+    repairDueOn,
     subject: (input) => {
       const sale = recorded.get(String(input['saleId']));
       if (sale === undefined) return null;
@@ -1516,6 +1547,28 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         rows.sort((a, b) => a.paidAt - b.paidAt);
         return Promise.resolve({ rows, nextCursor: null });
       }
+      if (name === 'quotesSoldTwice') {
+        // Two of the demo's devices sold it offline; here only one of the two sales is held.
+        const rows = (input['saleIds'] as readonly string[]).flatMap((id): QuoteSoldTwiceRow[] => {
+          const sale = recorded.get(id);
+          if (sale === undefined || id !== DEMO_QUOTE_TWICE_SALE_ID) return [];
+          const other = { saleNumber: 'J-DEMO-C4', total: sale.total, byName: 'Rina Wonda' };
+          return [
+            {
+              saleId: id,
+              saleNumber: sale.saleNumber,
+              quoteNumber: 'P-DEMO-0018',
+              customerName: sale.customerName,
+              total: sale.total,
+              soldAt: sale.soldAt,
+              byName: sale.sellerName,
+              cancelled: sale.cancelled !== null,
+              others: [{ ...other, soldAt: sale.soldAt - HOUR }],
+            },
+          ];
+        });
+        return Promise.resolve({ rows, nextCursor: null });
+      }
       if (name === 'arrivedLate') {
         const asked = (ids: unknown, id: string) => (ids as readonly string[]).includes(id);
         const now = clock.now();
@@ -1635,7 +1688,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               .map((sale) => ({
                 documentKind: SALES_DOCUMENT_KIND,
                 documentId: sale.id,
-                dueOn: null,
+                dueOn: saleDueOn(sale),
               })),
             ...openingBons
               .filter((bon) => keptOf(bon.customerId) === keptOf(customerId))
@@ -1646,10 +1699,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               })),
             ...repairsOwed(customerId)
               .filter((one) => one.bon)
-              .map(({ documentId, soldAt }) => ({
+              .map(({ documentId, dueOn }) => ({
                 documentKind: REPAIR_DOCUMENT_KIND,
                 documentId,
-                dueOn: bonDueAt(soldAt, termsAt(customerId, undefined).bonDays),
+                dueOn,
               })),
             { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: keptOf(customerId), dueOn: null },
           ],
@@ -1958,7 +2011,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const saleId = input['saleId'] ?? input['checkoutId'];
         const quote =
           typeof input['quoteId'] === 'string' ? quotes.get(input['quoteId']) : undefined;
-        return quote !== undefined && quoteLends(quote, saleId) ? quote : null;
+        return quote !== undefined && input['quoteLapsed'] !== true && quoteLends(quote, saleId)
+          ? quote
+          : null;
       };
       const lentNow = (): ReturnType<typeof lentByQuote> | null => {
         const quote = heldQuote();
@@ -2480,7 +2535,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           savedAt,
         })),
       ];
-      for (const id of ids) everListed.add(id);
+      for (const row of categories) everListed.set(row.id, row.bonDays);
       deps.notify();
       return Promise.resolve({ categoryIds: ids });
     },

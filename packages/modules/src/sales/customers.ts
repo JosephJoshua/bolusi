@@ -17,6 +17,7 @@ import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { userNames } from '../shared/user-names.js';
 import { bonDueAt } from './bon-due.js';
+import { categoryBonDays } from './bon-history.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
 import type { JoinedRecord } from '../repair/queries.js';
 import { customerRecords, phoneOf, type CustomerRecords } from '../shared/same-customer.js';
@@ -378,8 +379,8 @@ export interface CustomerBonRow {
   readonly documentKind: string;
   readonly documentId: string;
   /**
-   * A bon from before Bolusi falls due on the day the owner set, a servisan by the bon days from the
-   * day it last went home, as its own page says (repair/queries.ts `bonDue`); null for the others.
+   * A bon from before Bolusi falls due on the day the owner set, a sale and a servisan by the bon
+   * days of the category they were taken at, from the day the goods went home; null for Titipan.
    */
   readonly dueOn: number | null;
 }
@@ -397,10 +398,10 @@ async function customerBonsHandler(
   const mine = (await customerRecords(qctx.db, storeId)).all(input.customerId);
   const kept = mine[0] ?? input.customerId;
   const repairs = (await repairsOwed(qctx, storeId, mine)).filter((ticket) => ticket.bon);
-  const [terms] = repairs.length === 0 ? [] : await termsOfCustomers(qctx, [kept]);
+  const daysOf = await categoryBonDays(qctx);
   const sales = await qctx.db
     .selectFrom('salesSales')
-    .select('id')
+    .select(['id', 'soldAt', 'categoryId'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', storeId)
     .where('customerId', 'in', [...mine])
@@ -417,7 +418,7 @@ async function customerBonsHandler(
       ...sales.map((sale) => ({
         documentKind: SALES_DOCUMENT_KIND,
         documentId: sale.id,
-        dueOn: null,
+        dueOn: bonDueAt(Number(sale.soldAt), daysOf(sale.categoryId)),
       })),
       ...opening.map((bon) => ({
         documentKind: OPENING_BON_DOCUMENT_KIND,
@@ -427,7 +428,7 @@ async function customerBonsHandler(
       ...repairs.map((ticket) => ({
         documentKind: REPAIR_DOCUMENT_KIND,
         documentId: ticket.ticketId,
-        dueOn: terms === undefined ? null : bonDueAt(ticket.since, terms.bonDays),
+        dueOn: ticket.dueOn,
       })),
       { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: kept, dueOn: null },
     ],

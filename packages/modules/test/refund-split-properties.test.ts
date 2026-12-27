@@ -48,6 +48,31 @@ test('each account gives back what is left of its own payments once the bill is 
   );
 });
 
+test('payments made together give back up to what each took, bounded by what they are over', () => {
+  fc.assert(
+    fc.property(history, bill, fc.integer({ min: 0, max: 12 }), (entries, charged, first) => {
+      const early = new Set(entries.slice(0, first));
+      const overpaid = overpaidByAccount(entries, charged, (one) => early.has(one));
+      const sum = (rows: readonly OverpaymentEntry[]) => rows.reduce((all, e) => all + e.amount, 0);
+      const live = entries.filter((e) => e.kind === 'payment_received' && e.voidedBy === null);
+      const atOnce = live.filter((e) => early.has(e));
+      const over = Math.max(0, sum(atOnce) - charged);
+      const later = overpaidByAccount(
+        entries.filter((e) => !atOnce.includes(e)),
+        Math.max(0, charged - sum(atOnce)),
+      );
+      for (const account of accounts) {
+        const own = sum(atOnce.filter((e) => e.account === account));
+        expect(overpaid.get(account) ?? 0).toBe(Math.min(own, over) + (later.get(account) ?? 0));
+      }
+      // None made together: the bill is covered in the order it was paid.
+      expect(overpaidByAccount(entries, charged, () => false)).toEqual(
+        overpaidByAccount(entries, charged),
+      );
+    }),
+  );
+});
+
 test('the counter hands back at most the credit, through accounts that overpaid, drawer first', () => {
   fc.assert(
     fc.property(

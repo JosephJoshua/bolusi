@@ -5,6 +5,7 @@ import {
   SALES_CONFLICT_KEY,
   SALES_OP,
   claimArrivedLate,
+  quoteSoldTwice,
   returnArrivedLate,
 } from '@bolusi/modules/sales';
 
@@ -28,4 +29,16 @@ export const SALES_CLAIM_ARRIVED_LATE: InvariantCheck = {
   severity: 'significant',
   fires: (db, op) => claimArrivedLate(db as unknown as Parameters<typeof claimArrivedLate>[0], op),
   late: true,
+};
+
+/**
+ * `sales:quote_sold_twice`: two devices offline each sold one penawaran. Both sales stand, as the
+ * goods have gone; the one that arrived second waits for an owner in Perlu dicek.
+ */
+export const SALES_QUOTE_SOLD_TWICE: InvariantCheck = {
+  name: 'sales:quote_sold_twice',
+  appliesTo: [SALES_OP.saleRecorded],
+  conflictKey: SALES_CONFLICT_KEY.quoteSoldTwice,
+  severity: 'significant',
+  fires: (db, op) => quoteSoldTwice(db as unknown as Parameters<typeof quoteSoldTwice>[0], op),
 };

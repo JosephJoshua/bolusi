@@ -523,6 +523,8 @@
       "returned": "Retur"
     },
     "detail": {
+      "paymentCancelWaiting": "Pembatalan pembayaran {method} {amount} menunggu persetujuan.",
+      "paymentCancelAnswer": "Pembatalan pembayaran {method} {amount} menunggu jawaban Anda di Perlu dicek.",
       "title": "Penjualan {number}",
       "items": "Barang",
       "payments": "Pembayaran",

@@ -122,6 +122,8 @@ export const SALES_CONFLICT_KEY = {
   returnArrivedLate: 'sales_sale.return_arrived_late',
   /** A warranty claim made within the warranty that reached the server after it ended. */
   claimArrivedLate: 'sales_warranty_claim.arrived_late',
+  /** A sale of a penawaran another device had sold too, neither having heard of the other. */
+  quoteSoldTwice: 'sales_sale.quote_sold_twice',
 } as const;
 
 /** How many ways one DP may be paid at once, as any payment (money `receivePayments`). */

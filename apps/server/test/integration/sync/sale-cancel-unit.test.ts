@@ -1058,3 +1058,99 @@ test('a warranty claim made in the warranty that arrives after it ended stands a
     { entityId: CLAIM, deviceSyncedAt: T0 + 12 },
   ]);
 });
+
+const BUYER = id(0x90);
+const QUOTE = id(0x91);
+
+/** The penawaran sold as `world`'s own sale: its goods and its bill, paid in cash. */
+function soldFromQuote(world: ChainWorld, n: number, at: number): OpSpec[] {
+  const saleId = id(n);
+  const label = `J-${formatTicketNumber(world.deviceId, 1)}`;
+  const document = { kind: 'sales.sale', id: saleId, label };
+  return [
+    {
+      type: 'sales.sale_recorded',
+      entityType: 'sales_sale',
+      entityId: saleId,
+      timestamp: at,
+      payload: {
+        saleNumber: label,
+        customerId: BUYER,
+        categoryId: world.tenantId,
+        lines: [{ itemId: SCREEN, name: 'LCD Samsung A14', qty: 1, unitPrice: 400_000 }],
+        total: 400_000,
+        quoteId: QUOTE,
+      },
+    },
+    {
+      type: 'inventory.item_sold',
+      entityType: 'inventory_movement',
+      entityId: id(n + 1),
+      timestamp: at,
+      payload: { itemId: SCREEN, qty: 1, sink: { kind: 'sale', id: saleId, label } },
+    },
+    {
+      type: 'money.charge_recorded',
+      entityType: 'money_entry',
+      entityId: id(n + 2),
+      timestamp: at,
+      payload: { document, amount: 400_000, account: 'sales_revenue' },
+    },
+    {
+      type: 'money.payment_received',
+      entityType: 'money_entry',
+      entityId: id(n + 3),
+      timestamp: at,
+      payload: { document, account: 'cash', amount: 400_000, reference: null, tendered: 400_000 },
+    },
+    {
+      type: 'sales.sale_settled',
+      entityType: 'sales_sale',
+      entityId: saleId,
+      timestamp: at,
+      payload: {},
+    },
+  ];
+}
+
+test('a penawaran sold on two devices offline: both sales stand, and the later one to arrive is flagged', async () => {
+  const s = await store(7723, { detect: true });
+  // The goods and prices of `soldTwo`, without its sale.
+  const goods = soldTwo(s.pc).slice(0, 3);
+  await s.push([
+    ...goods,
+    {
+      type: 'repair.customer_registered',
+      entityType: 'repair_customer',
+      entityId: BUYER,
+      timestamp: T0 + 3,
+      payload: { name: 'Toko Maju', phone: '081234567890' },
+    },
+    {
+      type: 'sales.quote_issued',
+      entityType: 'sales_quote',
+      entityId: QUOTE,
+      timestamp: T0 + 4,
+      payload: {
+        quoteNumber: `P-${formatTicketNumber(s.pc.deviceId, 1)}`,
+        customerId: BUYER,
+        categoryId: s.pc.tenantId,
+        lines: [{ itemId: SCREEN, name: 'LCD Samsung A14', qty: 1, unitPrice: 400_000 }],
+        discount: null,
+        pakets: [],
+        total: 400_000,
+        validUntil: T0 + 7 * DAY,
+        note: null,
+      },
+    },
+  ]);
+  const first = await s.push(soldFromQuote(s.pc, 0xa0, T0 + 10));
+  expect(first).toEqual(first.map(() => accepted));
+  expect(await lateFlags(SALES_CONFLICT_KEY.quoteSoldTwice)).toEqual([]);
+  // The phone sold it too, a moment later, and had not pulled the PC's sale.
+  const second = await s.pushPhone((phone) => soldFromQuote(phone, 0xb0, T0 + 12));
+  expect(second).toEqual(second.map(() => accepted));
+  expect(await lateFlags(SALES_CONFLICT_KEY.quoteSoldTwice)).toEqual([
+    expect.objectContaining({ entityId: id(0xb0) }),
+  ]);
+});

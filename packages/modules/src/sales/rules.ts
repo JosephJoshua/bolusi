@@ -50,6 +50,7 @@ import type { InventoryDatabase } from '../inventory/schema.js';
 import { salesMoneyDocument, swapsOf } from './money-document.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { approvedPermitInputs } from '../approvals/permits.js';
+import { otherSalesOfQuote } from './quote-sold-twice.js';
 import { requireDeviceNumber, requireNumberUnused } from '../shared/device-number.js';
 import { customerPhone } from '../shared/same-customer.js';
 import {
@@ -993,15 +994,12 @@ async function quoteHeld(
   if (quote.cancelledAt !== null && since >= Number(quote.cancelledAt)) return null;
   // One sale per quote: a second would take its prices, and any discount, twice. A cart its customer
   // paid by QR stands over a sale made after it was opened; and any sale stands over those its phone
-  // had not heard of, as its goods have gone.
-  const sold = await db
-    .selectFrom('salesSales')
-    .select(['id', 'soldAt'])
-    .where('tenantId', '=', op.tenantId)
-    .where('quoteId', '=', quoteId)
-    .where('cancelledAt', 'is', null)
-    .where('id', '!=', op.entityId)
-    .execute();
+  // had not heard of, as its goods have gone, and is flagged (quote-sold-twice.ts).
+  const sold = await otherSalesOfQuote(db, {
+    tenantId: op.tenantId,
+    quoteId,
+    saleId: op.entityId,
+  });
   const before = sold.filter((sale) => openedAt === null || Number(sale.soldAt) < openedAt);
   if (before.length > 0) {
     const missed = await unheard?.(before.map((sale) => sale.id));
@@ -1427,9 +1425,9 @@ async function requireBonAllowed(
 
 /**
  * A discount is the seller's own within their price drop limit (owners have none), or an
- * approver's: a request this seller asked for this very sale, approved for at least as much, and
- * weighed against a cart no bigger than the one rung up (goods taken off after the approval would
- * make the same discount a larger share).
+ * approver's: a request for this very sale, approved for at least as much, and weighed against a cart
+ * no bigger than the one rung up (goods taken off after the approval would make the same discount a
+ * larger share). Whoever asked: a colleague on the next shift finishes the same cart.
  */
 async function requireDiscountAllowed(
   op: SignedOperation,
@@ -1443,7 +1441,7 @@ async function requireDiscountAllowed(
     storeId: op.storeId ?? '',
     kind: SALES_APPROVAL_KIND.discount,
     targetId: op.entityId,
-    requestedBy: op.userId,
+    requestedBy: null,
   })) as readonly { readonly discount?: number; readonly total?: number }[];
   if (
     permits.some(

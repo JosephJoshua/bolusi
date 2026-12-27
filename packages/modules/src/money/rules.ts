@@ -940,18 +940,33 @@ export interface OverpaymentEntry {
  * left of its own payments once the bill is covered, less what already went back through it. So
  * credit made by a payment through one account (an unchecked transfer) never comes back through
  * another (the drawer). `entries` are in the order they were recorded; a value may be negative.
+ *
+ * Payments made `together` (`paidAtSale`) cover it as one: any of their accounts gives back up to
+ * what was paid through it, so the counter hands back cash first. Their sum can then pass what is
+ * owed back, which the caller holds to.
  */
-export function overpaidByAccount(
-  entries: readonly OverpaymentEntry[],
+export function overpaidByAccount<E extends OverpaymentEntry>(
+  entries: readonly E[],
   bill: number,
+  together: (entry: E) => boolean = () => false,
 ): Map<string, number> {
   const overpaid = new Map<string, number>();
   const add = (account: string, amount: number) =>
     overpaid.set(account, (overpaid.get(account) ?? 0) + amount);
-  let uncovered = Math.max(0, bill);
+  const atOnce = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.kind !== 'payment_received' || entry.voidedBy !== null || !together(entry)) continue;
+    if (entry.account === null) continue;
+    atOnce.set(entry.account, (atOnce.get(entry.account) ?? 0) + entry.amount);
+  }
+  const paidAtOnce = [...atOnce.values()].reduce((sum, amount) => sum + amount, 0);
+  const over = Math.max(0, paidAtOnce - Math.max(0, bill));
+  for (const [account, amount] of atOnce) add(account, Math.min(amount, over));
+  let uncovered = Math.max(0, bill - paidAtOnce);
   for (const entry of entries) {
     if (entry.account === null) continue;
     if (entry.kind === 'payment_received' && entry.voidedBy === null) {
+      if (together(entry)) continue;
       const covers = Math.min(uncovered, entry.amount);
       uncovered -= covers;
       add(entry.account, entry.amount - covers);
@@ -960,6 +975,17 @@ export function overpaidByAccount(
     }
   }
   return overpaid;
+}
+
+/**
+ * For a document charged and paid in one go (`MoneyDocumentSource.paidAsCharged`): whether an entry
+ * is a payment made by the time it was charged, a QR paid just before included.
+ */
+export function paidAtSale(
+  entries: readonly { readonly kind: string; readonly createdAt: number }[],
+): (entry: { readonly createdAt: number }) => boolean {
+  const chargedAt = entries.find((entry) => entry.kind === 'charge_recorded')?.createdAt;
+  return (entry) => chargedAt !== undefined && entry.createdAt <= chargedAt;
 }
 
 /**
@@ -992,6 +1018,7 @@ export function refundSplit(
 async function overpaidThrough(
   db: Db,
   storeId: string,
+  source: MoneyDocumentSource,
   document: { kind: string; id: string },
   account: string,
   unseen: readonly string[],
@@ -999,7 +1026,7 @@ async function overpaidThrough(
 ): Promise<number> {
   const rows = await db
     .selectFrom('moneyEntries')
-    .select(['id', 'kind', 'account', 'amount', 'voidedBy'])
+    .select(['id', 'kind', 'account', 'amount', 'voidedBy', 'createdAt'])
     .where('storeId', '=', storeId)
     .where('documentKind', '=', document.kind)
     .where('documentId', '=', document.id)
@@ -1014,9 +1041,11 @@ async function overpaidThrough(
     .map((row) => ({
       ...row,
       amount: Number(row.amount),
+      createdAt: Number(row.createdAt),
       voidedBy: unheard.includes(row.id) ? null : row.voidedBy,
     }));
-  return Math.max(0, overpaidByAccount(entries, bill).get(account) ?? 0);
+  const together = source.paidAsCharged === true ? paidAtSale(entries) : undefined;
+  return Math.max(0, overpaidByAccount(entries, bill, together).get(account) ?? 0);
 }
 
 /** What a document's customer paid in payments that still count (a voided one does not). */
@@ -2857,6 +2886,7 @@ export function createMoneyRules(
       (await overpaidThrough(
         db,
         store,
+        source,
         document,
         account,
         [...unheard.map((row) => row.id), ...cancelled.replacements],

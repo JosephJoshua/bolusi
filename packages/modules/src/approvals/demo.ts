@@ -332,14 +332,17 @@ export function demoApprovals(options: {
   };
 
   return {
-    /** What the acting person was approved under this record's id, as the rules read a permit. */
-    approvedInputs: (kind: string, targetId: string): readonly Input[] =>
+    /**
+     * What was approved under this record's id, as the rules read a permit: what the acting person
+     * asked for, or with `anyone` what whoever asked (permits.ts `approvedPermitInputs`).
+     */
+    approvedInputs: (kind: string, targetId: string, anyone = false): readonly Input[] =>
       requests
         .filter(
           (request) =>
             request.kind === kind &&
             request.status === 'approved' &&
-            request.requestedBy === actor().userId &&
+            (anyone || request.requestedBy === actor().userId) &&
             targetOf(kindOf(kind), request.input).entityId === targetId,
         )
         .map((request) => request.input),

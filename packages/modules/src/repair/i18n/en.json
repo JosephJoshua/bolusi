@@ -1526,6 +1526,13 @@
       "note": "{name} also gave back {amount} ({time}). Check whether the customer got the money twice, then ask for the extra back.",
       "other": "Other refund"
     },
+    "quoteSoldTwice": {
+      "title": "Quote sold twice",
+      "quote": "Quote {number}",
+      "note": "Also sold in {number} ({amount}, {name}, {time}). Check whether the customer really bought twice. If not, cancel one of the sales.",
+      "settled": "One of its sales is already cancelled.",
+      "other": "Other sale"
+    },
     "countRedone": {
       "title": "Cash difference shrank unsettled",
       "note": "The count before it was off and not settled. Check the drawer."
