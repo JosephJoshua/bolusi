@@ -514,6 +514,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     query: 'quote',
     input: (w) => ({ quoteId: QUOTE_SOLD, now: w.now() + 7 * DAY }),
   },
+  quotesSoldTwice: {
+    of,
+    query: 'quotesSoldTwice',
+    input: (_, s) => s['quote sold'] && { saleIds: [s['quote sold'].saleId] },
+  },
   arrivedLate: {
     of,
     query: 'arrivedLate',

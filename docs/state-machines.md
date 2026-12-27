@@ -267,6 +267,8 @@ step stay with whoever buys.
 - **A refund to a customer:** `money.refund_paid`; final. One made offline while another phone had
   already given the same money back stands too (`rules.ts` `unheardOn`), and the server flags it
   (`MONEY_CONFLICT_KEY.refundedTwice`).
+- **A penawaran:** sold by the one sale naming it (`quoteHeld`). One sold on two devices offline
+  keeps both sales, and the server flags the second (`SALES_CONFLICT_KEY.quoteSoldTwice`).
 - **A loan's instalment:** none, or a day and an amount (`money.loan_due_set`, the latest stands).
   Which due dates are still to pay is read from the payments (`loan-due.ts`), never stored.
 - **A month's PPh final:** to pay, or paid by one standing `tax_paid` entry of the owners' book

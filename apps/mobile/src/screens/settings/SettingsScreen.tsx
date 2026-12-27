@@ -554,6 +554,7 @@ const NOTIFICATION_KEY = {
   approval: 'core.settings.notifyApproval',
   part: 'core.settings.notifyPart',
   price: 'core.settings.notifyPrice',
+  work: 'core.settings.notifyWork',
   order: 'core.settings.notifyOrder',
   booking: 'core.settings.notifyBooking',
   reorder: 'core.settings.notifyReorder',

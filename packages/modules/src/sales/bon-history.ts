@@ -1,8 +1,10 @@
-// What a customer's bon limit was at a moment gone by, from the changes the store kept. A servisan
+// What a customer's bon terms were at a moment gone by, from the changes the store kept. A servisan
 // taken home unpaid stays what it was then: bon of a customer with a limit, or an owner's one-off
-// "Bayar nanti" to one without, whatever their limit becomes afterwards.
+// "Bayar nanti" to one without, whatever their limit becomes afterwards. It falls due by the
+// category they bought at then, too, as a sale does by its own.
 import type { QueryContext } from '@bolusi/core';
 
+import { DEFAULT_BON_DAYS } from './constants.js';
 import type { SalesDatabase } from './schema.js';
 
 type Scope = Pick<QueryContext<SalesDatabase>, 'db' | 'tenantId' | 'storeId'>;
@@ -21,12 +23,38 @@ function grouped<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[
   return groups;
 }
 
-/** The limit each of these customers of this store could owe up to on bon at a moment; 0 for none. */
-export async function bonLimitsThen(
+/**
+ * The days bon stays unpaid before it is overdue, by the price category it was taken at. One off the
+ * list since keeps the days it had.
+ */
+export async function categoryBonDays({
+  db,
+  tenantId,
+}: Pick<Scope, 'db' | 'tenantId'>): Promise<(categoryId: string) => number> {
+  const days = new Map(
+    (
+      await db
+        .selectFrom('salesPriceCategories')
+        .select(['id', 'bonDays'])
+        .where('tenantId', '=', tenantId)
+        .execute()
+    ).map((row) => [row.id, Number(row.bonDays)]),
+  );
+  return (categoryId) => days.get(categoryId) ?? DEFAULT_BON_DAYS;
+}
+
+export interface BonTermsThen {
+  /** The limit they could owe up to on bon; 0 for none. */
+  readonly limit: number;
+  readonly categoryId: string;
+}
+
+/** The bon terms each of these customers of this store had at a moment. */
+export async function bonTermsThen(
   { db, tenantId, storeId }: Scope,
   customerIds: readonly string[],
-): Promise<(customerId: string, at: number) => number> {
-  if (customerIds.length === 0) return () => 0;
+): Promise<(customerId: string, at: number) => BonTermsThen> {
+  if (customerIds.length === 0) return () => ({ limit: 0, categoryId: tenantId });
   const own = grouped(
     await db
       .selectFrom('salesCustomerBonLimits')
@@ -73,11 +101,13 @@ export async function bonLimitsThen(
     ).map((row) => [row.id, Number(row.updatedAt)]),
   );
   return (customerId, at) => {
-    const limit = lastBy(own.get(customerId), at)?.bonLimit ?? null;
-    if (limit !== null) return Number(limit);
-    const category = lastBy(filed.get(customerId), at)?.categoryId ?? null;
-    const listed =
-      category === null || (archivedAt.get(category) ?? Infinity) <= at ? tenantId : category;
-    return Number(lastBy(ofCategory.get(listed), at)?.bonLimit ?? 0);
+    const filedAt = lastBy(filed.get(customerId), at)?.categoryId ?? null;
+    const categoryId =
+      filedAt === null || (archivedAt.get(filedAt) ?? Infinity) <= at ? tenantId : filedAt;
+    const limit =
+      lastBy(own.get(customerId), at)?.bonLimit ??
+      lastBy(ofCategory.get(categoryId), at)?.bonLimit ??
+      0;
+    return { limit: Number(limit), categoryId };
   };
 }

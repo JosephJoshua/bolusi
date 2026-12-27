@@ -77,7 +77,11 @@ import {
   PAY_KASBON_OVERPAID,
 } from './pay-conflicts.js';
 import { PURCHASING_BILL_REPRICED, PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
-import { SALES_CLAIM_ARRIVED_LATE, SALES_RETURN_ARRIVED_LATE } from './sales-conflicts.js';
+import {
+  SALES_CLAIM_ARRIVED_LATE,
+  SALES_QUOTE_SOLD_TWICE,
+  SALES_RETURN_ARRIVED_LATE,
+} from './sales-conflicts.js';
 import {
   REPAIR_ACCESSORY_REMOVED,
   REPAIR_BELOW_LIST,
@@ -243,6 +247,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       REPAIR_PART_AFTER_CANCEL,
       SALES_RETURN_ARRIVED_LATE,
       SALES_CLAIM_ARRIVED_LATE,
+      SALES_QUOTE_SOLD_TWICE,
       PURCHASING_ORDER_OVER,
       // A bill that changed a typed price says both already.
       PURCHASING_BILL_REPRICED,

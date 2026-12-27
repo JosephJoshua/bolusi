@@ -298,9 +298,20 @@ describe('a repaired phone on bon', () => {
       h.cashierId,
     )) as { customerId: string };
     await h.sales('setCustomerCategory', { customerId, categoryId: categoryIds[0] }, h.ownerId);
-    expect(await later(await repaired(customerId))).toBeNull();
+    const ticketId = await repaired(customerId);
+    expect(await later(ticketId)).toBeNull();
+    const before = await terms(customerId);
     await h.sales('setCustomerCategory', { customerId, categoryId: null }, h.ownerId);
-    expect(await terms(customerId)).toMatchObject({ bonLimit: 0, bonOwed: PRICE });
+    // It keeps the due date of the category it was taken at.
+    expect(before.bonDays).toBe(7);
+    expect(await terms(customerId)).toMatchObject({ bonDays: 30, bonDueAt: before.bonDueAt });
+    expect((await h.salesQuery('customerBons', { customerId }, h.ownerId)).rows).toContainEqual({
+      documentKind: 'repair.ticket',
+      documentId: ticketId,
+      dueOn: before.bonDueAt,
+    });
+    const { rows } = await h.query('getTicket', { ticketId }, h.cashierId);
+    expect((rows[0] as TicketDetailRow).bill).toEqual({ dueAt: before.bonDueAt });
   });
 
   test('an owner’s one-off word stays one when a limit is given later', async () => {

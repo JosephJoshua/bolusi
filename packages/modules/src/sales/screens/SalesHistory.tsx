@@ -73,6 +73,7 @@ import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
 import { receiptChange } from '../receipt.js';
+import { usePaymentCancelAsks } from '../payment-cancel-ask.js';
 import { useSaleCancel, type ReturnBackLine, type SaleCancel } from '../sale-cancel.js';
 import {
   pickedLine,
@@ -365,6 +366,7 @@ function SaleDetail({
 }: SaleDetailProps): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer, documents);
   const cancel = useSaleCancel(saleId);
+  const paymentCancels = usePaymentCancelAsks(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
   const exchange = useSaleExchange(saleId, now());
   const claim = useWarrantyClaim(saleId, now());
@@ -461,16 +463,23 @@ function SaleDetail({
       errorCode={
         cancel.runner.errorCode ??
         cancel.withdraw.runner.errorCode ??
-        giveBackGoods.withdraw.runner.errorCode
+        giveBackGoods.withdraw.runner.errorCode ??
+        paymentCancels.withdraw.runner.errorCode
       }
       onClearError={() => {
         cancel.runner.clearError();
         cancel.withdraw.runner.clearError();
         giveBackGoods.withdraw.runner.clearError();
+        paymentCancels.withdraw.runner.clearError();
       }}
       overlay={
         cancel.withdraw.confirming !== null ? (
           <WithdrawConfirm withdraw={cancel.withdraw} testID={`${testID}.cancelWithdrawConfirm`} />
+        ) : paymentCancels.withdraw.confirming !== null ? (
+          <WithdrawConfirm
+            withdraw={paymentCancels.withdraw}
+            testID={`${testID}.paymentCancelWithdrawConfirm`}
+          />
         ) : (
           <WithdrawConfirm
             withdraw={giveBackGoods.withdraw}
@@ -563,6 +572,14 @@ function SaleDetail({
               <ReturnStatus sale={giveBackGoods} testID={`${testID}.returnStatus`} />
             </>
           ) : null}
+          {paymentCancels.waiting.map((ask, index) => (
+            <AskWaiting
+              key={ask.id}
+              message={ask.message}
+              onWithdraw={ask.onWithdraw}
+              testID={`${testID}.paymentCancel.${String(index)}`}
+            />
+          ))}
           <Section title={tsales('sales.history.detail.items')} testID={`${testID}.items`}>
             <Rows>
               {sale.lines.map((line, index) => (
@@ -1323,6 +1340,40 @@ function WithdrawConfirm({
   );
 }
 
+/** An ask waiting for its answer, as a banner; its asker takes it back from under the words. */
+function AskWaiting({
+  message,
+  onWithdraw,
+  testID,
+}: {
+  readonly message: string;
+  readonly onWithdraw: (() => void) | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.banner}>
+      <Banner
+        // Waiting on someone, as a kasbon asked for reads: amber, with a clock.
+        variant="warning"
+        icon="clock"
+        message={message}
+        footer={
+          onWithdraw === undefined ? undefined : (
+            <TextButton
+              label={ta('approvals.action.withdraw')}
+              tone="danger"
+              edge="start"
+              onPress={onWithdraw}
+              testID={`${testID}.withdraw`}
+            />
+          )
+        }
+        testID={testID}
+      />
+    </View>
+  );
+}
+
 /** An ask still waiting, or turned down, as a banner over the step or the sale. */
 function AskStatus({
   status,
@@ -1344,28 +1395,7 @@ function AskStatus({
   readonly testID: string;
 }): React.JSX.Element | null {
   if (status === 'waiting') {
-    return (
-      <View style={styles.banner}>
-        <Banner
-          // Waiting on someone, as a kasbon asked for reads: amber, with a clock.
-          variant="warning"
-          icon="clock"
-          message={copy.waiting}
-          footer={
-            onWithdraw === undefined ? undefined : (
-              <TextButton
-                label={ta('approvals.action.withdraw')}
-                tone="danger"
-                edge="start"
-                onPress={onWithdraw}
-                testID={`${testID}.withdraw`}
-              />
-            )
-          }
-          testID={testID}
-        />
-      </View>
-    );
+    return <AskWaiting message={copy.waiting} onWithdraw={onWithdraw} testID={testID} />;
   }
   if (status === 'answerFirst') {
     return (
