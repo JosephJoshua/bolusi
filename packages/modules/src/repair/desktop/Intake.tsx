@@ -671,11 +671,15 @@ export function CustomerFields({
   const offered = asked ?? found;
   const alike = useAlikeFacts(offered);
   // The customers found work like a suggestion list: ↓ from the name or phone moves into them,
-  // ↑/↓ move between them, Escape goes back to the phone.
+  // ↑/↓ move between them, Escape goes back to the phone. ↓ past them reaches the second number.
+  const addsOther = other !== undefined && draft.otherPhone === null;
   const intoMatches = (event: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key !== 'ArrowDown' || offered.length === 0) return;
+    const [first] = offered;
+    if (event.key !== 'ArrowDown' || (first === undefined && !addsOther)) return;
     event.preventDefault();
-    focusSoon(`repair.desk.intake.match.${offered[0]!.id}`);
+    focusSoon(
+      first === undefined ? 'repair.desk.intake.addOther' : `repair.desk.intake.match.${first.id}`,
+    );
   };
   const withinMatches = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>('button')];
@@ -685,6 +689,7 @@ export function CustomerFields({
       event.preventDefault();
       const next = at + (event.key === 'ArrowDown' ? 1 : -1);
       if (next < 0) focusSoon('repair.desk.intake.phone');
+      else if (next === buttons.length && addsOther) focusSoon('repair.desk.intake.addOther');
       else buttons[Math.min(next, buttons.length - 1)]?.focus();
     } else if (event.key === 'Escape') {
       event.preventDefault();
@@ -730,6 +735,8 @@ export function CustomerFields({
         size="sm"
         edge="start"
         className="self-start"
+        // Rarely needed, so typing a new customer goes on past it with Tab; ↓ from the phone reaches it.
+        tabIndex={customer.kind === 'new' ? -1 : undefined}
         onClick={() => update({ otherPhone: '' })}
         data-testid="repair.desk.intake.addOther"
       />
