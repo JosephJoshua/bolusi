@@ -139,10 +139,7 @@ async function refuseTwo(
   for (const op of ops) {
     await insertOpLogRow(
       db.db,
-      {
-        ...opRowOf(op),
-        ...(secondStore !== undefined && op === ops[1] && { storeId: secondStore }),
-      },
+      opRowOf(secondStore !== undefined && op === ops[1] ? { ...op, storeId: secondStore } : op),
       {
         syncStatus: 'local',
         syncedAt: null,
