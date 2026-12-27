@@ -8,7 +8,7 @@ import { CASH_ACCOUNT, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
 import { sql } from 'kysely';
 
 import { dayOf } from '../ai/catalog.js';
-import { ledgerLines } from './ledger.js';
+import { ledgerLines, STAFF_DUES } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
 
@@ -43,6 +43,7 @@ const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
   [SYSTEM_ACCOUNT.ownerCapital]: 'flow.ownerIn',
   [SYSTEM_ACCOUNT.ownerDraw]: 'flow.ownerOut',
   [SYSTEM_ACCOUNT.expense]: 'flow.costs',
+  [STAFF_DUES]: 'flow.costs',
   // Rent paid months ahead left the drawer or bank once.
   [SYSTEM_ACCOUNT.prepaidCosts]: 'flow.costs',
   [SYSTEM_ACCOUNT.bankFees]: 'flow.costs',
@@ -68,7 +69,7 @@ export async function moneyBefore(
   at: number,
 ): Promise<number> {
   const row = await db
-    .selectFrom(ledgerLines(db))
+    .selectFrom(ledgerLines())
     .select(sql<string>`COALESCE(SUM(debit - credit), 0)`.as('balance'))
     .where('storeId', 'in', [...ids])
     .where(isMoney)
@@ -103,7 +104,7 @@ const moneyRecords = (
   db
     .with('m', (q) =>
       q
-        .selectFrom(ledgerLines(db))
+        .selectFrom(ledgerLines())
         .select([
           'entryId',
           sql<string>`SUM(debit - credit)`.as('amount'),
@@ -120,8 +121,14 @@ const moneyRecords = (
     )
     .with('c', (q) =>
       q
-        .selectFrom(ledgerLines(db))
-        .select(['entryId', sql<string>`MIN(account)`.as('other')])
+        .selectFrom(ledgerLines())
+        // A payout's own side is its pay; what it held back beside moved no money.
+        .select([
+          'entryId',
+          sql<string>`COALESCE(MIN(account) FILTER (WHERE account <> ${STAFF_DUES}), ${STAFF_DUES})`.as(
+            'other',
+          ),
+        ])
         .where(sql<boolean>`NOT ${isMoney}`)
         .where('entryId', 'in', (sub) => sub.selectFrom('m').select('entryId'))
         .groupBy('entryId'),
@@ -170,7 +177,7 @@ export async function dayFlows(
  */
 async function paidWithin(db: TenantDb, ids: readonly string[], period: Period): Promise<number> {
   const row = await db
-    .selectFrom(ledgerLines(db))
+    .selectFrom(ledgerLines())
     .innerJoin('purchasingGudangPayments as p', 'p.id', 'l.entryId')
     .select(sql<string>`COALESCE(SUM(l.debit - l.credit), 0)`.as('paid'))
     .where('l.storeId', 'in', [...ids])
@@ -201,7 +208,7 @@ async function neverReachedOwner(
 > {
   const owner = SYSTEM_ACCOUNT.ownerDraw;
   const rows = await db
-    .selectFrom(ledgerLines(db))
+    .selectFrom(ledgerLines())
     .select([
       'entryId',
       sql<string>`MIN(store_id::text)`.as('storeId'),
@@ -283,7 +290,7 @@ export async function moneyByAccount(
   at: number,
 ): Promise<{ readonly account: string; readonly balance: number }[]> {
   const rows = await db
-    .selectFrom(ledgerLines(db))
+    .selectFrom(ledgerLines())
     .select(['account', sql<string>`SUM(debit - credit)`.as('balance')])
     .where('storeId', 'in', [...ids])
     .where(isMoney)

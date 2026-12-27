@@ -127,6 +127,7 @@ import { demoApprovalKinds } from './demo-approval-kinds.js';
 import { demoStoreHours } from './store-hours-demo.js';
 import { demoBookings } from './booking-demo.js';
 import { demoPrices } from './price-demo.js';
+import { LEARN_PAGES, putAwayMark } from './learn-pages.js';
 import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
 import { priceGaps } from './price-gaps.queries.js';
 import type { PriceRow } from './price-rows.js';
@@ -1696,6 +1697,7 @@ function demoPractised(now: number): readonly PracticeMarkRow[] {
     ...(Object.keys(DEMO_REPAIR_ROLES) as DemoRepairRole[]).flatMap((role) => [
       mark(role, PRACTICE_LATER),
       mark(role, PRACTICE_LATER_OWN_PHONE),
+      ...LEARN_PAGES.map((page) => mark(role, putAwayMark(page))),
     ]),
     mark('technician', 'take'),
     mark('manager', 'decide'),
@@ -4388,6 +4390,7 @@ export function demoRepairRuntime(
       // The requests the store starts with are asked before its pay is made: none is added yet.
       clocksAdded: (userId, kind) => pay?.clocksAdded(userId, kind) ?? [],
       clocksOf: (userId) => pay?.clocksOf(userId) ?? [],
+      leavesOf: (userId) => pay?.leavesOf(userId) ?? [],
       run: {
         repair: (name, input) => commands[name]!(input),
         money: runMoney,
@@ -4532,7 +4535,10 @@ export function demoRepairRuntime(
       limits: actor.limits ?? {},
     }),
     staff: [...DEMO_NAMES].map(([id, name]) => ({ id, name })),
-    former: [{ id: 'u-yohan', name: 'Yohan Tabuni' }],
+    // Left last week, this month's pay not handed over yet.
+    former: [
+      { id: 'u-yohan', name: 'Yohan Tabuni', away: [{ from: now - 7 * 86_400_000, to: null }] },
+    ],
     owners: [DEMO_REPAIR_ROLES.owner.userId, DEMO_REPAIR_ROLES.storeOwner.userId],
     subscribe: (listener) => {
       listeners.add(listener);

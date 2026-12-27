@@ -3,6 +3,9 @@
 export { NOT_NARROWED, type BoardNarrowing } from './BoardFilterStep.js';
 export { NoTicketOpen, RepairBoard, type BoardBulk, type RepairBoardProps } from './RepairBoard.js';
 export { StartScreen, type StartScreenProps } from './StartScreen.js';
+export { LearnHere } from './LearnHere.js';
+export { LearnHereProvider } from '../learn-here.js';
+export type { LearnPage } from '../learn-pages.js';
 export { PracticeBar } from './PracticeBar.js';
 export { LessonCoach } from './LessonCoach.js';
 export type { LessonSaid } from '../lesson-walk.js';

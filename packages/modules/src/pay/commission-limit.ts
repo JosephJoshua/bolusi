@@ -21,6 +21,7 @@ import { byTime, type ConsignmentTerm } from '../inventory/cost.js';
 import { costedItems, type CostedMovement } from '../inventory/use-costs.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
+import { percentStored } from './constants.js';
 import { REPAIR_OP } from '../repair/constants.js';
 import { finishedRepairs } from '../repair/paid-work.js';
 import { SALE_SINK_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
@@ -283,14 +284,14 @@ async function jobKinds(
     (
       await db
         .selectFrom(table)
-        .select(['id', 'setAt', 'commissionPercent'])
+        .select(['id', 'setAt', 'commissionTenths'])
         .where('tenantId', '=', scope.tenantId)
         .where('storeId', '=', scope.storeId)
         .execute()
     ).map(rateSet);
   const own = await db
     .selectFrom('payTerms')
-    .select(['id', 'setAt', 'commissionPercent'])
+    .select(['id', 'setAt', 'commissionTenths'])
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .where('userId', '=', userId)
@@ -334,9 +335,9 @@ async function jobKinds(
 function rateSet(row: {
   readonly id: string;
   readonly setAt: number | string | bigint;
-  readonly commissionPercent: number | null;
+  readonly commissionTenths: number | null;
 }): RateSet {
-  const percent = row.commissionPercent === null ? null : Number(row.commissionPercent);
+  const percent = percentStored(row.commissionTenths);
   return { id: row.id, at: Number(row.setAt), percent };
 }
 
@@ -350,7 +351,7 @@ async function recordSwings(
 ): Promise<Swing[]> {
   const adjusted = await db
     .selectFrom('payAdjustments')
-    .select(['id', 'amount'])
+    .select(['id', 'amount', 'voidedAt'])
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .where('userId', '=', userId)
@@ -364,7 +365,11 @@ async function recordSwings(
     .where('userId', '=', userId)
     .execute();
   return [
-    ...adjusted.map((row) => ({ id: row.id, amount: Number(row.amount), stands: true })),
+    ...adjusted.map((row) => ({
+      id: row.id,
+      amount: Number(row.amount),
+      stands: row.voidedAt === null,
+    })),
     ...payouts.map((row) => ({
       id: row.id,
       amount: -Number(row.commission),

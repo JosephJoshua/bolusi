@@ -6,6 +6,7 @@
 import type { PullResponse, SignedOperation } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { serverOpRegistry } from '../../../src/deps.js';
 import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.js';
 
 let h: SyncHarness;
@@ -259,5 +260,85 @@ describe('a catch-up pull', () => {
     );
     expect(catchUp.ops).toEqual([]);
     expect(catchUp.hasMore).toBe(false);
+  });
+});
+
+describe('a request for leave says who is ill', () => {
+  beforeEach(async () => {
+    await h.close();
+    h = await makeSyncHarness({ registry: serverOpRegistry });
+  });
+
+  test('a colleague’s own phone is not sent it, nor its answer, until they may read Absensi', async () => {
+    const writer = await h.seedDevice(9741);
+    const { tenantId, storeId, userId } = writer.world;
+    const staff = await staffOf(tenantId);
+    const requestId = '01920000-0000-7000-8000-0000000a7f01';
+    const asked = {
+      userId,
+      kind: 'sakit',
+      fromDay: '2026-12-14',
+      days: 1,
+      note: 'Demam',
+      fromMinutes: null,
+      toMinutes: null,
+    };
+    const on = { entityType: 'approval_request', entityId: requestId };
+    const sent = await h.push(writer.auth, writer.world.deviceId, [
+      writer.builder.genesis(),
+      writer.builder.append({
+        ...on,
+        type: 'approvals.request_made',
+        payload: {
+          kind: 'pay.leave',
+          target: { entityType: 'pay_employee', entityId: userId },
+          input: asked,
+          amount: 0,
+          basis: `${userId}|2026-12-14|1||`,
+          reason: 'Demam',
+        },
+      }),
+      writer.builder.append({ ...on, type: 'approvals.request_withdrawn', payload: {} }),
+    ]);
+    const { results } = (await sent.json()) as { results: { status: string; reason?: string }[] };
+    expect(results.map((one) => one.reason ?? one.status)).toEqual([
+      'accepted',
+      'accepted',
+      'accepted',
+    ]);
+
+    const own = async (seed: number, personalUserId: string | null) => {
+      const device = await h.seedDeviceIn(tenantId, storeId, seed);
+      await h.db
+        .updateTable('devices')
+        .set({ personalUserId })
+        .where('id', '=', device.world.deviceId)
+        .execute();
+      return async (backfill?: { reads: string[]; through: number }) => {
+        const body = await pullJson(
+          await h.pull(device.auth, {
+            cursor: 0,
+            devicesDirectoryVersion: 0,
+            ...(backfill === undefined ? {} : { backfill }),
+          }),
+        );
+        return typesOf(body).filter((type) => type.startsWith('approvals.'));
+      };
+    };
+    const both = ['approvals.request_made', 'approvals.request_withdrawn'];
+    const colleague = await own(9742, staff);
+    const asker = await own(9743, userId);
+    const shared = await own(9744, null);
+    const catchUp = { reads: ['pay.attendance'], through: 1_000 };
+    // Whoever keeps Absensi reads it as before.
+    expect(await colleague()).toEqual(both);
+    expect(await colleague(catchUp)).toEqual(both);
+
+    await revokeFromStaff(tenantId, 'pay.attendance');
+    expect(await colleague()).toEqual([]);
+    expect(await colleague(catchUp)).toEqual([]);
+    expect(await asker()).toEqual(both);
+    // An owner may answer it at the counter, whose lists show it to nobody else.
+    expect(await shared()).toEqual(both);
   });
 });

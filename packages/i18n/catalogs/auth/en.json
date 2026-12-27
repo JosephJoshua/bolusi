@@ -78,9 +78,17 @@
     "noPinBody": "Ask the store owner to make you a PIN.",
     "saving": "Saving the PIN…",
     "lockedOutOwner": "Ask the main owner to unlock it.",
-    "lockedOutMainOwner": "Sign in with the same PIN on another device, or ask another main owner to unlock it here.",
+    "lockedOutMainOwner": "Sign in with the same PIN on another device. If you forgot it, tap “Forgot your PIN?” on your own phone or browser.",
     "forgotOwner": "Ask the main owner to make you a new PIN. Works offline.",
-    "forgotMainOwner": "Only another main owner can make you a new PIN."
+    "forgotMainOwner": "Open Bolusi on your own phone or browser and tap “Forgot your PIN?”. Another main owner can also make you a new PIN.",
+    "forgotten": {
+      "title": "Forgot PIN",
+      "body": "Enter the password of your account, then make a new PIN. The other owners will be told.",
+      "offline": "No internet. Try again once you are connected.",
+      "denied": "You can only make a new PIN here on your own phone or browser.",
+      "start": "Make a new PIN",
+      "locked": "Make a new PIN with your account password."
+    }
   },
   "enroll": {
     "title": "Enroll this phone",
@@ -152,6 +160,7 @@
     "add": "Add staff",
     "addTitle": "New staff member",
     "editTitle": "Edit staff member",
+    "ownTitle": "Change your name",
     "name": "Name",
     "roles": "Role",
     "roleHint": {
@@ -456,6 +465,7 @@
     "created": "{role} created.",
     "save": "Save",
     "saved": "{role} saved.",
+    "toPreset": "Back to the original",
     "limited": "Use limits",
     "limitedHint": "Discounts, refunds and pay later only up to each store owner’s limits.",
     "delete": "Delete role",
@@ -1711,7 +1721,7 @@
       "returnTechnicians": "Counted for the technician of the first repair, not whoever did the claim."
     },
     "from": "from {before}",
-    "new": "Was 0",
+    "new": "Was {before}",
     "column": {
       "account": "Account",
       "debit": "Debit",
@@ -1844,6 +1854,8 @@
         "customerDeposits": "Customer deposits",
         "gudang": "Owed to the Gudang",
         "equipment": "Equipment",
+        "staffDues": "BPJS and PPh 21 not paid over yet",
+        "other": "Other",
         "loans": "Loans",
         "customerNet": "Owed by customers (less down payments)",
         "supplierNet": "Owed to suppliers (less paid ahead)",
@@ -1875,6 +1887,8 @@
         "receivable": "Pay later still owed",
         "advances": "Staff advances",
         "prepaid": "Prepaid costs",
+        "staffDues": "BPJS and PPh 21 paid ahead",
+        "other": "Other",
         "stock": "Stock value",
         "rusak": "Rusak stock value",
         "returns": "Parts out on supplier returns",
@@ -1890,6 +1904,8 @@
         "deposits": "Unused repair and sale down payments",
         "customerDeposits": "Customer deposits",
         "gudang": "Owed to the Gudang",
+        "staffDues": "BPJS and PPh 21 not paid over yet",
+        "other": "Other",
         "loans": "Loans"
       },
       "equity": {
@@ -2287,6 +2303,9 @@
       "bonLimit": "Bon limit",
       "salary": "Pay",
       "commissionPercent": "Commission",
+      "kasbonCut": "Monthly kasbon cut",
+      "taxOpeningGross": "Pay from before PPh 21 was on",
+      "taxOpeningHeld": "PPh 21 held back before",
       "heldAccepted": "Records taken in",
       "heldRefused": "Records that could not be taken in",
       "heldDeclined": "Records turned down"

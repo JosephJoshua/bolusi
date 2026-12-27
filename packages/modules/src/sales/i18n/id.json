@@ -1026,9 +1026,9 @@
       "sold": "Terjual",
       "all": "Semua"
     },
-    "none": "Belum ada penawaran.",
+    "none": "Belum ada pesanan atau penawaran.",
     "noneHint": "Di Jual, pilih pelanggan dan barangnya, lalu tekan Simpan penawaran.",
-    "noMatches": "Tidak ada penawaran yang cocok.",
+    "noMatches": "Tidak ada pesanan atau penawaran yang cocok.",
     "col": {
       "number": "Nomor",
       "customer": "Pelanggan",
@@ -1037,9 +1037,9 @@
       "total": "Total"
     },
     "noneIn": {
-      "active": "Tidak ada penawaran yang menunggu.",
-      "sold": "Belum ada penawaran yang terjual.",
-      "all": "Belum ada penawaran."
+      "active": "Tidak ada pesanan atau penawaran yang menunggu.",
+      "sold": "Belum ada pesanan atau penawaran yang terjual.",
+      "all": "Belum ada pesanan atau penawaran."
     }
   },
   "orderPage": {

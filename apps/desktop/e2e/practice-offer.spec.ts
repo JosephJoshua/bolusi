@@ -70,6 +70,18 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.practice.offer.later').click();
     await expect(offer).toHaveCount(0);
 
+    // Kiriman offers its own lesson; leaving that comes back to Kiriman.
+    await openPlace(page, 'Barang');
+    await page.getByTestId('nav.transfers').click();
+    const strip = page.getByTestId('repair.learnHere');
+    await expect(strip).toContainText('Belajar: Terima kiriman');
+    await picture('learn-here');
+    await page.getByTestId('repair.learnHere.open').click();
+    await page.getByTestId('repair.desk.practice.leave').click();
+    await expect(strip).toContainText('Terima kiriman');
+    await strip.getByRole('button', { name: 'Tutup' }).click();
+    await expect(strip).toHaveCount(0);
+
     await page.evaluate(() => window.localStorage.clear());
     await page.reload();
     await page.getByTestId('desktop.person').click();

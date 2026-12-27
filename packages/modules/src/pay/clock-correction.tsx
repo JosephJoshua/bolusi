@@ -11,12 +11,13 @@ import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
-import { clockAsked } from './approval-copy.js';
+import { clockAsked, isOwnDayApproval, leaveAsked } from './approval-copy.js';
 import { correctableAt, parseStartTime, type AttendanceKind } from './attendance.js';
 import type { ClockRow } from './attendance-queries.js';
 import { MAX_PAY_NOTE, PAY_APPROVAL_KIND } from './constants.js';
 import { setsAttendance } from './access.js';
 import { tpay } from './i18n.js';
+import type { LeaveStartWith } from './leave-form.js';
 import { usePayQuery, usePayRuntime, type PayPerson } from './runtime.js';
 import { clockMoment, clockProblem, closesShift, shiftRunning } from './shifts.js';
 
@@ -186,25 +187,26 @@ export function useCorrectionForm(
   };
 }
 
-/** One ask of the reader's own, as Absen lists it. */
-export interface OwnCorrection {
+/** One ask of the reader's own, a forgotten clock or leave, as Absen lists it. */
+export interface OwnAsk {
   readonly id: string;
-  /** "Pulang 23/12/2026, jam 17.05". */
+  readonly kind: string;
+  /** "Pulang 23/12/2026, jam 17.05", "Izin 1 hari · 24/12/2026". */
   readonly title: string;
   /** Where it stands, or who answered and what they wrote. */
   readonly standing: string;
   readonly waiting: boolean;
 }
 
-/** How long an answered ask still shows on Absen. */
+/** How long an ask still shows on Absen; one for leave stays until the leave is over. */
 const SHOWN_MS = 7 * DAY_MS;
 
 /**
- * What Absen knows of the reader's forgotten clocks: the days of the last week left open, asked about
- * oldest first until they are closed or an ask for it waits, and their asks of the last week. Nothing for whoever sets the attendance rules:
+ * What Absen knows of the reader's own days: the days of the last week left open, asked about
+ * oldest first until they are closed or an ask for it waits, and what they asked for lately, leave among it. Nothing for whoever sets the attendance rules:
  * they run payroll, not a shift.
  */
-export function useOwnCorrections(now: () => number) {
+export function useOwnAsks(now: () => number) {
   const runtime = usePayRuntime();
   const at = now();
   const offered = !setsAttendance(runtime);
@@ -218,14 +220,11 @@ export function useOwnCorrections(now: () => number) {
       return {
         unclosed: unclosed.rows,
         asks: mine.rows.filter(
-          (row) =>
-            row.kind === PAY_APPROVAL_KIND.clockCorrection &&
-            row.status !== 'withdrawn' &&
-            row.status !== 'closed',
+          (row) => isOwnDayApproval(row) && row.status !== 'withdrawn' && row.status !== 'closed',
         ),
       };
     },
-    `pay.ownCorrections.${storeDayOf(at)}`,
+    `pay.ownAsks.${storeDayOf(at)}`,
   );
   const withdraw = useWithdrawRequest(runtime.approvals, PAY_APPROVAL_KIND.clockCorrection);
   const asks = read.status === 'ready' ? read.data.asks : [];
@@ -234,6 +233,7 @@ export function useOwnCorrections(now: () => number) {
   const asked = (inAt: number): boolean =>
     asks.some(
       (row) =>
+        row.kind === PAY_APPROVAL_KIND.clockCorrection &&
         row.status === 'waiting' &&
         row.input['kind'] === 'out' &&
         closesShift(inAt, Number(row.input['at'])),
@@ -242,8 +242,10 @@ export function useOwnCorrections(now: () => number) {
     offered,
     /** When they came in on the oldest day they never clocked out of; null once all are asked for. */
     unclosed: unclosed.find(({ inAt }) => !asked(inAt)) ?? null,
-    asks: asks.filter((row) => row.requestedAt > at - SHOWN_MS).map(ownCorrection),
+    asks: asks.filter((row) => row.requestedAt > at - SHOWN_MS || ahead(row, at)).map(ownAsk),
     withdraw,
+    /** The form that asks for their own leave, from today. */
+    startLeave: (): LeaveStartWith => ({ userId: runtime.userId, day: null }),
     startWith: (from: { readonly inAt: number } | null): CorrectionStart => ({
       userId: runtime.userId,
       name: runtime.nameOf(runtime.userId) ?? '',
@@ -285,10 +287,24 @@ export function useAskedIn(at: number): {
   };
 }
 
-function ownCorrection(row: ApprovalRow): OwnCorrection {
+/** Leave asked for that is not over yet. */
+function ahead(row: ApprovalRow, at: number): boolean {
+  return row.kind === PAY_APPROVAL_KIND.leave && leaveAsked(row.input).toDay >= storeDayOf(at);
+}
+
+function askedText(row: ApprovalRow): string {
+  if (row.kind === PAY_APPROVAL_KIND.leave) {
+    const leave = leaveAsked(row.input);
+    return `${leave.kind} ${leave.length} · ${leave.dates}`;
+  }
+  return clockAsked(row.input['kind'] === 'out' ? 'out' : 'in', Number(row.input['at']));
+}
+
+function ownAsk(row: ApprovalRow): OwnAsk {
   return {
     id: row.id,
-    title: clockAsked(row.input['kind'] === 'out' ? 'out' : 'in', Number(row.input['at'])),
+    kind: row.kind,
+    title: askedText(row),
     standing: row.status === 'waiting' ? tpay('pay.correction.waiting') : approvalByLine(row),
     waiting: row.status === 'waiting',
   };

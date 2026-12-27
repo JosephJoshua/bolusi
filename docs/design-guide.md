@@ -238,7 +238,12 @@ who sees them; both apps draw from it:
   stays away. On the PC the sentence stands in a bubble beside the control. The helper's picture
   carries a speaker badge: it says each sentence aloud, and a press repeats it or turns it off.
   Screens open links and share only through `openLink` / `shareText`, which practice holds back.
-- **Beranda**: Perlu dicek | Ringkasan | Laporan. Owners open here. Perlu dicek is one
+  A page people open rarely (Belanja, Kiriman, Stok opname, Absensi, Gaji, Karyawan) offers its own
+  lesson in one blue line at the top, until that person has done it or closed it, and leaving the
+  lesson comes back to the page (`repair/learn-pages.ts`). A new rarely opened page gets its lesson
+  there, not a help text of its own.
+- **Beranda**: Perlu dicek | Ringkasan | Laporan; on the phone "Laporan" opens
+  a sheet of Perkiraan uang and the reports. Owners open here. Perlu dicek is one
   list ranked in three groups (`repair/attention-rank.tsx`): what waits on the person, oldest
   first; money and stock that may be lost, most rupiah first; then the rest. A request opens
   on its answer, a list worked off elsewhere opens there, and one kind can be read alone. Requests
@@ -249,7 +254,9 @@ who sees them; both apps draw from it:
   Pesanan | Tagihan | Retur | Supplier.
 - **Tim**: Absensi, Gaji, Karyawan (PIN, Jabatan, Batas). On the phone it opens from the
   person menu.
-- **Pengaturan**, grouped Saya | Usaha | Perangkat ini.
+- **Pengaturan**, grouped Saya | Usaha | Perangkat ini. On the phone a business
+  section of three or more settings is one row naming what it holds, which opens them on a page of
+  their own; so are the notification kinds. The PC's side list already shows one section at a time.
 
 A person sees only the places they work in. Absen is asked once after a person's first PIN
 of the day (not of whoever sets the attendance rules), and stays in the person menu.
@@ -301,6 +308,12 @@ setting).
   made of. Axis amounts are short (`formatShortAmount`, "1,2 jt"), figures
   never. Blue is ours, grey the comparison; red or amber only for something to
   act on, always with words.
+- **Few choices in sight, the rare ones one press away** (owner, 2026-12-27: "are you sure it's
+  not turning into a feature clutter"). A list shows at most five everyday views; the rest wait
+  under "Lainnya" (`splitViews`), and one comes forward by itself while it is open or while its
+  count says something waits. What is set up once, or opened less than weekly, goes in "Lainnya",
+  in Pengaturan or at the end of its page, never above the day's work. Before adding a view, a
+  button or a row, say who uses it and how often: that decides where it goes.
 - When a screen needs something these do not cover, build a reusable
   component in `packages/ui` (with a gallery entry), not a screen-local hack.
 - Flows, not modals or CRUD: each task is a full-screen step with a back arrow

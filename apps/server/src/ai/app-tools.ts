@@ -35,6 +35,7 @@ import {
   ownStatement,
   PAY_PERMISSION,
   tpay,
+  workTallies,
   type ThrDue,
   type ThrHoliday,
   type PayKey,
@@ -605,6 +606,7 @@ async function attendanceRows(
     };
   }
   const tallies = new Map(lateTallies(days).map((one) => [one.userId, one]));
+  const worked = new Map(workTallies(days).map((one) => [one.userId, one.minutes]));
   const present = new Map<string, { name: string; days: number }>();
   for (const one of days.flatMap((of) => of.people)) {
     const before = present.get(one.userId)?.days ?? 0;
@@ -622,6 +624,7 @@ async function attendanceRows(
       title: one.name,
       figures: [
         figure('Hari masuk', one.days, 'count'),
+        figure('Menit kerja', worked.get(userId) ?? 0, 'count'),
         figure(TIMES_LATE, tally?.times ?? 0, 'count'),
         figure(DAYS_MISSING, tally?.absent ?? 0, 'count'),
         ...said(

@@ -68,6 +68,7 @@ test('an owner lists a monthly cost and stops one in Pengaturan', async ({ page 
   await expect(page.getByTestId('attention')).toBeVisible();
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-money');
   await tap(page, 'settings-money-recurring');
   await expect(page.getByTestId('money.recurring.row.rc-1')).toContainText('tiap tanggal 1');
   await expect(page.getByTestId('money.recurring.row.rc-3')).toContainText('Berhenti');

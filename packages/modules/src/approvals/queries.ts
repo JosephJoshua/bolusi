@@ -93,6 +93,12 @@ function decides(
   );
 }
 
+/** Whether the caller may read `row`: their own, or one of a kind open to them (`read`). */
+function readable(qctx: Qctx, kinds: ApprovalKinds, row: ApprovalRequestsTable): boolean {
+  const read = kinds[row.kind]?.read;
+  return read === undefined || row.requestedBy === qctx.userId || qctx.hasPermission(read);
+}
+
 /**
  * Of the waiting `rows`, those of the caller's that still stand. A closed one stays `waiting` in the
  * table for good, so there may be many: whether it stands is all that is read of it.
@@ -236,7 +242,8 @@ export function createApprovalQueries(kinds: ApprovalKinds) {
       query = query.orderBy('requestedAt', 'desc');
       // Someone waits for each open request, the oldest the longest, so none of those is cut off.
       const waiting = input.targetId === undefined && input.mine !== true;
-      const rows = await (waiting ? query : query.limit(HISTORY_ROWS)).execute();
+      const found = await (waiting ? query : query.limit(HISTORY_ROWS)).execute();
+      const rows = found.filter((row) => readable(qctx, kinds, row));
       const open = waiting ? await openRequests(qctx, kinds, rows, input.now) : rows;
       return {
         rows: await rowsOf(qctx, kinds, open, input.now),
@@ -288,13 +295,14 @@ export function createApprovalQueries(kinds: ApprovalKinds) {
       input: z.infer<typeof approvalRequestInput>,
       qctx: Qctx,
     ): Promise<QueryPage<ApprovalRow>> => {
-      const rows = await qctx.db
+      const found = await qctx.db
         .selectFrom('approvalRequests')
         .selectAll()
         .where('id', '=', input.requestId)
         .where('tenantId', '=', qctx.tenantId)
         .where('storeId', '=', storeOf(qctx))
         .execute();
+      const rows = found.filter((row) => readable(qctx, kinds, row));
       if (rows.length === 0) {
         throw new DomainError('ENTITY_NOT_FOUND', {
           entityType: 'approval_request',

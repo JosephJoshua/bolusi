@@ -36,12 +36,14 @@ import { syncChipAccessibilityLabels } from '../sync-status/chip-a11y.js';
 
 import {
   attemptsLeft,
+  mayReplaceForgottenPin,
   pinHelpKeys,
   pinMessage,
   pinPadState,
   pinView,
   type LastAttempt,
 } from '@bolusi/device/models/pin/model';
+import { ForgottenPinScreen } from './ForgottenPinScreen.js';
 import { PinEntry, PinPerson } from './PinEntry.js';
 import type { PinAttemptRow } from '@bolusi/core';
 
@@ -71,6 +73,11 @@ export interface PinScreenProps {
    */
   readonly onSubmit: (pin: string) => void;
   readonly onSwitchUser: () => void;
+  /**
+   * Given on a person's own phone: a main owner makes a new PIN with their account password. REJECTS
+   * with an `ApprovalPinError`.
+   */
+  readonly onReplaceForgotten?: ((password: string, newPin: string) => Promise<void>) | undefined;
   readonly syncChip: SyncChipState;
   /** Count of unsent `local` ops — the `pending` chip shows it and its a11y label announces it. */
   readonly pendingCount: number;
@@ -87,6 +94,7 @@ export function PinScreen({
   notChecked = false,
   onSubmit,
   onSwitchUser,
+  onReplaceForgotten,
   syncChip,
   pendingCount,
 }: PinScreenProps): React.JSX.Element {
@@ -96,6 +104,21 @@ export function PinScreen({
   const lockedOut = view.kind === 'lockedOut';
   // Either way there is nothing to type: the pad gives way to who can help.
   const blocked = lockedOut || needsFirstPin;
+  const [replacing, setReplacing] = useState(false);
+  const mayReplace = mayReplaceForgottenPin(roleKeys ?? [], onReplaceForgotten !== undefined);
+  if (replacing && onReplaceForgotten !== undefined) {
+    return (
+      <ForgottenPinScreen
+        person={{ id: userId, name: userName, roleKeys }}
+        onReplace={onReplaceForgotten}
+        onDone={(pin) => {
+          setReplacing(false);
+          onSubmit(pin);
+        }}
+        onBack={() => setReplacing(false)}
+      />
+    );
+  }
 
   return (
     <AppShell
@@ -114,7 +137,13 @@ export function PinScreen({
       }
       avatar={<View testID="pin-no-avatar" />}
       bottomAction={
-        blocked ? (
+        lockedOut && mayReplace ? (
+          <Button
+            label={t('auth.pin.forgotten.start')}
+            onPress={() => setReplacing(true)}
+            testID="pin-replace-forgotten"
+          />
+        ) : blocked ? (
           // The owner signs in on this phone and opens the PIN from Settings, so switching user is
           // the way forward, not a dead end.
           <Button
@@ -155,7 +184,9 @@ export function PinScreen({
               tone="warning"
               icon="lock"
               title={t('auth.pin.lockedOutTitle')}
-              message={t(pinHelpKeys(roleKeys ?? []).lockedOut)}
+              message={t(
+                mayReplace ? 'auth.pin.forgotten.locked' : pinHelpKeys(roleKeys ?? []).lockedOut,
+              )}
             />
           )}
         </View>
@@ -170,7 +201,7 @@ export function PinScreen({
           footer={
             <TextButton
               label={t('auth.pin.forgotTitle')}
-              onPress={() => setForgotOpen(true)}
+              onPress={() => (mayReplace ? setReplacing(true) : setForgotOpen(true))}
               testID="pin-forgot"
             />
           }

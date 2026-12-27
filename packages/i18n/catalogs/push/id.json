@@ -15,6 +15,14 @@
     "title": "Browser menunggu persetujuan",
     "body": "Browser baru menunggu persetujuan Anda."
   },
+  "account": {
+    "pinTitle": "PIN Anda diganti",
+    "pinBody": "Jika bukan Anda yang menggantinya, segera beri tahu pemilik toko.",
+    "phoneTitle": "Perangkat baru atas nama Anda",
+    "phoneBody": "HP atau browser baru dipasang atas nama Anda. Jika bukan milik Anda, segera beri tahu pemilik toko.",
+    "recoveredTitle": "PIN pemilik utama diganti",
+    "recoveredBody": "Diganti dengan kata sandi akun. Tanyakan langsung jika Anda tidak tahu."
+  },
   "summary": {
     "title": "Ringkasan hari ini",
     "body": "Ringkasan toko hari ini sudah siap."

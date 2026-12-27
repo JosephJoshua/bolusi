@@ -1052,7 +1052,7 @@ describe('kasbon', () => {
     ).toMatchObject({ balance: 0 });
   });
 
-  test('a write-off stands and a part-repaid kasbon is no longer offered to cancel', async () => {
+  test('a write-off can be cancelled, a part-repaid kasbon not', async () => {
     const h = await harness(9208);
     await h.money('moveCash', { kind: 'float', amount: 600_000, reason: 'Modal' }, h.storeOwnerId);
     await h.pay(
@@ -1087,12 +1087,13 @@ describe('kasbon', () => {
       .rows[0] as KasbonStatement;
     expect(
       kasbonLines(after, OWNER_CAN).find((l) => l.row.id === writeOff.entityId)?.undo,
-    ).toBeNull();
-    await expectRefused(
-      h.pay('voidRepayment', { id: writeOff.entityId, reason: 'x' }, h.storeOwnerId),
-      'INVALID_TRANSITION',
-      'pay.refusal.writeOffStands',
-    );
+    ).toMatchObject({ kind: 'writtenOff', amount: 300_000 });
+    const cancel = { id: writeOff.entityId, reason: 'x' };
+    await expectRefused(h.pay('voidRepayment', cancel, h.managerId), 'PERMISSION_DENIED');
+    await h.pay('voidRepayment', cancel, h.storeOwnerId);
+    expect(
+      (await h.payQuery('kasbon', { userId: h.technicianId }, h.storeOwnerId)).rows[0],
+    ).toMatchObject({ balance: 300_000, installment: 100_000 });
   });
 
   test('a Manajer gives kasbon up to the store limit; above it an owner approves', async () => {

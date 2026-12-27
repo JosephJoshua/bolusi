@@ -156,7 +156,7 @@ const terms = (userId: string, salary: number, setAt: number) =>
       id: uuidv7(),
       userId,
       salary: String(salary),
-      commissionPercent: null,
+      commissionTenths: null,
       setAt: String(setAt),
       setBy: shop.owner,
     })
@@ -320,6 +320,7 @@ test('attendance: one day says who is late or not in yet, several add up each pe
     'Hari masuk': 3,
     'Kali terlambat': 0,
     'Hari tidak masuk': 0,
+    'Menit kerja': 1084,
   });
   expect(
     (await reads(shop.manager, 'attendance', { from: '2026-01-01', to: '2026-11-30' })).error,

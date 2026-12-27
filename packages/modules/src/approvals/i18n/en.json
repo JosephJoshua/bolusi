@@ -38,7 +38,8 @@
     "salesDiscount": "Sale discount",
     "salesCancel": "Cancel sale",
     "salesReturn": "Return goods",
-    "payClockCorrection": "Forgotten clock"
+    "payClockCorrection": "Forgotten clock",
+    "payLeave": "Leave"
   },
   "status": {
     "waiting": "Waiting",
@@ -81,7 +82,8 @@
     "messageClock": "Nobody will look at this request any more.",
     "messageApproved": "The owner’s approval is cancelled and can no longer be used.",
     "messageCashOutApproved": "The money is not taken out and the owner’s approval is cancelled.",
-    "messageKasbonApproved": "The advance is not given and the owner’s approval is cancelled."
+    "messageKasbonApproved": "The advance is not given and the owner’s approval is cancelled.",
+    "messageLeave": "This leave is not recorded."
   },
   "done": {
     "asked": "Request made. The store owner will decide.",

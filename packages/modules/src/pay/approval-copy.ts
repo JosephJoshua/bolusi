@@ -1,11 +1,13 @@
 // How pay's requests read to whoever decides them (approvals' `ApprovalDescription`). A kasbon: who
 // it is for, how much, what they would owe with it, how much comes off each month, and what it is
-// for. A forgotten clock: in or out, and the day and time it should have been.
+// for. A forgotten clock: in or out, and the day and time it should have been. Leave: which kind,
+// the days or hours of it, and that it stands in Absensi once approved.
 import { formatDayInText, formatMoney, formatTime } from '@bolusi/i18n';
 
 import type { ApprovalDescription } from '../approvals/copy.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import type { AttendanceKind } from './attendance.js';
+import { leaveLastDay, type AttendanceKind, type LeaveKind } from './attendance.js';
+import { hoursText, leaveDaysText, leaveKindText } from './attendance-days.js';
 import { PAY_APPROVAL_KIND } from './constants.js';
 import { tpay } from './i18n.js';
 import { besideClock, type ShiftClock } from './shifts.js';
@@ -17,11 +19,37 @@ export function cutAboveSalary(cut: number | null, salary: number | null): strin
 }
 
 export function isPayApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
-  return row.kind === PAY_APPROVAL_KIND.advance || isClockApproval(row);
+  return row.kind === PAY_APPROVAL_KIND.advance || isOwnDayApproval(row);
 }
 
-export function isClockApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
-  return row.kind === PAY_APPROVAL_KIND.clockCorrection;
+/** What people ask about their own days: a forgotten clock, or leave. Whose it is, it names itself. */
+export function isOwnDayApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
+  return row.kind === PAY_APPROVAL_KIND.clockCorrection || row.kind === PAY_APPROVAL_KIND.leave;
+}
+
+/** The leave a request asks for: its kind, days and hours, in words. */
+export function leaveAsked(input: Readonly<Record<string, unknown>>): {
+  readonly kind: string;
+  /** "24/12/2026 sampai 25/12/2026". */
+  readonly dates: string;
+  readonly toDay: string;
+  /** "2 hari", or "10.00 sampai 12.00". */
+  readonly length: string;
+} {
+  const fromDay = String(input['fromDay']);
+  const days = Number(input['days'] ?? 1);
+  const toDay = leaveLastDay({ fromDay, days });
+  const from = input['fromMinutes'] as number | null | undefined;
+  const to = input['toMinutes'] as number | null | undefined;
+  return {
+    kind: leaveKindText(input['kind'] as LeaveKind),
+    dates: leaveDaysText({ fromDay, toDay }),
+    toDay,
+    length:
+      from == null || to == null
+        ? tpay('pay.leave.daysCount', { count: days })
+        : hoursText({ from, to }),
+  };
 }
 
 /** What a kasbon request reads beside itself where it is answered. */
@@ -39,7 +67,19 @@ export function describePayApproval(
   asked: KasbonAsked | null = null,
 ): ApprovalDescription {
   const input = row.input;
-  if (isClockApproval(row)) {
+  if (row.kind === PAY_APPROVAL_KIND.leave) {
+    const leave = leaveAsked(input);
+    return {
+      title: tpay('pay.leave.askedTitle', {
+        name: row.targetName ?? '–',
+        kind: leave.kind,
+        dates: leave.dates,
+      }),
+      amount: leave.length,
+      notes: [tpay('pay.leave.approvalAfter')],
+    };
+  }
+  if (row.kind === PAY_APPROVAL_KIND.clockCorrection) {
     const at = Number(input['at'] ?? 0);
     return {
       title: tpay(input['kind'] === 'out' ? 'pay.correction.askedOut' : 'pay.correction.askedIn', {

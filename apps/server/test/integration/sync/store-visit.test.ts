@@ -230,8 +230,8 @@ describe("a visit's pull reads the other store", () => {
     await h.db
       .insertInto('payTerms')
       .values([
-        { ...term, id: ids[0]!, storeId: storeA, salary: 2_000_000, commissionPercent: null },
-        { ...term, id: ids[1]!, storeId: storeB, salary: 1_500_000, commissionPercent: null },
+        { ...term, id: ids[0]!, storeId: storeA, salary: 2_000_000, commissionTenths: null },
+        { ...term, id: ids[1]!, storeId: storeB, salary: 1_500_000, commissionTenths: null },
       ])
       .execute();
     await h.db
@@ -284,6 +284,7 @@ describe("a visit's pull reads the other store", () => {
         paid: [
           { month, pay: true, wage: 1_500_000, gross: 1_560_000, pension: 45_000, held: 40_000 },
         ],
+        openings: [],
         thrDays: [],
       },
     });
@@ -299,6 +300,7 @@ describe("a visit's pull reads the other store", () => {
         bpjs: [],
         thr: [{ holiday: 'natal', startDay: '2024-01-08', setAt: at }],
         paid: [],
+        openings: [],
         thrDays: [],
       },
     });

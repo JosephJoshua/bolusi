@@ -23,6 +23,7 @@ async function openHours(page: Page): Promise<void> {
   await page.goto('/?screen=repair&state=owner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-store-hours');
   await expect(page.getByTestId('repair.storeHours.none')).toBeVisible();
 }
@@ -72,6 +73,7 @@ test('closed dates are added, the bookings on them are called, and taken away ag
   await shoot(page, 'closures');
 
   await tap(page, 'repair.storeHours.back');
+  await tap(page, 'settings-screen.back');
   await tap(page, 'settings-screen.back');
   await toServisan(page);
   await tap(page, 'repair.sections.bookings');

@@ -54,6 +54,7 @@ function port(): StaffAdminPort {
     approvalPinSet: vi.fn(() => Promise.resolve({ set: false, ownPhone: false })),
     clearApprovalPin: vi.fn(() => Promise.resolve()),
     changePassword: vi.fn(() => Promise.resolve()),
+    forgottenPin: vi.fn(() => Promise.resolve({ timestamp: 0, deviceId: '', seq: 0 })),
     beforeLeaving: vi.fn(() => Promise.resolve({ devices: [], holds: [] })),
     workplaces: vi.fn(() => Promise.resolve({ stores: [], people: [] })),
     heldWork: vi.fn(() => Promise.resolve([])),

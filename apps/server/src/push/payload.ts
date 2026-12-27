@@ -635,6 +635,29 @@ export function composeDeviceRequest(deviceId: string, locale: Locale): Composed
   };
 }
 
+export type AccountNews = 'pinChanged' | 'phoneSetUp' | 'pinRecovered';
+
+const ACCOUNT_WORDS = {
+  pinChanged: { title: 'push.account.pinTitle', body: 'push.account.pinBody' },
+  phoneSetUp: { title: 'push.account.phoneTitle', body: 'push.account.phoneBody' },
+  pinRecovered: { title: 'push.account.recoveredTitle', body: 'push.account.recoveredBody' },
+} as const;
+
+/** `device` — visible; someone's PIN or devices changed, deep link to Perangkat. */
+export function composeAccountNews(
+  kind: AccountNews,
+  deviceId: string,
+  locale: Locale,
+): ComposedPush {
+  const { title, body } = ACCOUNT_WORDS[kind];
+  return {
+    data: { category: 'device', route: 'devices', params: { deviceId } },
+    title: pushString(locale, title),
+    body: pushString(locale, body),
+    channelId: pushChannelId('device'),
+  };
+}
+
 /** `summary` — visible; the store day is ready, deep link to it in Tanya AI (docs/ai.md). */
 export function composeSummary(day: string, locale: Locale): ComposedPush {
   return {

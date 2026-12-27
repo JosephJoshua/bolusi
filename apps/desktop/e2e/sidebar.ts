@@ -30,6 +30,19 @@ export async function toBoard(page: Page): Promise<void> {
   await board.waitFor();
 }
 
+/** Opens one of a list's views, from under "Lainnya" where it waits there; the board's unless told. */
+export async function openView(
+  page: Page,
+  view: string,
+  views = 'repair.desk.board.views',
+): Promise<void> {
+  const tab = page.getByTestId(`${views}.${view}`);
+  const more = page.getByTestId(`${views}.more`);
+  await more.waitFor();
+  if (!(await tab.isVisible())) await more.click();
+  await tab.click();
+}
+
 /**
  * Searches Barang and opens the item found first. The list narrows a moment after the typing, and a
  * press while the rows still move opens nothing, so this waits for the item to reach the top.

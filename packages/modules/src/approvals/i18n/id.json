@@ -38,7 +38,8 @@
     "salesDiscount": "Diskon penjualan",
     "salesCancel": "Batalkan penjualan",
     "salesReturn": "Retur barang",
-    "payClockCorrection": "Lupa absen"
+    "payClockCorrection": "Lupa absen",
+    "payLeave": "Cuti atau izin"
   },
   "status": {
     "waiting": "Menunggu",
@@ -81,7 +82,8 @@
     "messageClock": "Permintaan ini akan dibatalkan.",
     "messageApproved": "Persetujuan pemilik akan hangus.",
     "messageCashOutApproved": "Uang batal diambil dan persetujuan pemilik hangus.",
-    "messageKasbonApproved": "Kasbon batal diberikan dan persetujuan pemilik hangus."
+    "messageKasbonApproved": "Kasbon batal diberikan dan persetujuan pemilik hangus.",
+    "messageLeave": "Cuti atau izin ini tidak dicatat."
   },
   "done": {
     "asked": "Permintaan dikirim ke pemilik.",

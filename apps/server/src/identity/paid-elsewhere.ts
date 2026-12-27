@@ -8,12 +8,19 @@ import { storeMonth, type PaidElsewhere } from '@bolusi/schemas';
 import { whereaboutsAt } from './departures.js';
 
 /** Set once for a person's pay: a change to any of them elsewhere can change this store's. */
-const TERMS = [PAY_OP.termsSet, PAY_OP.bpjsTermsSet, PAY_OP.taxTermsSet, PAY_OP.thrTermsSet];
+const TERMS = [
+  PAY_OP.termsSet,
+  PAY_OP.bpjsTermsSet,
+  PAY_OP.taxTermsSet,
+  PAY_OP.taxOpeningSet,
+  PAY_OP.thrTermsSet,
+];
 
 /** Where any of it is recorded. */
 const RECORDS = [
   'payTerms',
   'payTaxTerms',
+  'payTaxOpenings',
   'payBpjsTerms',
   'payThrTerms',
   'payPayouts',
@@ -68,6 +75,15 @@ export async function paidElsewhere(
     .select(['userId', 'ptkp', 'setAt'])
     .where('userId', 'in', userIds)
     .where('storeId', '!=', storeId)
+    .orderBy('setAt')
+    .orderBy('id')
+    .execute();
+  const openings = await db
+    .selectFrom('payTaxOpenings')
+    .select(['userId', 'year', 'months', 'gross', 'pension', 'held', 'setAt'])
+    .where('userId', 'in', userIds)
+    .where('storeId', '!=', storeId)
+    .where('year', '>=', from.slice(0, 4))
     .orderBy('setAt')
     .orderBy('id')
     .execute();
@@ -154,6 +170,14 @@ export async function paidElsewhere(
             held: Number(row.pph21),
           })),
       ].filter((row) => row.wage > 0 || row.gross > 0),
+      openings: of(openings).map((row) => ({
+        year: row.year,
+        months: row.months,
+        gross: Number(row.gross),
+        pension: Number(row.pension),
+        held: Number(row.held),
+        setAt: Number(row.setAt),
+      })),
       thrDays: of(extras).flatMap((row) =>
         row.kind === 'thr' && row.holidayDay !== null ? [row.holidayDay] : [],
       ),

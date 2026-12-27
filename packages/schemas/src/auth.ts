@@ -475,6 +475,22 @@ export const PutPinVerifierReq = z
   .strict();
 export type PutPinVerifierReq = z.infer<typeof PutPinVerifierReq>;
 
+/**
+ * `POST /v1/users/:userId/forgotten-pin`: a main owner who forgot their PIN makes a new one on their
+ * own phone or browser with their account password. The server places it in time (`asOf`): nobody is
+ * signed in to record a change.
+ */
+export const ForgottenPinReq = z
+  .object({
+    password: z.string().min(1).max(128),
+    verifier: PinVerifierSchema.omit({ asOf: true }).strict(),
+  })
+  .strict();
+export type ForgottenPinReq = z.infer<typeof ForgottenPinReq>;
+/** Where the server placed it. */
+export const ForgottenPinAnswer = z.object({ userId: z.string(), asOf: CanonicalRefSchema });
+export type ForgottenPinAnswer = z.infer<typeof ForgottenPinAnswer>;
+
 // ============ PUT /v1/role-limits (product-scope.md, "Managers, limits, approvals and roles") ============
 /** The highest limit a store can set, in rupiah: the largest price line a servisan takes. */
 export const ROLE_LIMIT_MAX = 1_000_000_000_000;

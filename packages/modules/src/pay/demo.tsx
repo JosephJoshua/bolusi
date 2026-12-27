@@ -8,8 +8,10 @@ import { storeClock, storeDayOf, storeTime } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
 
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
+import { STAFF_DUES_CATEGORY } from '../money/categories.js';
 import { MONEY_PERMISSION, movesNoStoreMoney, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
+import type { MoneyCategoryLists } from '../money/queries.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import type { DocumentSettlement } from '../money/settlements.js';
 import {
@@ -32,14 +34,18 @@ import {
   NO_TAX_CONTEXT,
   NO_TAX_YEAR,
   handedOverTax,
+  openingAsk,
+  openingMonthsAsked,
+  openingMonths,
   taxMethodOf,
   taxYear,
   type PtkpStatus,
   type TaxContext,
   type TaxMethod,
+  type TaxOpening,
   type TaxYearSoFar,
 } from './pph21.js';
-import { kasbonLeft } from './advances.js';
+import { kasbonLeft, withCut, type KasbonCut } from './advances.js';
 import {
   balanceOf,
   commissionOf,
@@ -63,7 +69,7 @@ import type {
   RepaymentRow,
 } from './queries.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
-import { monthOf } from './queries.js';
+import { monthOf, paidMonths } from './queries.js';
 import { NO_MONTH_PAY, type MonthPay } from './bpjs-records.js';
 import {
   awayAllMonth,
@@ -89,6 +95,7 @@ import {
   type ThrTerms,
 } from './thr.js';
 import type { PayPerson, PayPort } from './runtime.js';
+import { usualSalary, workDaysOf, type WorkDays } from './work-days.js';
 
 type Input = Record<string, unknown>;
 /** A demo record that a cancel marks in place. */
@@ -136,7 +143,13 @@ export interface DemoPayOptions {
   /** The made-up Kas, whose drawers kasbon, its repayments and salaries move. */
   readonly money: Pick<
     DemoMoneyLedger,
-    'payoutAccounts' | 'recordPayout' | 'voidPayout' | 'settledAfter' | 'recordDepositKasbon'
+    | 'run'
+    | 'query'
+    | 'payoutAccounts'
+    | 'recordPayout'
+    | 'voidPayout'
+    | 'settledAfter'
+    | 'recordDepositKasbon'
   >;
 }
 
@@ -195,6 +208,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   /** Clocks added for them on the store day of `at`, coming in or going home. */
   clocksAdded: (userId: string, kind: AttendanceKind) => readonly number[];
   clocksOf: (userId: string) => readonly ShiftClock[];
+  /** Someone's leave, standing. */
+  leavesOf: (userId: string) => readonly { readonly fromDay: string; readonly toDay: string }[];
 } {
   const { now, actor, staff, owners, notify, money, settled = false } = options;
   let ids = 0;
@@ -235,9 +250,25 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       bpjs: bpjsOf(id, salary),
     }));
   };
+  const daysOf = (id: string, month: string): WorkDays =>
+    workDaysOf(attendance.workRules(), id, month, awayOf(id));
   /** PPh 21: off, as every business starts; Siti is married with one child. */
   let taxOn = false;
+  /** The store cost paying them over is recorded under joins the list, as the commands add it. */
+  const staffDuesCategory = async (on: boolean): Promise<null> => {
+    const [lists] = (await money.query('moneyCategories', {})).rows as [MoneyCategoryLists];
+    if (on && !lists.expense.some((item) => item.id === STAFF_DUES_CATEGORY)) {
+      await money.run('saveCategory', {
+        kind: 'expense',
+        category: STAFF_DUES_CATEGORY,
+        name: null,
+      });
+    }
+    notify();
+    return null;
+  };
   const ptkps = new Map<string, PtkpStatus>([['u-siti', 'K/1']]);
+  const taxOpenings = new Map<string, TaxOpening>();
   const taxSoFar = (id: string, month: string, through: boolean): TaxYearSoFar => {
     const year = month.slice(0, 4);
     const months = payouts
@@ -258,6 +289,16 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         }),
         NO_TAX_YEAR,
       );
+    const paid = payouts.filter(
+      (row) => row.userId === id && row.voidedAt === null && row.taxGross > 0,
+    );
+    const opening = taxOpenings.get(`${id} ${year}`);
+    const before =
+      opening === undefined || opening.months === 0
+        ? []
+        : openingMonths(year, opening).filter(
+            (row) => row.month !== month && paid.every((one) => one.month !== row.month),
+          );
     return extras
       .filter(
         (row) =>
@@ -272,7 +313,15 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           gross: sum.gross + row.amount,
           withheld: sum.withheld + (row.pph21 ?? 0),
         }),
-        months,
+        before.reduce(
+          (sum, row) => ({
+            months: sum.months + 1,
+            gross: sum.gross + row.gross,
+            pension: sum.pension + row.pension,
+            withheld: sum.withheld + row.held,
+          }),
+          months,
+        ),
       );
   };
   /** As the server's `handedTaxAt`: how a THR or bonus handed over at `at` is taxed there and then. */
@@ -421,7 +470,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   const today = storeClock(now);
   const lastMonth = monthOf(storeTime(today.year, today.month, 0));
   const payouts: Mutable<
-    PayoutRow & {
+    Omit<PayoutRow, 'taxed'> & {
       userId: string;
       taxGross: number;
       taxPension: number;
@@ -495,7 +544,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       drawerSettled: false,
     },
   ];
-  const adjustments: (AdjustmentRow & { userId: string })[] = [];
+  const adjustments: Mutable<AdjustmentRow & { userId: string }>[] = [];
+  const kasbonCuts = new Map<string, KasbonCut>();
   /** THR and bonus: none yet, and nobody's holiday picked, as every store starts. */
   const extras: Mutable<Omit<ExtraRow, 'settledIn'> & { userId: string }>[] = [];
   const thrTerms = new Map<string, { readonly terms: ThrTerms; readonly since: string }>();
@@ -599,7 +649,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   const commission = (id: string) =>
     balanceOf(
       [...earned(id), ...sold(id)],
-      adjustments.filter((row) => row.userId === id).map((row) => row.amount),
+      adjustments
+        .filter((row) => row.userId === id && row.voidedAt === null)
+        .map((row) => row.amount),
       payouts
         .filter((row) => row.userId === id && row.voidedAt === null)
         .map((row) => row.commission),
@@ -619,11 +671,16 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   const kasbon = (id: string): KasbonStatement => {
     const mine = advances.filter((row) => row.userId === id);
     const back = repayments.filter((row) => row.userId === id);
+    const cut = kasbonCuts.get(id) ?? null;
     return {
       ...kasbonLeft(
-        mine.filter((row) => row.voidedAt === null).sort((a, b) => a.createdAt - b.createdAt),
+        withCut(
+          mine.filter((row) => row.voidedAt === null).sort((a, b) => a.createdAt - b.createdAt),
+          cut,
+        ),
         back.filter((row) => row.voidedAt === null).reduce((sum, row) => sum + row.amount, 0),
       ),
+      cut,
       advances: mine.map(withDrawer).sort((a, b) => b.createdAt - a.createdAt),
       repayments: back.map(withDrawer).sort((a, b) => b.createdAt - a.createdAt),
     };
@@ -644,8 +701,13 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     const since = lastPaidAt(id);
     const mine = payouts
       .filter((row) => row.userId === id)
-      .map(withDrawer)
+      .map((row) => ({ ...withDrawer(row), taxed: row.taxGross > 0 }))
       .sort((a, b) => b.createdAt - a.createdAt);
+    const given = extras
+      .filter((row) => row.userId === id)
+      .map((row) => ({ ...withDrawer(row), settledIn: settledIn(row.id) }))
+      .sort((a, b) => b.createdAt - a.createdAt);
+    const open = unpaidMonths(storeDayOf(at), historyOf(id), taxOn);
     return {
       userId: id,
       terms: own,
@@ -660,7 +722,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
               .filter((row) => row.earnedAt > since)
               .map((row) => row.commission ?? 0),
             ...adjustments
-              .filter((row) => row.userId === id && row.createdAt > since)
+              .filter((row) => row.userId === id && row.voidedAt === null && row.createdAt > since)
               .map((row) => row.amount),
           ].reduce((sum, amount) => sum + amount, 0),
       },
@@ -681,6 +743,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       bpjsOn: bpjs.on,
       bpjsTerms: bpjsTerms.get(id) ?? null,
       pays: paysOf(id, month),
+      days: daysOf(id, month),
       bpjs: paidBpjs(id, month) ?? paysOf(id, month)[0]?.bpjs ?? NO_BPJS,
       taxOn,
       ptkp: ptkps.get(id) ?? null,
@@ -690,22 +753,33 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         const sofar = taxSoFar(id, month, true);
         return sofar.gross === 0 ? null : taxYear(ptkps.get(id) ?? DEFAULT_PTKP, sofar);
       })(),
+      taxOpening: !taxOn
+        ? null
+        : (openingMonthsAsked(month, open)
+            .map((of) =>
+              openingAsk({
+                month: of,
+                startDay: thrTerms.get(id)?.terms.startDay ?? null,
+                unpaid: open[0] ?? null,
+                paid: paidMonths(mine, given),
+                set: taxOpenings.get(`${id} ${of.slice(0, 4)}`) ?? null,
+              }),
+            )
+            .find((ask) => ask !== null) ?? null),
       month,
       paidThisMonth: mine.some((row) => row.month === month && row.voidedAt === null),
-      unpaid: unpaidMonths(storeDayOf(at), historyOf(id), taxOn)
-        .filter((open) => open !== month)
-        .map((open) => ({
-          month: open,
-          pays: paysOf(id, open),
-          bpjs: paysOf(id, open)[0]?.bpjs ?? NO_BPJS,
-          tax: taxOf(id, open),
-          extras: extrasOf(id, open),
+      unpaid: open
+        .filter((of) => of !== month)
+        .map((of) => ({
+          month: of,
+          pays: paysOf(id, of),
+          days: daysOf(id, of),
+          bpjs: paysOf(id, of)[0]?.bpjs ?? NO_BPJS,
+          tax: taxOf(id, of),
+          extras: extrasOf(id, of),
         })),
       extras: paidFigures(id, month) === null ? extrasOf(id, month) : NO_EXTRAS,
-      given: extras
-        .filter((row) => row.userId === id)
-        .map((row) => ({ ...withDrawer(row), settledIn: settledIn(row.id) }))
-        .sort((a, b) => b.createdAt - a.createdAt),
+      given,
       thrTerms: thrTerms.get(id)?.terms ?? null,
       thrDue: thrDueOf(id, at),
     };
@@ -862,6 +936,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       const people = (input['userIds'] as string[]).map((id) => {
         const c = commission(id);
         const month = (input['months'] as Record<string, string> | undefined)?.[id] ?? monthOf(at);
+        const monthly = paysOf(id, month)[0]?.salary;
         return {
           userId: id,
           terms: termsOf(id),
@@ -874,7 +949,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           month,
           paidThisMonth: paidFigures(id, month) !== null,
           paid: paidFigures(id, month),
-          salary: paysOf(id, month)[0]?.salary ?? null,
+          salary: monthly === undefined ? null : usualSalary(monthly, daysOf(id, month)),
           bpjs: paidBpjs(id, month) ?? paysOf(id, month)[0]?.bpjs ?? NO_BPJS,
           tax: taxOf(id, month),
           extras: paidFigures(id, month) === null ? extrasOf(id, month) : NO_EXTRAS,
@@ -1059,17 +1134,29 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     setBpjs: (input) => {
       require(PAY_PERMISSION.managePayroll);
       bpjs = { on: Boolean(input['on']), rates: input['rates'] as BpjsRates };
-      return done(null);
+      return staffDuesCategory(bpjs.on);
     },
     setTax: (input) => {
       require(PAY_PERMISSION.managePayroll);
       taxOn = Boolean(input['on']);
-      return done(null);
+      return staffDuesCategory(taxOn);
     },
     setTaxTerms: (input) => {
       require(PAY_PERMISSION.manage);
       requireStaff(userId(input));
       ptkps.set(userId(input), input['ptkp'] as PtkpStatus);
+      return done(null);
+    },
+    setTaxOpening: (input) => {
+      require(PAY_PERMISSION.manage);
+      requireOther(userId(input));
+      requireStaff(userId(input));
+      taxOpenings.set(`${userId(input)} ${String(input['year'])}`, {
+        months: Number(input['months']),
+        gross: Number(input['gross']),
+        pension: Number(input['pension']),
+        held: Number(input['held']),
+      });
       return done(null);
     },
     setBpjsTerms: (input) => {
@@ -1224,7 +1311,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       }
       requireOther(row.userId);
       if (!money.settledAfter(row.id)) demoCancel('repayment', row);
-      money.voidPayout(row.id, String(input['reason']));
+      if (row.via !== WRITTEN_OFF) money.voidPayout(row.id, String(input['reason']));
       row.voidedAt = clock();
       row.voidReason = String(input['reason']);
       return done(null);
@@ -1268,7 +1355,11 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         owed: statement(id, at).commission.owed,
         deduction: Number(input['deduction']),
         kasbon: kasbon(id).balance,
-        bpjs: (pays.find((one) => one.salary === salary) ?? pays[0])?.bpjs ?? NO_BPJS,
+        bpjs:
+          (Boolean(input['leftBefore']) && salary === 0
+            ? NO_MONTH_PAY
+            : (pays.find((one) => one.salary === salary) ?? pays[0])
+          )?.bpjs ?? NO_BPJS,
         tax: {
           ...taxOf(id, month),
           method:
@@ -1433,7 +1524,33 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         reason: String(input['reason']),
         createdBy: actor().userId,
         createdAt: clock(),
+        voidedAt: null,
+        voidReason: null,
       });
+      return done(null);
+    },
+    voidAdjustment: (input) => {
+      require(PAY_PERMISSION.manage);
+      const row = adjustments.find((r) => r.id === input['id']);
+      if (row === undefined) {
+        throw PAY_REFUSALS.refuse('adjustmentNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
+      requireOther(row.userId);
+      demoCancel('adjustment', {
+        voidedAt: row.voidedAt,
+        paid: lastPaidAt(row.userId) >= row.createdAt,
+      });
+      row.voidedAt = clock();
+      row.voidReason = String(input['reason']);
+      return done(null);
+    },
+    setKasbonCut: (input) => {
+      require(PAY_PERMISSION.manage);
+      requireOther(userId(input));
+      if (kasbon(userId(input)).balance <= 0) {
+        throw PAY_REFUSALS.refuse('noKasbon', { code: 'VALIDATION_FAILED' });
+      }
+      kasbonCuts.set(userId(input), { installment: Number(input['installment']), at: clock() });
       return done(null);
     },
   };
@@ -1486,6 +1603,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     owed: (id: string) => kasbon(id).balance,
     clocksAdded: attendance.addedOn,
     clocksOf: attendance.clocksOf,
+    leavesOf: attendance.leavesOf,
   };
   return port as unknown as ReturnType<typeof demoPayRuntime>;
 }

@@ -11,7 +11,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { toServisan } from './shell.js';
+import { toServisan, openView } from './shell.js';
 
 type Role = 'owner' | 'counter' | 'technician' | 'storeOwner' | 'manager';
 
@@ -591,7 +591,7 @@ test('the counter hands a phone over on bon within the customer’s limit, and a
   await page.getByTestId('repair.ticket.debt').scrollIntoViewIfNeeded();
   await shoot(page, 'bon-owed');
   await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
-  await tap(page, 'repair.board.views.returned');
+  await openView(page, 'returned');
   await expect(page.getByTestId('repair.board.row.t-4.owed')).toContainText('Rp 15.000');
   await shoot(page, 'bon-owed-board');
   await tap(page, 'repair.board.row.t-4');
@@ -776,6 +776,7 @@ async function openIntakeOptions(page: Page, role: Role): Promise<void> {
   await expect(page.getByTestId('account-menu')).toBeVisible();
   await shoot(page, `account-menu-${role}`);
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-intake-options');
   await expect(page.getByTestId('repair.options.open.checks')).toBeVisible();
 }
@@ -880,6 +881,7 @@ test('intake offers the owner’s lists and the ticket keeps their names', async
 
   // Back home in the same page: the demo runtime lives in memory.
   await tap(page, 'repair.options.back');
+  await tap(page, 'settings-screen.back');
   await tap(page, 'settings-screen.back');
   await expect(page.getByTestId('repair.board')).toBeVisible();
   await tap(page, 'repair.board.newIntake');
@@ -1463,6 +1465,7 @@ test('the owner sets what the slips print at the top', async ({ page }) => {
   await open(page, 'owner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-print-settings');
   await expect(page.getByTestId('repair.printSettings')).toBeVisible();
   await shoot(page, 'print-settings');
@@ -1498,7 +1501,7 @@ test('the counter sees a phone nobody collected and messages the customer on Wha
   page,
 }) => {
   await open(page, 'counter');
-  await tap(page, 'repair.board.views.uncollected');
+  await openView(page, 'uncollected');
   await expect(page.getByTestId('repair.board.row.t-7.uncollected')).toContainText(
     '72 hari belum diambil',
   );
@@ -1523,7 +1526,7 @@ test('the counter reminds a customer whose phone waits, and it leaves the list',
   await open(page, 'counter');
   // The tab carries its count as a badge.
   await expect(page.getByTestId('repair.board.views.remind')).toHaveText(/^Perlu dikabari\s*1$/);
-  await tap(page, 'repair.board.views.remind');
+  await openView(page, 'remind');
   await expect(page.getByTestId('repair.board.row.t-11')).toBeVisible();
   // How long the phone waited and which reminder is due stand in the technician's place.
   await expect(page.getByTestId('repair.board.row.t-11.due')).toHaveText(
@@ -1563,7 +1566,7 @@ test('work in the store past the late limit is on the Terlambat list, saying for
 
 test('the counter asks a customer who took their phone home for a review', async ({ page }) => {
   await open(page, 'counter');
-  await tap(page, 'repair.board.views.review');
+  await openView(page, 'review');
   await expect(page.getByTestId('repair.board.row.t-8')).toBeVisible();
   // Picked up this morning: too soon to ask.
   await expect(page.getByTestId('repair.board.row.t-9')).toHaveCount(0);
@@ -1583,7 +1586,7 @@ test('an owner lets go of a phone nobody collected (Lepas HP), with a reason and
   page,
 }) => {
   await open(page, 'storeOwner');
-  await tap(page, 'repair.board.views.uncollected');
+  await openView(page, 'uncollected');
   await tap(page, 'repair.board.row.t-7');
   await page.getByTestId('repair.ticket.action.release').scrollIntoViewIfNeeded();
   await shoot(page, 'release-offered');
@@ -1608,7 +1611,7 @@ test('a phone not yet past the store’s days, or a counter, is not offered Lepa
   await expect(page.getByTestId('repair.ticket.action.cancel').first()).toBeVisible();
   await expect(page.getByTestId('repair.ticket.action.release')).toHaveCount(0);
   await open(page, 'counter');
-  await tap(page, 'repair.board.views.uncollected');
+  await openView(page, 'uncollected');
   await tap(page, 'repair.board.row.t-7');
   await expect(page.getByTestId('repair.ticket.uncollected')).toBeVisible();
   await expect(page.getByTestId('repair.ticket.action.release')).toHaveCount(0);
@@ -1641,6 +1644,7 @@ test('the store owner sets when a phone counts as not collected', async ({ page 
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
   await shoot(page, 'uncollected-settings-row');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-uncollected-days');
   await expect(page.getByTestId('repair.uncollected.lateDays.field')).toHaveValue('3');
   await expect(page.getByTestId('repair.uncollected.days.field')).toHaveValue('30');
@@ -1655,8 +1659,9 @@ test('the store owner sets when a phone counts as not collected', async ({ page 
   ).toBeVisible();
   await tap(page, 'repair.uncollected.back');
   await tap(page, 'settings-screen.back');
+  await tap(page, 'settings-screen.back');
   // 72 days is no longer past the limit.
-  await tap(page, 'repair.board.views.uncollected');
+  await openView(page, 'uncollected');
   await expect(page.getByTestId('repair.board.row.t-7')).toHaveCount(0);
 });
 
@@ -1664,6 +1669,7 @@ test('the store owner sets after how many days work is late', async ({ page }) =
   await open(page, 'storeOwner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-uncollected-days');
   await fill(page, 'repair.uncollected.lateDays', '0');
   await tap(page, 'repair.uncollected.primary');
@@ -1675,6 +1681,7 @@ test('the store owner sets after how many days work is late', async ({ page }) =
     page.getByText('Pengingat disimpan.').filter({ visible: true }).first(),
   ).toBeVisible();
   await tap(page, 'repair.uncollected.back');
+  await tap(page, 'settings-screen.back');
   await tap(page, 'settings-screen.back');
   // Five days is no longer late.
   await tap(page, 'repair.board.views.late');
@@ -1770,6 +1777,10 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   page,
 }) => {
   await open(page, 'counter');
+  // The lists of the day stand over the board; the rest wait under Lainnya.
+  await tap(page, 'repair.board.views.more');
+  await expect(page.getByText('Daftar lainnya')).toBeVisible();
+  await shoot(page, 'more-lists');
   await tap(page, 'repair.board.views.inStore');
   await expect(page.getByTestId('repair.board.check.last')).toHaveText(
     'HP di rak belum pernah dicek',
@@ -2078,7 +2089,7 @@ test('a Teknisi, who may not read payments, sees no debt on a servisan taken hom
 }) => {
   await page.goto('/?screen=repair&state=technician');
   await toServisan(page);
-  await tap(page, 'repair.board.views.returned');
+  await openView(page, 'returned');
   const row = page.getByTestId('repair.board.row.t-9');
   await expect(row).toBeVisible();
   await expect(page.getByTestId(/^repair\.board\.row\.[^.]+\.owed$/)).toHaveCount(0);

@@ -401,6 +401,7 @@ test('a Kasir learns Klaim garansi', async ({ page }) => {
 test('a Kasir learns Cek HP di rak', async ({ page }) => {
   await follow(page, 'counter', 'check', [
     ['Tekan Servisan.', 'shell-tabs.repair'],
+    ['Tekan Lainnya.', 'repair.board.views.more'],
     ['Pilih Di toko.', 'repair.board.views.inStore'],
     ['Tekan Cek HP.', 'repair.board.check.start'],
     ...['t-12', 't-11', 't-7', 't-5', 't-4', 't-3', 't-2', 't-1', 't-13'].map(
@@ -643,7 +644,8 @@ test('an owner learns Baca Beranda', async ({ page }) => {
     ['Tekan Ringkasan.', 'beranda-sections.summary'],
     ['Tekan Bulan ini.', 'beranda-period.month'],
     ['Ini uang yang masuk dari pelanggan.', READ],
-    ['Tekan Untung rugi.', 'beranda-sections.profit'],
+    ['Tekan Laporan.', 'beranda-sections.more'],
+    ['Tekan Untung rugi.', 'beranda-reports.profit'],
     ['Bulan ini toko untung. Ini untungnya setelah semua biaya.', READ],
   ]);
 });

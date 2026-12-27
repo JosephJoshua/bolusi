@@ -48,6 +48,7 @@ import { ApiError } from '../errors.js';
 import { groupBy } from '../group-by.js';
 import { cashflowRecords } from './cashflow-records.js';
 import { NO_CATEGORY, profitStores, seesPay } from './profit.js';
+import { sharedLines } from './ledger.js';
 import { AGES, INCOME_LINES, ageOf, customersInDebt } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
@@ -1082,7 +1083,7 @@ async function profitRecords(
       ? []
       : await inPeriod(
           db
-            .selectFrom('moneyLines as l')
+            .selectFrom(sharedLines().as('l'))
             .leftJoin('moneyEntries as e', 'e.id', 'l.entryId')
             .leftJoin('users as u', 'u.id', 'e.createdBy')
             .select([
@@ -1227,7 +1228,9 @@ async function profitRecords(
       : STOCK_TERMS[part.kind as keyof typeof STOCK_TERMS];
 
   // The person paid, not the one who recorded it; these lines are read only with pay's own permission.
-  const isPay = (kind: string | null) => kind === 'salary_paid' || kind === 'kasbon_settled';
+  // One wholly held back is in no book of its own, so it has no kind.
+  const isPay = (kind: string | null) =>
+    kind === null || kind === 'salary_paid' || kind === 'kasbon_settled';
   const paid = pay
     ? await paidTo(
         db,

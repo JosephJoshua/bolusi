@@ -15,6 +15,7 @@ import {
   readPinAttempt,
   readVerifier,
   resetPin,
+  replaceForgottenPin,
   setFirstPin,
   writeMeta,
   FIRST_PIN_USER_META_KEY,
@@ -586,6 +587,66 @@ describe('PIN flows (api/02-auth §6.6) — verifier-free payloads, asOf, fresh 
     const serialized = ops.map((o) => o.payload).join('|');
     expect(serialized).not.toContain(stored!.saltB64);
     expect(serialized).not.toContain(stored!.hashB64);
+  });
+});
+
+describe('a forgotten PIN replaced with the account password', () => {
+  const material = { timestamp: 9_999, deviceId: '00000000-0000-0000-0000-000000000000', seq: 0 };
+
+  it('is taken only once the server accepts it, clears the lock and drops what waited', async () => {
+    const s = await setup(8, { staff: '482915' });
+    await changePin(s.flowDeps(), {
+      userId: s.h.staffId,
+      currentPin: '482915',
+      newPin: '593026',
+    });
+    expect(await readPendingVerifiers(s.h.db)).toHaveLength(1);
+    await writePinAttempt(s.h.db, {
+      userId: s.h.staffId,
+      deviceId: s.h.deviceId,
+      consecutiveFailures: 10,
+      windowStartedAt: 1,
+      notBefore: null,
+    });
+    const before = await readVerifier(s.h.db, s.h.staffId);
+
+    // Refused: nothing changed here.
+    await expect(
+      replaceForgottenPin(s.flowDeps(), { userId: s.h.staffId, newPin: '274816' }, () =>
+        Promise.reject(new Error('refused')),
+      ),
+    ).rejects.toThrow('refused');
+    expect(await readVerifier(s.h.db, s.h.staffId)).toEqual(before);
+    expect(await readPendingVerifiers(s.h.db)).toHaveLength(1);
+
+    await replaceForgottenPin(s.flowDeps(), { userId: s.h.staffId, newPin: '274816' }, () =>
+      Promise.resolve(material),
+    );
+    expect((await readVerifier(s.h.db, s.h.staffId))?.asOf).toEqual(material);
+    expect(await readPendingVerifiers(s.h.db)).toEqual([]);
+    expect(
+      (await readPinAttempt(s.h.db, s.h.staffId, s.h.deviceId))?.consecutiveFailures ?? 0,
+    ).toBe(0);
+    const emitter = createLockedOutEmitter(s.h.runtime);
+    const signIn = (pin: string) =>
+      verifyPin(
+        { db: s.h.db, crypto: s.h.crypto, clock: s.h.clock, deviceId: s.h.deviceId, emitter },
+        { userId: s.h.staffId, pin },
+      );
+    expect((await signIn('274816')).ok).toBe(true);
+    expect((await signIn('593026')).ok).toBe(false);
+  });
+
+  it('an easy PIN is refused before anything is sent', async () => {
+    const s = await setup(8, { staff: '482915' });
+    let sent = 0;
+    await expect(
+      replaceForgottenPin(s.flowDeps(), { userId: s.h.staffId, newPin: '111111' }, () => {
+        sent += 1;
+        return Promise.resolve(material);
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(sent).toBe(0);
   });
 });
 

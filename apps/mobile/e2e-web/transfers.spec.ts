@@ -162,7 +162,7 @@ test('the sender records how the parts travel, and the Kiriman shows it', async 
   );
   await tap(page, 'inventory.transfer.track');
   await expect(page.getByTestId('inventory.tracking')).toBeVisible();
-  await page.getByText('Lainnya', { exact: true }).click();
+  await tap(page, 'inventory.tracking.pick.other');
   await page.getByTestId('inventory.tracking.days.field').fill('4');
   await page.getByTestId('inventory.tracking.carrier.field').fill('Lion Parcel');
   await page.getByTestId('inventory.tracking.resi.field').fill('LP2026120912345');

@@ -137,6 +137,17 @@ export function pinHelpKeys(roleKeys: readonly string[]): {
 }
 
 /**
+ * A main owner may make a new PIN without the old one here: on their own phone or browser only, with
+ * their account password (owner decision 2026-12-27). The server refuses it anywhere else.
+ */
+export function mayReplaceForgottenPin(
+  roleKeys: readonly string[],
+  personalDevice: boolean,
+): boolean {
+  return personalDevice && roleKeys.includes('main_owner');
+}
+
+/**
  * design-system §3.3: the PinPad's own state. `delayed` and `lockedOut` both disable the keys.
  *
  * THIS IS THE AFFORDANCE — the single client-side gate, and the only one. `'locked'` is what stops

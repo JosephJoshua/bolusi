@@ -72,6 +72,12 @@ test('Back closes what is open, then goes up a page', async () => {
   await expect(page.getByText('Simpan sebagai PDF')).toBeVisible();
   await page.goBack();
   await expect(on(page, 'settings-print-paper')).toBeVisible();
+  // A folded section is a page of its own: Back returns to Settings, not out of it.
+  await shot(page, 'phone-9-settings');
+  await on(page, 'settings-section-repair').click();
+  await expect(page.getByTestId('settings-print-paper').filter({ visible: true })).toHaveCount(0);
+  await page.goBack();
+  await expect(on(page, 'settings-print-paper')).toBeVisible();
   await on(page, 'ui.avatarButton').click();
   await on(page, 'account-menu-sign-out').click();
   await expect(on(page, 'web-sign-out-confirm')).toBeVisible();
@@ -201,6 +207,18 @@ test('it installs as an app from Pengaturan, when the browser can', async () => 
   await on(page, 'settings-install').click();
   await expect(page.getByTestId('settings-install')).toHaveCount(0);
   await page.goBack();
+});
+
+test('a forgotten PIN is replaced with the account password', async () => {
+  await page.reload();
+  await page.locator('[data-testid^="switcher-user-"]', { hasText: 'Pemilik' }).first().click();
+  await on(page, 'pin-forgot').click();
+  await on(page, 'forgotten-pin-password.field').fill(running.lane.credentials.oneTimePassword);
+  await shot(page, 'phone-10-forgotten-pin');
+  await on(page, 'forgotten-pin-next').click();
+  // The new PIN, then once more.
+  for (const digit of '604817604817') await on(page, `forgotten-pin-pad.key.${digit}`).click();
+  await expect(on(page, 'shell-tabs')).toBeVisible({ timeout: 30_000 });
 });
 
 test('"Keluar" erases the browser', async () => {

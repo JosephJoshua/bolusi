@@ -54,7 +54,14 @@ import {
   webLoginStatus,
   type WorkplacesRead,
 } from '@bolusi/device/models/staff/model';
-import { ElsewherePage, InactivePage, PersonForm, ReadOnlyPage, StaffShell } from './StaffPages.js';
+import {
+  ElsewherePage,
+  InactivePage,
+  OwnNamePage,
+  PersonForm,
+  ReadOnlyPage,
+  StaffShell,
+} from './StaffPages.js';
 import { useWebLoginRead, WebLoginPage } from './WebLoginPage.js';
 
 export interface StaffScreenProps {
@@ -169,6 +176,7 @@ export function StaffScreen({
   const missing =
     directory !== null &&
     (step.kind === 'edit' ||
+      step.kind === 'own' ||
       step.kind === 'readOnly' ||
       step.kind === 'inactive' ||
       step.kind === 'web') &&
@@ -334,6 +342,23 @@ export function StaffScreen({
   // ── Someone who works at other stores too, not this owner's to change ───────────────────────────
   const readOnly = step.kind === 'readOnly' ? member(step.id) : undefined;
   if (readOnly !== undefined) return <ReadOnlyPage target={readOnly} onBack={() => finish(null)} />;
+
+  // ── The owner themselves ───────────────────────────────────────────────────────────────────────
+  const own = step.kind === 'own' ? member(step.id) : undefined;
+  if (directory !== null && own !== undefined) {
+    return (
+      <OwnNamePage
+        directory={directory}
+        own={own}
+        onBack={() => finish(null)}
+        onSave={async (name) => {
+          await onUpdate(own.id, { name });
+          await reload();
+          finish(t('auth.staff.saved'));
+        }}
+      />
+    );
+  }
 
   // ── A deactivated person ───────────────────────────────────────────────────────────────────────
   const inactive = step.kind === 'inactive' ? member(step.id) : undefined;

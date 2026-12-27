@@ -280,9 +280,12 @@ function PinInteractive(): React.JSX.Element {
 function SettingsInteractive(): React.JSX.Element {
   const [, force] = useReducer((n: number) => n + 1, 0);
   const locale: Locale = getLocale();
+  const [section, setSection] = useState<string | null>(null);
   const [tone, setTone] = useState<ChatTone>('ting');
   return (
     <SettingsScreen
+      section={section}
+      onSection={setSection}
       locale={locale}
       chatTone={{ tone, choose: setTone, done: noop }}
       onSelectLocale={(next) => {
@@ -300,6 +303,7 @@ function SettingsInteractive(): React.JSX.Element {
         {
           section: 'Servisan',
           testID: 'settings-section-repair',
+          icon: 'repair',
           rows: [
             {
               icon: 'list',
@@ -320,6 +324,7 @@ function SettingsInteractive(): React.JSX.Element {
         {
           section: 'Kas',
           testID: 'settings-section-money',
+          icon: 'money',
           rows: [
             {
               icon: 'paymentMethods',
@@ -722,6 +727,7 @@ function pinScreen(
   lastAttempt: 'none' | 'wrong',
   needsFirstPin = false,
   notChecked = false,
+  ownPhone = false,
 ): React.JSX.Element {
   return (
     <ApproxFrame screen="pin" state={state}>
@@ -734,6 +740,9 @@ function pinScreen(
         now={HARNESS_NOW}
         lastAttempt={lastAttempt}
         notChecked={notChecked}
+        onReplaceForgotten={
+          ownPhone ? () => Promise.reject(new ApprovalPinError('wrongProof')) : undefined
+        }
         onSubmit={noop}
         onSwitchUser={noop}
         syncChip="synced"
@@ -1077,6 +1086,12 @@ export const ENTRIES: readonly HarnessEntry[] = [
     screen: 'pin',
     state: 'lockedOut',
     render: () => pinScreen('lockedOut', DEMO_PIN_ROWS.lockedOut, 'none'),
+  },
+  {
+    screen: 'pin',
+    state: 'lockedOutOwnPhone',
+    render: () =>
+      pinScreen('lockedOutOwnPhone', DEMO_PIN_ROWS.lockedOut, 'none', false, false, true),
   },
   { screen: 'approvalPin', state: 'ask', render: () => approvalPinScreen('ask') },
   { screen: 'approvalPin', state: 'setup', render: () => approvalPinScreen('setup') },

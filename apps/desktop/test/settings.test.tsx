@@ -442,6 +442,43 @@ describe('Settings on the PC', () => {
     expect(callsTo('session.resetPin')).toEqual([[OWNER.id, TECH.id, '482915']]);
   });
 
+  it('lets an owner change their own name from their row', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['staff.list'] = () => DIRECTORY;
+    core.answers['staff.update'] = () => undefined;
+    renderApp();
+    await openSettings('staff');
+    fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${OWNER.id}`));
+    const name = await screen.findByTestId('desktop.staff.own.name');
+    expect(screen.queryByTestId('desktop.staff.edit')).toBeNull();
+    fireEvent.change(name, { target: { value: 'Yosua W.' } });
+    fireEvent.click(byTestId('desktop.staff.own.save'));
+    await waitFor(() =>
+      expect(callsTo('staff.update')).toEqual([[OWNER.id, OWNER.id, { name: 'Yosua W.' }]]),
+    );
+    await waitFor(() => expect(screen.queryByTestId('desktop.staff.own')).toBeNull());
+  });
+
+  it('puts a changed preset role back to how a new business starts, once saved', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['staff.list'] = () => DIRECTORY;
+    core.answers['staff.updateRole'] = () => undefined;
+    renderApp();
+    await openSettings('roles');
+    fireEvent.click(await screen.findByTestId('desktop.settings.roles.open.r-tech'));
+    fireEvent.click(await screen.findByTestId('desktop.roles.toPreset'));
+    expect(screen.queryByTestId('desktop.roles.toPreset')).toBeNull();
+    fireEvent.click(byTestId('desktop.roles.save'));
+    await waitFor(() => expect(callsTo('staff.updateRole')).toHaveLength(1));
+    const [, roleId, change] = callsTo('staff.updateRole')[0] as [
+      string,
+      string,
+      { switchOn: readonly string[] },
+    ];
+    expect(roleId).toBe('r-tech');
+    expect(new Set(change.switchOn)).toEqual(new Set(PRESET_ROLE_ABILITIES.technician));
+  });
+
   it('offers nothing for someone who works at a store this owner does not run, and says who can', async () => {
     core = new FakeCore(
       ready({ session: session({ ...signedIn(OWNER, ALL), tenantAdmin: false }) }),

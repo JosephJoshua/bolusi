@@ -123,7 +123,8 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
 
     await page.getByTestId('repair.desk.board.search').fill('');
-    await page.getByRole('tab', { name: /Servis di luar/ }).click();
+    await page.getByTestId('repair.desk.board.views.more').click();
+    await page.getByTestId('repair.desk.board.views.outside').click();
     await expect(page.getByText('Pak Budi, Sinar Cell').first()).toBeVisible();
     await check(`board-${size}`);
     await page.getByText('Maria Kogoya').first().click();

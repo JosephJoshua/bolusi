@@ -5,7 +5,7 @@
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from '@bolusi/modules/money';
-import { standsKey, terRate } from '@bolusi/modules/pay';
+import { BPJS_DEFAULT_RATES, standsKey, terRate } from '@bolusi/modules/pay';
 import { formatTicketNumber } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { sql, type Kysely } from 'kysely';
@@ -477,6 +477,96 @@ test('someone who left is paid the last months they worked, for a year and no lo
   // A year and more after that, what was left was settled outside Bolusi.
   expect(await pay(400 * DAY, 0x24, '2024-06')).toBe('pay.refusal.monthOutOfRange');
   expect(await flags()).toEqual([]);
+});
+
+test('someone who left is paid part of that month, or none of it without BPJS, with a note', async () => {
+  const s = await store(7518);
+  const DAY = 24 * 60;
+  const bpjs: OpSpec[] = [
+    {
+      type: 'pay.bpjs_set',
+      entityType: 'pay_business',
+      entityId: s.pc.tenantId,
+      payload: { on: true, rates: BPJS_DEFAULT_RATES },
+    },
+    {
+      type: 'pay.bpjs_terms_set',
+      entityType: 'pay_employee',
+      entityId: STAFF,
+      payload: { programmes: ['jht'], wage: null },
+    },
+  ];
+  expect(await s.pushPc(1, [terms(2_600_000), ...bpjs])).toEqual([
+    'accepted',
+    'accepted',
+    'accepted',
+  ]);
+  await staffLeaves(s, -5 * DAY);
+  await pcReadsStaff(s, 2);
+  // JHT stays on the usual salary: 2% held back, 3,7% from the store.
+  const held = { bpjs: 52_000, bpjsStore: 96_200 };
+  const part = { ...held, paid: 348_000 };
+  expect((await s.pushPc(10, paid(0x21, 400_000, part)))[0]).toBe(
+    'pay.refusal.salaryBelowTermsNote',
+  );
+  expect((await s.pushPc(11, paid(0x22, 0)))[0]).toBe('pay.refusal.salaryBelowTermsNote');
+  expect((await s.pushPc(12, paid(0x23, 0, { note: 'Tidak masuk' }).slice(0, 1)))[0]).toBe(
+    'accepted',
+  );
+  // A month they worked whole is still owed its BPJS.
+  const before = { month: '2024-08', note: 'Tidak masuk' };
+  expect((await s.pushPc(13, paid(0x24, 0, before).slice(0, 1)))[0]).toBe(
+    'pay.refusal.bpjsNotAsSet',
+  );
+  expect(
+    await s.pushPc(14, paid(0x25, 400_000, { ...part, ...before, note: '4 dari 26 hari' })),
+  ).toEqual(ACCEPTED);
+});
+
+test('leave changed on two devices apart becomes one leave: the later change is refused whole', async () => {
+  const s = await store(7560);
+  const leave = (days: number, replaces: string | null) => ({
+    userId: STAFF,
+    kind: 'sakit',
+    fromDay: '2024-09-12',
+    days,
+    note: null,
+    fromMinutes: null,
+    toMinutes: null,
+    replaces,
+  });
+  const recorded = (n: number, days: number, replaces: string | null): OpSpec => ({
+    type: 'pay.leave_recorded',
+    entityType: 'pay_leave',
+    entityId: id(n),
+    schemaVersion: 3,
+    payload: leave(days, replaces),
+  });
+  const changed = (n: number, fromDay: string): OpSpec[] => [
+    {
+      type: 'pay.leave_voided',
+      entityType: 'pay_leave',
+      entityId: id(0x30),
+      schemaVersion: 2,
+      payload: { replacedBy: id(n) },
+    },
+    { ...recorded(n, 1, id(0x30)), payload: { ...leave(1, id(0x30)), fromDay } },
+  ];
+  expect(await s.pushPc(1, [recorded(0x30, 3, null)])).toEqual(['accepted']);
+  await s.pcHears(5);
+  expect(await s.pushPhone(10, changed(0x31, '2024-09-12'))).toEqual(ACCEPTED);
+  // On other days, so nothing but the record it replaces stands in its way.
+  const later = await s.pushPc(20, changed(0x32, '2024-09-20'));
+  expect(later).toHaveLength(2);
+  expect(later).not.toContain('accepted');
+  const standing = await db
+    .selectFrom('payLeaves')
+    .select('id')
+    .where('voidedAt', 'is', null)
+    .execute();
+  expect(standing).toEqual([{ id: id(0x31) }]);
+  // A change without its other half is no change.
+  expect(await s.pushPc(30, changed(0x33, '2024-09-22').slice(0, 1))).not.toContain('accepted');
 });
 
 const thrTerms: OpSpec = {

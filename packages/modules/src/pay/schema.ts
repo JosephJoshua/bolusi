@@ -14,7 +14,7 @@ export interface PayTermsTable {
   /** Integer IDR a month. */
   salary: number;
   /** Their own commission rate in percent, or null for the store's. */
-  commissionPercent: number | null;
+  commissionTenths: number | null;
   setBy: string;
   setAt: number;
 }
@@ -25,7 +25,7 @@ export interface PayStoreRatesTable {
   tenantId: string;
   storeId: string;
   /** Percent, or null: commission off at this store. */
-  commissionPercent: number | null;
+  commissionTenths: number | null;
   setBy: string;
   setAt: number;
 }
@@ -36,7 +36,7 @@ export interface PayStoreSalesRatesTable {
   tenantId: string;
   storeId: string;
   /** Percent, or null: no commission on sales at this store. */
-  commissionPercent: number | null;
+  commissionTenths: number | null;
   setBy: string;
   setAt: number;
 }
@@ -85,6 +85,36 @@ export interface PayTaxTermsTable {
   userId: string;
   /** `PtkpStatus` (pph21.ts), such as `K/1`. */
   ptkp: string;
+  setBy: string;
+  setAt: number;
+}
+
+/** What someone earned in the first months of a year, before Bolusi counted their PPh 21. */
+export interface PayTaxOpeningsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  /** `2026`. */
+  year: string;
+  /** How many months it covers, from January; 0 takes it away. */
+  months: number;
+  gross: number;
+  /** Their own JHT and JP held back then. */
+  pension: number;
+  /** The PPh 21 held back then. */
+  held: number;
+  setBy: string;
+  setAt: number;
+}
+
+/** What comes off someone's pay each month for the kasbon they owed when it was set. */
+export interface PayKasbonCutsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  installment: number;
   setBy: string;
   setAt: number;
 }
@@ -215,6 +245,9 @@ export interface PayAdjustmentsTable {
   reason: string;
   createdBy: string;
   createdAt: number;
+  voidedBy: string | null;
+  voidedAt: number | null;
+  voidReason: string | null;
 }
 
 /** One clock in or out ("Absen"). Keyed by the clock's own id. */
@@ -312,6 +345,8 @@ export interface PayDatabase {
   payRepayments: PayRepaymentsTable;
   payPayouts: PayPayoutsTable;
   payAdjustments: PayAdjustmentsTable;
+  payKasbonCuts: PayKasbonCutsTable;
+  payTaxOpenings: PayTaxOpeningsTable;
   payThrTerms: PayThrTermsTable;
   payExtras: PayExtrasTable;
   payAttendance: PayAttendanceTable;

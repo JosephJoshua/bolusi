@@ -84,6 +84,7 @@ const NO_SESSION: SessionView = {
   permissions: [],
   colleaguePermissions: {},
   limits: {},
+  personal: false,
 };
 
 const NOT_REGISTERED: DeviceInfo = {
@@ -355,6 +356,8 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
     onSubmitPin: async (id, entered) =>
       (await client.call<PinOutcome>('session.submitPin', id, entered)).kind === 'opened',
     onSetFirstPin: (id, entered) => client.call<void>('session.setFirstPin', id, entered),
+    onReplaceForgottenPin: (id, password, entered) =>
+      client.call<void>('session.replaceForgottenPin', id, password, entered),
     // A PIN changed on another device comes down with the next sync, so the lock screen knows it.
     onLock: () => {
       syncNow();

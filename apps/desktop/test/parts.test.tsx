@@ -19,7 +19,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
-import { onBoard } from './desk.js';
+import { onBoard, viewTab } from './desk.js';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -61,7 +61,7 @@ async function openParts(): Promise<void> {
 }
 
 async function showView(view: string): Promise<void> {
-  const tab = await screen.findByTestId(`inventory.desk.views.${view}`);
+  const tab = await viewTab('inventory.desk.views', view);
   fireEvent.mouseDown(tab, { button: 0 });
   fireEvent.click(tab);
 }
@@ -413,7 +413,7 @@ describe('parts on the PC', () => {
 
   it('keeps Ambil sparepart under Lainnya once the phone went home: a correction, not work', async () => {
     await renderApp(OWNER);
-    const tab = await screen.findByTestId('repair.desk.board.views.returned');
+    const tab = await viewTab('repair.desk.board.views', 'returned');
     fireEvent.mouseDown(tab, { button: 0 });
     fireEvent.click(tab);
     fireEvent.click(await screen.findByText('Yakob Tabuni'));

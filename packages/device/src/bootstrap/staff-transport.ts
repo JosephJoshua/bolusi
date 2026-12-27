@@ -12,6 +12,7 @@ import {
   CloseStoreRes,
   PERSON_SESSION_HEADER,
   StoreClosingRes,
+  ForgottenPinAnswer,
   zAuditPage,
   zHeldWorkDecided,
   zHeldWorkResponse,
@@ -392,6 +393,20 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
         if (passwordChangeFailure(error) !== 'offline') changing = null;
         throw error;
       }
+    },
+
+    async forgottenPin({ userId, password, verifier }) {
+      const json = ForgottenPinAnswer.safeParse(
+        await call(
+          userId,
+          'POST',
+          `/v1/users/${userId}/forgotten-pin`,
+          { password, verifier },
+          approvalRefusal,
+        ),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data.asOf;
     },
 
     async clearApprovalPin({ actingUserId, targetUserId, pin }) {

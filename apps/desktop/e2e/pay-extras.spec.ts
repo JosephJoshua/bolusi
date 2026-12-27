@@ -155,14 +155,14 @@ for (const [width, height] of [
     await openPlace(page, 'Tim');
     await navButton(page, 'Gaji').first().click();
 
-    // A comma is refused, never dropped.
-    await page.getByTestId('pay.desk.setCommission').click();
+    // One digit after the comma, never dropped.
+    await page.getByTestId('pay.desk.more').click();
+    await page.getByRole('menuitem', { name: 'Atur komisi toko' }).click();
     await page.getByTestId('pay.desk.storeCommission.percent').fill('7,5');
     await expect(page.getByTestId('pay.desk.storeCommission.percent')).toHaveValue('7,5');
-    await expect(page.getByText('Tulis tanpa koma, misalnya 7.').first()).toBeVisible();
     await check(`${size}-percent-comma`);
-    await page.getByTestId('pay.desk.storeCommission.percent').fill('7');
     await page.getByTestId('pay.desk.storeCommission.submit').click();
+    await expect(page.getByTestId('pay.desk.rate')).toContainText('Komisi teknisi 7,5% dari laba');
 
     // F2 with a person open is for that person, and counts what they owe already.
     await table.getByText('Siti Rahayu').first().click();
@@ -187,9 +187,28 @@ for (const [width, height] of [
     await check(`${size}-cancel-kasbon`);
     await page.keyboard.press('Escape');
 
+    // What comes off each month, changed for good; then written off, and owed again.
+    await page.getByTestId(`${id}.more`).click();
+    await page.getByRole('menuitem', { name: 'Ubah cicilan kasbon' }).click();
+    await page.getByTestId('pay.desk.cut.amount').fill('150000');
+    await expect(page.getByTestId('pay.desk.cut.plan')).toContainText('Lunas');
+    await check(`${size}-kasbon-cut`);
+    await page.getByTestId('pay.desk.cut.submit').click();
+    await expect(toast).toContainText('Cicilan kasbon diubah');
+    await page.getByTestId(`${id}.more`).click();
+    await page.getByRole('menuitem', { name: 'Bebaskan sisa kasbon' }).click();
+    await page.getByTestId('pay.desk.undo.reason').fill('Akan keluar');
+    await page.getByTestId('pay.desk.undo.submit').click();
+    await page.getByTestId(`${id}.more`).click();
+    await page.getByRole('menuitem', { name: /Tagih lagi kasbon/ }).click();
+    await page.getByTestId('pay.desk.undo.reason').fill('Tidak jadi keluar');
+    await check(`${size}-cancel-write-off`);
+    await page.getByTestId('pay.desk.undo.submit').click();
+    await expect(page.getByTestId(`${id}.kasbon`)).toContainText(/Rp\s150\.000/);
+
     // Commission by hand is asked about with the figure it leaves.
     await page.getByTestId(`${id}.more`).click();
-    await page.getByRole('menuitem', { name: 'Sesuaikan komisi' }).click();
+    await page.getByRole('menuitem', { name: 'Koreksi komisi' }).click();
     await page.getByTestId('pay.desk.adjust.amount').fill('10000');
     await page.getByTestId('pay.desk.adjust.reason').fill('Garansi dikerjakan ulang');
     await page.getByTestId('pay.desk.adjust.submit').click();
@@ -199,14 +218,22 @@ for (const [width, height] of [
     await expect(toast).toContainText('Komisi diubah');
 
     // Once December is paid with PPh 21 on, money given now settles the year's tax again.
-    await page.getByTestId('pay.desk.setBpjs').click();
+    await page.getByTestId('pay.desk.more').click();
+    await page.getByRole('menuitem', { name: 'Atur BPJS dan PPh 21' }).click();
     await page.getByTestId('pay.desk.bpjs.taxOn').click();
     await page.getByTestId('pay.desk.bpjs.submit').click();
+    // The months before it was on, so December settles the whole year.
+    await page.getByTestId(`${id}.more`).click();
+    await page.getByRole('menuitem', { name: 'Gaji sebelum PPh 21 aktif' }).click();
+    await page.getByTestId('pay.desk.taxOpening.gross').fill('27500000');
+    await check(`${size}-tax-opening`);
+    await page.getByTestId('pay.desk.taxOpening.submit').click();
+    await expect(toast).toContainText('Gaji sebelumnya disimpan');
     await page.getByTestId(`${id}.pay`).click();
     await page.getByTestId('pay.desk.payout').getByText('Uang pribadi pemilik').click();
     await page.getByTestId('pay.desk.payout.submit').click();
     await expect(page.getByTestId(`${id}.paidOn`)).toBeVisible();
-    await expect(page.getByTestId(`${id}.taxYear`)).toContainText('yang tercatat di Bolusi');
+    await expect(page.getByTestId(`${id}.taxYear`)).toContainText('Sudah final');
     await page.getByTestId(`${id}.taxYear`).scrollIntoViewIfNeeded();
     await check(`${size}-tax-year`);
     await page.getByTestId(`${id}.extras.giveBonus`).click();

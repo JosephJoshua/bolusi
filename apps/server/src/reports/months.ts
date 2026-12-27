@@ -12,6 +12,7 @@ import { PROFIT_ACCOUNTS } from '@bolusi/modules/money';
 import { sql, type RawBuilder } from 'kysely';
 
 import { moneyBefore } from './cashflow.js';
+import { ownerLines, sharedLines } from './ledger.js';
 import { profitStores, summed } from './profit.js';
 import { dayStart } from '../ai/catalog.js';
 import { DAY_MS, type ReportScope } from './tables.js';
@@ -147,10 +148,9 @@ export async function payIn(
   if (storeIds.length === 0) return 0;
   const accounts = [...PROFIT_ACCOUNTS].flatMap(([id, line]) => (line === 'salaries' ? [id] : []));
   let sum = 0;
-  for (const table of ['moneyLines', 'moneyOwnerLines'] as const) {
+  for (const lines of [sharedLines(), ownerLines()]) {
     const row = await db
-      // The owners' book has the same columns.
-      .selectFrom(`${table as 'moneyLines'} as l`)
+      .selectFrom(lines.as('l'))
       .select(sql<string>`COALESCE(SUM(l.credit - l.debit), 0)`.as('amount'))
       .where('l.storeId', 'in', [...storeIds])
       .where('l.account', 'in', accounts)

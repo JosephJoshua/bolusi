@@ -133,3 +133,41 @@ test('a photo comes from the webcam or from a saved picture', async () => {
   await expect(page.getByRole('dialog').getByRole('img')).toBeVisible();
   await shot(page, 'photo-2-kept');
 });
+
+test('the main owner who forgot their PIN makes a new one with the account password', async () => {
+  await page.reload();
+  await page
+    .getByRole('button', { name: /Pemilik/ })
+    .first()
+    .click();
+  await page.getByTestId('pin.forgot').click();
+  await shot(page, 'forgotten-pin-1-password');
+  const { oneTimePassword } = running.lane.credentials;
+  for (const [password, answer] of [
+    ['bukan kata sandi saya', 'Kata sandi salah.'],
+    [oneTimePassword, null],
+  ] as const) {
+    await page.getByTestId('pin.forgotten.password').fill(password);
+    await page.getByTestId('pin.forgotten.next').click();
+    await expect(page.getByTestId('pin.forgotten.new')).toContainText('Buat PIN baru');
+    await page.keyboard.type('604817');
+    await expect(page.getByTestId('pin.forgotten.new')).toContainText('Ulangi PIN baru');
+    await page.keyboard.type('604817');
+    if (answer !== null) {
+      await expect(page.getByText(answer)).toBeVisible();
+      await shot(page, 'forgotten-pin-2-wrong');
+    }
+  }
+  await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 30_000 });
+
+  // The old one opens nothing any more; the new one does.
+  await page.reload();
+  await page
+    .getByRole('button', { name: /Pemilik/ })
+    .first()
+    .click();
+  await page.keyboard.type(running.lane.credentials.pin);
+  await expect(page.getByTestId('pin.message')).toContainText('PIN salah');
+  await page.keyboard.type('604817');
+  await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 30_000 });
+});

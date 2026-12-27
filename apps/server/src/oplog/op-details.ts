@@ -73,6 +73,7 @@ const RECORD_NAMES: Readonly<Record<string, NameTable>> = {
   purchasing_order: { table: 'purchasingOrders', label: 'orderNumber' },
   user: { table: 'users', label: 'name' },
   pay_employee: { table: 'users', label: 'name' },
+  pay_kasbon: { table: 'users', label: 'name' },
   approval_pin: { table: 'users', label: 'name' },
   pin_verifier: { table: 'users', label: 'name' },
   user_credential: { table: 'users', label: 'name' },

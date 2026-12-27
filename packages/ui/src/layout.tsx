@@ -30,6 +30,9 @@ export interface Bleed {
 
 const BleedContext = createContext<Bleed>({ left: space.lg, right: space.lg });
 
+/** Narrows the gutter for a part of the screen, such as a row with a button beside it. */
+export const BleedProvider = BleedContext.Provider;
+
 export function useBleed(): Bleed {
   return useContext(BleedContext);
 }

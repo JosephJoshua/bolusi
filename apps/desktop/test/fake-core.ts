@@ -168,6 +168,7 @@ export function session(over: Partial<SessionView> = {}): SessionView {
     canRenameDevice: true,
     canBlockDevices: true,
     tenantAdmin: true,
+    personal: false,
     makesDecisions: true,
     stores: null,
     rightsRead: true,

@@ -27,6 +27,7 @@ import type {
 import { PAY_PERMISSION } from './constants.js';
 import { PAY_REFUSALS } from './rules.js';
 import { NO_HOURS_SET, type StoreHoursRecord } from '../repair/store-hours.js';
+import type { WorkRules } from './work-days.js';
 import { STORE_WEEK, type ScheduleSet, type WorkWeek } from './schedule.js';
 import { clockProblem, clocksNow, clocksWithin, openDays, shiftRange } from './shifts.js';
 
@@ -483,6 +484,19 @@ export function demoAttendance(options: {
       notify();
       return { leaveId: id };
     },
+    changeLeave: (input) => {
+      const at = leaves.findIndex((leave) => leave.id === input['id']);
+      const old = leaves[at];
+      commands['voidLeave']!({ id: input['id'] });
+      try {
+        return commands['recordLeave']!(input['leave'] as Record<string, unknown>);
+      } catch (cause) {
+        // Refused as one: the old record stands as it did.
+        if (old !== undefined) leaves.splice(at, 0, old);
+        cancelled.delete(String(input['id']));
+        throw cause;
+      }
+    },
     voidLeave: (input) => {
       require(PAY_PERMISSION.attendance);
       const id = input['id'] as string;
@@ -501,6 +515,8 @@ export function demoAttendance(options: {
     corrections
       .filter((clock) => clock.userId === userId && clock.kind === kind)
       .map((clock) => clock.at);
+  const leavesOf = (userId: string): readonly LeaveRow[] =>
+    leaves.filter((leave) => leave.userId === userId);
   /** Who also works at another store, and since when: always. */
   const worksElsewhere = (userId: string): boolean => userId === elsewhere?.userId;
   /** Their days there in a month, as the server tells them. */
@@ -508,5 +524,16 @@ export function demoAttendance(options: {
     userIds: elsewhere === null ? [] : [elsewhere.userId],
     days: elsewhere?.day.startsWith(month) === true ? [elsewhere] : [],
   });
-  return { queries, commands, addedOn, clocksOf, worksElsewhere, elsewhereDays };
+  /** What working days are read from (`workRulesOf`). */
+  const workRules = (): WorkRules => ({ schedules, hours: storeHours?.() ?? NO_HOURS_SET });
+  return {
+    queries,
+    commands,
+    addedOn,
+    clocksOf,
+    leavesOf,
+    worksElsewhere,
+    elsewhereDays,
+    workRules,
+  };
 }

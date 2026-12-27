@@ -12,7 +12,7 @@ import {
 } from '@bolusi/i18n';
 import { storeDayBounds, type MediaRef } from '@bolusi/schemas';
 
-import { BUILT_IN_CATEGORIES, categoryList, type MoneyCategory } from './categories.js';
+import { categoryList, isBuiltIn, STAFF_DUES_CATEGORY, type MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
   FROM_BANK,
@@ -295,6 +295,7 @@ const BUILT_IN_CATEGORY_LABEL: Readonly<Record<string, MoneyKey>> = {
   upkeep: 'money.category.upkeep',
   fees: 'money.category.fees',
   bank: 'money.category.bank',
+  [STAFF_DUES_CATEGORY]: 'money.category.bpjs',
   scrap: 'money.category.scrap',
   cashback: 'money.category.cashback',
   interest: 'money.category.interest',
@@ -302,7 +303,7 @@ const BUILT_IN_CATEGORY_LABEL: Readonly<Record<string, MoneyKey>> = {
 
 /** A built-in's app name in the reader's language; null for one the owner added. */
 export function builtInCategoryName(kind: CategoryKind, id: string): string | null {
-  const key = BUILT_IN_CATEGORIES[kind].includes(id) ? BUILT_IN_CATEGORY_LABEL[id] : undefined;
+  const key = isBuiltIn(kind, id) ? BUILT_IN_CATEGORY_LABEL[id] : undefined;
   return key === undefined ? null : tm(key);
 }
 

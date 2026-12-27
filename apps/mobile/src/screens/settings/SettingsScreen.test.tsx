@@ -18,9 +18,10 @@
 // the label-echo assertion testing-guide T-4 forbids.
 import { t } from '@bolusi/i18n';
 import { fire, render, textsIn } from '../../../../../packages/ui/test/render.js';
+import { useState, type ComponentProps } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 
-import { SettingsScreen } from './SettingsScreen.js';
+import { SettingsScreen, type SettingsModuleSection } from './SettingsScreen.js';
 import {
   MUTABLE_PUSH_CATEGORIES,
   type DeviceInfo,
@@ -47,12 +48,20 @@ const BLANK: DeviceInfo = {
   appVersion: '',
 };
 
+/** The screen as the app holds it: which section is open is the app's to keep. */
+function Settings(
+  props: Omit<ComponentProps<typeof SettingsScreen>, 'section' | 'onSection'>,
+): React.JSX.Element {
+  const [section, setSection] = useState<string | null>(null);
+  return <SettingsScreen {...props} section={section} onSection={setSection} />;
+}
+
 function renderSettings(
   device: DeviceInfo,
   onOpenNotificationSettings: (category: MutablePushCategory | null) => void = vi.fn(),
 ) {
   return render(
-    <SettingsScreen
+    <Settings
       locale="id"
       onSelectLocale={vi.fn()}
       onOpenNotificationSettings={onOpenNotificationSettings}
@@ -111,9 +120,10 @@ describe('the screen title and section headers are distinct, correct labels (§1
     expect(title).not.toBe(lineText(screen, 'settings-section-language'));
   });
 
-  test('the notifications section header is not the device notification ROW it heads', () => {
+  test('the notifications page is not titled as the device notification ROW in it', () => {
     const screen = renderSettings(ENROLLED);
-    const notifHeader = lineText(screen, 'settings-section-notifications');
+    fire(screen.get('settings-notifications'), 'onPress');
+    const notifHeader = lineText(screen, 'settings-screen.title');
     expect(notifHeader).not.toBe('');
     // Bug: the header reused `push.device.title` — the SAME string as the `device` category row below it.
     expect(notifHeader).not.toBe(lineText(screen, 'settings-notifications-device.primary'));
@@ -132,7 +142,7 @@ describe('the screen title and section headers are distinct, correct labels (§1
   test('the Change PIN row opens the Change-PIN screen (task 186a)', () => {
     const onOpenChangePin = vi.fn();
     const screen = render(
-      <SettingsScreen
+      <Settings
         locale="id"
         onSelectLocale={vi.fn()}
         onOpenNotificationSettings={vi.fn()}
@@ -154,7 +164,7 @@ describe('the screen title and section headers are distinct, correct labels (§1
   test('"Perangkat" shows under Usaha ONLY for someone who may block devices, and opens it', () => {
     const onOpenDevices = vi.fn();
     const owner = render(
-      <SettingsScreen
+      <Settings
         locale="id"
         onSelectLocale={vi.fn()}
         onOpenNotificationSettings={vi.fn()}
@@ -169,7 +179,7 @@ describe('the screen title and section headers are distinct, correct labels (§1
         onOpenSync={vi.fn()}
       />,
     );
-    expect(lineText(owner, 'settings-section-business')).toBe(t('core.settings.storesAndDevices'));
+    expect(lineText(owner, 'settings-part-business')).toBe(t('core.settings.business'));
     fire(owner.get('settings-devices'), 'onPress');
     expect(onOpenDevices).toHaveBeenCalledTimes(1);
     expect(renderSettings(ENROLLED).query('settings-devices')).toBeNull();
@@ -182,14 +192,69 @@ describe('the screen title and section headers are distinct, correct labels (§1
     expect(staff.query('settings-part-business')).toBeNull();
   });
 
-  test('the three section headers are mutually distinct (no two sections share a label)', () => {
+  test('the section headers are mutually distinct (no two sections share a label)', () => {
     const screen = renderSettings(ENROLLED);
     const headers = [
       lineText(screen, 'settings-section-language'),
-      lineText(screen, 'settings-section-notifications'),
+      lineText(screen, 'settings-notifications.primary'),
       lineText(screen, 'settings-section-device'),
     ];
     expect(new Set(headers).size).toBe(3);
+  });
+});
+
+describe('a business section of three or more settings is one row', () => {
+  const onOpen = vi.fn();
+  const onBack = vi.fn();
+  const module = (testID: string, ...titles: readonly string[]): SettingsModuleSection => ({
+    section: testID,
+    icon: 'list',
+    testID,
+    rows: titles.map((title) => ({
+      icon: 'list',
+      title,
+      summary: '',
+      onOpen: () => onOpen(title),
+      testID: `row-${title}`,
+    })),
+  });
+
+  test('it names what it holds, opens on its own page, and back returns to Settings', () => {
+    const screen = render(
+      <Settings
+        locale="id"
+        onSelectLocale={vi.fn()}
+        onOpenNotificationSettings={vi.fn()}
+        device={ENROLLED}
+        currentUser={{ id: 'user-1', name: 'Paulus Owner', roleKeys: ['owner'] }}
+        onBack={onBack}
+        onOpenSwitcher={vi.fn()}
+        onOpenChangePin={vi.fn()}
+        modules={[
+          module('four', 'a', 'b', 'c', 'd'),
+          module('three', 'e', 'f', 'g'),
+          module('one', 'h'),
+        ]}
+        syncChip="synced"
+        pendingCount={0}
+        onOpenSync={vi.fn()}
+      />,
+    );
+    expect(lineText(screen, 'four.secondary')).toBe('a, b, dan 2 lainnya');
+    expect(lineText(screen, 'three.secondary')).toBe('e, f, g');
+    // One setting is not worth a page of its own.
+    expect(screen.query('row-h')).not.toBeNull();
+    expect(screen.query('row-a')).toBeNull();
+
+    fire(screen.get('four'), 'onPress');
+    expect(lineText(screen, 'settings-screen.title')).toBe('four');
+    expect(screen.query('settings-change-pin')).toBeNull();
+    fire(screen.get('row-d'), 'onPress');
+    expect(onOpen).toHaveBeenLastCalledWith('d');
+
+    fire(screen.get('settings-screen.back'), 'onPress');
+    expect(onBack).not.toHaveBeenCalled();
+    expect(screen.query('settings-change-pin')).not.toBeNull();
   });
 });
 
@@ -200,6 +265,7 @@ describe('the notification rows open the OS notification settings (api/04-push �
     // here is to route the press to `onOpenNotificationSettings(category)`.
     const onOpenNotificationSettings = vi.fn();
     const screen = renderSettings(ENROLLED, onOpenNotificationSettings);
+    fire(screen.get('settings-notifications'), 'onPress');
 
     fire(screen.get('settings-notifications-conflict'), 'onPress');
     expect(onOpenNotificationSettings).toHaveBeenCalledTimes(1);
@@ -213,6 +279,7 @@ describe('the notification rows open the OS notification settings (api/04-push �
   test("the section says once, at its title, where muting lives, and opens all of the app's", () => {
     const onOpenNotificationSettings = vi.fn();
     const screen = renderSettings(ENROLLED, onOpenNotificationSettings);
+    fire(screen.get('settings-notifications'), 'onPress');
 
     fire(screen.get('settings-notifications-open'), 'onPress');
     expect(onOpenNotificationSettings).toHaveBeenLastCalledWith(null);
@@ -225,6 +292,7 @@ describe('the notification rows open the OS notification settings (api/04-push �
 
   test('one row per VISIBLE category, and none for `sync` (§3: data-only, no channel)', () => {
     const screen = renderSettings(ENROLLED);
+    fire(screen.get('settings-notifications'), 'onPress');
 
     for (const category of MUTABLE_PUSH_CATEGORIES) {
       expect(screen.query(`settings-notifications-${category}`)).not.toBeNull();
@@ -243,7 +311,7 @@ describe("the pending chip announces THIS screen's unsent-op count (task 144 rev
   // SettingsScreen.tsx:94 reds this.
   function pendingLabel(pendingCount: number): string {
     const screen = render(
-      <SettingsScreen
+      <Settings
         locale="id"
         onSelectLocale={vi.fn()}
         onOpenNotificationSettings={vi.fn()}
@@ -271,7 +339,7 @@ describe('renaming this phone', () => {
 
     const onRenameDevice = vi.fn();
     const screen = render(
-      <SettingsScreen
+      <Settings
         locale="id"
         onSelectLocale={vi.fn()}
         onOpenNotificationSettings={vi.fn()}

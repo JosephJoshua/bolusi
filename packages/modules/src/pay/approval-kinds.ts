@@ -6,6 +6,8 @@
 //
 // A forgotten clock in or out: whoever forgot it asks, whoever keeps Absensi approves, and approving
 // adds the clock at the time asked, beside the ones made with a photo.
+//
+// Leave: whoever wants a day off, or was ill, asks for their own; approving records it.
 import type { Kysely } from 'kysely';
 
 import { ReadNotHereError } from '@bolusi/core';
@@ -20,13 +22,16 @@ import {
 import { MONEY_OP } from '../money/constants.js';
 import { advanceBalance } from './advances.js';
 import { clocksBeside } from './approval-copy.js';
-import { correctableAt, type AttendanceKind } from './attendance.js';
+import { correctableAt, leaveLastDay, type AttendanceKind } from './attendance.js';
 import { clocksAround } from './clock-records.js';
 import {
   correctClockHandler,
   correctClockInput,
   giveAdvanceHandler,
   giveAdvanceInput,
+  leaveRecord,
+  recordLeaveHandler,
+  recordLeaveInput,
 } from './commands.js';
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_OP, PAY_PERMISSION } from './constants.js';
 import { PAY_REFUSALS } from './rules.js';
@@ -62,6 +67,43 @@ export function clockBlocked(
   if (problem === null) return null;
   const refusal = PAY_REFUSALS.refuse(problem, { code: 'VALIDATION_FAILED' });
   return { refusal, forGood: input.at <= now };
+}
+
+/** What an ask for leave stands on: whose, which days and which hours of them. */
+export function leaveBasis(input: AskedLeave): string {
+  return [
+    input.userId,
+    input.fromDay,
+    String(input.days),
+    String(input.fromMinutes ?? ''),
+    String(input.toMinutes ?? ''),
+  ].join('|');
+}
+
+export interface AskedLeave {
+  readonly userId: string;
+  readonly fromDay: string;
+  readonly days: number;
+  readonly fromMinutes?: number | null | undefined;
+  readonly toMinutes?: number | null | undefined;
+}
+
+/**
+ * Why the leave asked for cannot be recorded beside the person's other leave; null when it can.
+ * Days that one record covers already need no answer any more; an overlap in part waits until
+ * whoever keeps Absensi changes the other.
+ */
+export function leaveBlocked(
+  asked: AskedLeave,
+  standing: readonly { readonly fromDay: string; readonly toDay: string }[],
+): DecisionBlock | null {
+  const last = leaveLastDay(asked);
+  const over = standing.filter((one) => one.fromDay <= last && one.toDay >= asked.fromDay);
+  if (over.length === 0) return null;
+  return {
+    refusal: PAY_REFUSALS.refuse('leaveOverlap', { code: 'VALIDATION_FAILED' }),
+    forGood: over.some((one) => one.fromDay <= asked.fromDay && one.toDay >= last),
+  };
 }
 
 const clocksOf = (
@@ -169,5 +211,43 @@ export const payApprovalKinds: ApprovalKinds = {
     // Too long ago, or beside clocks it cannot be right with, a clock is never added.
     blocked: async (db, scope, input, at) =>
       clockBlocked(input, await clocksOf(db, scope, input), at),
+  }),
+  [PAY_APPROVAL_KIND.leave]: approvalKind({
+    id: PAY_APPROVAL_KIND.leave,
+    input: recordLeaveInput,
+    handler: recordLeaveHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [{ type: PAY_OP.leaveRecorded, entityId: request.id, payload: leaveRecord(input) }],
+    }),
+    commandPermission: PAY_PERMISSION.attendance,
+    permission: PAY_PERMISSION.attendance,
+    // It says who is ill and why: recorded leave is read with the same permission.
+    read: PAY_PERMISSION.attendance,
+    askPermission: PAY_PERMISSION.clock,
+    // Each person asks for themselves only.
+    asksFor: (input, askedBy) => input.userId === askedBy,
+    fits: () => true,
+    target: (input) => ({ entityType: PAY_EMPLOYEE_ENTITY, entityId: input.userId }),
+    amount: async () => 0,
+    basis: async (_db, _scope, input) => leaveBasis(input),
+    // Leave is held by devices whose staff keep Absensi: elsewhere the server judges the days.
+    blocked: async (db, scope, input) => {
+      try {
+        const standing = await (db as unknown as Kysely<PayDatabase>)
+          .selectFrom('payLeaves')
+          .select(['fromDay', 'toDay'])
+          .where('tenantId', '=', scope.tenantId)
+          .where('storeId', '=', scope.storeId)
+          .where('userId', '=', input.userId)
+          .where('voidedAt', 'is', null)
+          .where('fromDay', '<=', leaveLastDay(input))
+          .where('toDay', '>=', input.fromDay)
+          .execute();
+        return leaveBlocked(input, standing);
+      } catch (cause) {
+        if (cause instanceof ReadNotHereError) return null;
+        throw cause;
+      }
+    },
   }),
 };
