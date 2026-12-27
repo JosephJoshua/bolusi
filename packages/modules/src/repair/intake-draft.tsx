@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { PaymentDeposit } from '../money/payment-entry.js';
 import type { PaymentAccountRow } from '../money/queries.js';
+import { useOpenFirst } from '../money/open-first.js';
 import type { ActionRunner } from '../screen-kit/index.js';
 
 import { REPAIR_PERMISSION } from './constants.js';
@@ -131,35 +132,39 @@ export function useOpenTicket(
   const runtime = useRepairRuntime();
   // A cash DP goes into the drawer this device takes cash into.
   const drawer = useRepairDrawerHere();
+  const again = useRef<() => void>(() => undefined);
+  const openFirst = useOpenFirst(() => again.current());
   const hours = useStoreHours();
-  return (
+  const open = (
     draft: IntakeDraft,
     options: IntakeOptionLists,
     accounts: readonly PaymentAccountRow[],
     deposit: PaymentDeposit | null,
   ): void => {
-    void runner
-      .run(async () => {
-        const input = toOpenTicketInput(
-          draft,
-          options,
-          now(),
-          accounts,
-          drawer.ref,
-          deposit,
-          hours,
-        );
-        const result = await runtime.run(
-          'openTicket',
-          input,
-          // An intake Tanya AI filled in is saved with the AI mark.
-          draft.aiTurnId === null ? undefined : { aiTurnId: draft.aiTurnId },
-        );
-        if ((input.downPayment ?? 0) > 0 && input.downPaymentAccount === drawer.ref) drawer.open();
-        return result;
-      })
-      .then((opened) => {
-        if (opened !== undefined) onOpened(opened.ticketId);
-      });
+    // Dated when it is saved, which counting the drawer first puts off.
+    const described = () =>
+      toOpenTicketInput(draft, options, now(), accounts, drawer.ref, deposit, hours);
+    const { downPayment = 0, downPaymentAccount } = described();
+    const byCash = downPayment > 0 && downPaymentAccount === drawer.ref;
+    const save = (): void => {
+      void runner
+        .run(async () => {
+          const input = described();
+          const result = await runtime.run(
+            'openTicket',
+            input,
+            // An intake Tanya AI filled in is saved with the AI mark.
+            draft.aiTurnId === null ? undefined : { aiTurnId: draft.aiTurnId },
+          );
+          if (byCash) drawer.open();
+          return result;
+        })
+        .then((opened) => {
+          if (opened !== undefined) onOpened(opened.ticketId);
+        });
+    };
+    again.current = () => open(draft, options, accounts, deposit);
+    openFirst(byCash, save);
   };
+  return open;
 }

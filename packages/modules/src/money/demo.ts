@@ -79,6 +79,7 @@ import {
   type EntryKind,
   type PaymentCheckOutcome,
   type PaymentProvider,
+  type CountShift,
 } from './constants.js';
 import type { BankAccount } from './operations.js';
 import { openingOfCounts } from './count-checks.js';
@@ -355,6 +356,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     voidReason: null,
     relatedEntryId: null,
     checkedCount: null,
+    countShift: null,
     provider: null,
     checkedOutcome: null,
     checkedBy: null,
@@ -850,11 +852,29 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           firstCounted: count.firstCounted,
           checkedCount: count.relatedEntryId,
           expectedSeen: null,
+          shift: count.countShift,
           opening: opening.get(count.id) ?? 0,
         };
       });
     const untouched = counts.length === 0 && !entries.some((e) => cashEffect(e, ref) !== 0);
-    return { expected: cashNow(ref), counts, untouched };
+    // One cancelled since went through the drawer too, as the ledger keeps its lines.
+    const moved = entries.filter(
+      (e) => e.kind !== 'cash_adjusted' && cashEffect({ ...e, voidedAt: null }, ref) !== 0,
+    );
+    return {
+      expected: cashNow(ref),
+      counts,
+      untouched,
+      movedAt:
+        moved.length === 0
+          ? null
+          : Math.max(
+              ...moved.map((e) =>
+                // A payment's cancel stands when it was made; any other's, with what it cancels.
+                e.kind === 'payment_received' ? (e.voidedAt ?? e.createdAt) : e.createdAt,
+              ),
+            ),
+    };
   };
 
   /** A customer pays on one document: its payments, by id. */
@@ -2086,6 +2106,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             drawer: ref,
             firstCounted: (input['firstCounted'] as number | null | undefined) ?? null,
             relatedEntryId: (input['checkedCount'] as string | null | undefined) ?? null,
+            countShift: (input['shift'] as CountShift | undefined) ?? 'close',
           });
           if (untouched && Number(input['counted']) > 0) {
             const amount = Number(input['counted']);

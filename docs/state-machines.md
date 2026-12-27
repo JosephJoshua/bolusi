@@ -357,7 +357,11 @@ counted. A blind count is saved when it is checked; while that check is off
 unexplained and unsettled, the next count of the drawer that store day must name
 it (`checkedCount`, kept in `related_entry_id`) and keeps its figure as
 `first_counted` where it differs, so leaving the form never hides it. An owner's
-adjustment settles a count once. Only an owner changes a payment tick an owner
+adjustment settles a count once. A drawer is `unopened` → `open` → `closed` each store
+day (money/drawer-shift.ts), by the `count_shift` of its latest count: `open`, `close`, or
+`handover`, which closes for one cashier and opens for the next. Opening is a count of its own:
+the closing never follows its check. One left open overnight goes to `open` again with the next
+count; cash moved while `unopened` means opening was skipped. Only an owner changes a payment tick an owner
 made. Kasbon, its repayments,
 a month's pay and a supplier payment each post with their record under the same
 id and are voided as a pair. The money goes first and its record's rule requires

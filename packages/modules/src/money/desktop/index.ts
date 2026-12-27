@@ -4,6 +4,7 @@ export { MoneyRuntimeProvider, useMoneyRuntime, type MoneyRuntime } from '../run
 export { MONEY_PERMISSION } from '../constants.js';
 export { CostDraftCard } from './CostDraftCard.js';
 export { KasPage, type KasPageProps } from './Kas.js';
+export { OpenFirstProvider } from './OpenFirst.js';
 export { ReceiveDebtDialog } from './KasDialogs.js';
 export { PaymentLines, type PaymentLinesProps } from './PaymentLines.js';
 export { PaymentMethodField, type PaymentMethodFieldProps } from './PaymentMethodField.js';

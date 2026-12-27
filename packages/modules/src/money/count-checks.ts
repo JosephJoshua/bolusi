@@ -3,6 +3,8 @@
 // judges a count and by the count form that takes an open check up again.
 import { storeDayBounds } from '@bolusi/schemas';
 
+import type { CountShift } from './constants.js';
+
 /** What a count is judged by, as a check that may still be open. */
 export interface OpenCheckFacts {
   readonly note: string | null;
@@ -18,13 +20,24 @@ export interface OpenCheckFacts {
   readonly seenDifference: number | null;
   /** An owner's adjustment settled it. */
   readonly settled: boolean;
+  /** What the count did to the drawer; null before v5. */
+  readonly shift: CountShift | null;
 }
 
 /** Who counts next: whether they count blind (money kas.ts `seesExpected`). */
 export interface NextCounter {
   readonly userId: string;
   readonly blind: boolean;
+  /** What their count does to the drawer; null before v5. */
+  readonly shift: CountShift | null;
 }
+
+/**
+ * Whether two counts may be one count of the drawer, a check and what follows it: opening it is its
+ * own count, never the first figure of the one that closes the day.
+ */
+export const sameCount = (check: CountShift | null, next: CountShift | null): boolean =>
+  (check === 'open') === (next === 'open');
 
 /**
  * Whether a count is a blind check still open for `next`: saved when it was checked, off as its
@@ -32,9 +45,12 @@ export interface NextCounter {
  * counting blind (whatever its note: having seen the drawer's figure, their next count follows it).
  * The count saved next on that store day names it (`checkedCount`), so counting again never hides
  * its figure. A count that names a check, or keeps a first figure, is the follow-up, not a check.
+ * A check made opening the drawer is the opening's alone: the count that closes the day is another
+ * count of it, and only the server compares the two (rules.ts `countShrankUnsettled`).
  */
 export function isOpenCheck(count: OpenCheckFacts, at: number, next: NextCounter): boolean {
   return (
+    sameCount(count.shift, next.shift) &&
     storeDayBounds(count.createdAt).start === storeDayBounds(at).start &&
     ((count.note ?? '').trim() === '' || (next.blind && next.userId === count.countedBy)) &&
     count.firstCounted === null &&

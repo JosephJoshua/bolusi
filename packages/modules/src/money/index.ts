@@ -1,6 +1,7 @@
 // The `money` module's platform-free public surface: the ledger other modules record money in.
 export { createMoneyModule, type MoneyModule } from './manifest.js';
 export * from './constants.js';
+export { answersFor, type AnsweredCount } from './drawer-shift.js';
 export { categoryList, STAFF_DUES_CATEGORY, type MoneyCategory } from './categories.js';
 export {
   builtInCategoryName,

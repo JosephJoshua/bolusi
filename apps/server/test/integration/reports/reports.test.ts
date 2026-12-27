@@ -1669,6 +1669,75 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   ]);
 });
 
+test('a cash difference is on the shift it happened in, not on whoever counted it', async () => {
+  const { p, storeA, manager, report } = await setup();
+  const { tenantId, ownerUserId: owner } = p;
+  let n = 0;
+  const count = async (
+    at: number,
+    shift: string,
+    by: string,
+    counted: number,
+    seen: number,
+    drawer: string | null = null,
+  ) => {
+    const id = uuidv7(at + (n += 1));
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id,
+        tenantId,
+        storeId: storeA,
+        kind: 'cash_counted',
+        amount: String(counted),
+        createdAt: String(at),
+        createdBy: by,
+        countShift: shift,
+        expectedSeen: String(seen),
+        drawer,
+      })
+      .execute();
+    return id;
+  };
+  await count(NOV15 - 12 * HOUR, 'close', owner, 100_000, 100_000);
+  // The Manajer opened 10.000 short; the owner counted at closing, 50.000 short in all.
+  await count(NOV15, 'open', manager, 90_000, 100_000);
+  // Another drawer's shift is no part of it.
+  await count(NOV15 + HOUR, 'open', owner, 0, 0, uuidv7(NOV15));
+  const closed = await count(NOV15 + 8 * HOUR, 'close', owner, 150_000, 200_000);
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: uuidv7(NOV15 + 9 * HOUR),
+      tenantId,
+      storeId: storeA,
+      kind: 'cash_adjusted',
+      amount: '-50000',
+      createdAt: String(NOV15 + 9 * HOUR),
+      createdBy: owner,
+      relatedEntryId: closed,
+    })
+    .execute();
+  const period = { from: '2026-11-01', to: '2026-11-30' };
+  const { body } = await report(owner, { report: 'staff', ...period });
+  expect(body.tables[0]!.rows.map((row) => [row.label, row.values[0]])).toStrictEqual([
+    ['M', -40_000],
+    ['O', -10_000],
+  ]);
+  // Behind each person's figure stands their own part; behind the total and the store's, all of it.
+  const behind = async (table: 'staff' | 'stores', row: string) =>
+    (
+      await report(owner, {
+        report: table,
+        ...period,
+        open: { table, column: 'cashDifference', row },
+      })
+    ).body.tables[0]!.rows.map((one) => one.values.at(-1));
+  expect(await behind('staff', manager)).toStrictEqual([-40_000]);
+  expect(await behind('staff', owner)).toStrictEqual([-10_000]);
+  expect((await behind('stores', storeA)).sort()).toStrictEqual([-10_000, -40_000]);
+});
+
 test('Kontrol staf counts sale discounts, cancelled sales and returns under who asked for them', async () => {
   const { p, storeA, storeB, manager, report } = await setup();
   const { tenantId, ownerUserId: owner } = p;

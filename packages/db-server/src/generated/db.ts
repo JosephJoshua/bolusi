@@ -1034,6 +1034,7 @@ export interface MoneyEntries {
   checkedOutcome: string | null;
   costFrom: string | null;
   costMonths: number | null;
+  countShift: string | null;
   createdAt: Int8;
   createdBy: string;
   documentId: string | null;

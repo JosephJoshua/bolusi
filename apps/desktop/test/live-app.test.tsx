@@ -520,11 +520,9 @@ describe('the PC over the offline core', () => {
     fireEvent.click(await screen.findByTestId('repair.desk.board.newIntake'));
     await screen.findByTestId('repair.desk.intake');
     await waitFor(() =>
-      expect(core.calls.find((call) => call.method === 'money.query')?.args).toEqual([
-        'u-owner',
-        'paymentAccounts',
-        {},
-      ]),
+      expect(
+        core.calls.filter((call) => call.method === 'money.query').map((call) => call.args),
+      ).toContainEqual(['u-owner', 'paymentAccounts', {}]),
     );
   });
 

@@ -2323,6 +2323,7 @@
     "arrived": "Goods arrived",
     "arrivedHint": "From a supplier or another store",
     "expected": "{count} expected",
+    "openKas": "Open the cash drawer",
     "closeKas": "Close the cash drawer",
     "closeKasHint": "Count the drawer",
     "counted": "Done at {time}",

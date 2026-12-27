@@ -33,7 +33,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useListFilterStep, usePlaceOpen, type PlaceOpen } from '@bolusi/modules/screen-kit';
-import type { CostPrefill, KasOpenTarget } from '@bolusi/modules/money';
+import type { CostPrefill, CountShift, KasOpenTarget } from '@bolusi/modules/money';
 import { storeDayBounds } from '@bolusi/schemas';
 
 import { ta } from '@bolusi/modules/approvals/screens';
@@ -45,6 +45,7 @@ type KasView =
   | { readonly kind: 'board' }
   | {
       readonly kind: 'count';
+      readonly shift?: CountShift | undefined;
       /** Done or left, it goes back to the place that opened it (Mulai), not to the board. */
       readonly returns?: true;
     }
@@ -220,7 +221,7 @@ export function KasHome({
           <KasBoard
             chrome={{ syncChip, avatar }}
             now={now}
-            onCount={() => setView({ kind: 'count' })}
+            onCount={(shift) => setView({ kind: 'count', shift })}
             onMove={() => setView({ kind: 'move' })}
             onSettle={(count, drawer) => setView({ kind: 'settle', count, drawer })}
             onReceive={(balance) => setView({ kind: 'receive', balance })}
@@ -252,6 +253,7 @@ export function KasHome({
       case 'count':
         return (
           <CountCashStep
+            shift={view.shift}
             chrome={stepChrome}
             now={now}
             cartsLeft={cartsLeft}

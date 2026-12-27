@@ -82,6 +82,30 @@ test('a day can be printed once its drawer was counted, not before', async () =>
   expect(canPrintDay((await owner.records(day)).rows)).toBe(true);
 });
 
+test('each count is named by what it did to the drawer, and opening it is nothing to print yet', async () => {
+  h = await openRepairHarness(9305);
+  const day = await countedDay(h);
+  const owner = reader(h, h.ownerId, false);
+  await h.money('countCash', { counted: 250_000, shift: 'open' }, h.ownerId);
+  expect(canPrintDay((await owner.records(day)).rows)).toBe(false);
+  await h.money('countCash', { counted: 250_000, shift: 'handover' }, h.ownerId);
+  await h.money('countCash', { counted: 250_000, shift: 'close' }, h.ownerId);
+  const records = await owner.records(day);
+  expect(canPrintDay(records.rows)).toBe(true);
+  const doc = daySummaryDocument(
+    records,
+    day,
+    { seesDrawer: true, drawerDays: new Map(), printed: { at: h.now(), by: 'Rina' } },
+    header,
+  );
+  const headings = doc.blocks.flatMap((block) => (block.kind === 'heading' ? [block.text] : []));
+  expect(headings.slice(-3).map((text) => text.split(' · ')[0])).toEqual([
+    'Buka kas',
+    'Ganti kasir',
+    'Tutup kas',
+  ]);
+});
+
 test('the page says the takings, the moves and how far off the count was', async () => {
   h = await openRepairHarness(9302);
   const day = await countedDay(h);
