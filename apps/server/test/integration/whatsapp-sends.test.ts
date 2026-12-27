@@ -2,6 +2,7 @@
 // at its port: at most once per id, and a message's state only moves forward.
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { resolveDeps } from '../../src/deps.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import { WhatsAppRefusal } from '../../src/whatsapp/port.js';
 import {
@@ -22,7 +23,11 @@ let connectionId: string;
 let ids = 0;
 
 const nextId = () => uuidv7(h.clock.now() + (ids += 1));
-const deps = () => ({ forTenant: h.idb.forTenant, now: () => h.clock.now(), whatsapp });
+const deps = () => {
+  const { forTenant } = h.idb;
+  const now = () => h.clock.now();
+  return { forTenant, now, whatsapp, pushDelivery: resolveDeps({ forTenant, now }).pushDelivery };
+};
 
 const send = (id: string, over: { to?: string; tenantId?: string } = {}) =>
   sendFromStore(deps(), {

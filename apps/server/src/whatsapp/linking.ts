@@ -44,6 +44,7 @@ import type { DualhookAccount } from './dualhook.js';
 import { webhookSecretContext, webhookVerifyToken } from './incoming.js';
 import type { WhatsAppConnectionRef } from './port.js';
 import { maySpeakForStores, storeConnection } from './sends.js';
+import { tellDown, wentDown } from './went-down.js';
 
 /** What a connection's sealed key is bound to: copied onto another row, it does not open. */
 export const apiKeyContext = (tenantId: string, connectionId: string): string =>
@@ -522,6 +523,8 @@ async function endPersonal(
       deps,
       switchedOff.map((storeId) => ({ tenantId, storeId })),
     );
+    // No longer that person's to link again: the owners there now are told.
+    await tellDown(deps, tenantId, { userId: null, storeIds: switchedOff });
   }
 }
 
@@ -554,7 +557,7 @@ export async function checkLinks(deps: ServerDeps): Promise<void> {
 }
 
 async function checkLink(
-  deps: LinkDeps,
+  deps: LinkDeps & Pick<ServerDeps, 'pushDelivery'>,
   sealer: SecretSealer,
   whatsappHealth: NonNullable<ServerDeps['whatsappHealth']>,
   tenantId: string,
@@ -566,16 +569,19 @@ async function checkLink(
   if (account === null) return;
   const health = await whatsappHealth(account);
   if (health === 'unknown') return;
-  await deps.forTenant(tenantId, (db) =>
-    db
-      .updateTable('whatsappConnections')
-      .set({ healthy: health === 'works', healthAt: askedAt })
-      .where('id', '=', id)
-      .where('disconnectedAt', 'is', null)
-      // What WhatsApp said meanwhile is newer.
-      .where((eb) => eb.or([eb('healthAt', 'is', null), eb('healthAt', '<', String(askedAt))]))
-      .execute(),
+  const down = await deps.forTenant(tenantId, (db) =>
+    wentDown(db, id, askedAt, () =>
+      db
+        .updateTable('whatsappConnections')
+        .set({ healthy: health === 'works', healthAt: askedAt })
+        .where('id', '=', id)
+        .where('disconnectedAt', 'is', null)
+        // What WhatsApp said meanwhile is newer.
+        .where((eb) => eb.or([eb('healthAt', 'is', null), eb('healthAt', '<', String(askedAt))]))
+        .execute(),
+    ),
   );
+  await tellDown(deps, tenantId, down);
 }
 
 /** How long after a start the first look is, so a server started often still looks. */

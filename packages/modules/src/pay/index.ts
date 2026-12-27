@@ -88,11 +88,12 @@ export {
 } from './attendance-days.js';
 export { isDayOff, WEEKDAYS, weekNow } from './schedule.js';
 export { registerPayCatalog, tpay, type PayKey } from './i18n.js';
-export { clocksNow, inNight, shiftRange, withWorkDay } from './shifts.js';
+export { clocksNow, closesShift, inNight, shiftRange, withWorkDay } from './shifts.js';
 export { clockFar, clockTimeOff } from './attendance-check.js';
 export { standsKey } from './stands-flags.js';
 export { kasbonOverpaid } from './advances.js';
 export { formerStillListed } from './leavers.js';
 export { commissionOverpaid } from './commission.js';
+export { leftOpenYesterday } from './attendance-queries.js';
 export type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';
 export { monthPaidOn, monthsById, PAYDAY_MONTH_END, paydaysToCome } from './payday.js';

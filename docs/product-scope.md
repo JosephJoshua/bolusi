@@ -1657,6 +1657,9 @@ Agreed with the owner on 2026-12-10.
   or Manajer approves; or whoever keeps Absensi adds the clock from that day themselves. Nobody adds
   their own. It says who added it and why, stands beside the clocks made with a photo, which are
   never changed, reaches 62 days back at most, and can be taken away again.
+- **Told the morning after (2026-12-27):** at 08.00 WIT whoever came in the day before and never
+  clocked out is notified once, and a tap opens Absen, which asks for the time. Not those who set the
+  attendance rules, nor anyone who sent the time already.
 - **How a day is read (2026-12-25):** a shift that runs past midnight stays on the day it began: a
   "Pulang" before 04.00, within 16 hours of the "Masuk", closes the evening before. Only a "Masuk"
   says the store was open. Leave counts for days already begun that the person would have worked, and
@@ -2019,6 +2022,9 @@ the switch cannot be turned on.
   customers there (only to the owner when it is their personal number): what this customer wrote from the intake until a week after pickup, read live
   and never kept on a device. With two servisan at once, both show them. Staff answer in WhatsApp.
   A typed "setuju" never approves a price; only the status page's button does.
+- **A link that ends** (2026-12-27): the main owners are told when the store's number stops sending,
+  or the person whose own WhatsApp it is, at most once a day. A tap opens "Nomor WhatsApp". Taking the
+  number off in Bolusi tells nobody.
 - **Optional** (owner, 2026-12-23): a store without a linked number works as before, staff telling
   customers by hand, and the screens say so.
 - **Number:** the store's existing number, or a main owner's personal WhatsApp for one who serves

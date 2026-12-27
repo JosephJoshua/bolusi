@@ -1479,7 +1479,11 @@ function CounterPages({
         openFromBeranda('low', null, null);
         return;
       case 'messages':
-        go({ kind: 'settings', section: 'messages' });
+      case 'whatsAppNumber':
+        go({ kind: 'settings', section: place.screen });
+        return;
+      case 'clock':
+        if (showsClock) setClockOpen(true);
         return;
       case 'devices':
         if (settings.devices !== undefined) go({ kind: 'settings', section: 'devices' });

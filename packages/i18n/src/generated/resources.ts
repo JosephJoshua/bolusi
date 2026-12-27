@@ -3483,6 +3483,8 @@ const source = {
         goodsAskedBody: 'Permintaan barang menunggu jawaban toko Anda.',
         goodsDeclinedTitle: 'Permintaan barang ditolak',
         goodsDeclinedBody: 'Toko itu tidak bisa mengirim barang yang Anda minta.',
+        notClockedOutTitle: 'Anda belum absen pulang kemarin',
+        notClockedOutBody: 'Ketuk untuk mengisi jam pulang.',
       },
       order: {
         title: 'Pesanan baru dari link',
@@ -3520,6 +3522,8 @@ const source = {
         title: 'Batas biaya WhatsApp otomatis',
         nearBody: 'Biaya bulan ini sudah lewat 80% batas. Ketuk untuk mengatur batas.',
         usedUpBody: 'Batas biaya bulan ini habis. Kirim pesan manual atau ubah batasnya.',
+        downTitle: 'WhatsApp toko terputus',
+        downBody: 'Pesan otomatis berhenti. Ketuk untuk menghubungkan nomornya lagi.',
       },
       chat: {
         title: 'Pesan baru di Chat',
@@ -7099,6 +7103,8 @@ export const resources = {
           goodsAskedBody: 'A request for goods waits for your store’s answer.',
           goodsDeclinedTitle: 'Request for goods declined',
           goodsDeclinedBody: 'That store cannot send the goods you asked for.',
+          notClockedOutTitle: 'You did not clock out yesterday',
+          notClockedOutBody: 'Tap to fill in when you left.',
         },
         order: {
           title: 'New order from a link',
@@ -7137,6 +7143,8 @@ export const resources = {
           nearBody: 'This month’s cost is past 80% of the limit. Tap to see or change it.',
           usedUpBody:
             'This month’s limit is used up. Messages need to be sent by hand. Tap to change the limit.',
+          downTitle: 'The store’s WhatsApp is disconnected',
+          downBody: 'Automatic messages have stopped. Tap to link the number again.',
         },
         chat: {
           title: 'New message in Chat',

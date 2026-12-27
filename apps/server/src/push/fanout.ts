@@ -45,6 +45,7 @@ import {
   REPAIR_PERMISSION,
   ticketsAwaitingParts,
 } from '@bolusi/modules/repair';
+import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { reachedBy } from '@bolusi/modules/reached';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
@@ -89,6 +90,8 @@ import {
   composePart,
   composePrice,
   composeMessageLimit,
+  composeNotClockedOut,
+  composeNumberDown,
   composeReminder,
   composeReached,
   composeReorder,
@@ -102,7 +105,7 @@ import {
 import type { ChatPacer } from './chat-pace.js';
 import type { PushPort, PushTicket } from './port.js';
 import { invalidateFromTickets, scheduleReceiptPoll, type ReceiptScheduler } from './receipts.js';
-import { PERM } from '../identity/permissions.js';
+import { PERM, TENANT_ADMIN_PERMISSION } from '../identity/permissions.js';
 import { personalDeviceReadSet } from '../sync/read-set.js';
 import { ALL_BOOKS_PERMISSIONS } from '../reports/tax.js';
 
@@ -958,7 +961,7 @@ export async function sendPriceAnswered(
   }
 }
 
-/** Tell everyone who may do `permissionId` in a store (`peopleOfStore`). */
+/** Tell everyone who may do `permissionId` in a store (`peopleOfStore`), or those of them named. */
 async function tellHolders(
   deps: PushDeliveryDeps,
   params: {
@@ -966,18 +969,22 @@ async function tellHolders(
     readonly storeId: string;
     readonly permissionId: string;
     readonly category: (typeof PUSH_CATEGORIES)[number];
+    /** Held over the whole business, not only in this store. */
+    readonly everywhere?: boolean;
+    /** Only these people, where it is not for everyone who may. */
+    readonly userIds?: readonly string[];
   },
   compose: (locale: Locale) => ComposedPush,
 ): Promise<void> {
-  const { tenantId, storeId, permissionId, category } = params;
+  const { tenantId, storeId, permissionId, category, everywhere = false, userIds } = params;
   try {
     const messages = await deps.forTenant(tenantId, async (db) => {
       const holders: Recipient[] = [];
       for (const person of await peopleOfStore(db, deps.now(), storeId)) {
         const { userId } = person;
-        if (await hasPermission(db, { userId, tenantId, storeId, permissionId })) {
-          holders.push(person);
-        }
+        if (userIds !== undefined && !userIds.includes(userId)) continue;
+        const scope = { tenantId, storeId: everywhere ? null : storeId, permissionId };
+        if (await hasPermission(db, { userId, ...scope })) holders.push(person);
       }
       return outgoing(holders, (r) => compose(resolveLocale(localeRow(r))));
     });
@@ -1123,6 +1130,42 @@ export function sendMessageLimit(
       category: 'messages',
     },
     (locale) => composeMessageLimit(storeId, usedUp, locale),
+  );
+}
+
+/**
+ * `messages`: the number of a store's automatic messages stopped sending (whatsapp/went-down.ts).
+ * Told to the person whose own WhatsApp it is, or to every main owner for the store's number.
+ */
+export function sendNumberDown(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; storeId: string; userId: string | null },
+): Promise<void> {
+  const { tenantId, storeId, userId } = params;
+  return tellHolders(
+    deps,
+    {
+      tenantId,
+      storeId,
+      permissionId: TENANT_ADMIN_PERMISSION,
+      everywhere: true,
+      category: 'messages',
+      ...(userId === null ? {} : { userIds: [userId] }),
+    },
+    (locale) => composeNumberDown(storeId, locale),
+  );
+}
+
+/** `work`: these people did not clock out of this store yesterday (clock-push.ts). */
+export function sendNotClockedOut(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; storeId: string; userIds: readonly string[] },
+): Promise<void> {
+  const { tenantId, storeId, userIds } = params;
+  return tellHolders(
+    deps,
+    { tenantId, storeId, permissionId: PAY_PERMISSION.clock, category: 'work', userIds },
+    (locale) => composeNotClockedOut(storeId, locale),
   );
 }
 

@@ -2757,6 +2757,7 @@ export interface WhatsappConnections {
   phoneNumberId: string | null;
   storeId: string | null;
   tenantId: string;
+  toldDownAt: Int8 | null;
   userId: string | null;
   webhookSecretSealed: string | null;
 }

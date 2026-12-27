@@ -51,7 +51,9 @@
     "goodsAskedTitle": "Another store asks for goods",
     "goodsAskedBody": "A request for goods waits for your store’s answer.",
     "goodsDeclinedTitle": "Request for goods declined",
-    "goodsDeclinedBody": "That store cannot send the goods you asked for."
+    "goodsDeclinedBody": "That store cannot send the goods you asked for.",
+    "notClockedOutTitle": "You did not clock out yesterday",
+    "notClockedOutBody": "Tap to fill in when you left."
   },
   "order": {
     "title": "New order from a link",
@@ -88,7 +90,9 @@
   "messages": {
     "title": "Automatic WhatsApp cost limit",
     "nearBody": "This month’s cost is past 80% of the limit. Tap to see or change it.",
-    "usedUpBody": "This month’s limit is used up. Messages need to be sent by hand. Tap to change the limit."
+    "usedUpBody": "This month’s limit is used up. Messages need to be sent by hand. Tap to change the limit.",
+    "downTitle": "The store’s WhatsApp is disconnected",
+    "downBody": "Automatic messages have stopped. Tap to link the number again."
   },
   "chat": {
     "title": "New message in Chat",

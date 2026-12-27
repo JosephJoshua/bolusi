@@ -3474,7 +3474,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                           repairSettings.messages
                                         : category === 'work'
                                           ? // Told to whoever repairs, takes phones in, or sends or counts in goods.
-                                            showsRepair || shows(placesShown, 'items')
+                                            // And to whoever clocks in, for a clock out they forgot.
+                                            showsRepair ||
+                                            shows(placesShown, 'items') ||
+                                            payRuntime !== null
                                           : category === 'part' || category === 'price'
                                             ? // Told to whoever works on servisan: a part came in, or a
                                               // customer answered a price change.

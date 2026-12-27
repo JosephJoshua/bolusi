@@ -14,6 +14,7 @@ import { uuidv7 } from '../uuidv7.js';
 import { stopIfAsked, type AutomaticDeps } from './automatic.js';
 import { numbersIn, readEvents, type ChatMessage, type WhatsAppEvent } from './events.js';
 import { recordDelivery } from './sends.js';
+import { tellDown, wentDown } from './went-down.js';
 
 export type IncomingDeps = AutomaticDeps & { readonly whatsappSealer?: SecretSealer };
 
@@ -265,22 +266,28 @@ async function hearNumber(
     return 'elsewhere';
   }
   if (it.phoneNumberId === phoneNumberId && it.businessId === businessId) return { businessId };
-  const updated = await deps.forTenant(tenantId, (db) =>
-    db
-      .updateTable('whatsappConnections')
-      .set({
-        phoneNumberId: it.phoneNumberId!,
-        businessId: it.businessId!,
-        otherNumber: null,
-        ...(heard ? { healthy: false } : {}),
-      })
-      .where('id', '=', connectionId)
-      .where('phoneNumberId', phoneNumberId === null ? 'is' : '=', phoneNumberId)
-      // Unless it was corrected while this post was read.
-      .where('phoneNumber', '=', own)
-      .executeTakeFirst(),
-  );
-  return updated.numUpdatedRows > 0n ? { businessId: it.businessId! } : 'elsewhere';
+  const { updated, down } = await deps.forTenant(tenantId, async (db) => {
+    let taken = false;
+    const lost = await wentDown(db, connectionId, deps.now(), async () => {
+      const { numUpdatedRows } = await db
+        .updateTable('whatsappConnections')
+        .set({
+          phoneNumberId: it.phoneNumberId!,
+          businessId: it.businessId!,
+          otherNumber: null,
+          ...(heard ? { healthy: false } : {}),
+        })
+        .where('id', '=', connectionId)
+        .where('phoneNumberId', phoneNumberId === null ? 'is' : '=', phoneNumberId)
+        // Unless it was corrected while this post was read.
+        .where('phoneNumber', '=', own)
+        .executeTakeFirst();
+      taken = numUpdatedRows > 0n;
+    });
+    return { updated: taken, down: lost };
+  });
+  await tellDown(deps, tenantId, down);
+  return updated ? { businessId: it.businessId! } : 'elsewhere';
 }
 
 /** The stores whose messages go out from this number: its own, or those its person chose it for. */
@@ -347,21 +354,24 @@ export async function takeIncoming(
       }
     }
   }
-  await deps.forTenant(tenantId, async (db) => {
-    for (const event of events) {
-      if (event.type !== 'delivery') {
-        await record(db, { tenantId, connectionId }, event, deps.now());
-      } else if (
-        event.event.state.status === 'failed' &&
-        event.event.state.failure === 'connection'
-      ) {
-        await db
-          .updateTable('whatsappConnections')
-          .set({ healthy: false })
-          .where('id', '=', connectionId)
-          .execute();
+  const down = await deps.forTenant(tenantId, (db) =>
+    wentDown(db, connectionId, deps.now(), async () => {
+      for (const event of events) {
+        if (event.type !== 'delivery') {
+          await record(db, { tenantId, connectionId }, event, deps.now());
+        } else if (
+          event.event.state.status === 'failed' &&
+          event.event.state.failure === 'connection'
+        ) {
+          await db
+            .updateTable('whatsappConnections')
+            .set({ healthy: false })
+            .where('id', '=', connectionId)
+            .execute();
+        }
       }
-    }
-  });
+    }),
+  );
+  await tellDown(deps, tenantId, down);
   return answer;
 }
