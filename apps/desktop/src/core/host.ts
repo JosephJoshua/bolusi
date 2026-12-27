@@ -74,7 +74,10 @@ import {
   type RoleChange,
   type StaffControls,
 } from '@bolusi/device/bootstrap/staff';
-import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
+import {
+  createFetchElsewhereDays,
+  createFetchOwnPay,
+} from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchAssistant,
@@ -85,6 +88,7 @@ import {
   createFetchPriceListReader,
   createFetchOftenFaulty,
   createFetchSpendCheck,
+  createFetchLateDevices,
   createFetchStatementElsewhere,
   createFetchStockElsewhere,
   createFetchReceiptReader,
@@ -116,6 +120,7 @@ import {
   type ChatKept,
   type PackedChatState,
 } from '@bolusi/device/models/chat/pack';
+import type { OverviewOpen } from '@bolusi/device/models/assistant/overview';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import {
   createFetchAutomaticStatus,
@@ -181,6 +186,7 @@ import {
   isVideoMime,
   type AiFindingVerdict,
   type ChartSpec,
+  type ChatOverseeSearchAsk,
   type ChatSearchAsk,
   type ChatPresenceRequest,
   type ChatSyncRequest,
@@ -196,8 +202,10 @@ import {
   type AheadSpendReq,
   type StatementElsewhereReq,
   type ReceiptCategoryChoice,
+  type Location,
   type StoreKind,
   type VideoMime,
+  zLocation,
 } from '@bolusi/schemas';
 
 import type { Handlers, PlainAnswers } from '../main/rpc.js';
@@ -285,8 +293,8 @@ export interface CoreHost<M extends string = string> {
   stop(): Promise<void>;
 }
 
-/** A counter PC has no GPS; every op and photo honestly records no location. */
-const NO_LOCATION: LocationPort = { getBestFix: () => null };
+/** A place older than this no longer says where the work happened. */
+const PLACE_KEPT_MS = 60_000;
 
 /**
  * A query or command named by the window. Only the module's own names run; the input itself is
@@ -510,6 +518,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     personSession,
     ...fetchOptions,
   });
+  const lateDevicesFor = createFetchLateDevices({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const statementElsewhereFor = createFetchStatementElsewhere({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -560,6 +574,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     personSession,
     ...fetchOptions,
   });
+  const elsewhereDaysFor = createFetchElsewhereDays({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
 
   let app: Bootstrapped | null = null;
   let chatCaches: ChatCache | null = null;
@@ -577,6 +597,14 @@ export function createCoreHost(deps: CoreHostDeps) {
   let bootError: string | null = null;
   /** The language this PC shows; read from its database at boot. */
   let locale: Locale = DEFAULT_LOCALE;
+  // A counter PC has no GPS: only a phone's browser says where it is (`device.place`).
+  let lastPlace: { readonly fix: Location; readonly at: number } | null = null;
+  const place: LocationPort = {
+    getBestFix: () =>
+      lastPlace !== null && Math.abs(clock.now() - lastPlace.at) <= PLACE_KEPT_MS
+        ? lastPlace.fix
+        : null,
+  };
   let stopped = false;
   /** The owner's login, kept here so the control-session token never reaches the window. */
   let heldLogin: LoginResult | null = null;
@@ -699,6 +727,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       canRenameDevice: snapshot.canRenameDevice,
       canBlockDevices: snapshot.canBlockDevices,
       tenantAdmin: snapshot.tenantAdmin,
+      personal: platform.personal !== null,
       makesDecisions: snapshot.makesDecisions,
       stores: storesView(),
       rightsRead: repairRuntime !== null,
@@ -816,7 +845,7 @@ export function createCoreHost(deps: CoreHostDeps) {
     booted: Bootstrapped,
     enroll: AppEnrollment,
     identity: CommandIdentity,
-    visitStoreId?: string,
+    visited?: VisitStore,
   ): RepairRuntime {
     // The window owns the camera, the signature pad and the print dialog; their results come back
     // through `media.*` and the window's own printing, so these seams are never called here.
@@ -842,9 +871,11 @@ export function createCoreHost(deps: CoreHostDeps) {
       },
       qris: qrisFor,
       ownPay: ownPayFor,
+      elsewhereDays: elsewhereDaysFor,
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
+      lateDevices: lateDevicesFor,
       statementElsewhere: statementElsewhereFor,
       oftenFaulty: oftenFaultyFor,
       checkSpend: spendCheckFor,
@@ -856,7 +887,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       checkHandoverPhoto: handoverPhotoCheckFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
-      ...(visitStoreId === undefined ? {} : { visitStoreId }),
+      ...(visited === undefined ? {} : { visit: visited }),
     });
   }
 
@@ -939,6 +970,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       canSetLimits: current.snapshot().canSetLimits,
       load: () => current.listStaff(),
       loadStores: () => current.listStores(),
+      loadIdleLock: () => current.idleLockSetting(),
       context: () => current.staffContext(),
       refreshDirectory: async () => {
         await sync?.refreshDirectory();
@@ -955,6 +987,15 @@ export function createCoreHost(deps: CoreHostDeps) {
       port: staffAdmin,
       session: current,
       thisDeviceId: deviceId,
+      // A personal browser signs out instead.
+      leaving:
+        platform.personal === null && app !== null && sync !== null
+          ? {
+              db: app.db,
+              syncNow: () => sync?.syncNow() ?? Promise.resolve('NOT_READY'),
+              restart: () => deps.onBlocked?.(),
+            }
+          : undefined,
       onOwnName: async (name) => {
         const booted = app;
         if (booted === null || !(await keepServerDeviceName(booted, name))) return;
@@ -1256,7 +1297,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       appState: deps.appState,
       netInfo: deps.netInfo,
       newId,
-      location: NO_LOCATION,
+      location: place,
       background: null,
       onQueueChanged: () => void rereadSyncStatus(),
       onError: (error) => warn('media drain trigger failed', error),
@@ -1360,7 +1401,7 @@ export function createCoreHost(deps: CoreHostDeps) {
         crypto,
         clock: workTime,
         idSource: newId,
-        location: NO_LOCATION,
+        location: place,
         platform: platform.kind,
         appVersion: deps.appVersion,
         onBlocked: deps.onBlocked,
@@ -1682,7 +1723,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       visit = {
         userId,
         store,
-        runtime: buildRepair(booted, enroll, home.identity, storeId),
+        runtime: buildRepair(booted, enroll, home.identity, store),
       };
       emit();
       return outcome;
@@ -1706,6 +1747,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     },
     async 'session.setFirstPin'(userId: string, pin: string) {
       await requireSession().setFirstPin(userId, pin);
+      emit();
+    },
+    // Their own browser only, which the server checks as well.
+    async 'session.replaceForgottenPin'(userId: string, password: string, newPin: string) {
+      if (platform.personal === null) throw new StaffAdminError('denied');
+      await requireSession().replaceForgottenPin(staffAdmin, { userId, password, newPin });
       emit();
     },
     // Every call below names the person its screen was built for, as repair calls do.
@@ -1738,9 +1785,16 @@ export function createCoreHost(deps: CoreHostDeps) {
       requireSession()
         .lockNow()
         .catch((error: unknown) => warn('manual lock was not recorded', error)),
+    // Where the phone this browser runs on is, read by its page for a clock about to be recorded.
+    'device.place'(found: unknown) {
+      lastPlace = { fix: zLocation.parse(found), at: clock.now() };
+    },
     'session.recordActivity'() {
       session?.recordActivity();
     },
+    // The window is back in view: its computer or browser may have slept past the idle deadline.
+    'session.checkIdle': () =>
+      session?.tick().catch((error: unknown) => warn('idle lock tick failed', error)),
     'session.updateWorkspace'(next: UserWorkspace) {
       session?.updateWorkspace(next);
     },
@@ -1772,6 +1826,15 @@ export function createCoreHost(deps: CoreHostDeps) {
       staffFor(userId).onAddStore(name, kind),
     'staff.renameStore': (userId: string, storeId: string, name: string) =>
       staffFor(userId).onRenameStore(storeId, name),
+    'staff.storeClosing': (userId: string, storeId: string) =>
+      staffFor(userId).storeClosing.read(storeId),
+    'staff.closeStore': (userId: string, storeId: string, remove: boolean) =>
+      staffFor(userId).storeClosing.close(storeId, remove),
+    'staff.reopenStore': (userId: string, storeId: string) =>
+      staffFor(userId).storeClosing.reopen(storeId),
+    'staff.idleLock': (userId: string) => staffFor(userId).idleLock.read(),
+    'staff.setIdleLock': (userId: string, seconds: number) =>
+      staffFor(userId).idleLock.set(seconds),
     'staff.beforeLeaving': (userId: string, memberId: string) =>
       staffFor(userId).beforeLeaving(memberId),
     'staff.webLogin': (userId: string, memberId: string) =>
@@ -1794,6 +1857,7 @@ export function createCoreHost(deps: CoreHostDeps) {
     'devices.block': (userId: string, deviceId: string) => devicesFor(userId).block(deviceId),
     'devices.decide': (userId: string, requestId: string, approve: boolean) =>
       devicesFor(userId).decide(requestId, approve),
+    'devices.move': (userId: string) => devicesFor(userId).move(),
 
     // ── Batas biaya AI (online only; the server's month and limits, as the signed-in owner) ───
     'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),
@@ -1825,6 +1889,8 @@ export function createCoreHost(deps: CoreHostDeps) {
       before: number,
       limit: number,
     ) => chatFor(userId).overseeHistory(conversationId, before, limit),
+    'chat.overseeSearch': (userId: string, request: ChatOverseeSearchAsk) =>
+      chatFor(userId).overseeSearch(request),
     'chat.active': (userId: string, active: boolean) => chatFor(userId).active(active),
     'chat.typing': (userId: string, conversationId: string, typing: boolean) =>
       chatFor(userId).typing(conversationId, typing),
@@ -1952,6 +2018,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
     'assistant.overview': (userId: string, period: OverviewPeriod, storeId: string | null) =>
       overviewFor(userId).overview(period, storeId),
+    'assistant.overviewRecords': (
+      userId: string,
+      period: OverviewPeriod,
+      storeId: string | null,
+      figure: OverviewOpen,
+    ) => overviewFor(userId).overviewRecords(period, storeId, figure),
     'assistant.report': (
       userId: string,
       report: ReportId,
@@ -2048,6 +2120,8 @@ export function createCoreHost(deps: CoreHostDeps) {
     },
     'money.checkSpend': (userId: string, asked: AheadSpendReq) =>
       repairFor(userId).money.checkSpend?.(asked) ?? Promise.resolve(null),
+    'money.lateDevices': (userId: string) =>
+      repairFor(userId).money.lateDevices?.() ?? Promise.resolve({ kind: 'unavailable' as const }),
     'money.statementElsewhere': (userId: string, ask: StatementElsewhereReq) =>
       repairFor(userId).money.statementElsewhere?.(ask) ??
       Promise.resolve({ kind: 'unavailable' as const }),
@@ -2098,6 +2172,8 @@ export function createCoreHost(deps: CoreHostDeps) {
       untyped(payFor(userId).run)(knownName(payModule.commands, name), input, commandFrom(from)),
     'pay.staff': (userId: string) => payFor(userId).staff(),
     'pay.formerStaff': (userId: string) => payFor(userId).formerStaff(),
+    'pay.elsewhereDays': (userId: string, month: string) =>
+      payFor(userId).elsewhereDays?.(month) ?? null,
     'pay.own': (userId: string, at: number) =>
       payFor(userId).own?.(at) ?? Promise.resolve({ ok: false, reason: 'failed' } as const),
     // Price categories and what each customer buys at.
@@ -2202,6 +2278,8 @@ export function createCoreHost(deps: CoreHostDeps) {
       return ask === undefined ? Promise.resolve({ kind: 'unavailable' }) : ask();
     },
     // What a servisan's customer wrote back on WhatsApp, from the server.
+    'repair.refused': (userId: string, opId: string) =>
+      repairFor(userId).refused?.(opId) ?? Promise.resolve(null),
     'repair.customerReplies': (userId: string, ticketId: string) => {
       const read = repairFor(userId).customerReplies;
       return read === undefined ? Promise.resolve(null) : read(ticketId);

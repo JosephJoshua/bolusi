@@ -32,7 +32,7 @@ import {
 import { partsHere } from '../queries.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { InventoryDatabase } from '../schema.js';
-import { requireParts } from './rules.js';
+import { requireOpenStore, requireParts } from './rules.js';
 import { loadTransferState, loadTransferStates } from './state.js';
 
 const { refuse } = INVENTORY_REFUSALS;
@@ -268,6 +268,7 @@ const stockRequestedRule: Rule = async (op, ctx) => {
       details: { field: 'fromStoreId', issue: 'the asking store' },
     });
   }
+  await requireOpenStore(ctx, op, fromStoreId, 'fromStoreId');
   await requireParts(
     ctx,
     op,

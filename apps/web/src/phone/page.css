@@ -1,0 +1,28 @@
+/* The page is the app: it fills what the browser leaves of the screen and never scrolls itself, so
+   pulling a list down does not reload it. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #fff;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#root {
+  position: fixed;
+  top: var(--page-top, 0);
+  left: 0;
+  right: 0;
+  height: var(--page-height, 100dvh);
+  display: flex;
+  flex-direction: column;
+}
+
+/* A field draws its own border while it is typed in. */
+input:focus,
+textarea:focus {
+  outline: none;
+}

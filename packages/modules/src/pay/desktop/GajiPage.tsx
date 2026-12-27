@@ -30,8 +30,6 @@ import {
   Ellipsis,
   HandCoins,
   LoaderCircle,
-  Percent,
-  ShieldCheck,
   Plus,
   Users,
   UserX,
@@ -70,6 +68,8 @@ import {
 import { tpay } from '../i18n.js';
 import { paySheet } from '../sheets.js';
 import type { BpjsSettingRow, KasbonStatement, PayStatement } from '../queries.js';
+import type { BpjsTerms } from '../bpjs.js';
+import type { TaxOpeningAsk } from '../pph21.js';
 import { usePayRuntime } from '../runtime.js';
 import {
   correctionsOf,
@@ -78,6 +78,7 @@ import {
   kasbonLines,
   kasbonOverNotice,
   commissionBeforeText,
+  salaryLessText,
   monthFigures,
   monthPayable,
   monthPayout,
@@ -87,7 +88,6 @@ import {
   taxYearLines,
   taxYearNote,
   taxYearSettled,
-  handedTax,
   refusedText,
   rateText,
   showsServisan,
@@ -109,10 +109,13 @@ import {
   thrFacts,
   thrUnset,
 } from '../statement-view.js';
+import { usePaySlip, type PaySlipActions } from '../slip-output.js';
 import type { ThrDue, ThrTerms } from '../thr.js';
 
 import {
   AdjustDialog,
+  KasbonCutDialog,
+  TaxOpeningDialog,
   BonusDialog,
   KasbonDialog,
   PayMonthDialog,
@@ -205,25 +208,36 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
         trailLabel={t('core.nav.trail')}
         actions={
           <>
+            {/* Set once and seldom changed, so they wait behind "Lainnya". */}
             {can.manage && ready !== null ? (
-              <Button
-                label={tpay('pay.board.setCommission')}
-                icon={Percent}
-                onClick={() =>
-                  setTask({
-                    kind: 'storeCommission',
-                    current: { servisan: ready.storeCommission, sales: ready.salesCommission },
-                  })
+              <Menu
+                trigger={
+                  <Button
+                    icon={Ellipsis}
+                    label={tpay('pay.person.more')}
+                    data-testid={`${testId}.more`}
+                  />
                 }
-                data-testid={`${testId}.setCommission`}
-              />
-            ) : null}
-            {can.bpjs && ready?.bpjs != null ? (
-              <Button
-                label={tpay('pay.bpjs.set')}
-                icon={ShieldCheck}
-                onClick={() => setTask({ kind: 'bpjs', current: ready.bpjs! })}
-                data-testid={`${testId}.setBpjs`}
+                items={[
+                  {
+                    key: 'setCommission',
+                    label: tpay('pay.board.setCommission'),
+                    onSelect: () =>
+                      setTask({
+                        kind: 'storeCommission',
+                        current: { servisan: ready.storeCommission, sales: ready.salesCommission },
+                      }),
+                  },
+                  ...(can.bpjs && ready.bpjs !== null
+                    ? [
+                        {
+                          key: 'setBpjs',
+                          label: tpay('pay.bpjs.setLink'),
+                          onSelect: () => setTask({ kind: 'bpjs', current: ready.bpjs! }),
+                        },
+                      ]
+                    : []),
+                ]}
               />
             ) : null}
             {/* With a person open, their kasbon is given from their own pane (or F2). */}
@@ -278,6 +292,7 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
                         label={tpay('pay.thr.setShort')}
                         variant="text"
                         size="sm"
+                        edge="end"
                         onClick={() => setTask({ kind: 'thrTerms', person: unset.first.person })}
                         data-testid={`${testId}.setThr`}
                       />
@@ -642,6 +657,12 @@ type PersonTask =
   | { readonly kind: 'payout'; readonly statement: PayStatement; readonly at: number }
   | { readonly kind: 'terms'; readonly statement: PayStatement }
   | { readonly kind: 'adjust'; readonly owed: number }
+  | { readonly kind: 'cut'; readonly kasbon: KasbonStatement }
+  | {
+      readonly kind: 'taxOpening';
+      readonly ask: TaxOpeningAsk;
+      readonly bpjs: BpjsTerms | null;
+    }
   | { readonly kind: 'thrTerms'; readonly terms: ThrTerms | null }
   | { readonly kind: 'thr'; readonly due: ThrDue; readonly statement: PayStatement }
   | { readonly kind: 'bonus'; readonly statement: PayStatement }
@@ -666,6 +687,7 @@ function PersonPane({
     name,
     former,
     setsTerms,
+    setsThr,
     waiting,
     refused,
     offersKasbon,
@@ -681,6 +703,7 @@ function PersonPane({
     pay.status === 'ready' && pay.data.kind === 'statement' ? pay.data.statement : null;
   const kasbon = pay.status === 'ready' ? kasbonOf(pay.data) : null;
   const over = kasbonOverNotice(userId, kasbon, can);
+  const paySlip = usePaySlip(statement);
   const payable = statement !== null && can.pay && monthPayable(statement);
   const close = (): void => setTask({ kind: 'none' });
   const done = (message: string): void => {
@@ -689,12 +712,35 @@ function PersonPane({
   };
   // The rarer moves wait behind "Lainnya": commission by hand and every correction.
   const more = [
+    ...(kasbon !== null && kasbon.balance > 0 && can.manage
+      ? [
+          {
+            key: 'cut',
+            label: tpay('pay.kasbon.cutTitle'),
+            onSelect: () => setTask({ kind: 'cut', kasbon }),
+          },
+        ]
+      : []),
     ...(statement !== null && can.manage
       ? [
           {
             key: 'adjust',
             label: tpay('pay.person.adjust'),
             onSelect: () => setTask({ kind: 'adjust', owed: statement.commission.owed }),
+          },
+        ]
+      : []),
+    ...(statement !== null && can.manage && statement.taxOpening !== null
+      ? [
+          {
+            key: 'taxOpening',
+            label: tpay('pay.taxOpening.title'),
+            onSelect: () =>
+              setTask({
+                kind: 'taxOpening',
+                ask: statement.taxOpening!,
+                bpjs: statement.bpjsOn ? statement.bpjsTerms : null,
+              }),
           },
         ]
       : []),
@@ -711,7 +757,7 @@ function PersonPane({
           },
         ]
       : []),
-    ...(statement !== null && setsTerms && statement.thrTerms !== null
+    ...(statement !== null && setsThr && statement.thrTerms !== null
       ? [
           {
             key: 'thrTerms',
@@ -881,13 +927,14 @@ function PersonPane({
                   <Summary
                     statement={statement}
                     onTerms={setsTerms ? () => setTask({ kind: 'terms', statement }) : undefined}
+                    onSlip={paySlip.open}
                     testId={testId}
                   />
                 )}
                 {statement === null || !showsExtras(statement, can) ? null : (
                   <Extras
                     statement={statement}
-                    onSet={setsTerms ? () => setTask({ kind: 'thrTerms', terms: null }) : undefined}
+                    onSet={setsThr ? () => setTask({ kind: 'thrTerms', terms: null }) : undefined}
                     onThr={
                       can.manage && thrPayable(statement.thrDue, now())
                         ? () =>
@@ -926,13 +973,18 @@ function PersonPane({
                   <TaxYear statement={statement} testId={`${testId}.taxYear`} />
                 )}
                 {statement === null ? null : (
-                  <Payouts statement={statement} testId={`${testId}.payouts`} />
+                  <Payouts
+                    statement={statement}
+                    onSlip={paySlip.open}
+                    testId={`${testId}.payouts`}
+                  />
                 )}
               </>
             )}
           </QueryPanel>
         </div>
       </div>
+      {paySlip.slip === null ? null : <PaySlipDialog slip={paySlip.slip} />}
       {task.kind === 'kasbon' ? (
         <KasbonDialog
           userId={userId}
@@ -979,6 +1031,23 @@ function PersonPane({
           onClose={close}
           onDone={() => done(tpay('pay.adjust.done'))}
         />
+      ) : task.kind === 'taxOpening' ? (
+        <TaxOpeningDialog
+          userId={userId}
+          name={title}
+          ask={task.ask}
+          bpjs={task.bpjs}
+          onClose={close}
+          onDone={() => done(tpay('pay.taxOpening.done'))}
+        />
+      ) : task.kind === 'cut' ? (
+        <KasbonCutDialog
+          userId={userId}
+          name={title}
+          kasbon={task.kasbon}
+          onClose={close}
+          onDone={() => done(tpay('pay.kasbon.cutDone'))}
+        />
       ) : task.kind === 'thrTerms' ? (
         <ThrTermsDialog
           userId={userId}
@@ -990,18 +1059,16 @@ function PersonPane({
         />
       ) : task.kind === 'thr' ? (
         <PayThrDialog
-          userId={userId}
+          statement={task.statement}
           name={title}
           due={task.due}
-          tax={handedTax(task.statement, now())}
           onClose={close}
           onDone={() => done(tpay('pay.thr.doneFor', { name: nameWhole(title) }))}
         />
       ) : task.kind === 'bonus' ? (
         <BonusDialog
-          userId={userId}
+          statement={task.statement}
           name={title}
-          tax={handedTax(task.statement, now())}
           onClose={close}
           onDone={(when) =>
             done(
@@ -1033,11 +1100,14 @@ function PersonPane({
 function Summary({
   statement,
   onTerms,
+  onSlip,
   own = false,
   testId,
 }: {
   readonly statement: PayStatement;
   readonly onTerms?: (() => void) | undefined;
+  /** Opens the paid month's "Slip gaji"; absent where this device makes no paper. */
+  readonly onSlip: PaySlipActions['open'];
   /** Read by the person themselves ("Gaji saya"). */
   readonly own?: boolean;
   readonly testId: string;
@@ -1045,6 +1115,7 @@ function Summary({
   const accountName = usePayAccountNames();
   const month = monthText(statement.month);
   const figures = monthFigures(statement);
+  const less = salaryLessText(statement);
   const paid = monthPayout(statement);
   const before = commissionBeforeText(statement);
   return (
@@ -1079,32 +1150,44 @@ function Summary({
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <span
-              className="tabular text-title font-bold text-text"
-              data-testid={`${testId}.total`}
-            >
-              {formatMoney(figures.paid)}
-            </span>
-            {paid !== null ? (
-              <span className="text-small text-text-muted" data-testid={`${testId}.paidOn`}>
-                {tpay('pay.person.paidOn', {
-                  time: whenInText(paid.createdAt),
-                  account: accountName(paid.account),
-                })}
+          <div className="flex items-end justify-between gap-4">
+            <div className="flex flex-col gap-1">
+              <span
+                className="tabular text-title font-bold text-text"
+                data-testid={`${testId}.total`}
+              >
+                {formatMoney(figures.paid)}
               </span>
-            ) : own ? null : (
-              <span className="text-small text-text-muted">
-                {tpay(monthPayable(statement) ? 'pay.person.unpaid' : 'pay.person.nothingDue')}
-              </span>
+              {paid !== null ? (
+                <span className="text-small text-text-muted" data-testid={`${testId}.paidOn`}>
+                  {tpay('pay.person.paidOn', {
+                    time: whenInText(paid.createdAt),
+                    account: accountName(paid.account),
+                  })}
+                </span>
+              ) : own ? null : (
+                <span className="text-small text-text-muted">
+                  {tpay(monthPayable(statement) ? 'pay.person.unpaid' : 'pay.person.nothingDue')}
+                </span>
+              )}
+            </div>
+            {paid === null || onSlip === undefined ? null : (
+              <Button
+                label={tpay('pay.slip.open')}
+                variant="text"
+                edge="end"
+                onClick={() => onSlip(paid)}
+                data-testid={`${testId}.slip`}
+              />
             )}
           </div>
           <div className="flex flex-col gap-1 rounded-sm bg-surface-alt p-3">
             <AmountLine
-              label={tpay('pay.person.salary')}
+              label={tpay(less === null ? 'pay.person.salary' : 'pay.payout.salary')}
               value={formatMoney(figures.salary)}
               testId={`${testId}.salary`}
             />
+            {less === null ? null : <p className="-mt-1 text-small text-text-muted">{less}</p>}
             {statement.percent === null && figures.commission === 0 ? null : (
               <div className="flex items-baseline justify-between gap-4">
                 <span className="flex min-w-0 flex-col">
@@ -1171,6 +1254,7 @@ function Summary({
 /** A line of history: what happened, by whom and when, and its amount; cancelled ones struck. */
 function HistoryLine({
   label,
+  action,
   who,
   at,
   note = null,
@@ -1180,6 +1264,8 @@ function HistoryLine({
   testId,
 }: {
   readonly label: string;
+  /** What opens from this line, beside its label. */
+  readonly action?: React.ReactNode;
   /** From where and by whom; when it happened sits at the end of the same line. */
   readonly who: string;
   readonly at: number;
@@ -1198,17 +1284,18 @@ function HistoryLine({
         <span
           className={
             voided === null
-              ? 'min-w-0 flex-1 text-body font-semibold text-text'
-              : 'min-w-0 flex-1 text-body font-semibold text-text-muted line-through'
+              ? 'min-w-0 text-body font-semibold text-text'
+              : 'min-w-0 text-body font-semibold text-text-muted line-through'
           }
         >
           {label}
         </span>
+        {action}
         <span
           className={
             voided === null
-              ? 'tabular shrink-0 whitespace-nowrap text-body text-text'
-              : 'tabular shrink-0 whitespace-nowrap text-body text-text-muted line-through'
+              ? 'tabular ml-auto shrink-0 whitespace-nowrap text-body text-text'
+              : 'tabular ml-auto shrink-0 whitespace-nowrap text-body text-text-muted line-through'
           }
         >
           {formatMoney(amount)}
@@ -1614,7 +1701,7 @@ function Adjustments({
           who={by(row.createdBy)}
           at={row.createdAt}
           amount={row.amount}
-          voided={null}
+          voided={row.voidReason}
           testId={`${testId}.${row.id}`}
         />
       ))}
@@ -1655,9 +1742,11 @@ function TaxYear({
 
 function Payouts({
   statement,
+  onSlip,
   testId,
 }: {
   readonly statement: PayStatement;
+  readonly onSlip: PaySlipActions['open'];
   readonly testId: string;
 }): React.JSX.Element | null {
   const by = useStaffName();
@@ -1673,6 +1762,17 @@ function Payouts({
           <HistoryLine
             key={row.id}
             label={monthText(row.month)}
+            action={
+              onSlip === undefined || row.voidReason !== null ? undefined : (
+                <Button
+                  label={tpay('pay.slip.open')}
+                  variant="text"
+                  size="sm"
+                  onClick={() => onSlip(row)}
+                  data-testid={`${testId}.${row.id}.slip`}
+                />
+              )
+            }
             who={`${accountName(row.account)} · ${by(row.createdBy)}`}
             at={row.createdAt}
             note={row.note}
@@ -1692,6 +1792,51 @@ function Payouts({
         ))}
       </ul>
     </Section>
+  );
+}
+
+/** The paid month's slip: saved as a PDF, or printed. */
+function PaySlipDialog({
+  slip,
+}: {
+  readonly slip: NonNullable<PaySlipActions['slip']>;
+}): React.JSX.Element {
+  return (
+    <Dialog
+      open
+      onRequestClose={slip.close}
+      title={slip.title}
+      closeLabel={tpay('pay.desk.close')}
+      size="sm"
+      testId="pay.desk.slip"
+      footer={
+        <>
+          {slip.pdf === null ? null : (
+            <Button
+              label={slip.pdf.label}
+              busy={slip.busy}
+              onClick={slip.pdf.make}
+              data-testid="pay.desk.slip.pdf"
+            />
+          )}
+          <Button
+            label={tpay('pay.slip.print')}
+            variant="primary"
+            busy={slip.busy}
+            onClick={slip.print}
+            data-testid="pay.desk.slip.print"
+          />
+        </>
+      }
+    >
+      <p
+        role={slip.problem === null ? 'status' : 'alert'}
+        className={slip.problem === null ? 'text-body text-text' : 'text-body text-danger'}
+        data-testid="pay.desk.slip.said"
+      >
+        {slip.problem ?? slip.done ?? slip.hint}
+      </p>
+    </Dialog>
   );
 }
 
@@ -1718,6 +1863,7 @@ export function OwnPayDialog({
   readonly onClose: () => void;
 }): React.JSX.Element {
   const { pay, retry } = useOwnPay(now);
+  const paySlip = usePaySlip(pay.status === 'ready' ? pay.data : null);
   const testId = 'pay.desk.own';
   return (
     <Dialog
@@ -1734,7 +1880,7 @@ export function OwnPayDialog({
         </div>
       ) : pay.status === 'ready' ? (
         <div className="flex flex-col gap-8">
-          <Summary statement={pay.data} own testId={testId} />
+          <Summary statement={pay.data} own onSlip={paySlip.open} testId={testId} />
           {pay.data.given.length === 0 ? null : (
             // What was given; a THR still to come is the owner's to decide and tell.
             <Extras statement={{ ...pay.data, thrDue: null }} testId={`${testId}.extras`} />
@@ -1745,7 +1891,7 @@ export function OwnPayDialog({
             <KasbonHistory kasbon={pay.data.kasbon} hideEmpty testId={`${testId}.kasbon`} />
           )}
           <TaxYear statement={pay.data} testId={`${testId}.taxYear`} />
-          <Payouts statement={pay.data} testId={`${testId}.payouts`} />
+          <Payouts statement={pay.data} onSlip={paySlip.open} testId={`${testId}.payouts`} />
         </div>
       ) : (
         <StatePanel
@@ -1765,6 +1911,7 @@ export function OwnPayDialog({
           testId={`${testId}.error`}
         />
       )}
+      {paySlip.slip === null ? null : <PaySlipDialog slip={paySlip.slip} />}
     </Dialog>
   );
 }

@@ -19,7 +19,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
-import { onBoard } from './desk.js';
+import { onBoard, viewTab } from './desk.js';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -61,7 +61,7 @@ async function openParts(): Promise<void> {
 }
 
 async function showView(view: string): Promise<void> {
-  const tab = await screen.findByTestId(`inventory.desk.views.${view}`);
+  const tab = await viewTab('inventory.desk.views', view);
   fireEvent.mouseDown(tab, { button: 0 });
   fireEvent.click(tab);
 }
@@ -237,6 +237,30 @@ describe('parts on the PC', () => {
     ).toBeTruthy();
   });
 
+  it('asks the owner what a new item sells for, and Jual has it at once', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    fireEvent.click(byTestId('inventory.desk.add'));
+    await screen.findByTestId('inventory.desk.form');
+    const price = await screen.findByTestId('inventory.desk.form.price');
+    fireEvent.change(byTestId('inventory.desk.form.name'), { target: { value: 'Lem uji A' } });
+    // A typo that is no price stops the save.
+    fireEvent.change(price, { target: { value: '0' } });
+    fireEvent.click(byTestId('inventory.desk.form.another'));
+    expect(price.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(price, { target: { value: '15000' } });
+    fireEvent.click(byTestId('inventory.desk.form.another'));
+    await screen.findByText('“Lem uji A” disimpan.');
+    // The next item of the run starts without one.
+    expect((byTestId('inventory.desk.form.price') as HTMLInputElement).value).toBe('');
+    fireEvent.change(byTestId('inventory.desk.form.name'), { target: { value: 'Lem uji B' } });
+    fireEvent.click(byTestId('inventory.desk.form.submit'));
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
+    await search('lem uji a');
+    fireEvent.click(await within(byTestId('inventory.desk.table')).findByText('Lem uji A'));
+    expect((await screen.findAllByText(/^Rp\s15\.000$/)).length).toBeGreaterThan(0);
+  });
+
   it('a name the list already has is said under it, and asked about once', async () => {
     await renderApp(OWNER);
     await openParts();
@@ -389,7 +413,7 @@ describe('parts on the PC', () => {
 
   it('keeps Ambil sparepart under Lainnya once the phone went home: a correction, not work', async () => {
     await renderApp(OWNER);
-    const tab = await screen.findByTestId('repair.desk.board.views.returned');
+    const tab = await viewTab('repair.desk.board.views', 'returned');
     fireEvent.mouseDown(tab, { button: 0 });
     fireEvent.click(tab);
     fireEvent.click(await screen.findByText('Yakob Tabuni'));

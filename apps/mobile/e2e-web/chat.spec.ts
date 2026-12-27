@@ -843,7 +843,20 @@ test('an owner reads every conversation, with what was deleted and what was writ
   await page.getByTestId('chat-all-search.field').first().fill('citra');
   await expect(list).toContainText('Ani Wijayanti dan Citra Rumbiak');
   await shoot(page, 'all-list-search');
-  await list.getByText('Ani Wijayanti dan Citra Rumbiak').first().click();
+  // Words are searched in deleted messages and in what was edited away, and open there.
+  await page.getByTestId('chat-all-search.field').first().fill('280 ribu');
+  const find = list.locator('[data-testid^="chat-find-"][role="button"]');
+  await expect(find).toHaveCount(1);
+  await expect(find).toContainText('Sebelum diedit');
+  await shoot(page, 'all-search-words');
+  await page.getByTestId('chat-all-search.field').first().fill('zzzz');
+  await expect(list.getByTestId('chat-all-note').first()).toHaveText('Tidak ditemukan');
+  await shoot(page, 'all-search-none');
+  await page.getByTestId('chat-all-search.field').first().fill('');
+  await tap(page, 'chat-all-deleted-only');
+  await expect(find.first()).toContainText('Dihapus');
+  await shoot(page, 'all-deleted-only');
+  await find.filter({ hasText: 'tanpa dicatat' }).click();
   // The deleted message reads as it was written, and the edited one shows its first words.
   const room = page.getByTestId('chat-all-room').first();
   await expect(room).toContainText('Satu saya bawa dulu tanpa dicatat, besok saya ganti.');
@@ -919,9 +932,9 @@ test('a message is sent on to the chats chosen for it, five at most', async ({ p
   await tap(page, 'chat-action-forward');
   await tap(page, 'chat-forward-submit');
   await expect(page.getByTestId('chat-forward-note').first()).toHaveText(
-    'Pilih minimal satu chat.',
+    'Pilih minimal satu tujuan.',
   );
-  await page.getByTestId('chat-forward-search').first().locator('input').fill('Ani');
+  await page.getByTestId('chat-forward-search').first().locator('input').fill('Ani Wij');
   const ani = page.getByTestId('chat-forward').getByRole('checkbox');
   await expect(ani).toHaveCount(1);
   await ani.click();
@@ -938,6 +951,13 @@ test('a message is sent on to the chats chosen for it, five at most', async ({ p
     .click();
   await expect(page.getByTestId('chat-forward-submit').first()).toContainText('Teruskan (2)');
   await shoot(page, 'forward');
+  // A colleague never chatted with is listed under the chats.
+  const never = page.getByTestId('chat-forward').getByRole('checkbox', { name: /Fitri/ });
+  await never.scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('chat-forward').first()).toContainText('Belum pernah chat');
+  await never.click();
+  await expect(page.getByTestId('chat-forward-submit').first()).toContainText('Teruskan (3)');
+  await shoot(page, 'forward-people');
   await tap(page, 'chat-forward-submit');
   await expect(page.getByTestId('chat-forward')).toHaveCount(0);
   await expect(page.getByTestId('chat-room').first()).toContainText('Pesan diteruskan.');
@@ -1027,4 +1047,31 @@ test('ten photos are as many as a message takes, and the phone says so', async (
   await expect(page.getByTestId('chat-photos-full')).toHaveCount(0);
   await page.waitForTimeout(500);
   await shoot(page, 'photos-sent');
+});
+
+test('a message that waits is changed before anyone reads it', async ({ page }) => {
+  await open(page, 'direct');
+  await page.getByRole('button', { name: 'Mengerti' }).first().click();
+  await page.getByText('Notanya saya cetak sekarang.').first().click();
+  await expect(page.getByTestId('chat-action-discard').first()).toBeVisible();
+  await shoot(page, 'waiting-actions');
+  await tap(page, 'chat-action-edit');
+  await expect(page.getByTestId('chat-target').first()).toContainText('Notanya saya cetak');
+  await page.getByTestId('chat-composer.field').first().fill('Notanya saya cetak nanti sore.');
+  await tap(page, 'chat-composer.send');
+  const room = page.getByTestId('chat-room').first();
+  await expect(room).toContainText('Notanya saya cetak nanti sore.');
+  await expect(room).not.toContainText('Notanya saya cetak sekarang.');
+  await expect(page.getByTestId('chat-tick-waiting').last()).toBeVisible();
+  await shoot(page, 'waiting-changed');
+});
+
+test('a photo that will never come is said on its message', async ({ page }) => {
+  await open(page, 'left');
+  const lost = page.getByTestId('chat-lost');
+  // Nobody can write here any more, so its writer is not told to send it again.
+  await expect(lost).toHaveText(['Foto gagal dikirim.', 'Foto gagal dikirim.']);
+  await expect(page.getByTestId('chat-tick-lost').first()).toBeVisible();
+  await atRest(lost.last());
+  await shoot(page, 'lost-photo');
 });

@@ -17,6 +17,7 @@ import {
   editableRoles,
   groupTitle,
   hasLimitableAbility,
+  presetDraftOf,
   roleChangeOf,
   roleDraftOf,
   roleHint,
@@ -430,6 +431,7 @@ function RoleEditor({
   };
   const inUse = roleInUse(directory, role.id);
   const limitable = hasLimitableAbility(draft.on);
+  const preset = presetDraftOf(role, draft);
 
   return (
     <SettingsPanel
@@ -512,6 +514,17 @@ function RoleEditor({
           />
         </Card>
       ) : null}
+      {preset === null ? null : (
+        <div className="flex">
+          <Button
+            label={t('auth.roles.toPreset')}
+            variant="text"
+            onClick={() => edit(() => preset)}
+            disabled={busy}
+            data-testid="desktop.roles.toPreset"
+          />
+        </div>
+      )}
       {role.custom ? (
         <div className="flex flex-col items-start gap-1">
           <Button

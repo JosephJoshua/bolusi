@@ -420,12 +420,12 @@ async function sendOne(
   attempt: number,
   status: PublicRepairStatus,
 ): Promise<Outcome | null> {
-  const { whatsapp, publicUrl, forTenant, now } = deps;
+  const { whatsapp, publicUrl, forTenant, now, pushDelivery } = deps;
   if (whatsapp === undefined || publicUrl === undefined) {
     return { outcome: 'failed', reason: 'notConnected' };
   }
   const sent = await sendFromStore(
-    { forTenant, now, whatsapp },
+    { forTenant, now, whatsapp, pushDelivery },
     {
       id: sendId,
       tenantId,

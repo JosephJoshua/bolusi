@@ -111,9 +111,11 @@ export function createDeviceRequestsRouter(deps: ServerDeps) {
             const member = await db
               .selectFrom('userStores')
               .innerJoin('users', 'users.id', 'userStores.userId')
+              .innerJoin('stores', 'stores.id', 'userStores.storeId')
               .select('users.status')
               .where('userStores.userId', '=', control.userId)
               .where('userStores.storeId', '=', body.storeId)
+              .where('stores.closedAt', 'is', null)
               .executeTakeFirst();
             if (member === undefined || member.status !== 'active') {
               throw new ApiError('PERMISSION_DENIED');

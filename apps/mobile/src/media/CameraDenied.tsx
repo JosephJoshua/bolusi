@@ -4,6 +4,7 @@
 import { t } from '@bolusi/i18n';
 import { UnauthorizedState } from '@bolusi/ui';
 
+import { useBrowserHost } from '../browser/host.js';
 import { useSettingsVisit } from './settings-visit.js';
 
 export function CameraDenied({
@@ -19,6 +20,25 @@ export function CameraDenied({
   readonly testID: string;
 }): React.JSX.Element {
   const openSettings = useSettingsVisit(onRetry);
+  const browser = useBrowserHost();
+  if (browser !== null) {
+    // A page cannot open the browser's settings: it says where the permission is, and tries again.
+    return (
+      <UnauthorizedState
+        title={t(
+          video ? 'media.permission.videoDeniedTitle' : 'media.permission.cameraDeniedTitle',
+        )}
+        hint={t(
+          video ? 'media.permission.videoDeniedBrowser' : 'media.permission.cameraDeniedBrowser',
+        )}
+        actionLabel={t('core.action.retry')}
+        onAction={onRetry}
+        backLabel={t('core.action.back')}
+        onBack={onBack}
+        testID={testID}
+      />
+    );
+  }
   return (
     <UnauthorizedState
       title={t(video ? 'media.permission.videoDeniedTitle' : 'media.permission.cameraDeniedTitle')}

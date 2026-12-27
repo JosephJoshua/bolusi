@@ -126,6 +126,11 @@ export interface ApprovalKind<Input = never> {
    * limit, which the command's own rules check), and holding it lets someone ask too.
    */
   readonly permission: string;
+  /**
+   * What someone other than the asker must hold to read such a request at all, when asking tells
+   * something personal (why they are away). Left out, everyone who works in approvals may.
+   */
+  readonly read?: string;
   /** Who else may ask: someone who can start this work (the counter asks for a discount). */
   readonly askPermission: string;
   /** Whose decision someone may ask for, where not everyone's: their own forgotten clock only. */

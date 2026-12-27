@@ -30,7 +30,6 @@ import { paySheet } from '../src/pay/sheets.js';
 import {
   adjustCopy,
   correctionsOf,
-  handedTax,
   kasbonPlanText,
   refusedText,
   taxYearNote,
@@ -78,16 +77,18 @@ async function statementOf(h: RepairHarness, month?: string): Promise<PayStateme
 }
 
 describe('a percent typed', () => {
-  test('keeps its comma and is refused, never read as ten times as much', () => {
+  test('keeps its comma, never read as ten times as much, with one digit after it', () => {
     expect(percentTyped('7,5')).toBe('7,5');
     expect(percentTyped('7,5 %')).toBe('7,5');
-    expect(percentOf('7,5')).toBeNull();
-    expect(percentOf('7.5')).toBeNull();
-    expect(percentMissing('7,5')).toBe('pay.terms.percentWhole');
-    expect(percentMissing('7,')).toBe('pay.terms.percentWhole');
+    expect(percentOf('7,5')).toBe(7.5);
+    expect(percentOf('7.5')).toBe(7.5);
+    for (const text of ['7,', '7,25', '7,5,1']) {
+      expect(percentOf(text), text).toBeNull();
+      expect(percentMissing(text), text).toBe('pay.terms.percentDecimals');
+    }
   });
 
-  test('is a whole one from 1 to 100, as the record takes', () => {
+  test('is up to 100, as the record takes', () => {
     expect(percentOf('10')).toBe(10);
     expect(percentMissing('100')).toBeNull();
     for (const text of ['', '0', '101']) {
@@ -228,7 +229,7 @@ describe('a cancel', () => {
 
     const writeOff = items.find((item) => item.undo.kind === 'writeOff')!.undo;
     expect(plain(undoCopy(writeOff).title)).toContain('Rp 400.000');
-    expect(undoCopy(writeOff).message).toContain('tidak bisa dibatalkan');
+    expect(undoCopy(writeOff).message).toContain('tidak ditagih lagi');
   });
 
   test('of a month’s pay names the month', () => {
@@ -267,15 +268,15 @@ test('a bonus “Bersama gaji” goes with the first month still to be paid', ()
 });
 
 describe('PPh 21 of a year December settled', () => {
-  test('warns before money is handed over, and says when it covers only the months recorded', async () => {
+  test('says when money handed over is taxed there and then, and when it covers only the months recorded', async () => {
     const h = await harness(9403);
     h.advance(Date.UTC(2025, 11, 5) - h.now());
     const terms = { userId: h.technicianId, salary: 10_000_000, commissionPercent: null };
     await h.pay('setTerms', terms, h.storeOwnerId);
     const off = await statementOf(h);
-    expect(handedTax(off, h.now())).toBe('none');
+    expect(off).toMatchObject({ taxOn: false, taxNow: null });
     await h.pay('setTax', { on: true }, h.ownerId);
-    expect(handedTax(await statementOf(h), h.now())).toBe('nextPay');
+    expect((await statementOf(h)).taxNow).toBeNull();
 
     const at = h.now();
     const { payoutId } = (await h.pay(
@@ -292,9 +293,7 @@ describe('PPh 21 of a year December settled', () => {
       h.storeOwnerId,
     )) as { payoutId: string };
     const paid = await statementOf(h, '2025-12');
-    expect(handedTax(paid, h.now())).toBe('yearSettled');
-    // In January the money belongs to the new year.
-    expect(handedTax(paid, Date.UTC(2026, 0, 3))).toBe('nextPay');
+    expect(paid.taxNow).toMatchObject({ on: true, method: 'year' });
     // One month recorded of twelve worked, as far as Bolusi knows.
     expect(taxYearNote(paid)).toBe(tpay('pay.taxYear.partial', { months: 1 }));
     // Someone who started in December worked that one only.
@@ -310,7 +309,7 @@ describe('PPh 21 of a year December settled', () => {
       { payoutId, repaymentId: null, paid: paid.payouts[0]!.paid, reason: 'THR belum dicatat' },
       h.storeOwnerId,
     );
-    expect(handedTax(await statementOf(h), h.now())).toBe('nextPay');
+    expect((await statementOf(h)).taxNow).toBeNull();
   });
 });
 

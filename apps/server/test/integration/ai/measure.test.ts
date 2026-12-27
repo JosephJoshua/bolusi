@@ -3,8 +3,11 @@
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import {
   AI_VOICE_MAX_BYTES,
+  OVERVIEW_OPENS,
+  OVERVIEW_PERIODS,
   type ConversationRes,
   type MeasureRes,
+  type OverviewRecordsRes,
   type OverviewRes,
   type ReportRes,
   type SummaryRes,
@@ -185,6 +188,69 @@ async function measure(token: string, userId: string, body: Record<string, unkno
     body: JSON.stringify(body),
   });
   return { status: res.status, body: (await res.json()) as MeasureRes };
+}
+
+async function postAi<T>(path: string, userId: string, token: string, body: unknown) {
+  const res = await h.app.request(`http://srv.test/v1/ai/${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: (await res.json()) as T };
+}
+
+/**
+ * Opens every figure Beranda shows this person now, over each period and store, and each row under
+ * it: the records listed add up to it. Answers the cards that listed any.
+ */
+async function expectRecordsAddUp(
+  token: string,
+  userId: string,
+  storeIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const sumOf = ({ table }: OverviewRecordsRes): number =>
+    // Only when each was: a list of servisan or of parts to order counts its rows.
+    table.columns.length === 2
+      ? table.rows.length
+      : table.rows.reduce((sum, row) => sum + (row.values.at(-1) ?? 0), 0);
+  const opened = new Set<string>();
+  for (const period of OVERVIEW_PERIODS) {
+    for (const storeId of [undefined, ...storeIds]) {
+      const asked = { period, ...(storeId === undefined ? {} : { storeId }) };
+      const { body } = await postAi<OverviewRes>('overview', userId, token, asked);
+      for (const card of body.cards) {
+        // Clear of the limit on how often one device asks.
+        h.clock.set(h.clock.now() + 60_000);
+        for (const figure of OVERVIEW_OPENS[card.id]) {
+          const counted = figure === 'main' ? card.current : card.aside;
+          if (counted === null) continue;
+          const rows = figure === 'main' && counted.by !== 'total' ? counted.rows : [];
+          for (const row of [undefined, ...rows]) {
+            const records = await postAi<OverviewRecordsRes>('overview/records', userId, token, {
+              ...asked,
+              card: card.id,
+              figure,
+              ...(row === undefined ? {} : { row: row.key }),
+            });
+            const said = `${period} ${card.id} ${figure} ${row?.label ?? ''}`;
+            expect(records.status, said).toBe(200);
+            expect(sumOf(records.body), said).toBe(row === undefined ? counted.total : row.value);
+            if (records.body.table.rows.length > 0) opened.add(card.id);
+            // A figure of what is past its day says of each by how many days.
+            if ((card.id === 'open' || card.id === 'owed') && figure === 'aside') {
+              const late = records.body.table.rows.map((one) => one.lateDays ?? 0);
+              expect(Math.min(1, ...late), said).toBe(1);
+            }
+          }
+        }
+      }
+    }
+  }
+  return opened;
 }
 
 test('servisan are counted by store day, in the stores the person may read', async () => {
@@ -449,6 +515,7 @@ test('a cost or income through a bank account counts only for those who may reco
 });
 
 test('parts used count what was taken less what came back, by part', async () => {
+  h.clock.set(NOV30);
   const { p, storeA, device, manager, cashier } = await setup();
   const item = async (name: string) => {
     const id = uuidv7(NOV30 + Math.floor(Math.random() * 1000));
@@ -531,6 +598,9 @@ test('parts used count what was taken less what came back, by part', async () =>
       })
     ).status,
   ).toBe(403);
+  // Beranda's own card of them opens the same moves.
+  const reader = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  expect(await expectRecordsAddUp(reader.token, p.ownerUserId, [storeA])).toContain('used');
 });
 
 test('servisan by phone brand: one row however the counter spelled it', async () => {
@@ -811,6 +881,7 @@ test('servisan still in the shop and stock on hand are read at the end of the la
 });
 
 test("late servisan are unfinished in the shop past the store's own days, not waiting for a part", async () => {
+  h.clock.set(NOV30);
   const { p, storeA, device, manager } = await setup();
   const DAY = 24 * HOUR;
   h.clock.set(NOV30 + 2 * DAY);
@@ -850,6 +921,8 @@ test("late servisan are unfinished in the shop past the store's own days, not wa
     by: 'total',
   });
   expect(next.body.total).toBe(2);
+  const reader = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  expect(await expectRecordsAddUp(reader.token, p.ownerUserId, [storeA])).toContain('open');
 });
 
 test("parts run low below the store's minimum: the owner's number, else a week of the last 30 days' use", async () => {
@@ -932,6 +1005,7 @@ test("parts run low below the store's minimum: the owner's number, else a week o
 });
 
 test('a low part reads its stock from the latest count, and parts sold count as used, as Barang', async () => {
+  h.clock.set(NOV30);
   const { p, storeA, device, manager } = await setup();
   const DAY = 24 * HOUR;
   h.clock.set(NOV30 + 2 * DAY);
@@ -981,6 +1055,8 @@ test('a low part reads its stock from the latest count, and parts sold count as 
   });
   expect(low.status).toBe(200);
   expect(low.body.rows.map((row) => row.label)).toStrictEqual(['Case Vivo Y21']);
+  const reader = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  expect(await expectRecordsAddUp(reader.token, p.ownerUserId, [storeA])).toContain('used');
 });
 
 test('slow items are parts on the shelf that nothing happened to for 90 days', async () => {
@@ -1308,6 +1384,7 @@ test('the evening summary sets each store day beside its usual day and says what
 });
 
 test('cash is read from the drawers only, a drawer kept to some roles only for who manages accounts', async () => {
+  h.clock.set(NOV30);
   const { p, storeA, device, manager, cashier } = await setup();
   const owner = p.ownerUserId;
   const DAY = 24 * HOUR;
@@ -1381,9 +1458,13 @@ test('cash is read from the drawers only, a drawer kept to some roles only for w
   expect(managerView.body.total).toBe(400_000);
   // Who counts a drawer before being told what it should hold is not told it here either.
   expect((await cash(cashier, device.token, 'total')).status).toBe(403);
+  // What each drawer held and what moved adds up to it; the Manajer's never names the kept one.
+  expect(await expectRecordsAddUp(ownerDevice.token, owner, [storeA])).toContain('cash');
+  expect(await expectRecordsAddUp(device.token, manager, [storeA])).toContain('cash');
 });
 
 test('what is owed to suppliers is each bill less what paid it by then, and what is overdue', async () => {
+  h.clock.set(NOV30);
   const { p, storeA, device, manager } = await setup();
   const owner = p.ownerUserId;
   const supplier = async (name: string) => {
@@ -1478,6 +1559,7 @@ test('what is owed to suppliers is each bill less what paid it by then, and what
   // Supplier debts stay with the owner.
   const managerView = await ask('purchasing.owed', 'total', manager, device.token);
   expect(managerView.body).toMatchObject({ stores: [], total: 0 });
+  expect(await expectRecordsAddUp(ownerDevice.token, owner, [storeA])).toContain('owed');
 });
 
 test('what each store owes the Gudang is its arrivals at harga kirim less what it paid, on Beranda when some', async () => {
@@ -1752,6 +1834,8 @@ test('what each store owes the Gudang is its arrivals at harga kirim less what i
   expect((await ask('store')).body.rows).toStrictEqual([
     { key: storeA, label: 'Sorong Kota', value: 150_000 },
   ]);
+  expect(await expectRecordsAddUp(ownerDevice.token, owner, [storeA, storeB])).toContain('gudang');
+  expect(await expectRecordsAddUp(gudangDevice.token, gudangManager, [storeB])).toContain('gudang');
 });
 
 test('Beranda counts every card it may in one call, with the same weekday last week beside today', async () => {
@@ -1863,6 +1947,61 @@ test('Beranda counts every card it may in one call, with the same weekday last w
     by: 'total',
   });
   expect(asked.status).toBe(403);
+});
+
+test('the records behind a Beranda figure add up to it, for the whole and for each row', async () => {
+  h.clock.set(NOV30);
+  const { p, storeA, storeB, device, manager, cashier } = await setup();
+  const DAY = 24 * HOUR;
+  await payment(p.tenantId, storeA, manager, NOV30, 300_000);
+  await payment(p.tenantId, storeA, manager, NOV30 - DAY, 70_000);
+  await payment(p.tenantId, storeB, manager, NOV30, 50_000);
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values(
+      [storeA, storeB].map((storeId, index) => ({
+        id: uuidv7(NOV30 + index),
+        tenantId: p.tenantId,
+        storeId,
+        kind: 'refund_paid' as const,
+        amount: String(40_000 + index),
+        createdAt: String(NOV30),
+        createdBy: manager,
+      })),
+    )
+    .execute();
+  await cashMove(p.tenantId, storeA, manager, NOV30, 25_000, 'expense', 'electricity');
+  await cashMove(p.tenantId, storeA, manager, NOV30, 15_000, 'expense', null);
+  await cashMove(p.tenantId, storeB, manager, NOV30, 10_000, 'expense', 'electricity');
+  await ticket(p.tenantId, storeA, manager, NOV30);
+  await ticket(p.tenantId, storeB, manager, NOV30 - 9 * DAY);
+  await ticket(p.tenantId, storeA, manager, NOV30 - DAY, { returnedAt: NOV30 });
+
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const opened = await expectRecordsAddUp(ownerDevice.token, p.ownerUserId, [storeA, storeB]);
+  expect(opened).toStrictEqual(new Set(['payments', 'open', 'received', 'costs']));
+
+  // Only what this device's store keeps opens from the list.
+  const payments = await postAi<OverviewRecordsRes>(
+    'overview/records',
+    p.ownerUserId,
+    ownerDevice.token,
+    { period: 'today', card: 'open', figure: 'main' },
+  );
+  expect(payments.body.table.rows.map((row) => row.record?.kind ?? null).sort()).toStrictEqual([
+    null,
+    'repair.ticket',
+  ]);
+
+  // Nobody reads records their Beranda would not count.
+  const refused = async (userId: string, body: Record<string, unknown>) =>
+    (await postAi('overview/records', userId, device.token, { period: 'today', ...body })).status;
+  expect(await refused(cashier, { card: 'payments', figure: 'main' })).toBe(403);
+  expect(await refused(manager, { card: 'owed', figure: 'main' })).toBe(403);
+  expect(await refused(manager, { card: 'cash', figure: 'main' })).toBe(403);
+  expect(await refused(manager, { card: 'payments', figure: 'main', storeId: storeB })).toBe(403);
+  expect(await refused(manager, { card: 'profit', figure: 'main' })).toBe(422);
+  expect(await refused(manager, { card: 'payments', figure: 'aside', row: storeA })).toBe(422);
 });
 
 test('Laba rugi counts each store from the ledger and its stock at average cost', async () => {

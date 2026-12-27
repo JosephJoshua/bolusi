@@ -1,7 +1,7 @@
 // The `money` module's platform-free public surface: the ledger other modules record money in.
 export { createMoneyModule, type MoneyModule } from './manifest.js';
 export * from './constants.js';
-export { categoryList, type MoneyCategory } from './categories.js';
+export { categoryList, STAFF_DUES_CATEGORY, type MoneyCategory } from './categories.js';
 export {
   builtInCategoryName,
   entryKindName,
@@ -33,7 +33,9 @@ export {
   feeWindow,
   type FeeToRecord,
 } from './bank-fees.js';
+export { drawerTotal } from './rules.js';
 export { claimOf, storeMoneyIn, type StatementReads } from './statement-claims.js';
+export type { LateDevicesRead } from './late-devices.js';
 export type {
   StatementElsewhere,
   StatementElsewhereOutcome,

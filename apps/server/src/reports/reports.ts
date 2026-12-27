@@ -38,7 +38,7 @@ import { uuidv7 } from '../uuidv7.js';
 import { accountantReport } from './accountant.js';
 import { journalOf, readsJournal } from './journal.js';
 import { balanceReport } from './balance.js';
-import { cashflowReport } from './cashflow.js';
+import { cashflowReport, isFlow } from './cashflow.js';
 import { customersInDebt, customersOwing } from './owing.js';
 import { latePayInCosts, payInCosts, profitReport, profitStores, seesPay } from './profit.js';
 import { recordsOf, type ProfitBooks } from './records.js';
@@ -85,7 +85,7 @@ import {
  * The parts of Laba rugi that are money coming in rather than costs. The harga kirim margin is
  * profit only: stock moved to another store of the business is not a sale.
  */
-const INCOME_LINES: readonly ProfitLine[] = ['revenue', 'sales', 'otherIncome'];
+export const INCOME_LINES: readonly ProfitLine[] = ['revenue', 'sales', 'otherIncome'];
 
 /** Cash short (negative) or over at the stores' counts, as the ledger booked it. */
 async function cashDifferences(
@@ -527,6 +527,13 @@ async function profitBooks(
   };
 }
 
+/** What Arus kas shows on the flow opened ('' what was left), nothing where it shows none. */
+function cashflowFigure(row: string, [table]: readonly ReportTable[]): number {
+  if (row !== '' && !isFlow(row)) throw new ApiError('VALIDATION_FAILED');
+  const found = row === '' ? table?.total : table?.rows.find((one) => one.key === row);
+  return found?.values[0] ?? 0;
+}
+
 /** Whether the person reads buy prices in every store the report reads. */
 async function readsCostsEverywhere(scope: ReportScope): Promise<boolean> {
   return (await profitStores(scope)).ids.length === scope.storeIds.length;
@@ -718,6 +725,8 @@ export async function runReport(
   today: string,
   /** The stores whose books the person reads as an accountant does (`platform.read_books`). */
   books: readonly string[] = [],
+  /** The asking device's store: only its records open from a figure's list. */
+  deviceStoreId: string | null = null,
 ): Promise<ReportRes> {
   if (req.storeId !== undefined && !storeIds.includes(req.storeId)) {
     throw new ApiError('PERMISSION_DENIED');
@@ -765,7 +774,16 @@ export async function runReport(
           req.open,
           req.open.table === 'profit' || req.open.table === 'costs'
             ? await profitBooks(db, scope, req.open.table, req.open.row, key, closes, firstOpen)
-            : { stretches: [now] },
+            : req.open.table === 'cashflow'
+              ? {
+                  stretches: [now],
+                  comesTo: cashflowFigure(
+                    req.open.row,
+                    await readTables(db, 'cashflow', scope, key, closes, firstOpen),
+                  ),
+                }
+              : { stretches: [now] },
+          deviceStoreId,
         ).then(({ table, cut }) => ({ tables: [table], cut }))),
     ...(req.report === 'accountant' ? await journalPart(db, scope, req.journal === true) : {}),
     ...(req.report === 'tax'

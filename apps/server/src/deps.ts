@@ -29,6 +29,7 @@ import type { UpdateSource } from './app-updates/releases.js';
 import type { AiGateway } from './ai/gateway.js';
 import type { QrisConfig } from './qris/service.js';
 import { HandoffRelay } from './handoff/relay.js';
+import { isDecisionPermission } from './auth/permissions.js';
 import { createDbVerifyToken } from './auth/verify-token.js';
 import { argon2PasswordKdf, type PasswordKdf } from './crypto/index.js';
 import type { AppEnv } from './env.js';
@@ -168,6 +169,11 @@ function deriveOpRegistry(registry: ModuleRegistry<DB>): OpRegistry {
       return byType.get(type)?.permission;
     },
 
+    isDecision(type) {
+      const declared = byType.get(type);
+      return declared?.decision === true || isDecisionPermission(declared?.permission);
+    },
+
     entityTypeOf(type) {
       return byType.get(type)?.entityType;
     },
@@ -176,8 +182,9 @@ function deriveOpRegistry(registry: ModuleRegistry<DB>): OpRegistry {
       return byType.get(type)?.otherStore?.(payload) ?? null;
     },
 
-    anyStore(type) {
-      return byType.get(type)?.anyStore === true;
+    anyStore(type, closed) {
+      const where = byType.get(type)?.anyStore;
+      return where === true || (closed && where === 'closed');
     },
 
     unitOf(type) {

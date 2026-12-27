@@ -48,8 +48,13 @@ export function useLessonPages(
 ): LessonPages {
   const { here, atStore } = useMemo(() => lessonsHere(start), [start]);
   const lessons = useMemo(() => [...here, ...atStore], [here, atStore]);
+  const asked = lessons.find(({ id }) => id === start.from?.lesson);
   const [page, show] = useState<LessonPage>(
-    lessons.length === 0 ? { kind: 'store', lesson: null } : { kind: 'list' },
+    asked !== undefined
+      ? { kind: 'intro', lesson: asked }
+      : lessons.length === 0
+        ? { kind: 'store', lesson: null }
+        : { kind: 'list' },
   );
   const { done: finished, note } = useMyPractice(port);
   return {
@@ -61,7 +66,13 @@ export function useLessonPages(
       (atStore.includes(lesson) ? lessonAfter(lesson, atStore, finished) : null) ??
       lessonAfter(lesson, here, finished),
     show,
-    back: page.kind === 'list' || lessons.length === 0 ? onLeave : () => show({ kind: 'list' }),
+    back:
+      page.kind === 'list' ||
+      lessons.length === 0 ||
+      // Straight back to the page it was opened from.
+      (page.kind === 'intro' && page.lesson === asked)
+        ? onLeave
+        : () => show({ kind: 'list' }),
     end: (lesson, outcome, saved) => {
       if (outcome === 'done') {
         note(lesson);

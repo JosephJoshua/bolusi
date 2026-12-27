@@ -73,6 +73,7 @@
     "transferMismatch": "The shipment details do not match.",
     "transferCancelled": "The sending store has cancelled this shipment.",
     "sameStore": "Choose another store to send to.",
+    "storeClosed": "That store has closed. Pick another store.",
     "wrongStore": "This setting is for this store only.",
     "notOnTransfer": "This item is not on the shipment.",
     "moreThanSent": "That is more than was sent.",
@@ -95,7 +96,6 @@
     "notInOpname": "This item is not part of this stock opname.",
     "sheetNotFound": "This count sheet was not found.",
     "countedAtWrong": "The count time does not match its count sheet.",
-    "recountByOther": "Someone else must do the recount.",
     "recountPending": "Some items are still waiting for a recount.",
     "sheetChanged": "Some items changed after the sheet was printed. Count them again in the count sheet.",
     "recountMismatch": "The counts changed. Reload and try again.",
@@ -133,6 +133,7 @@
     "rusakToGudang": "Broken items can only go to a Gudang."
   },
   "list": {
+    "moreViews": "More lists",
     "requested": "{count} already requested",
     "title": "Items",
     "searchHint": "Search name, code, phone",
@@ -166,6 +167,13 @@
     "stock": "Stock"
   },
   "filter": {
+    "hint": {
+      "unpriced": "No selling price yet",
+      "slow": "Not sold or used for a long time",
+      "notOrdered": "No longer bought from suppliers",
+      "belowZero": "The record is wrong, count again",
+      "archived": "No longer sold"
+    },
     "active": "All",
     "low": "To order",
     "belowZero": "Below zero",
@@ -194,6 +202,7 @@
     "code": "Code (optional)",
     "fits": "Fits phones (optional)",
     "stock": "Stock now",
+    "price": "Sell price (optional)",
     "nameRequired": "Write the item’s name first.",
     "fitsSearch": "Search phone model",
     "fitsSearchMore": "Add another phone model",
@@ -273,6 +282,7 @@
     "supplierReturn": "Returned to supplier, {return}",
     "returnReplaced": "Replacement for {return}",
     "returnRefused": "Refused by supplier, {return}",
+    "returnCancelled": "Return {return} cancelled",
     "opname": "Stock opname {opname}: {count}",
     "toRusak": "Moved to Rusak",
     "fromRusak": "Moved from Rusak back to stock",
@@ -778,6 +788,19 @@
       "pick": "Nothing in Rusak yet.",
       "cancel": "Every item goes back into Rusak here.",
       "parts": "{count} broken items"
+    },
+    "paper": {
+      "print": "Print packing list",
+      "printed": "Packing list printed.",
+      "job": "Packing list {number}",
+      "title": "PACKING LIST",
+      "sent": "Sent {date}",
+      "to": "To",
+      "rusak": "Broken goods.",
+      "arrived": "Arrived",
+      "total": "Items",
+      "sentBy": "Sender",
+      "receivedBy": "Receiver"
     }
   },
   "pick": {
@@ -866,7 +889,7 @@
       "count": "Count of {name}",
       "countedBy": "Counted by {name}",
       "recount": "Recount",
-      "notYou": "Recounted by someone else",
+      "own": "You counted it before, better someone else",
       "undecided": "{count} broken from a transfer not decided yet. Leave them out of the count.",
       "empty": "No items match.",
       "nothing": "Nothing to count.",
@@ -909,6 +932,7 @@
       "changed": "Changed while counting",
       "changedHint": "Stock moved {count} after the sheet was printed.",
       "recountPending": "Waiting for recount",
+      "sameCounter": "Counted by the same person",
       "missing": "{count} short",
       "found": "{count} over",
       "empty": "Nothing here.",
@@ -921,7 +945,7 @@
     },
     "recount": {
       "title": "Ask for recount",
-      "message": "{count} items are counted again before approval. Someone else must recount items already counted.",
+      "message": "{count} items are recounted before this can be approved. Better by someone else.",
       "note": "Note (optional)",
       "submit": "Ask for recount",
       "reopens": "Counting opens again, so other items can be counted too."
@@ -935,6 +959,8 @@
       "leftRusak": "Damaged pieces of {count} items were not counted.",
       "adjust": "{count} items will be set to what was counted.",
       "adjustNone": "No differences. Stock stays.",
+      "sameCounter": "{count} items were recounted by the same person.",
+      "sameCounterOne": "{name} was recounted by the same person.",
       "note": "Note (optional)",
       "submit": "Approve",
       "limit": "Your limit {amount}",
@@ -1014,7 +1040,8 @@
       "none": "None (0)",
       "enterFirst": "Enter how many first.",
       "notNumber": "Enter a number, at most {max}.",
-      "row": "No. {number}"
+      "row": "No. {number}",
+      "own": "You made the earlier count. Someone else should recount it."
     },
     "unapplied": {
       "mine": "{count} stock changes not applied yet.",
@@ -1058,7 +1085,7 @@
         "repeated": "Row number read twice",
         "noPart": "Not on this sheet",
         "twice": "This part was read with different counts",
-        "blocked": "Waiting for someone else’s recount",
+        "blocked": "Recount in the store, not from this sheet",
         "skipped": "Left out",
         "moved": "Row {row} on the sheet: {name}"
       },

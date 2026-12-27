@@ -17,13 +17,13 @@ import {
   readMeta,
   readSyncState,
   writeMeta,
-  writeSyncState,
   type ClockPort,
   type SyncState,
 } from '@bolusi/core';
 import type { Kysely } from 'kysely';
 
 import type { Bootstrapped } from './bootstrap.js';
+import { clearLeaving, wasLeavingStore } from './leave-store.js';
 import { toTransportError, withDeadline } from './transport.js';
 
 /** `meta_kv` key set on the fresh database after an erase, so setup says why the device is empty. */
@@ -123,20 +123,19 @@ export async function bootErasingBlocked(deps: BlockedWipeDeps): Promise<Bootstr
   if (check === 'unknown') return app;
   if (check === 'not_blocked') {
     // The record was wrong (a stray answer): sync resumes.
-    await writeSyncState(app.db.db as never, {
-      syncDisabled: false,
-      syncDisabledReason: null,
-      lastSyncError: null,
-    });
+    await clearLeaving(app.db.db as never);
     return { ...app, syncState: await readSyncState(app.db.db as never) };
   }
 
+  const left = await wasLeavingStore(app.db.db);
   await app.close();
   // Forgotten before the erase: a failed erase must not leave the closed database cached, so the
   // next start opens it again, finds the block and erases again.
   deps.forgetBoot?.();
   await deps.eraseDevice();
   const fresh = await deps.boot();
+  // Taken to another store by its owner: setup opens as on a new device.
+  if (left) return fresh;
   await writeMeta(fresh.db.db as never, BLOCKED_WIPE_META_KEY, String(deps.clock.now()));
   return { ...fresh, wipedAfterBlock: true };
 }

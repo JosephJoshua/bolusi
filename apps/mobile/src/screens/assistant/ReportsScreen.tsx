@@ -16,6 +16,7 @@ import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   reportPeriodFor,
   reportPeriods,
+  offeredFigure,
   openableFigures,
   reportFigureTitle,
   reportMonths,
@@ -55,10 +56,14 @@ import {
   type MonthForm,
   type TaxForm,
   type JournalBook,
-  type ReportRecords,
+  REPORTS_HAND_OVER,
+  type ReportsHandOver,
+  useHandOver,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/screens/day-field';
-import { REPORT_MAX_RECORDS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { MoreSheet } from '@bolusi/modules/screen-kit/screens/views';
+import { splitViews } from '@bolusi/modules/shared/split-views';
+import { REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   ActionChip,
   AmountRow,
@@ -90,6 +95,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { TaxPaymentList, type TaxPaymentOpen } from '@bolusi/modules/money/screens';
 
+import { RecordsSheet } from './RecordsSheet.js';
 import { useStoreChoice } from './store-choice.js';
 
 export interface ReportsScreenProps {
@@ -121,6 +127,10 @@ export function ReportsScreen({
   hasPermission,
 }: ReportsScreenProps): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
+  const [left, leaveAs] =
+    useHandOver<ReportsHandOver<ReportFigure, ReportModel['stores']>>(REPORTS_HAND_OVER);
+  // Left for the report shown: another opens as usual.
+  const opened = left?.report === shownReport ? left : null;
   const wholeMonths = paysAsOneTotal({ hasPermission });
   const periodFor = useCallback(
     (id: ReportId, period: string) => reportPeriodFor(id, period, undefined, wholeMonths),
@@ -129,14 +139,15 @@ export function ReportsScreen({
   const report = useReport<ReportModel, ReportId, ChartsFailure>(
     load,
     shownReport,
-    'thisMonth',
+    opened?.period ?? 'thisMonth',
     periodFor,
+    opened?.storeId ?? null,
   );
   const [picking, setPicking] = useState<'period' | 'days' | null>(null);
   const { setReport, refresh } = report;
   useEffect(() => onPulled(refresh), [refresh]);
   useEffect(() => setReport(shownReport), [setReport, shownReport]);
-  const [stores, setStores] = useState<ReportModel['stores']>([]);
+  const [stores, setStores] = useState<ReportModel['stores']>(opened?.stores ?? []);
   useEffect(() => {
     if (report.storeId === null && report.state.kind === 'listed') {
       setStores(report.state.overview.stores);
@@ -147,12 +158,27 @@ export function ReportsScreen({
   const failed =
     report.state.kind === 'listed' || report.state.kind === 'loading' ? null : report.state.kind;
   const months = reportMonths(storeDayOf(Date.now()));
+  /** The row's other figures that open, to switch to over the list. */
+  const figuresOf = (figure: ReportFigure) => ({
+    options: openableFigures(figure.table, figure.row).map((column) => ({
+      value: column.id as string,
+      label: column.header,
+    })),
+    value: figure.column.id as string,
+    onChange: (id: string) => {
+      const column = figure.table.columns.find((one) => one.id === id);
+      if (column !== undefined) records.open({ ...figure, column });
+    },
+  });
   const loadRecords = useCallback(
     (figure: ReportFigure) =>
       load(report.report, report.period, report.storeId, reportOpenOf(figure)),
     [load, report.report, report.period, report.storeId],
   );
-  const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
+  const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(
+    loadRecords,
+    opened?.figure ?? null,
+  );
   // Untung per bulan: the month whose lines are open, by its column.
   const [monthShown, setMonthShown] = useState<string | null>(null);
   const monthTable = shown?.tables.find((table) => table.id === 'months');
@@ -161,7 +187,7 @@ export function ReportsScreen({
   const taxForm = useTaxForm(controls.tax, shown?.tax?.settings ?? null, report.reload);
   // The last report stays while the next loads: its rows are not the new store's or days' to open.
   const openFigure = (figure: ReportFigure) => {
-    if (report.state.kind === 'listed') records.open(figure);
+    if (report.state.kind === 'listed') records.open(offeredFigure(figure));
   };
   const periodRow = (key: string) => (
     <ListRow
@@ -212,7 +238,22 @@ export function ReportsScreen({
               onClose={() => setMonthShown(null)}
             />
           ) : records.figure !== null && shown !== null ? (
-            <RecordsSheet figure={records.figure} records={records} range={shown.range} />
+            <RecordsSheet
+              title={reportFigureTitle(records.figure)}
+              about={records.figure.table.asOf ?? shown.range}
+              records={records}
+              figures={figuresOf(records.figure)}
+              onLeave={() =>
+                leaveAs({
+                  report: report.report,
+                  period: report.period,
+                  storeId: report.storeId,
+                  stores,
+                  figure: records.figure,
+                })
+              }
+              testID="reports-records"
+            />
           ) : picking === 'period' ? (
             <Sheet
               title={t('auth.overview.periodLabel')}
@@ -583,129 +624,6 @@ function MonthSheet({ form }: { readonly form: MonthForm }): React.JSX.Element {
   );
 }
 
-/**
- * The records behind one figure, newest first: each one's number or name, when, where and who, and
- * its own amount. The row's other figures that open sit above as chips to switch to.
- */
-function RecordsSheet({
-  figure,
-  records,
-  range,
-}: {
-  readonly figure: ReportFigure;
-  readonly records: ReportRecords<ReportFigure, ReportModel, ChartsFailure>;
-  readonly range: string;
-}): React.JSX.Element {
-  const others = openableFigures(figure.table, figure.row);
-  const listed = records.state?.kind === 'listed' ? records.state.records : null;
-  const table = listed?.tables[0] ?? null;
-  const download = useListDownload(
-    table === null || listed === null
-      ? null
-      : reportDownload(table, {
-          title: reportFigureTitle(figure),
-          range: figure.table.asOf ?? range,
-          store: reportStoreText(listed),
-          cut: listed.cut,
-        }),
-    false,
-  );
-  return (
-    <Sheet
-      title={reportFigureTitle(figure)}
-      subtitle={figure.table.asOf ?? range}
-      closeLabel={t('core.action.close')}
-      onClose={records.close}
-      testID="reports-records"
-    >
-      <View style={styles.recordsBody}>
-        {others.length > 1 ? (
-          <SegmentedControl<string>
-            options={others.map((column) => ({ value: column.id, label: column.header }))}
-            value={figure.column.id}
-            onChange={(id) => {
-              const column = others.find((one) => one.id === id);
-              if (column !== undefined) records.open({ ...figure, column });
-            }}
-            layout={others.length > 2 ? 'scroll' : 'fill'}
-            size="compact"
-            testID="reports-records-figures"
-          />
-        ) : null}
-        {records.state === null || records.state.kind === 'loading' ? (
-          <LoadingState variant="skeleton" testID="reports-records-loading" />
-        ) : records.state.kind !== 'listed' ? (
-          <Banner
-            variant={records.state.kind === 'offline' ? 'warning' : 'danger'}
-            message={t(`auth.reports.failure.${records.state.kind}`)}
-            actionLabel={t('auth.charts.retry')}
-            onAction={records.reload}
-            testID="reports-records-failure"
-          />
-        ) : table === null || table.rows.length === 0 ? (
-          <Text style={styles.compared}>{t('auth.reports.recordsEmpty')}</Text>
-        ) : (
-          <>
-            {download === null ? null : (
-              <TextButton
-                label={download.label}
-                onPress={download.start}
-                disabled={download.busy}
-                edge="start"
-                testID="reports-records-download"
-              />
-            )}
-            <Rows>
-              {table.total === null && listed?.cut === true ? null : (
-                <AmountRow
-                  label={t('auth.reports.recordsCount', { count: table.rows.length })}
-                  value={table.total?.cells.at(-1)?.text ?? ''}
-                  detail={(table.total === null ? [] : table.columns)
-                    .slice(1, -1)
-                    .map(
-                      (column, index) =>
-                        `${column.header}\u00a0${table.total?.cells[index + 1]?.text ?? ''}`,
-                    )
-                    .join('\u00a0· ')}
-                  strong
-                  testID="reports-records-total"
-                />
-              )}
-              {table.rows.map((row) => {
-                // When first, then where and who; a second figure (pieces) after them.
-                const [when, ...figures] = row.cells;
-                const amount = figures.at(-1);
-                const facts = [
-                  when?.text ?? null,
-                  row.detail,
-                  ...table.columns
-                    .slice(1, -1)
-                    .map((column, index) => `${column.header}\u00a0${figures[index]?.text ?? ''}`),
-                ].filter((fact): fact is string => fact !== null && fact !== '');
-                return (
-                  <AmountRow
-                    key={row.key}
-                    label={row.label}
-                    value={amount?.text ?? ''}
-                    detail={facts.join('\u00a0· ')}
-                    detailWide
-                    testID={`reports-records-${row.key}`}
-                  />
-                );
-              })}
-            </Rows>
-            {listed?.cut === true ? (
-              <Text style={styles.compared}>
-                {t('auth.reports.recordsCut', { count: REPORT_MAX_RECORDS })}
-              </Text>
-            ) : null}
-          </>
-        )}
-      </View>
-    </Sheet>
-  );
-}
-
 /** The year Untung per bulan shows: its columns are that year's months. */
 const yearOf = (table: ReportTableModel): string => table.columns[0]!.key.slice(0, 4);
 
@@ -839,6 +757,7 @@ function ReportTable({
               onPress={
                 column.opens && row.opens ? () => onOpen({ table, column, row, total }) : undefined
               }
+              valueLink={column.opens && row.opens && cell.value !== 0}
               testID={`${testID}-${row.key || 'total'}-${column.id}`}
             />
           ))}
@@ -893,6 +812,7 @@ function ReportTable({
                   value={reportValueText('rupiah', table.total!.cells[at]?.value ?? null)}
                   strong={whole}
                   onPress={() => onOpenMonth(column.key)}
+                  valueLink
                   testID={`${testID}-${column.key}`}
                 />
               );
@@ -1044,6 +964,9 @@ function ShortRow({
   return (
     <AmountRow
       label={row.label}
+      // No amount beside the name of a row whose figures stand apart: the name is the link.
+      link={opens !== undefined && table.apart && only === null}
+      valueLink={opens !== undefined}
       onPress={opens === undefined ? undefined : () => onOpen({ table, column: opens, row, total })}
       value={only !== null ? only.value : table.apart ? '' : (first?.text ?? '–')}
       valueDetail={only !== null ? only.label : first?.change}
@@ -1063,18 +986,10 @@ function ShortRow({
  */
 export type BerandaSection = 'attention' | 'summary' | 'ahead' | ReportId;
 
-/**
- * Beranda's one row of tabs: Perlu dicek for whoever answers requests, Ringkasan, Perkiraan uang for
- * whoever keeps the books, then each report by its short name. Past three it scrolls sideways rather than squeezing each tab's words.
- */
-export function BerandaSections({
-  value,
-  onChange,
-  attentionLabel,
-  summary = true,
-  ahead = false,
-  reports,
-}: {
+/** What waits under "Laporan" while it is not open: only Perlu dicek and Ringkasan are read daily. */
+const RARE_SECTIONS: ReadonlySet<BerandaSection> = new Set<BerandaSection>(['ahead', ...REPORTS]);
+
+export interface BerandaSectionsProps {
   readonly value: BerandaSection;
   readonly onChange: (section: BerandaSection) => void;
   /** Perlu dicek's name, where it is Beranda's first section. */
@@ -1085,23 +1000,67 @@ export function BerandaSections({
   readonly ahead?: boolean;
   /** The reports this person reads (`readableReports`). */
   readonly reports: readonly ReportId[];
-}): React.JSX.Element {
-  const options = [
+}
+
+function berandaViews({
+  value,
+  attentionLabel,
+  summary = true,
+  ahead = false,
+  reports,
+}: Omit<BerandaSectionsProps, 'onChange'>) {
+  const views: readonly { readonly value: BerandaSection; readonly label: string }[] = [
     ...(attentionLabel === undefined
       ? []
-      : [{ value: 'attention' as BerandaSection, label: attentionLabel }]),
-    ...(summary ? [{ value: 'summary' as BerandaSection, label: t('auth.reports.summary') }] : []),
-    ...(ahead ? [{ value: 'ahead' as BerandaSection, label: t('auth.ahead.tab') }] : []),
-    ...reports.map((id) => ({ value: id as BerandaSection, label: t(`auth.reports.tab.${id}`) })),
+      : [{ value: 'attention' as const, label: attentionLabel }]),
+    ...(summary ? [{ value: 'summary' as const, label: t('auth.reports.summary') }] : []),
+    ...(ahead ? [{ value: 'ahead' as const, label: t('auth.ahead.tab') }] : []),
+    ...reports.map((id) => ({ value: id, label: t(`auth.reports.tab.${id}`) })),
   ];
+  return splitViews(views, RARE_SECTIONS, value);
+}
+
+/**
+ * Beranda's one row of tabs: Perlu dicek for whoever answers requests, Ringkasan, and "Laporan",
+ * which opens the rest in a sheet of names read down rather than a dozen swiped past. The one open
+ * joins the row.
+ */
+export function BerandaSections({
+  onMore,
+  ...props
+}: BerandaSectionsProps & {
+  /** Opens the sheet of the sections that are not in the row (`BerandaReportsSheet`). */
+  readonly onMore: () => void;
+}): React.JSX.Element {
+  const { shown, more } = berandaViews(props);
   return (
     <SegmentedControl<BerandaSection>
-      options={options}
-      value={value}
-      onChange={onChange}
-      layout={options.length > 3 ? 'scroll' : 'fill'}
-      size={options.length > 3 ? 'compact' : 'regular'}
+      options={shown}
+      value={props.value}
+      onChange={props.onChange}
+      layout="sections"
+      bleed
+      more={more.length === 0 ? undefined : { label: t('auth.reports.title'), onPress: onMore }}
       testID="beranda-sections"
+    />
+  );
+}
+
+/** What waits under "Laporan". */
+export function BerandaReportsSheet({
+  onClose,
+  ...props
+}: BerandaSectionsProps & { readonly onClose: () => void }): React.JSX.Element {
+  return (
+    <MoreSheet
+      title={t('auth.reports.title')}
+      moves={berandaViews(props).more.map(({ value, label }) => ({
+        key: value,
+        label,
+        onPress: () => props.onChange(value),
+      }))}
+      onClose={onClose}
+      testID="beranda-reports"
     />
   );
 }

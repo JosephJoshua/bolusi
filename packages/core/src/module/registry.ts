@@ -135,17 +135,25 @@ export interface OperationRegistry {
   conflictFor(type: string): ConflictDeclaration | undefined;
   /** The unit an op type's ops are recorded in (`OperationDeclaration.unit`), if any. */
   unitFor(type: string): OperationUnit | undefined;
-  /** Whether a store visit may write an op type (`OperationDeclaration.anyStore`). */
-  anyStoreFor(type: string): boolean;
+  /**
+   * Whether a visit to a store, open or closed, may write an op type
+   * (`OperationDeclaration.anyStore`).
+   */
+  anyStoreFor(type: string, closed: boolean): boolean;
   /** Whether an op type keeps the device's own clock (`OperationDeclaration.ownClock`). */
   ownClockFor(type: string): boolean;
+  /**
+   * Whether an op type is its author's decision (`OperationDeclaration.decision`), or its permission
+   * is one: on a shared device it takes their approval PIN.
+   */
+  decisionFor(type: string): boolean;
   /**
    * Whether a permission only lets its holder write what a store visit never writes: it authors
    * ops or runs commands, none of them `anyStore`, and is no op type's read permission. A visit
    * offers none of its actions, so a visiting owner sees the store read-only and decides only what
-   * may be decided there.
+   * may be decided there; at a `closed` store, what settles it too.
    */
-  homeStoreOnly(permissionId: string): boolean;
+  homeStoreOnly(permissionId: string, closed: boolean): boolean;
   /** Every registered op type, sorted. The T-14 denominator for any sweep over op types. */
   types(): readonly string[];
   readonly size: number;
@@ -232,8 +240,9 @@ export function registerModules<DB>(
   const entityTypes = new Map<string, string>();
   const rules = new Map<string, OpRule<DB>>();
   const units = new Map<string, OperationUnit>();
-  const anyStore = new Set<string>();
+  const anyStore = new Map<string, true | 'closed'>();
   const ownClock = new Set<string>();
+  const decisions = new Set<string>();
   for (const module of modules) {
     for (const [type, declaration] of Object.entries(module.operations)) {
       schemaVersions.set(type, declaration.schemaVersion);
@@ -247,8 +256,15 @@ export function registerModules<DB>(
       scopes.set(type, declaration.scope ?? 'store');
       if (declaration.conflict !== undefined) conflicts.set(type, declaration.conflict);
       if (declaration.unit !== undefined) units.set(type, declaration.unit);
-      if (declaration.anyStore === true) anyStore.add(type);
+      if (declaration.anyStore !== undefined) anyStore.set(type, declaration.anyStore);
       if (declaration.ownClock === true) ownClock.add(type);
+      if (
+        declaration.decision === true ||
+        (declaration.permission !== null &&
+          permissions.get(declaration.permission)?.decision === true)
+      ) {
+        decisions.add(type);
+      }
     }
   }
 
@@ -268,11 +284,13 @@ export function registerModules<DB>(
   // writes stays offered; its writes are still refused on a visit (`HOME_STORE_ONLY`).
   const writes = new Set<string>();
   const visitWrites = new Set<string>();
+  const closedWrites = new Set<string>();
   const reads = new Set<string>();
   for (const [type, permission] of opPermissions) {
     if (permission === null) continue;
     writes.add(permission);
-    if (anyStore.has(type)) visitWrites.add(permission);
+    if (anyStore.has(type)) closedWrites.add(permission);
+    if (anyStore.get(type) === true) visitWrites.add(permission);
   }
   for (const permission of readPermissions.values()) if (permission !== null) reads.add(permission);
   for (const module of modules) {
@@ -303,10 +321,13 @@ export function registerModules<DB>(
     mediaReadPermissionFor: (type) => mediaReads.get(type) ?? readPermissions.get(type),
     entityTypeFor: (type) => entityTypes.get(type),
     unitFor: (type) => units.get(type),
-    anyStoreFor: (type) => anyStore.has(type),
+    anyStoreFor: (type, closed) => anyStore.get(type) === true || (closed && anyStore.has(type)),
     ownClockFor: (type) => ownClock.has(type),
-    homeStoreOnly: (permissionId) =>
-      writes.has(permissionId) && !visitWrites.has(permissionId) && !reads.has(permissionId),
+    decisionFor: (type) => decisions.has(type),
+    homeStoreOnly: (permissionId, closed) =>
+      writes.has(permissionId) &&
+      !(closed ? closedWrites : visitWrites).has(permissionId) &&
+      !reads.has(permissionId),
     types: () => [...schemaVersions.keys()].sort(),
     get size() {
       return schemaVersions.size;

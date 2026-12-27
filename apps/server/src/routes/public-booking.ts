@@ -30,6 +30,7 @@ import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { enforceBucket, ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
+import { storeClosedAt } from '../oplog/steps/scope.js';
 import { sendBookingRequested } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
 import { idOfRequest } from '../request-id.js';
@@ -72,6 +73,9 @@ async function findPage(
   const code = normalizeBookingCode(c.req.param('code') ?? '');
   const link = code === null ? undefined : await deps.authDirectory.findBookingLink(code);
   if (link === undefined || code === null) throw new ApiError('NOT_FOUND');
+  // A store that has closed takes nothing new.
+  const closed = await deps.forTenant(link.tenantId, (db) => storeClosedAt(db, link.storeId));
+  if (closed !== null) throw new ApiError('NOT_FOUND');
   return { ...link, code };
 }
 
@@ -105,6 +109,8 @@ export function createPublicBookingRouter(deps: ServerDeps) {
       const recorded = await writeAsServer(deps, tenantId, async (db, record) => {
         const repairDb = db as unknown as RepairDb;
         if (await bookingRecorded(repairDb, link, bookingId)) return false;
+        // It may have closed since the page was read; closing waits its turn like this write.
+        if ((await storeClosedAt(db, storeId)) !== null) throw new ApiError('NOT_FOUND');
         const write = await bookingRequestWrite(repairDb, link, request, deps.now());
         if (write.kind === 'refused') {
           throw new ApiError('CHANGE_REFUSED', { reason: write.reason });

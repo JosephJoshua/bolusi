@@ -96,3 +96,35 @@ it('Barang opens the item each code scanned names', async () => {
   await waitFor(() => expect(byTestId('inventory.desk.part.code').textContent).toContain('BN54'));
   expect(field(search).value).toBe('6941059648208');
 });
+
+it('a page that takes no scans opens the item a code names, and searches one that names none', async () => {
+  await open(['nav.kas'], 'money.desk.kas');
+  scan('6941059648208');
+  await waitFor(() => expect(byTestId('inventory.desk.part.code').textContent).toContain('BN54'));
+  fireEvent.click(byTestId('nav.kas'));
+  await screen.findByTestId('money.desk.kas');
+  scan('6941059648209');
+  await waitFor(() => expect(field('everywhere.field').value).toBe('6941059648209'));
+});
+
+it('a field being typed in keeps a scan', async () => {
+  await open([], 'repair.desk.board.newIntake');
+  byTestId('repair.desk.board.search').focus();
+  scan('6941059648209');
+  // The search would open only once the code has been looked up.
+  await expect(screen.findByTestId('everywhere.field', {}, { timeout: 1_000 })).rejects.toThrow();
+});
+
+it('a number typed after "/" stays in the search the key went to', async () => {
+  await open([], 'repair.desk.board.newIntake');
+  const search = byTestId('repair.desk.board.search');
+  let at = 90_000;
+  for (const key of ['/', ...'6941059648209', 'Enter']) {
+    const target = document.activeElement ?? document.body;
+    const event = createEvent.keyDown(target, { key });
+    Object.defineProperty(event, 'timeStamp', { value: (at += 8) });
+    fireEvent(target, event);
+    if (key === '/') expect(document.activeElement).toBe(search);
+  }
+  await expect(screen.findByTestId('everywhere.field', {}, { timeout: 1_000 })).rejects.toThrow();
+});

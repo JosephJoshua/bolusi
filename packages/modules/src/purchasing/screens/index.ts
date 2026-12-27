@@ -1,5 +1,6 @@
 // The purchasing module's React Native surface: importable only from apps/mobile (screens split).
 export { PurchasingSurface, type PurchasingSurfaceProps } from './PurchasingSurface.js';
+export { ArrivalsScreen, type ArrivalsScreenProps } from './ArrivalsScreen.js';
 export {
   PurchasingRuntimeProvider,
   usePurchasingRuntime,

@@ -15,7 +15,13 @@ import {
 import { voidBasis } from '../money/approval-kinds.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
 import { clocksBeside } from '../pay/approval-copy.js';
-import { clockBlocked, clockCorrectionBasis } from '../pay/approval-kinds.js';
+import {
+  clockBlocked,
+  clockCorrectionBasis,
+  leaveBasis,
+  leaveBlocked,
+  type AskedLeave,
+} from '../pay/approval-kinds.js';
 import type { AttendanceKind } from '../pay/attendance.js';
 import { PAY_APPROVAL_KIND } from '../pay/constants.js';
 import type { ShiftClock } from '../pay/shifts.js';
@@ -96,6 +102,10 @@ export interface DemoApprovalFacts {
   readonly clocksAdded: (userId: string, kind: AttendanceKind) => readonly number[];
   /** Every clock someone made or had added. */
   readonly clocksOf: (userId: string) => readonly ShiftClock[];
+  /** Someone's leave, standing. */
+  readonly leavesOf: (
+    userId: string,
+  ) => readonly { readonly fromDay: string; readonly toDay: string }[];
   /** The modules' own commands, which an approval runs. */
   readonly run: {
     readonly repair: Run;
@@ -471,6 +481,13 @@ export function demoApprovalKinds(
         return clockBlocked(clock, facts.clocksOf(clock.userId), facts.now());
       },
       apply: (input) => run.pay('correctClock', input),
+    },
+    [PAY_APPROVAL_KIND.leave]: {
+      amount: () => 0,
+      basis: (input) => leaveBasis(input as unknown as AskedLeave),
+      blocked: (input) =>
+        leaveBlocked(input as unknown as AskedLeave, facts.leavesOf(String(input['userId']))),
+      apply: (input) => run.pay('recordLeave', input),
     },
   };
 }

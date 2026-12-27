@@ -3,16 +3,18 @@
  * limit), taking an installment back into Kas, paying the month, setting someone's salary and
  * rate, the store's commission, changing commission by hand, and cancelling a mistake.
  */
-import { formatMoney, t } from '@bolusi/i18n';
+import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 import {
   Banner,
   CheckGrid,
   color,
   ConfirmSheet,
+  radius,
   SegmentedControl,
   space,
   SwitchRow,
   Text,
+  TextButton,
   TextInput,
   type,
 } from '@bolusi/ui';
@@ -25,11 +27,14 @@ import { type DiscardGuard } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { MAX_PAY_NOTE } from '../constants.js';
 import {
   useAdjustForm,
+  useKasbonCutForm,
+  useTaxOpeningForm,
   useBonusForm,
   useKasbonForm,
   usePayMonthForm,
@@ -39,6 +44,7 @@ import {
   useTermsForm,
   useThrTermsForm,
   useUndoForm,
+  type HandedOver,
   type PayAccountChoice,
   percentFault,
   percentTyped,
@@ -57,17 +63,17 @@ import {
   salaryChoices,
   monthText,
   nameWhole,
-  taxHowLine,
+  howCounted,
   thrFacts,
   undoCopy,
   undoFacts,
-  type HandedTax,
+  handedTaxLine,
 } from '../statement-view.js';
 import { THR_HOLIDAYS, type ThrDue, type ThrHoliday, type ThrTerms } from '../thr.js';
 import { tpay } from '../i18n.js';
-import type { BpjsSettingRow, PayStatement, PayTerms } from '../queries.js';
+import type { BpjsSettingRow, KasbonStatement, PayStatement, PayTerms } from '../queries.js';
 import { BPJS_PROGRAMMES, type BpjsTerms } from '../bpjs.js';
-import { PTKP_STATUSES, type PtkpStatus } from '../pph21.js';
+import { PTKP_STATUSES, type PtkpStatus, type TaxOpeningAsk } from '../pph21.js';
 import { CAPPED_PROGRAMMES, useBpjsForm, WORKER_PROGRAMMES } from '../bpjs-forms.js';
 
 interface StepProps {
@@ -390,6 +396,40 @@ export function RepayStep({
 
 // ── the monthly payout ─────────────────────────────────────────────────────────────────────────
 
+/** How many of the working days are paid, and what that comes to. */
+function PartOfMonth({
+  part,
+  testID,
+}: {
+  readonly part: NonNullable<ReturnType<typeof usePayMonthForm>['part']>;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <View style={styles.gap}>
+        <QuantityStepper
+          label={tpay('pay.payout.partDays')}
+          value={part.paid}
+          onChange={part.setPaid}
+          max={part.working}
+          decreaseLabel={tpay('pay.leave.fewer')}
+          increaseLabel={tpay('pay.leave.more')}
+          caption={tpay('pay.payout.partOf', { working: part.working })}
+          testID={`${testID}.partDays`}
+        />
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.payout.partSalary')}
+          digits={part.digits}
+          onChange={part.setDigits}
+          testID={`${testID}.partSalary`}
+        />
+      </View>
+    </>
+  );
+}
+
 export function PayMonthStep({
   chrome,
   statement,
@@ -416,7 +456,7 @@ export function PayMonthStep({
   const month = monthText(statement.month);
   const carried = statement.commission.owed - figures.commission;
   const pending = statement.commission.pending;
-  const taxHow = taxHowLine(statement, figures);
+  const how = howCounted(statement, figures);
 
   return (
     <FlowScreen
@@ -434,7 +474,19 @@ export function PayMonthStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.heading}>{month}</Text>
+      <View style={styles.monthRow}>
+        <Text style={styles.heading}>{month}</Text>
+        {form.part === null ? null : (
+          <View style={styles.atEnd}>
+            <TextButton
+              label={tpay(form.part.open ? 'pay.payout.whole' : 'pay.payout.part')}
+              edge="end"
+              onPress={() => form.part?.setOpen(!form.part.open)}
+              testID={`${testID}.part`}
+            />
+          </View>
+        )}
+      </View>
       {form.closes === null ? null : (
         <View style={styles.gap}>
           <Banner
@@ -454,12 +506,13 @@ export function PayMonthStep({
           <Text style={styles.fieldLabel}>{tpay('pay.payout.salaryChanged')}</Text>
           <SegmentedControl
             options={salaryChoices(statement.month, form.salaries)}
-            value={String(form.salary)}
-            onChange={(value) => form.setSalary(Number(value))}
+            value={String(form.whole)}
+            onChange={(value) => form.setWhole(Number(value))}
             testID={`${testID}.salaries`}
           />
         </View>
       )}
+      {form.part?.open === true ? <PartOfMonth part={form.part} testID={testID} /> : null}
       {/* The kasbon taken this month first: the sum below follows it. */}
       {kasbon.balance > 0 ? (
         <View style={styles.gap}>
@@ -477,10 +530,10 @@ export function PayMonthStep({
           </Text>
         </View>
       ) : null}
-      {form.changed ? (
+      {form.noteLabel !== null ? (
         <View style={styles.gap}>
           <TextInput
-            label={tpay('pay.payout.note')}
+            label={tpay(form.noteLabel)}
             value={form.note}
             onChangeText={form.setNote}
             maxLength={MAX_PAY_NOTE}
@@ -537,14 +590,10 @@ export function PayMonthStep({
           testID={`${testID}.paid`}
         />
       </View>
-      {figures.bpjsStore > 0 ? (
-        <Text style={styles.hint}>
-          {tpay('pay.payout.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}
-        </Text>
-      ) : null}
-      {taxHow === null ? null : (
+      {how.bpjs === null ? null : <Text style={styles.hint}>{how.bpjs}</Text>}
+      {how.tax === null ? null : (
         <Text style={styles.hint} testID={`${testID}.pph21How`}>
-          {taxHow}
+          {how.tax}
         </Text>
       )}
       {carried < 0 ? (
@@ -631,7 +680,7 @@ export function TermsStep({
               label:
                 storePercent === null
                   ? tpay('pay.terms.followStore')
-                  : tpay('pay.terms.followStoreValue', { percent: storePercent }),
+                  : tpay('pay.terms.followStoreValue', { percent: formatNumber(storePercent) }),
             },
             { value: 'own', label: tpay('pay.terms.own') },
           ]}
@@ -822,12 +871,15 @@ export function BpjsStep({
 export function StoreCommissionStep({
   chrome,
   current,
+  onSetBpjs,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'pay.storeCommission',
 }: StepProps & {
   readonly current: StoreRates;
+  /** On to BPJS and PPh 21, which many stores never turn on, so Gaji itself does not name them. */
+  readonly onSetBpjs: (() => void) | undefined;
   readonly onDone: () => void;
 }): React.JSX.Element {
   const form = useStoreCommissionForm(current, onDone);
@@ -886,6 +938,15 @@ export function StoreCommissionStep({
           />
         </View>
       ) : null}
+      {onSetBpjs === undefined || form.dirty ? null : (
+        <View style={styles.apart}>
+          <TextButton
+            label={tpay('pay.bpjs.setLink')}
+            onPress={onSetBpjs}
+            testID={`${testID}.setBpjs`}
+          />
+        </View>
+      )}
     </FlowScreen>
   );
 }
@@ -975,6 +1036,142 @@ export function AdjustStep({
   );
 }
 
+export function KasbonCutStep({
+  chrome,
+  userId,
+  name,
+  kasbon,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.cut',
+}: StepProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly kasbon: KasbonStatement;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useKasbonCutForm(userId, kasbon, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, missing } = form;
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.kasbon.cutTitle')}
+      dirty="asks"
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.adjust.save')}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.heading}>{name}</Text>
+      <View style={[styles.sum, styles.gap]}>
+        <Line label={tpay('pay.kasbon.left')} value={formatMoney(kasbon.balance)} />
+        <Line label={tpay('pay.kasbon.cutNow')} value={formatMoney(kasbon.installment)} />
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.kasbon.cutNew')}
+          digits={form.digits}
+          onChange={form.setDigits}
+          testID={`${testID}.amount`}
+        />
+        <Text style={styles.hint} testID={`${testID}.plan`}>
+          {kasbonPlanText(null, form.plan)}
+        </Text>
+      </View>
+    </FlowScreen>
+  );
+}
+
+export function TaxOpeningStep({
+  chrome,
+  userId,
+  name,
+  ask,
+  bpjs,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.taxOpening',
+}: StepProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly ask: TaxOpeningAsk;
+  readonly bpjs: BpjsTerms | null;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useTaxOpeningForm(userId, ask, bpjs, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, missing } = form;
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.taxOpening.title')}
+      dirty="asks"
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.adjust.save')}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.heading}>{name}</Text>
+      <Text style={styles.body}>{tpay('pay.taxOpening.hint', { year: ask.year })}</Text>
+      <View style={styles.gap}>
+        <QuantityStepper
+          label={tpay('pay.taxOpening.months')}
+          value={form.months}
+          onChange={form.setMonths}
+          min={1}
+          max={ask.months}
+          decreaseLabel={tpay('pay.taxOpening.fewer')}
+          increaseLabel={tpay('pay.taxOpening.more')}
+          testID={`${testID}.months`}
+        />
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.taxOpening.gross')}
+          digits={form.grossDigits}
+          onChange={form.setGross}
+          testID={`${testID}.gross`}
+        />
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.taxOpening.held')}
+          digits={form.heldDigits}
+          onChange={form.setHeld}
+          testID={`${testID}.held`}
+        />
+      </View>
+      {form.pension === null ? null : (
+        <View style={styles.gap}>
+          <AmountField
+            label={tpay('pay.taxOpening.pension')}
+            digits={form.pension.digits}
+            onChange={form.pension.set}
+            testID={`${testID}.pension`}
+          />
+        </View>
+      )}
+    </FlowScreen>
+  );
+}
+
 // ── THR and bonus ─────────────────────────────────────────────────────────────────────────────
 
 export function ThrTermsStep({
@@ -1036,43 +1233,50 @@ export function ThrTermsStep({
   );
 }
 
-/** How PPh 21 counts money handed over now: a hint, or a warning once December settled the year. */
+/** How PPh 21 counts money handed over now: with the next pay, or held back from it here. */
 function HandedTaxNote({
-  tax,
-  settled,
+  statement,
+  handed,
   testID,
 }: {
-  readonly tax: HandedTax;
-  readonly settled: 'pay.thr.yearSettled' | 'pay.bonus.yearSettled';
+  readonly statement: PayStatement;
+  readonly handed: HandedOver;
   readonly testID: string;
 }): React.JSX.Element | null {
-  if (tax === 'none') return null;
-  if (tax === 'nextPay') return <Text style={styles.hint}>{tpay('pay.thr.taxHint')}</Text>;
+  if (!statement.taxOn) return null;
+  if (statement.taxNow === null) return <Text style={styles.hint}>{tpay('pay.thr.taxHint')}</Text>;
+  const line = handedTaxLine(handed);
+  if (line === null) return <Text style={styles.hint}>{tpay('pay.thr.taxDone')}</Text>;
   return (
-    <View style={styles.warn}>
-      <Banner variant="warning" message={tpay(settled)} testID={`${testID}.yearSettled`} />
+    <View style={styles.taxed}>
+      <Line label={line.label} value={line.amount} testID={`${testID}.pph21`} />
+      <Line
+        label={tpay('pay.thr.received')}
+        value={formatMoney(handed.paid)}
+        strong
+        testID={`${testID}.paid`}
+      />
+      <Text style={styles.hint}>{tpay('pay.thr.taxNow')}</Text>
     </View>
   );
 }
 
 export function PayThrStep({
   chrome,
-  userId,
+  statement,
   name,
   due,
-  tax,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'pay.payThr',
 }: StepProps & {
-  readonly userId: string;
+  readonly statement: PayStatement;
   readonly name: string;
   readonly due: ThrDue;
-  readonly tax: HandedTax;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = usePayThrForm(userId, due, onDone);
+  const form = usePayThrForm(statement, due, onDone);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, missing } = form;
   const facts = thrFacts(due);
@@ -1083,7 +1287,7 @@ export function PayThrStep({
       dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
-      primaryLabel={tpay('pay.payout.save', { amount: formatMoney(form.amount ?? 0) })}
+      primaryLabel={tpay('pay.payout.save', { amount: formatMoney(form.handed.paid) })}
       onPrimary={form.submit}
       primaryDisabled={missing !== null}
       primaryHint={missing === null ? undefined : tpay(missing)}
@@ -1104,7 +1308,7 @@ export function PayThrStep({
           onChange={form.setDigits}
           testID={`${testID}.amount`}
         />
-        <HandedTaxNote tax={tax} settled="pay.thr.yearSettled" testID={testID} />
+        <HandedTaxNote statement={statement} handed={form.handed} testID={testID} />
       </View>
       {form.changed ? (
         <View style={styles.gap}>
@@ -1130,20 +1334,18 @@ export function PayThrStep({
 
 export function BonusStep({
   chrome,
-  userId,
+  statement,
   name,
-  tax,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'pay.bonus',
 }: StepProps & {
-  readonly userId: string;
+  readonly statement: PayStatement;
   readonly name: string;
-  readonly tax: HandedTax;
   readonly onDone: (when: 'now' | 'pay') => void;
 }): React.JSX.Element {
-  const form = useBonusForm(userId, onDone);
+  const form = useBonusForm(statement, onDone);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, amount, missing } = form;
   return (
@@ -1157,7 +1359,7 @@ export function BonusStep({
         amount === null || amount === 0
           ? tpay('pay.bonus.saveEmpty')
           : tpay(form.when === 'now' ? 'pay.payout.save' : 'pay.bonus.saveLater', {
-              amount: formatMoney(amount),
+              amount: formatMoney(form.handed.paid),
             })
       }
       onPrimary={form.submit}
@@ -1195,7 +1397,7 @@ export function BonusStep({
           testID={`${testID}.when`}
         />
         {form.when === 'now' ? (
-          <HandedTaxNote tax={tax} settled="pay.bonus.yearSettled" testID={testID} />
+          <HandedTaxNote statement={statement} handed={form.handed} testID={testID} />
         ) : null}
       </View>
       {form.when === 'now' ? (
@@ -1274,6 +1476,15 @@ export function UndoStep({
 }
 
 const styles = StyleSheet.create({
+  monthRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+  },
+  // At the end also where a long month leaves it a line of its own.
+  atEnd: { marginLeft: 'auto' },
   gap: { marginTop: space.lg },
   apart: {
     marginTop: space.xl,
@@ -1282,6 +1493,13 @@ const styles = StyleSheet.create({
     borderTopColor: color.border,
   },
   sum: { gap: space.sm },
+  taxed: {
+    gap: space.sm,
+    marginTop: space.md,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.surfaceAlt,
+  },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.border },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.xs },

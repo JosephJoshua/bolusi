@@ -131,7 +131,7 @@ async function employee(shop: Shop, salary: number): Promise<string> {
       storeId: shop.storeA,
       userId,
       salary: String(salary),
-      commissionPercent: null,
+      commissionTenths: null,
       setAt: String(NOW - 90 * DAY),
       setBy: shop.p.ownerUserId,
     })
@@ -455,6 +455,7 @@ test("December's pay still to come early in January is what Bayar gaji pays, its
     hasPermission: () => true,
     limitOf: () => null,
     rolesHeld: () => [],
+    paidElsewhere: () => Promise.resolve(null),
   };
   const read = async (month: string) => {
     const statement = (

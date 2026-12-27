@@ -14,7 +14,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import { appendSystemOp } from '../oplog/system-op.js';
-import { storeKindIn } from '../oplog/steps/scope.js';
+import { storeClosedAt, storeKindIn } from '../oplog/steps/scope.js';
 import type { OpRegistry } from '../oplog/types.js';
 import { loadSystemIdentity, type SystemKeyStore } from './conflict-wiring.js';
 import type { SystemIdentity } from './conflict-detection.js';
@@ -49,7 +49,9 @@ export function systemRuleContext(
     holdsPermission: () => Promise.resolve(false),
     rolesOf: () => Promise.resolve([]),
     withinLimit: () => Promise.resolve(false),
+    paidElsewhere: () => Promise.resolve(null),
     storeKind: (storeId) => storeKindIn(db, storeId),
+    storeClosed: async (storeId, at) => ((await storeClosedAt(db, storeId)) ?? Infinity) <= at,
     sha256: (data) => crypto.sha256(data),
   };
 }

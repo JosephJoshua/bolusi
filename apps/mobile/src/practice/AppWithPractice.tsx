@@ -8,6 +8,7 @@ import {
   LessonList,
   LessonMissed,
   PracticeBar,
+  type LearnPage,
   type Lesson,
   LessonSpeakerProvider,
   type LessonVoice,
@@ -43,6 +44,8 @@ export function AppWithPractice({
   readonly keepsThroughLock: boolean;
 }): React.JSX.Element {
   const [practising, setPractising] = useState<Practising | null>(null);
+  // The page a lesson was opened from, to go back to once.
+  const [learnedOn, setLearnedOn] = useState<LearnPage | null>(null);
   const signedIn = props.locked ? null : (props.session?.userId ?? null);
   // A lock, someone else signing in, or a tapped notification or something shared in (both are
   // about the real store) ends it.
@@ -58,10 +61,19 @@ export function AppWithPractice({
     // Round the app too, where Latihan is offered aloud.
     <LessonSpeakerProvider voice={lessonVoice}>
       {goesOn ? (
-        <Practice {...props} start={practising.start} onLeave={() => setPractising(null)} />
+        <Practice
+          {...props}
+          start={practising.start}
+          onLeave={() => {
+            setLearnedOn(practising.start.from?.page ?? null);
+            setPractising(null);
+          }}
+        />
       ) : (
         <HeldApp
           {...props}
+          learnedOn={signedIn === null ? null : learnedOn}
+          onLearnedOn={() => setLearnedOn(null)}
           onPractice={
             signedIn === null ? undefined : (start) => setPractising({ userId: signedIn, start })
           }

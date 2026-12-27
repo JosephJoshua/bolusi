@@ -9,11 +9,13 @@ import { NO_HOURS_SET } from '../src/repair/store-hours.js';
 import {
   DEFAULT_STORE_WEEK,
   STORE_UTC_OFFSET_MS,
+  addStoreDays,
   storeDayBounds,
   storeDayOf,
   type SignedOperation,
 } from '@bolusi/schemas';
 
+import { PAY_APPROVAL_KIND } from '../src/pay/constants.js';
 import { PAY_OP, PAY_PERMISSION } from '../src/pay/index.js';
 import { leaveRecordedPayload } from '../src/pay/operations.js';
 import {
@@ -35,12 +37,21 @@ import {
   parseStartTime,
   spotText,
 } from '../src/pay/attendance.js';
-import { attendanceDays, everExpected, lateTallies } from '../src/pay/attendance-days.js';
+import {
+  attendanceDays,
+  elsewhereText,
+  everExpected,
+  lateTallies,
+  workTallies,
+  workNotes,
+  type ElsewhereDays,
+} from '../src/pay/attendance-days.js';
 import {
   attendanceRows,
   attendanceSheet,
   dayNotes,
   leaveRemoveText,
+  leaveText,
   parseGrace,
   spotMapUrl,
 } from '../src/pay/attendance-view.js';
@@ -52,6 +63,7 @@ import {
   STORE_WEEK,
   isDayOff,
   startFor,
+  storeStarts,
   zWorkWeek,
   type WorkDay,
   type WorkWeek,
@@ -66,8 +78,11 @@ afterEach(async () => {
   for (const h of open.splice(0)) await h.close();
 });
 
-async function harness(seed: number): Promise<RepairHarness> {
-  const h = await openRepairHarness(seed);
+async function harness(
+  seed: number,
+  options?: Parameters<typeof openRepairHarness>[2],
+): Promise<RepairHarness> {
+  const h = await openRepairHarness(seed, undefined, options);
   open.push(h);
   return h;
 }
@@ -182,7 +197,18 @@ describe('late and far', () => {
         minutes: 65,
         absent: 0,
         leave: { cuti: 0, izin: 0, sakit: 0, libur: 0 },
+        partDays: 0,
       },
+    ]);
+    // Their hours are between each coming in and going home, without the time away at noon; one
+    // still in counts none for it.
+    expect(workTallies(days)).toEqual([
+      { userId: 'Ani', name: 'Ani', days: 2, minutes: 215, unclosed: 0 },
+      { userId: 'Budi', name: 'Budi', days: 1, minutes: 542, unclosed: 0 },
+    ]);
+    expect(workNotes({ userId: 'Ani', name: 'Ani', days: 2, minutes: 215, unclosed: 1 })).toEqual([
+      '2 hari',
+      '1 hari belum dihitung: lupa absen pulang',
     ]);
   });
 
@@ -222,6 +248,7 @@ describe('late and far', () => {
           kind: 'sakit',
           fromDay: '2026-12-10',
           toDay: '2026-12-11',
+          hours: null,
           note: 'Demam',
           createdBy: 'Owner',
           createdAt: at(9, 0),
@@ -261,6 +288,7 @@ describe('late and far', () => {
         minutes: 0,
         absent: 1,
         leave: { cuti: 0, izin: 0, sakit: 2, libur: 0 },
+        partDays: 0,
       },
     ]);
     // Without the month (today's screen) nobody is listed away.
@@ -339,7 +367,7 @@ describe('late and far', () => {
     // Newest day first: 09.25 under 09.00 with 30 minutes' grace is on time; 08.40 under 08.00 with
     // 10 is 40 minutes late (the later grace does not reach back); before any start time, nobody is.
     expect(late).toEqual([0, 40, 0]);
-    expect(startFor(read.starts, [], 'Ani', at(5, 0))).toBeNull();
+    expect(startFor(read.starts, [], NO_HOURS_SET, 'Ani', at(5, 0))).toBeNull();
   });
 });
 
@@ -351,11 +379,103 @@ describe('leave', () => {
       fromDay,
       days: 1,
       note: null,
+      fromMinutes: null,
+      toMinutes: null,
+      replaces: null,
     });
     expect(leaveRecordedPayload.safeParse(payload('2026-12-10')).success).toBe(true);
     for (const day of ['besok', '2026-13-45', '2026-02-31']) {
       expect(leaveRecordedPayload.safeParse(payload(day)).success).toBe(false);
     }
+  });
+
+  test('an izin may be for some hours of one day; nothing else may', () => {
+    const fits = (over: object): boolean =>
+      leaveRecordedPayload.safeParse({
+        userId: '01920000-0000-7000-8000-000000000001',
+        kind: 'izin',
+        fromDay: '2026-12-10',
+        days: 1,
+        note: null,
+        fromMinutes: 480,
+        toMinutes: 600,
+        replaces: null,
+        ...over,
+      }).success;
+    expect(fits({})).toBe(true);
+    expect(fits({ kind: 'sakit' })).toBe(false);
+    expect(fits({ days: 2 })).toBe(false);
+    expect(fits({ toMinutes: 480 })).toBe(false);
+    expect(fits({ toMinutes: null })).toBe(false);
+  });
+
+  test('an izin of some hours moves the start, and leaves the rest of the day to come in', async () => {
+    const h = await harness(9612);
+    const izin = {
+      userId: h.cashierId,
+      kind: 'izin',
+      fromDay: '2026-12-10',
+      days: 1,
+      note: null,
+      fromMinutes: 480,
+      toMinutes: 600,
+    };
+    await h.pay('recordLeave', izin, h.managerId);
+    const month = {
+      from: Date.UTC(2026, 11, 1) - STORE_UTC_OFFSET_MS,
+      to: Date.UTC(2027, 0, 1) - STORE_UTC_OFFSET_MS,
+    };
+    const { leaves } = (await h.payQuery('attendance', month, h.storeOwnerId))
+      .rows[0] as AttendanceRead;
+    expect(leaves).toMatchObject([{ hours: { from: 480, to: 600 } }]);
+    const DAY = 86_400_000;
+    const ofDay = (clocks: readonly (readonly [string, number])[], start = 480) =>
+      attendanceDays(
+        {
+          setting: { startMinutes: start, graceMinutes: 10, spot: null },
+          starts: [{ from: 0, startMinutes: start, graceMinutes: 10 }],
+          schedules: [],
+          hours: NO_HOURS_SET,
+          clocks: clocks.map(([userId, when], n) => ({
+            id: String(n),
+            userId,
+            name: null,
+            kind: 'in' as const,
+            at: when,
+            photo: null,
+            place: null,
+            distance: null,
+            added: null,
+          })),
+          leaves,
+          firstClocks: [{ userId: h.cashierId, at: at(8, 0) - 9 * DAY }],
+        },
+        () => 'Ani',
+        [],
+        {
+          firstDay: '2026-12-01',
+          lastDay: '2026-12-31',
+          today: '2026-12-12',
+          staff: [{ id: h.cashierId, name: 'Ani' }],
+        },
+      )
+        .find(({ day }) => day === '2026-12-10')!
+        .people.find(({ userId }) => userId === h.cashierId)!;
+    // Late only from ten o'clock, when the izin ends.
+    expect(ofDay([[h.cashierId, at(10, 5)]]).late).toBe(0);
+    expect(ofDay([[h.cashierId, at(10, 30)]]).late).toBe(30);
+    // One later in the day does not excuse a late start.
+    expect(ofDay([[h.cashierId, at(7, 40)]], 420).late).toBe(40);
+    // Come in only as it ended: late for the hour before it, not for the izin; within the grace, not at all.
+    expect(ofDay([[h.cashierId, at(10, 0)]], 420).late).toBe(60);
+    expect(ofDay([[h.cashierId, at(10, 0)]], 475).late).toBe(0);
+    // Never came in, though the store was open: missing, with the izin still shown.
+    const never = ofDay([[h.managerId, at(8, 0)]]);
+    expect(never).toMatchObject({ absent: true, leave: { kind: 'izin' } });
+    const [tally] = lateTallies([{ day: '2026-12-10', start: at(0, 0), people: [never] }]);
+    expect(tally).toMatchObject({ absent: 1, partDays: 1, leave: { izin: 0 } });
+    // Whole days stay as they were.
+    expect(leaveText({ ...leaves[0]! })).toBe('Izin 08.00 sampai 10.00');
   });
 
   test('whoever keeps Absensi records leave for staff, never their own; it is read with the month and taken away', async () => {
@@ -396,6 +516,7 @@ describe('leave', () => {
         kind: 'sakit',
         fromDay: '2026-12-10',
         toDay: '2026-12-11',
+        hours: null,
         note: 'Demam',
         createdBy: h.managerId,
       },
@@ -440,14 +561,50 @@ describe('a week of their own', () => {
   test('their own start time comes before the store’s, with the store’s grace; a day off has none', () => {
     const starts = [{ from: 0, startMinutes: 480, graceMinutes: 5 }];
     const schedules = [{ userId: 'Ani', from: 0, week: week({ 3: 600, 4: 'off' }) }];
-    expect(startFor(starts, schedules, 'Ani', at(8, 0))).toEqual({
+    expect(startFor(starts, schedules, NO_HOURS_SET, 'Ani', at(8, 0))).toEqual({
       startMinutes: 600,
       graceMinutes: 5,
     });
-    expect(startFor(starts, schedules, 'Budi', at(8, 0))?.startMinutes).toBe(480);
-    expect(startFor(starts, schedules, 'Ani', at(8, 0) + day)).toBeNull();
+    expect(startFor(starts, schedules, NO_HOURS_SET, 'Budi', at(8, 0))?.startMinutes).toBe(480);
+    expect(startFor(starts, schedules, NO_HOURS_SET, 'Ani', at(8, 0) + day)).toBeNull();
     // Without a store start time their own still counts.
-    expect(startFor([], schedules, 'Ani', at(8, 0))?.startMinutes).toBe(600);
+    expect(startFor([], schedules, NO_HOURS_SET, 'Ani', at(8, 0))?.startMinutes).toBe(600);
+  });
+
+  test('the store’s start time moves with a day it opens later or earlier than usual', () => {
+    const starts = [{ from: 0, startMinutes: 465, graceMinutes: 10 }];
+    // Eight o'clock most days; ten on Thursdays, seven on Fridays, closed on Saturdays.
+    const opens = DEFAULT_STORE_WEEK.map((one, index) =>
+      index === 5 ? null : { ...one!, open: index === 3 ? 600 : index === 4 ? 420 : one!.open },
+    );
+    const hours = { ...NO_HOURS_SET, weeks: [{ from: at(12, 0) - 7 * day, week: opens }] };
+    const start = (days: number, schedules: Parameters<typeof startFor>[1] = []) =>
+      startFor(starts, schedules, hours, 'Ani', at(9, 0) + days * day)?.startMinutes;
+    expect([start(-1), start(0), start(1)]).toEqual([465, 585, 405]);
+    // The week before it was set, the store opened at the same time every day.
+    expect(start(-14)).toBe(465);
+    // Their own time stays as it is.
+    expect(start(0, [{ userId: 'Ani', from: 0, week: week({ 3: 540 }) }])).toBe(540);
+    expect(storeStarts(465, hours)).toEqual({
+      usual: 465,
+      days: [465, 465, 465, 585, 405, null, 465],
+    });
+    expect(storeStarts(465, NO_HOURS_SET).days).toEqual(Array.from({ length: 7 }, () => 465));
+    // Whoever came at half past eight that Thursday was early, and late the day before.
+    const late = (days: number) =>
+      attendanceDays(
+        {
+          setting: { startMinutes: 465, graceMinutes: 10, spot: null },
+          starts,
+          schedules: [],
+          hours,
+          clocks: [clock('c1', 'Ani', at(8, 30) + days * day)],
+          leaves: [],
+          firstClocks: [],
+        },
+        (id) => id,
+      )[0]!.people[0]!.late;
+    expect([late(-1), late(0)]).toEqual([45, 0]);
   });
 
   test('a later schedule never rewrites the days before it', () => {
@@ -625,6 +782,167 @@ describe('a forgotten clock', () => {
     expect((await read()).clocks).toEqual([]);
   });
 
+  test('on a shared device it takes the approval PIN, added or approved; turning one down does not', async () => {
+    let proven = false;
+    const h = await harness(9617, { decisionProven: () => proven });
+    const input = { userId: h.cashierId, kind: 'in', at: h.now() - 60_000, note: 'Lupa absen' };
+    const ask = () =>
+      h.approvals(
+        'requestApproval',
+        { kind: PAY_APPROVAL_KIND.clockCorrection, input, reason: 'Lupa absen' },
+        h.cashierId,
+      );
+    const waiting = async () =>
+      (await h.approvalsQuery('approvalRequests', {}, h.managerId)).rows.find(
+        (row) => row.status === 'waiting',
+      )!.id;
+    const answer = async (command: 'approveRequest' | 'rejectRequest') =>
+      key(h.approvals(command, { requestId: await waiting() }, h.managerId));
+    const needsPin = 'platform.refusal.decisionNeedsPin';
+    expect(await key(h.pay('correctClock', input, h.managerId))).toBe(needsPin);
+    // Asking for it is no decision, nor is leaving the day as it was.
+    await ask();
+    expect(await answer('approveRequest')).toBe(needsPin);
+    expect(await answer('rejectRequest')).toBeNull();
+    // Nothing else of Absensi asks for it.
+    const leave = { userId: h.cashierId, kind: 'izin', fromDay: '2026-12-10', days: 1, note: null };
+    expect(await key(h.pay('recordLeave', leave, h.managerId))).toBeNull();
+    await ask();
+    proven = true;
+    expect(await answer('approveRequest')).toBeNull();
+  });
+
+  test('leave is asked for by its own person, and approving records it', async () => {
+    const h = await harness(9630);
+    const today = storeDayOf(h.now());
+    const input = {
+      userId: h.cashierId,
+      kind: 'cuti',
+      fromDay: addStoreDays(today, 3),
+      days: 2,
+      note: 'Pulang kampung',
+      fromMinutes: null,
+      toMinutes: null,
+    };
+    const ask = (over: object, by: string) =>
+      key(
+        h.approvals(
+          'requestApproval',
+          { kind: PAY_APPROVAL_KIND.leave, input: { ...input, ...over }, reason: 'Pulang kampung' },
+          by,
+        ),
+      );
+    expect(await ask({}, h.managerId)).toBe('approvals.refusal.cannotAsk');
+    expect(await ask({}, h.cashierId)).toBeNull();
+    expect(await ask({ kind: 'izin' }, h.cashierId)).toBe('approvals.refusal.alreadyAsked');
+    const waiting = async () =>
+      (await h.approvalsQuery('approvalRequests', {}, h.managerId)).rows.filter(
+        (row: { status: string }) => row.status === 'waiting',
+      );
+    const [asked] = await waiting();
+    expect(describePayApproval(asked)).toMatchObject({ amount: '2 hari' });
+    const answer = (by: string) =>
+      key(h.approvals('approveRequest', { requestId: asked.id, note: null }, by));
+    expect(await answer(h.cashierId)).not.toBeNull();
+    expect(await answer(h.managerId)).toBeNull();
+    const month = { from: 0, to: h.now() + 30 * 86_400_000 };
+    const leaves = async () =>
+      ((await h.payQuery('attendance', month, h.storeOwnerId)).rows[0] as AttendanceRead).leaves;
+    expect(await leaves()).toMatchObject([
+      {
+        id: asked.id,
+        userId: h.cashierId,
+        kind: 'cuti',
+        fromDay: input.fromDay,
+        toDay: addStoreDays(today, 4),
+        note: 'Pulang kampung',
+        createdBy: h.managerId,
+      },
+    ]);
+    // Days it covers already are not asked for again.
+    expect(await ask({ days: 1 }, h.cashierId)).toBe('pay.refusal.leaveOverlap');
+  });
+
+  test('leave recorded meanwhile closes the ask it covers, and holds one it covers in part', async () => {
+    const h = await harness(9631);
+    const today = storeDayOf(h.now());
+    const leave = { userId: h.cashierId, kind: 'izin', note: null };
+    for (const [fromDay, days] of [
+      [addStoreDays(today, 1), 1],
+      [addStoreDays(today, 2), 3],
+    ] as const) {
+      await h.approvals(
+        'requestApproval',
+        { kind: PAY_APPROVAL_KIND.leave, input: { ...leave, fromDay, days }, reason: 'Keluarga' },
+        h.cashierId,
+      );
+    }
+    await h.pay('recordLeave', { ...leave, fromDay: addStoreDays(today, 1), days: 2 }, h.managerId);
+    const rows = (await h.approvalsQuery('approvalRequests', {}, h.managerId)).rows as readonly {
+      id: string;
+      input: { days: number };
+      held: { reason?: string } | string | null;
+    }[];
+    expect(rows.map((row) => row.input.days)).toEqual([3]);
+    expect(rows[0]!.held).not.toBeNull();
+    expect(
+      await key(h.approvals('approveRequest', { requestId: rows[0]!.id, note: null }, h.managerId)),
+    ).toBe('pay.refusal.leaveOverlap');
+  });
+
+  test('a request for leave is read by its asker and who keeps Absensi, not by a colleague', async () => {
+    const h = await harness(9634);
+    const leave = {
+      userId: h.cashierId,
+      kind: 'sakit',
+      fromDay: storeDayOf(h.now()),
+      days: 1,
+      note: 'Demam',
+    };
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      { kind: PAY_APPROVAL_KIND.leave, input: leave, reason: 'Demam' },
+      h.cashierId,
+    )) as { requestId: string };
+    const read = async (by: string) => [
+      (await h.approvalsQuery('approvalRequests', { targetId: h.cashierId }, by)).rows.length,
+      await key(h.approvalsQuery('approvalRequest', { requestId }, by)),
+    ];
+    expect(await read(h.cashierId)).toEqual([1, null]);
+    expect(await read(h.managerId)).toEqual([1, null]);
+    const [rows, refusal] = await read(h.technicianId);
+    expect(rows).toBe(0);
+    expect(refusal).not.toBeNull();
+  });
+
+  test('recorded leave is changed as one step, never one’s own', async () => {
+    const h = await harness(9632);
+    const today = storeDayOf(h.now());
+    const leave = { userId: h.cashierId, kind: 'sakit', fromDay: today, days: 3, note: 'Demam' };
+    const { leaveId } = (await h.pay('recordLeave', leave, h.managerId)) as { leaveId: string };
+    const other = { ...leave, fromDay: addStoreDays(today, 5), days: 1 };
+    await h.pay('recordLeave', other, h.managerId);
+    const change = (over: object, by: string) =>
+      key(h.pay('changeLeave', { id: leaveId, leave: { ...leave, ...over } }, by));
+    const month = { from: 0, to: h.now() + 30 * 86_400_000 };
+    const days = async () =>
+      (
+        (await h.payQuery('attendance', month, h.storeOwnerId)).rows[0] as AttendanceRead
+      ).leaves.map((one) => [one.fromDay, one.toDay]);
+    const before = await days();
+    // Over the other record: refused whole, and the first still stands.
+    expect(await change({ days: 7 }, h.managerId)).toBe('pay.refusal.leaveOverlap');
+    expect(await days()).toEqual(before);
+    expect(await change({ days: 1 }, h.cashierId)).not.toBeNull();
+    expect(await change({ days: 1 }, h.managerId)).toBeNull();
+    expect(await days()).toEqual([
+      [today, today],
+      [other.fromDay, other.fromDay],
+    ]);
+    // The one it replaced is gone for good.
+    expect(await change({ days: 2 }, h.managerId)).toBe('pay.refusal.alreadyVoided');
+  });
+
   test('a day left open is asked about the next day, until its clock out is added', async () => {
     const h = await harness(9608);
     await h.pay('clock', { kind: 'in', photo: h.photo(1) }, h.cashierId);
@@ -797,6 +1115,7 @@ describe('the Absensi demo', () => {
         lastDay: '2026-12-31',
         today,
         staff,
+        elsewhere: demo.elsewhereDays('2026-12'),
       });
       const absent = days.flatMap((one) =>
         one.people.filter((person) => person.absent).map((person) => `${one.day} ${person.userId}`),
@@ -839,6 +1158,7 @@ const leaveRow = (userId: string, fromDay: string, toDay = fromDay): LeaveRow =>
   kind: 'cuti',
   fromDay,
   toDay,
+  hours: null,
   note: null,
   createdBy: 'Owner',
   createdAt: 0,
@@ -1028,6 +1348,53 @@ describe('what a day counts', () => {
     // A second store from the 11th on says nothing of the 10th.
     expect(missing({ excused: [{ from: at(8, 0) + DAY, to: null }] })).toEqual(['2026-12-10']);
     expect(missing({ away: [{ from: at(8, 0) - 5 * DAY, to: at(9, 0) }] })).toEqual(['2026-12-11']);
+  });
+
+  test('someone at two stores is judged by both, once the server says where they were', () => {
+    const read = readOf(
+      [0, 1, 2, 3].map((n) => row(`i${n}`, 'Ani', 'in', at(8, 0) + n * DAY)),
+      {
+        starts: [{ from: 0, startMinutes: 480, graceMinutes: 0 }],
+      },
+    );
+    const late = { ...read, clocks: [...read.clocks, row('b', 'Budi', 'in', at(13, 0) + 3 * DAY)] };
+    const there = { userId: 'Budi', store: 'Toko Wosi' };
+    const month = (elsewhere: ElsewhereDays | null) =>
+      attendanceDays(late, () => null, [], {
+        firstDay: '2026-12-01',
+        lastDay: '2026-12-31',
+        today: '2026-12-14',
+        staff: [{ id: 'Budi', name: 'Budi', excused: [{ from: 0, to: null }] }],
+        elsewhere,
+      }).flatMap((one) =>
+        one.people
+          .filter((person) => person.userId === 'Budi')
+          .map((person) => [
+            one.day,
+            person.absent,
+            person.elsewhere === null ? null : elsewhereText(person.elsewhere),
+            person.late,
+          ]),
+      );
+    // Unasked, nothing is said of the days they were not here.
+    expect(month(null)).toEqual([['2026-12-13', false, null, 300]]);
+    expect(
+      month({
+        userIds: ['Budi'],
+        days: [
+          { ...there, day: '2026-12-10', inAt: at(8, 0), leave: null },
+          { ...there, day: '2026-12-11', inAt: null, leave: 'sakit' },
+          { ...there, day: '2026-12-13', inAt: at(8, 0) + 3 * DAY, leave: null },
+        ],
+      }),
+    ).toEqual([
+      // Came on from the other store: that one judges when their day began.
+      ['2026-12-13', false, null, 0],
+      // At neither store.
+      ['2026-12-12', true, null, 0],
+      ['2026-12-11', false, 'Sakit, dicatat di Toko Wosi', 0],
+      ['2026-12-10', false, 'Masuk di Toko Wosi', 0],
+    ]);
   });
 
   test('who left is judged up to that day, and nothing of theirs counts after it', () => {

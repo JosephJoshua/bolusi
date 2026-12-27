@@ -72,6 +72,9 @@
     "notOnReturn": "Barang ini tidak ada di retur ini.",
     "moreThanOut": "Jumlahnya melebihi barang yang masih di supplier.",
     "returnSettled": "Semua barang di retur ini sudah selesai.",
+    "returnAnswered": "Supplier sudah menjawab retur ini, jadi tidak bisa dibatalkan.",
+    "cancelIncomplete": "Batalkan seluruh retur dan isi alasannya.",
+    "returnCancelled": "Retur ini sudah dibatalkan.",
     "creditNotAllowed": "Hanya pencatat tagihan supplier yang bisa mengkreditkan retur.",
     "creditMissing": "Nota kredit ini tidak cocok dengan retur ini.",
     "aboveCredit": "Jumlahnya melebihi kredit supplier ini.",
@@ -122,6 +125,16 @@
     "fillPrice": "Isi harga",
     "fixPrice": "Ubah harga",
     "more": "Lainnya"
+  },
+  "arrivals": {
+    "title": "Barang datang",
+    "fromSupplier": "Dari supplier",
+    "fromStore": "Dari toko lain",
+    "empty": "Tidak ada barang yang ditunggu.",
+    "orderedOn": "Dipesan {date}",
+    "sentOn": "Dikirim {date}",
+    "newOrder": "Barang tanpa pesanan",
+    "askOrder": "Barang tidak ada di sini? Minta pemilik membuat pesanan dulu."
   },
   "list": {
     "title": "Belanja",
@@ -548,12 +561,15 @@
     "emptyAll": "Belum ada retur ke supplier.",
     "stage": {
       "open": "Di supplier",
-      "settled": "Selesai"
+      "settled": "Selesai",
+      "cancelled": "Dibatalkan"
     },
     "parts": "{count} pcs",
     "progress": "{open} dari {sent} masih di supplier",
     "sent": "Dikirim {date}",
+    "recorded": "Dicatat {date}",
     "reasonLine": "Alasan: {reason}",
+    "cancelReasonLine": "Alasan batal: {reason}",
     "lines": "Barang",
     "lineSent": "{qty} pcs, diambil dari {place}",
     "line": {
@@ -571,7 +587,8 @@
       "replaced": "Diganti",
       "refused": "Ditolak",
       "credited": "Dikredit",
-      "unbilled": "Tidak ditagih"
+      "unbilled": "Tidak ditagih",
+      "cancelled": "Dibatalkan"
     },
     "history": "Hasil retur",
     "historyTitle": "{outcome}: {count} pcs",
@@ -583,7 +600,8 @@
       "sent": "Retur dikirim. Stok sudah dikurangi.",
       "settled": "Hasil retur dicatat.",
       "creditVoided": "Kredit dibatalkan.",
-      "undone": "Hasil retur dibatalkan."
+      "undone": "Hasil retur dibatalkan.",
+      "cancelled": "Retur dibatalkan. Barang tercatat lagi di toko."
     },
     "form": {
       "title": "Retur baru",
@@ -644,7 +662,10 @@
     "undoRefused": "Barang keluar dari toko dan retur kembali menunggu jawaban supplier.",
     "undoBlocked": "Barangnya sudah keluar atau kurang saat dihitung, jadi hasil retur ini tidak bisa dibatalkan. Koreksi stoknya jika jumlahnya salah.",
     "undone": "{outcome}, dibatalkan",
-    "undoUnbilled": "Retur kembali menunggu jawaban supplier."
+    "undoUnbilled": "Retur kembali menunggu jawaban supplier.",
+    "cancel": "Batalkan retur",
+    "cancelHint": "Hanya untuk retur yang salah catat dan barangnya masih di toko.",
+    "cancelShipping": "Ongkir yang sudah dibayar tetap tercatat di Kas."
   },
   "receiptVoid": {
     "pick": "Pilih penerimaan yang dibatalkan",

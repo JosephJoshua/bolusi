@@ -148,6 +148,18 @@ const leave = as('recordLeave', (w) => ({
   days: 2,
   note: null,
 }));
+const changeLeave = (w: World, id: string, over: Fields) =>
+  w.pay('owner').run('changeLeave', {
+    id,
+    leave: {
+      userId: w.worker,
+      kind: 'cuti',
+      fromDay: `${w.month}-15`,
+      days: 2,
+      note: null,
+      ...over,
+    },
+  });
 const schedule = as('setSchedule', (w) => ({
   userId: w.worker,
   week: ['off', null, null, null, null, 600, null],
@@ -159,6 +171,24 @@ const addClock = as('correctClock', (w) => ({
   note: 'Lupa absen',
 }));
 const REASON = { reason: 'Salah catat' };
+const adjusted = async (w: World): Promise<string> => {
+  await adjust(w);
+  const { adjustments } = await personOf(w, w.worker);
+  return adjustments[0].id;
+};
+const cancelLast = (w: World, id: string, role: DemoRepairRole = 'owner') =>
+  w.pay(role).run('voidAdjustment', { id, ...REASON });
+const cut = as('setKasbonCut', (w) => ({ userId: w.worker, installment: 100_000 }));
+const cutNow = async (w: World) =>
+  (await w.pay('owner').query('kasbon', { userId: w.worker })).rows[0].installment as number;
+const taxOpening = as('setTaxOpening', (w) => ({
+  userId: w.worker,
+  year: w.month.slice(0, 4),
+  months: 3,
+  gross: 6_000_000,
+  pension: 0,
+  held: 0,
+}));
 const salesCommission = as('setStoreSalesCommission', () => ({ commissionPercent: 3 }));
 const tax = as('setTax', () => ({ on: true }));
 const personOf = async (w: World, userId: string) =>
@@ -263,6 +293,20 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'commission added for someone who does not work here': (w) => adjust(w, { userId: NOBODY }),
   'their own commission added by an owner': (w) => adjust(w, { userId: w.userOf('owner') }),
 
+  'commission added by hand, then cancelled': async (w) => cancelLast(w, await adjusted(w)),
+  'a commission correction cancelled by a manager': async (w) =>
+    cancelLast(w, await adjusted(w), 'manager'),
+  'a commission correction cancelled twice': async (w) => {
+    const id = await adjusted(w);
+    return twice(() => cancelLast(w, id));
+  },
+  'a commission correction cancelled once it was paid': async (w) => {
+    const id = await adjusted(w);
+    await payMonth(w);
+    return cancelLast(w, id);
+  },
+  'a commission correction that is not there cancelled': (w) => cancelLast(w, NOBODY),
+
   // ── kasbon ──
   'a kasbon': (w) => give(w),
   'a kasbon by a manager within the limit': (w) => give(w, {}, 'manager'),
@@ -304,6 +348,40 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   },
   'a kasbon that is not there cancelled': (w) =>
     w.pay('owner').run('voidAdvance', { id: NOBODY, ...REASON }),
+
+  'the monthly cut changed for good': async (w) => {
+    await give(w);
+    await give(w, { amount: 300_000, installment: 50_000 });
+    await cut(w);
+    return cutNow(w);
+  },
+  'the monthly cut changed, then another kasbon': async (w) => {
+    await give(w);
+    await cut(w);
+    await give(w, { amount: 300_000, installment: 50_000 });
+    return cutNow(w);
+  },
+  'the monthly cut changed above what is owed': async (w) => {
+    await give(w);
+    await cut(w, { installment: 5_000_000 });
+    return cutNow(w);
+  },
+  'the monthly cut changed by a manager': async (w) => (await give(w), cut(w, {}, 'manager')),
+  'the monthly cut changed with no kasbon': (w) => cut(w),
+  'their own monthly cut changed': (w) => cut(w, { userId: w.userOf('owner') }),
+
+  // ── PPh 21 from part of the way through a year ──
+  'pay from before PPh 21 entered': async (w) => {
+    await tax(w);
+    await w.pay('owner').run('setTaxTerms', { userId: w.worker, ptkp: 'TK/0' });
+    await taxOpening(w);
+    const { taxYear } = await personOf(w, w.worker);
+    return [taxYear?.months, taxYear?.gross, taxYear?.withheld].join();
+  },
+  'pay from before PPh 21 entered by a manager': (w) => taxOpening(w, {}, 'manager'),
+  'their own pay from before PPh 21 entered': (w) => taxOpening(w, { userId: w.userOf('owner') }),
+  'pay from before PPh 21 of someone who does not work here': (w) =>
+    taxOpening(w, { userId: NOBODY }),
 
   // ── kasbon paid back ──
   'a kasbon paid back in part': async (w) => (await give(w), repay(w)),
@@ -513,6 +591,15 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'PPh 21 switched on by a manager': (w) => tax(w, {}, 'manager'),
   "PPh 21 switched on by the store's owner": (w) => tax(w, {}, 'storeOwner'),
 
+  'a bonus with PPh 21 on, left to the next pay': async (w) => {
+    await tax(w);
+    return bonus(w);
+  },
+  'a bonus taxed on its own while pay is still to come': async (w) => {
+    await tax(w);
+    return bonus(w, { pph21: 10_000 });
+  },
+
   // ── attendance ──
   'when work starts set': async (w) => {
     await attendance(w);
@@ -622,6 +709,15 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     leave(w, { userId: w.userOf('manager') }, 'manager'),
   'leave of someone who does not work here': (w) => leave(w, { userId: NOBODY }),
   'leave recorded over leave': (w) => twice(() => leave(w)),
+  'leave changed': async (w) => {
+    const { leaveId } = await leave(w);
+    return changeLeave(w, leaveId as string, { days: 1 });
+  },
+  'leave changed over other leave': async (w) => {
+    const { leaveId } = await leave(w);
+    await leave(w, { fromDay: `${w.month}-20` });
+    return changeLeave(w, leaveId as string, { fromDay: `${w.month}-20` });
+  },
   'leave cancelled twice': async (w) => {
     const { leaveId } = await leave(w);
     return twice(() => w.pay('owner').run('voidLeave', { id: leaveId }));

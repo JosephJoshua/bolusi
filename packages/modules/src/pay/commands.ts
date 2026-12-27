@@ -11,13 +11,18 @@ import { zMediaRef, zStoreDay } from '@bolusi/schemas';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 import { seesExpected } from '../money/kas.js';
-import { MONEY_ENTRY_ENTITY, MONEY_OP, movesNoStoreMoney } from '../money/constants.js';
+import { STAFF_DUES_CATEGORY } from '../money/categories.js';
+import {
+  MONEY_CATEGORIES_ENTITY,
+  MONEY_ENTRY_ENTITY,
+  MONEY_OP,
+  movesNoStoreMoney,
+} from '../money/constants.js';
 import { zSettledFrom } from '../money/operations.js';
-import { drawerForMoveQuery } from '../money/queries.js';
+import { drawerForMoveQuery, moneyCategoriesQuery } from '../money/queries.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import { zOptionalText } from '../shared/optional-text.js';
 import {
-  MAX_COMMISSION_PERCENT,
   MAX_PAY_AMOUNT,
   MAX_PAY_NOTE,
   MONTH_PATTERN,
@@ -25,6 +30,7 @@ import {
   PAY_ADVANCE_ENTITY,
   PAY_BUSINESS_ENTITY,
   PAY_EMPLOYEE_ENTITY,
+  PAY_KASBON_ENTITY,
   PAY_EXTRA_ENTITY,
   PAY_OP,
   PAY_PAYOUT_ENTITY,
@@ -56,10 +62,17 @@ import {
   type TaxMethod,
 } from './pph21.js';
 import { NO_MONTH_PAY } from './bpjs-records.js';
-import { zGivenAccount, zPayAccount, zPayOutAccount } from './operations.js';
+import {
+  zCommissionPercent,
+  zGivenAccount,
+  zHeldTax,
+  zPayAccount,
+  zPayOutAccount,
+} from './operations.js';
 import {
   zAttendanceKind,
   zGraceMinutes,
+  leaveHoursFit,
   zLeaveDays,
   zLeaveKind,
   zSpot,
@@ -74,7 +87,6 @@ import { kasbonQuery, payPersonQuery } from './queries.js';
 const zUserId = z.string().min(1);
 const zAmount = z.number().int().min(1).max(MAX_PAY_AMOUNT);
 const zReason = z.string().trim().min(1).max(MAX_PAY_NOTE);
-const zPercent = z.number().int().min(1).max(MAX_COMMISSION_PERCENT);
 
 /**
  * From the drawer, nobody who sees the drawer pays out more than its book says is in it (as a cash
@@ -120,7 +132,7 @@ export const setTermsInput = z
   .object({
     userId: zUserId,
     salary: z.number().int().min(0).max(MAX_PAY_AMOUNT),
-    commissionPercent: zPercent.nullable().default(null),
+    commissionPercent: zCommissionPercent.nullable().default(null),
   })
   .strict();
 
@@ -138,7 +150,7 @@ export function setTermsHandler(
 }
 
 export const setStoreCommissionInput = z
-  .object({ commissionPercent: zPercent.nullable() })
+  .object({ commissionPercent: zCommissionPercent.nullable() })
   .strict();
 
 export function setStoreCommissionHandler(
@@ -234,8 +246,27 @@ export const recordLeaveInput = z
     fromDay: zStoreDay,
     days: zLeaveDays,
     note: zOptionalText(MAX_PAY_NOTE),
+    /** An izin of part of a day: from which time until which. */
+    fromMinutes: zStartMinutes.nullable().default(null),
+    toMinutes: zStartMinutes.nullable().default(null),
   })
-  .strict();
+  .strict()
+  .refine(leaveHoursFit, 'hours only for an izin of one day');
+
+/** The record of leave, as recording, changing and approving it make it. */
+export function leaveRecord(input: z.output<typeof recordLeaveInput>) {
+  return {
+    userId: input.userId,
+    kind: input.kind,
+    fromDay: input.fromDay,
+    days: input.days,
+    note: input.note,
+    fromMinutes: input.fromMinutes,
+    toMinutes: input.toMinutes,
+    /** The record it was changed from: none for leave recorded anew. */
+    replaces: null as string | null,
+  };
+}
 
 /** Someone's cuti, izin, sakit or libur from a day, for a number of days. */
 export function recordLeaveHandler(
@@ -250,15 +281,36 @@ export function recordLeaveHandler(
     type: PAY_OP.leaveRecorded,
     entityType: PAY_LEAVE_ENTITY,
     entityId: leaveId,
-    payload: {
-      userId: input.userId,
-      kind: input.kind,
-      fromDay: input.fromDay,
-      days: input.days,
-      note: input.note,
-    },
+    payload: leaveRecord(input),
   });
   return { ops: [op], result: { leaveId } };
+}
+
+export const changeLeaveInput = z
+  .object({ id: z.string().min(1), leave: recordLeaveInput })
+  .strict();
+
+/** Recorded leave changed: the old record gives way to the new one, both or neither. */
+export function changeLeaveHandler(
+  input: z.output<typeof changeLeaveInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ leaveId: string }> {
+  const leaveId = ctx.newId();
+  const ops = [
+    ctx.op({
+      type: PAY_OP.leaveVoided,
+      entityType: PAY_LEAVE_ENTITY,
+      entityId: input.id,
+      payload: { replacedBy: leaveId },
+    }),
+    ctx.op({
+      type: PAY_OP.leaveRecorded,
+      entityType: PAY_LEAVE_ENTITY,
+      entityId: leaveId,
+      payload: { ...leaveRecord(input.leave), replaces: input.id },
+    }),
+  ];
+  return { ops, result: { leaveId } };
 }
 
 export const voidLeaveInput = z.object({ id: z.string().min(1) }).strict();
@@ -272,7 +324,7 @@ export function voidLeaveHandler(
     type: PAY_OP.leaveVoided,
     entityType: PAY_LEAVE_ENTITY,
     entityId: input.id,
-    payload: {},
+    payload: { replacedBy: null },
   });
   return { ops: [op], result: null };
 }
@@ -340,18 +392,41 @@ export function voidClockCorrectionHandler(
 
 export const setBpjsInput = z.object({ on: z.boolean(), rates: zBpjsRates }).strict();
 
+type OpDraft = ReturnType<CommandContext['op']>;
+
+/**
+ * Turning BPJS or PPh 21 on adds the store cost its payments are recorded under, unless the list
+ * has it: a business without either never sees it.
+ */
+async function staffDuesCategory(ctx: CommandContext, on: boolean): Promise<OpDraft[]> {
+  if (!on) return [];
+  const before = (await ctx.query(moneyCategoriesQuery, {})).rows[0]!.expense;
+  if (before.some((item) => item.id === STAFF_DUES_CATEGORY)) return [];
+  return [
+    ctx.op({
+      type: MONEY_OP.categoriesChanged,
+      entityType: MONEY_CATEGORIES_ENTITY,
+      entityId: ctx.tenantId,
+      payload: {
+        kind: 'expense',
+        items: [...before, { id: STAFF_DUES_CATEGORY, name: null, active: true }],
+      },
+    }),
+  ];
+}
+
 /** BPJS on for the whole business with its rates, or off. */
-export function setBpjsHandler(
+export async function setBpjsHandler(
   input: z.output<typeof setBpjsInput>,
   ctx: CommandContext,
-): CommandHandlerResult<null> {
+): Promise<CommandHandlerResult<null>> {
   const op = ctx.op({
     type: PAY_OP.bpjsSet,
     entityType: PAY_BUSINESS_ENTITY,
     entityId: ctx.tenantId,
     payload: { on: input.on, rates: input.rates },
   });
-  return { ops: [op], result: null };
+  return { ops: [op, ...(await staffDuesCategory(ctx, input.on))], result: null };
 }
 
 export const setBpjsTermsInput = z
@@ -380,17 +455,17 @@ export function setBpjsTermsHandler(
 export const setTaxInput = z.object({ on: z.boolean() }).strict();
 
 /** PPh 21 on for the whole business, or off. */
-export function setTaxHandler(
+export async function setTaxHandler(
   input: z.output<typeof setTaxInput>,
   ctx: CommandContext,
-): CommandHandlerResult<null> {
+): Promise<CommandHandlerResult<null>> {
   const op = ctx.op({
     type: PAY_OP.taxSet,
     entityType: PAY_BUSINESS_ENTITY,
     entityId: ctx.tenantId,
     payload: { on: input.on },
   });
-  return { ops: [op], result: null };
+  return { ops: [op, ...(await staffDuesCategory(ctx, input.on))], result: null };
 }
 
 export const setTaxTermsInput = z.object({ userId: zUserId, ptkp: zPtkpStatus }).strict();
@@ -405,6 +480,31 @@ export function setTaxTermsHandler(
     entityType: PAY_EMPLOYEE_ENTITY,
     entityId: input.userId,
     payload: { ptkp: input.ptkp },
+  });
+  return { ops: [op], result: null };
+}
+
+export const setTaxOpeningInput = z
+  .object({
+    userId: zUserId,
+    year: z.string().regex(/^\d{4}$/),
+    months: z.number().int().min(0).max(11),
+    gross: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+    pension: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+    held: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+  })
+  .strict();
+
+/** What someone earned, and had held back, in the year's months before their PPh 21 was counted. */
+export function setTaxOpeningHandler(
+  { userId, ...payload }: z.output<typeof setTaxOpeningInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.taxOpeningSet,
+    entityType: PAY_EMPLOYEE_ENTITY,
+    entityId: userId,
+    payload,
   });
   return { ops: [op], result: null };
 }
@@ -568,6 +668,22 @@ export async function writeOffAdvanceHandler(
   return { ops: [money, op], result: { repaymentId } };
 }
 
+export const setKasbonCutInput = z.object({ userId: zUserId, installment: zAmount }).strict();
+
+/** What comes off someone's pay each month from now on, for the kasbon they owe. */
+export function setKasbonCutHandler(
+  input: z.output<typeof setKasbonCutInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.kasbonCutSet,
+    entityType: PAY_KASBON_ENTITY,
+    entityId: input.userId,
+    payload: { installment: input.installment },
+  });
+  return { ops: [op], result: null };
+}
+
 export const voidInput = z.object({ id: z.string().min(1), reason: zReason }).strict();
 
 export function voidAdvanceHandler(
@@ -613,6 +729,10 @@ export const payMonthInput = z
     at: z.number().int(),
     /** Someone who left, paid their last month: PPh 21 settles their year. */
     leaving: z.boolean().default(false),
+    /** They left in this month or before it: paid no day of it, they get no BPJS either. */
+    leftBefore: z.boolean().default(false),
+    /** How the form worked out PPh 21; left out, by the month and whether they left. */
+    taxMethod: z.enum(['ter', 'year']).optional(),
   })
   .strict();
 
@@ -683,9 +803,9 @@ export async function payMonthHandler(
   const { userId, at, month } = input;
   const statement = (await ctx.query(payPersonQuery, { userId, at, month })).rows[0]!;
   const kasbon = (await ctx.query(kasbonQuery, { userId: input.userId })).rows[0]!.balance;
-  // Paid at a salary the month was not set at, less for days off say, BPJS is still the usual one.
+  // Paid at a salary the month was not set at, part of it say, BPJS is still the usual one.
   const pay =
-    input.leaving && input.salary === 0
+    input.leftBefore && input.salary === 0
       ? NO_MONTH_PAY
       : (statement.pays.find((one) => one.salary === input.salary) ?? statement.pays[0]);
   const figures = payoutFigures({
@@ -694,7 +814,7 @@ export async function payMonthHandler(
     deduction: input.deduction,
     kasbon,
     bpjs: pay?.bpjs ?? NO_BPJS,
-    tax: { ...statement.tax, method: taxMethodOf(input.month, input.leaving) },
+    tax: { ...statement.tax, method: input.taxMethod ?? taxMethodOf(input.month, input.leaving) },
     extras: statement.extras,
   });
   if (figures.paid > 0) await requireCashInDrawer(ctx, input.account, figures.paid);
@@ -818,10 +938,12 @@ async function giveExtra(
     readonly holiday: string | null;
     readonly holidayDay: string | null;
     readonly note: string | null;
+    readonly pph21: number | null;
   },
 ): Promise<CommandHandlerResult<{ extraId: string }>> {
-  const { amount, account } = payload;
-  if (account !== null) await requireCashInDrawer(ctx, account, amount);
+  const { account } = payload;
+  const amount = payload.amount - (payload.pph21 ?? 0);
+  if (account !== null && amount > 0) await requireCashInDrawer(ctx, account, amount);
   const extraId = ctx.newId();
   const ops = [
     ctx.op({
@@ -831,7 +953,9 @@ async function giveExtra(
       payload: { ...payload },
     }),
   ];
-  if (account !== null) ops.push(moneyOp(ctx, MONEY_OP.salaryPaid, extraId, { amount, account }));
+  if (account !== null && amount > 0) {
+    ops.push(moneyOp(ctx, MONEY_OP.salaryPaid, extraId, { amount, account }));
+  }
   return { ops, result: { extraId } };
 }
 
@@ -844,6 +968,8 @@ export const payThrInput = z
     /** The day of the holiday it is for. */
     holidayDay: zStoreDay,
     note: zOptionalText(MAX_PAY_NOTE),
+    /** What was held back (pph21.ts `handedOverTax`); null leaves it to a month's pay. */
+    pph21: zHeldTax.nullable().default(null),
   })
   .strict();
 
@@ -858,11 +984,13 @@ export const giveBonusInput = z
     /** Null: with the next month's pay. */
     account: zPayOutAccount.nullable(),
     reason: zReason,
+    /** What was held back (pph21.ts `handedOverTax`); null leaves it to a month's pay. */
+    pph21: zHeldTax.nullable().default(null),
   })
   .strict();
 
 export function giveBonusHandler(
-  { userId, amount, account, reason }: z.output<typeof giveBonusInput>,
+  { userId, amount, account, reason, pph21 }: z.output<typeof giveBonusInput>,
   ctx: CommandContext,
 ) {
   return giveExtra(ctx, {
@@ -873,13 +1001,14 @@ export function giveBonusHandler(
     holiday: null,
     holidayDay: null,
     note: reason,
+    pph21,
   });
 }
 
 export const voidExtraInput = z
   .object({
     extraId: z.string().min(1),
-    /** Whether it was handed over: a bonus waiting for a month's pay moved no money. */
+    /** Whether money was handed over: a bonus waiting for a month's pay moved none. */
     handed: z.boolean(),
     reason: zReason,
   })
@@ -922,6 +1051,20 @@ export function adjustCommissionHandler(
     entityType: PAY_ADJUSTMENT_ENTITY,
     entityId: ctx.newId(),
     payload: { userId: input.userId, amount: input.amount, reason: input.reason },
+  });
+  return { ops: [op], result: null };
+}
+
+/** A commission correction made by mistake, taken away before a payout counted it. */
+export function voidAdjustmentHandler(
+  input: z.output<typeof voidInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.adjustmentVoided,
+    entityType: PAY_ADJUSTMENT_ENTITY,
+    entityId: input.id,
+    payload: { reason: input.reason },
   });
   return { ops: [op], result: null };
 }

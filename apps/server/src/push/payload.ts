@@ -93,7 +93,7 @@ export type PricePushData = {
 
 /**
  * Work reached the recipient (modules `reached.ts`): opens the servisan, the list of phones other
- * stores sent here, the Kiriman or the Permintaan. Its id, never whose phone or which goods.
+ * stores sent here, the Kiriman, the Permintaan, or Absen for a clock out they forgot. Its id, never whose phone or which goods.
  */
 export type WorkPushData =
   | {
@@ -103,7 +103,7 @@ export type WorkPushData =
     }
   | {
       readonly category: 'work';
-      readonly route: 'phones';
+      readonly route: 'phones' | 'clock';
       readonly params: { readonly storeId: string };
     }
   | {
@@ -155,12 +155,13 @@ export type AheadPushData = {
 };
 
 /**
- * A store's automatic WhatsApp messages used most or all of their monthly limit: opens their
- * settings of that store. The store's id, never an amount.
+ * A store's automatic WhatsApp messages used most or all of their monthly limit (opens their
+ * settings of that store), or its number stopped sending (opens the number). The store's id, never
+ * an amount.
  */
 export type MessagesPushData = {
   readonly category: 'messages';
-  readonly route: 'messages';
+  readonly route: 'messages' | 'whatsAppNumber';
   readonly params: { readonly storeId: string };
 };
 
@@ -378,7 +379,7 @@ const zWorkData = z.discriminatedUnion('route', [
   }),
   z.strictObject({
     category: z.literal('work'),
-    route: z.literal('phones'),
+    route: z.enum(['phones', 'clock']),
     params: z.strictObject({ storeId: z.uuid() }),
   }),
   z.strictObject({
@@ -419,7 +420,7 @@ const zAheadData = z.strictObject({
 
 const zMessagesData = z.strictObject({
   category: z.literal('messages'),
-  route: z.literal('messages'),
+  route: z.enum(['messages', 'whatsAppNumber']),
   params: z.strictObject({ storeId: z.uuid() }),
 });
 
@@ -634,6 +635,29 @@ export function composeDeviceRequest(deviceId: string, locale: Locale): Composed
   };
 }
 
+export type AccountNews = 'pinChanged' | 'phoneSetUp' | 'pinRecovered';
+
+const ACCOUNT_WORDS = {
+  pinChanged: { title: 'push.account.pinTitle', body: 'push.account.pinBody' },
+  phoneSetUp: { title: 'push.account.phoneTitle', body: 'push.account.phoneBody' },
+  pinRecovered: { title: 'push.account.recoveredTitle', body: 'push.account.recoveredBody' },
+} as const;
+
+/** `device` — visible; someone's PIN or devices changed, deep link to Perangkat. */
+export function composeAccountNews(
+  kind: AccountNews,
+  deviceId: string,
+  locale: Locale,
+): ComposedPush {
+  const { title, body } = ACCOUNT_WORDS[kind];
+  return {
+    data: { category: 'device', route: 'devices', params: { deviceId } },
+    title: pushString(locale, title),
+    body: pushString(locale, body),
+    channelId: pushChannelId('device'),
+  };
+}
+
 /** `summary` — visible; the store day is ready, deep link to it in Tanya AI (docs/ai.md). */
 export function composeSummary(day: string, locale: Locale): ComposedPush {
   return {
@@ -783,6 +807,26 @@ export function composeMessageLimit(
     title: pushString(locale, 'push.messages.title'),
     body: pushString(locale, usedUp ? 'push.messages.usedUpBody' : 'push.messages.nearBody'),
     channelId: pushChannelId('messages'),
+  };
+}
+
+/** `messages` — visible; the number a store's automatic messages go out from stopped sending. */
+export function composeNumberDown(storeId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'messages', route: 'whatsAppNumber', params: { storeId } },
+    title: pushString(locale, 'push.messages.downTitle'),
+    body: pushString(locale, 'push.messages.downBody'),
+    channelId: pushChannelId('messages'),
+  };
+}
+
+/** `work` — visible; the recipient did not clock out yesterday: opens Absen, which asks for the time. */
+export function composeNotClockedOut(storeId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'work', route: 'clock', params: { storeId } },
+    title: pushString(locale, 'push.work.notClockedOutTitle'),
+    body: pushString(locale, 'push.work.notClockedOutBody'),
+    channelId: pushChannelId('work'),
   };
 }
 

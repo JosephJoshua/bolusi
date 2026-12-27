@@ -46,7 +46,9 @@ describe('a chat message as one machine', () => {
   });
 
   it('offers each stage its own steps, in menu order', () => {
-    expect(chatMessageSteps('waiting', fresh)).toEqual(['copy', 'discard']);
+    expect(chatMessageSteps('waiting', fresh)).toEqual(['copy', 'edit', 'discard']);
+    // However long it waits: nobody has read it.
+    expect(chatMessageStep('waiting', 'edit', { ...fresh, age: 9e9 })).toBeNull();
     expect(chatMessageSteps('refused', fresh)).toEqual(['retry', 'copy', 'discard']);
     expect(chatMessageSteps('sent', fresh)).toEqual([
       'react',

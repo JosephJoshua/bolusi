@@ -9,7 +9,10 @@
 // No queue: staff changes are online only, so a network fault is `offline` right away and the owner
 // tries again, rather than a change that lands hours later on a device they no longer watch.
 import {
+  CloseStoreRes,
   PERSON_SESSION_HEADER,
+  StoreClosingRes,
+  ForgottenPinAnswer,
   zAuditPage,
   zHeldWorkDecided,
   zHeldWorkResponse,
@@ -18,6 +21,7 @@ import {
 } from '@bolusi/schemas';
 import {
   ApprovalPinError,
+  DEVICE_REVOKED_ERROR_CODE,
   passwordChangeFailure,
   PasswordChangeError,
   StaffAdminError,
@@ -28,7 +32,7 @@ import {
 } from '@bolusi/core';
 
 import { decisionRefusal } from './decision-refusal.js';
-import { SYNC_REQUEST_TIMEOUT_MS, withDeadline } from './transport.js';
+import { SYNC_REQUEST_TIMEOUT_MS, toTransportError, withDeadline } from './transport.js';
 
 export interface StaffTransportConfig {
   /** Base URL of the server, no trailing slash. */
@@ -117,6 +121,9 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
           blocked: device.status === 'revoked',
           blockedAt: device.revokedAt,
           personalUserId: device.personalUserId ?? null,
+          storeName: device.storeName ?? null,
+          personalUserName: device.personalUserName ?? null,
+          mayMove: device.mayMove === true,
           lastSyncAt: device.lastSyncAt,
           lastSeenAt: device.lastSeenAt,
         }));
@@ -165,6 +172,19 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     },
     async blockDevice({ actingUserId, deviceId }) {
       await call(actingUserId, 'POST', `/v1/devices/${deviceId}/revoke`);
+    },
+
+    async leaveStore({ actingUserId }) {
+      const ended = new Error('the registration had already ended');
+      await call(actingUserId, 'POST', '/v1/devices/me/leave', undefined, async (response) => {
+        const { code } = await toTransportError(response.clone());
+        // Asked again after a lost answer: it left the first time.
+        return code === DEVICE_REVOKED_ERROR_CODE
+          ? ended
+          : new StaffAdminError(await failureOf(response));
+      }).catch((error: unknown) => {
+        if (error !== ended) throw error;
+      });
     },
 
     async create({ actingUserId, storeId, name, roleIds }) {
@@ -267,6 +287,30 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       await call(actingUserId, 'PATCH', `/v1/tenant/stores/${storeId}`, { name });
     },
 
+    async storeClosing({ actingUserId, storeId }) {
+      const json = StoreClosingRes.safeParse(
+        await call(actingUserId, 'GET', `/v1/tenant/stores/${storeId}/closing`),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data;
+    },
+
+    async closeStore({ actingUserId, storeId, remove }) {
+      const json = CloseStoreRes.safeParse(
+        await call(actingUserId, 'POST', `/v1/tenant/stores/${storeId}/close`, { remove }),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data;
+    },
+
+    async reopenStore({ actingUserId, storeId }) {
+      await call(actingUserId, 'POST', `/v1/tenant/stores/${storeId}/reopen`, {});
+    },
+
+    async setIdleLock({ actingUserId, seconds }) {
+      await call(actingUserId, 'PATCH', '/v1/tenant/settings', { idleLockSeconds: seconds });
+    },
+
     async deleteRole({ actingUserId, roleId }) {
       await call(actingUserId, 'DELETE', `/v1/roles/${roleId}`);
     },
@@ -351,6 +395,20 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       }
     },
 
+    async forgottenPin({ userId, password, verifier }) {
+      const json = ForgottenPinAnswer.safeParse(
+        await call(
+          userId,
+          'POST',
+          `/v1/users/${userId}/forgotten-pin`,
+          { password, verifier },
+          approvalRefusal,
+        ),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data.asOf;
+    },
+
     async clearApprovalPin({ actingUserId, targetUserId, pin }) {
       await call(
         actingUserId,
@@ -381,6 +439,9 @@ interface ListedDevice {
   readonly status: string;
   readonly kind?: string;
   readonly personalUserId?: string | null;
+  readonly storeName?: string | null;
+  readonly personalUserName?: string | null;
+  readonly mayMove?: boolean;
   readonly lastSyncAt: number | null;
   readonly lastSeenAt: number | null;
   readonly revokedAt: number | null;

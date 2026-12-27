@@ -52,7 +52,7 @@ beforeEach(async () => {
         storeId: shop.storeA,
         userId,
         salary: '3500000',
-        commissionPercent: null,
+        commissionTenths: null,
         setAt: String(NOW - 60 * 86_400_000),
         setBy: shop.owner,
       })),

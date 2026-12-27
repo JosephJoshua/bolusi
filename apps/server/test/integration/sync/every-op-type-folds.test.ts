@@ -856,6 +856,33 @@ function journey(world: ChainWorld): OpSpec[] {
         schemaVersion: 2,
         payload: { reason: 'Ternyata diganti', unbilled: true },
       },
+      // The return itself was a mistake: all of it is back.
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x636),
+        schemaVersion: 3,
+        payload: {
+          returnId: id(0x630),
+          outcome: 'cancelled',
+          note: 'Salah barang',
+          lines: [{ itemId: part, qty: 2 }],
+        },
+      },
+      {
+        type: 'inventory.stock_received',
+        entityType: 'inventory_movement',
+        entityId: id(0x637),
+        payload: {
+          itemId: part,
+          qty: 2,
+          source: {
+            kind: 'return_cancelled',
+            id: id(0x636),
+            label: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
     ];
   };
   /** A transfer sent and cancelled, one sent and settled back, and one from the other store that
@@ -2335,6 +2362,12 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: ASKER,
       payload: { ptkp: 'TK/0' },
     },
+    {
+      type: 'pay.tax_opening_set',
+      entityType: 'pay_employee',
+      entityId: ASKER,
+      payload: { year: '2024', months: 3, gross: 6_000_000, pension: 0, held: 0 },
+    },
     // Attendance: the store's start time and spot, and a clock in with one's own photo.
     {
       type: 'pay.attendance_set',
@@ -2361,10 +2394,49 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { userId: ASKER, kind: 'sakit', fromDay: '2026-12-14', days: 2, note: null },
     },
     {
+      type: 'pay.leave_recorded',
+      entityType: 'pay_leave',
+      entityId: id(0xa7f3),
+      schemaVersion: 2,
+      payload: {
+        userId: ASKER,
+        kind: 'izin',
+        fromDay: '2026-12-20',
+        days: 1,
+        note: null,
+        fromMinutes: 480,
+        toMinutes: 600,
+      },
+    },
+    {
       type: 'pay.leave_voided',
       entityType: 'pay_leave',
       entityId: id(0xa7d),
       payload: {},
+    },
+    // The other one changed: its new record stands in its place.
+    {
+      type: 'pay.leave_voided',
+      entityType: 'pay_leave',
+      entityId: id(0xa7f3),
+      schemaVersion: 2,
+      payload: { replacedBy: id(0xa7f4) },
+    },
+    {
+      type: 'pay.leave_recorded',
+      entityType: 'pay_leave',
+      entityId: id(0xa7f4),
+      schemaVersion: 3,
+      payload: {
+        userId: ASKER,
+        kind: 'cuti',
+        fromDay: '2026-12-20',
+        days: 2,
+        note: null,
+        fromMinutes: null,
+        toMinutes: null,
+        replaces: id(0xa7f3),
+      },
     },
     // A colleague's week, and the clock out they forgot, then taken away.
     {
@@ -2425,6 +2497,12 @@ function journey(world: ChainWorld): OpSpec[] {
         reason: 'Kasbon lama',
         installment: 100_000,
       },
+    },
+    {
+      type: 'pay.kasbon_cut_set',
+      entityType: 'pay_kasbon',
+      entityId: ASKER,
+      payload: { installment: 150_000 },
     },
     // Two deposits the cashier made that the owner found missing (seeded): one becomes their
     // kasbon, the other the store's loss.
@@ -2531,6 +2609,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'pay.extra_recorded',
       entityType: 'pay_extra',
       entityId: id(0x7e1),
+      schemaVersion: 2,
       payload: {
         kind: 'bonus',
         userId: ASKER,
@@ -2539,6 +2618,7 @@ function journey(world: ChainWorld): OpSpec[] {
         holiday: null,
         holidayDay: null,
         note: 'Rajin',
+        pph21: null,
       },
     },
     {
@@ -2618,6 +2698,12 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'pay_adjustment',
       entityId: id(0x804),
       payload: { userId: ASKER, amount: -10_000, reason: 'Kembali dalam garansi' },
+    },
+    {
+      type: 'pay.adjustment_voided',
+      entityType: 'pay_adjustment',
+      entityId: id(0x804),
+      payload: { reason: 'Salah orang' },
     },
     {
       type: 'money.kasbon_granted_voided',

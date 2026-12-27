@@ -684,6 +684,8 @@ export interface StoreName {
   readonly name: string;
   /** Absent in a list an older server sent: a shop. */
   readonly kind?: StoreKind;
+  /** The store has closed: nothing new is done there. */
+  readonly closed?: boolean | undefined;
 }
 
 /**

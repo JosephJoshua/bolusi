@@ -29,6 +29,11 @@ const DUMMY_VERIFIER = {
   hashB64: Buffer.alloc(32, 2).toString('base64'),
   asOf: { timestamp: 1, deviceId: '0e111111-1111-7111-8111-111111111111', seq: 1 },
 } as const;
+// The server dates a new PIN itself, so none is sent.
+const FORGOTTEN_PIN_BODY = JSON.stringify({
+  password: 'probe-password-1',
+  verifier: { ...DUMMY_VERIFIER, asOf: undefined },
+});
 
 const NOT_FOUND = { status: 404, code: 'NOT_FOUND' } as const;
 const PERMISSION_DENIED = { status: 403, code: 'PERMISSION_DENIED' } as const;
@@ -513,6 +518,21 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/devices/me/sign-out'),
   },
+  'POST /v1/devices/me/leave': {
+    // Asked for by the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/devices/me/leave',
+      init: { method: 'POST', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'ends the bearer device’s own registration; no store parameter exists on this route',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/devices/me/leave'),
+  },
   'PATCH /v1/devices/me': {
     crossTenant: {
       kind: 'absent',
@@ -773,6 +793,21 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/ai/usage'),
   },
+  'GET /v1/ai/cash/late-devices': {
+    // Read as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/cash/late-devices',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no store parameter: the store is the bearer device’s own',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/ai/cash/late-devices'),
+  },
   'GET /v1/ai/stock/often-faulty': {
     // Sering rusak is read as the acting person; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
@@ -803,6 +838,25 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/pay/own?at=0'),
+  },
+  'GET /v1/pay/elsewhere-days': {
+    // Read as the acting person, who must keep the Absensi of the store asked about.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/pay/elsewhere-days?month=2026-12&storeId=${ctx.tenantBStoreId}`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: `/v1/pay/elsewhere-days?month=2026-12&storeId=${ctx.tenantAStore2Id}`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      (ctx) => `/v1/pay/elsewhere-days?month=2026-12&storeId=${ctx.tenantBStoreId}`,
+    ),
   },
   'POST /v1/chat/sync': {
     // Chat is read and written as the acting person; another business's person is not one of
@@ -992,6 +1046,26 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/chat/all'),
+  },
+  'POST /v1/chat/all/search': {
+    // Asked as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/all/search',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ text: 'nota' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'no scope parameter: the conversations an owner looks over follow where they hold the right',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/all/search'),
   },
   'GET /v1/chat/all/:id/messages': {
     // Chat is read and written as the acting person; another business's person is not one of
@@ -1278,6 +1352,26 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/overview'),
+  },
+  'POST /v1/ai/overview/records': {
+    // The records behind a Beranda figure are read as the acting person; another business's person
+    // is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/overview/records',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ period: 'today', card: 'payments', figure: 'main' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'the records cover only the stores the acting person may read, checked per store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/overview/records'),
   },
   'POST /v1/ai/reports': {
     // Laporan is counted as the acting person; another business's person is not one of this device's.
@@ -2018,6 +2112,34 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       (ctx) => `/v1/users/${ctx.tenantBUserId}/approval-pin`,
     ),
   },
+  // The server's own check that the phone is this person's (approval-pin.test.ts), before the
+  // password: a store's phone and another person's are refused alike.
+  'POST /v1/users/:userId/forgotten-pin': {
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/users/${ctx.tenantBUserId}/forgotten-pin`,
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: FORGOTTEN_PIN_BODY,
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: `/v1/users/${ctx.tenantAStore2UserId}/forgotten-pin`,
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: FORGOTTEN_PIN_BODY,
+      },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      (ctx) => `/v1/users/${ctx.tenantBUserId}/forgotten-pin`,
+    ),
+  },
   'GET /v1/users/:userId/approval-pin': {
     crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
     crossTenantRequest: (ctx) => ({
@@ -2109,6 +2231,70 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/tenant/stores'),
+  },
+  'GET /v1/tenant/stores/:storeId/closing': {
+    // Another business's store is refused like one that exists nowhere.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/tenant/stores/${ctx.tenantBStoreId}/closing`,
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'what keeps a store open is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      (ctx) => `/v1/tenant/stores/${ctx.tenantBStoreId}/closing`,
+    ),
+  },
+  'POST /v1/tenant/stores/:storeId/close': {
+    // Another business's store is refused like one that exists nowhere.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/tenant/stores/${ctx.tenantBStoreId}/close`,
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: JSON.stringify({ remove: false }),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'closing a store is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      (ctx) => `/v1/tenant/stores/${ctx.tenantBStoreId}/close`,
+    ),
+  },
+  'POST /v1/tenant/stores/:storeId/reopen': {
+    // Another business's store is refused like one that exists nowhere.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/tenant/stores/${ctx.tenantBStoreId}/reopen`,
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'opening a store again is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      (ctx) => `/v1/tenant/stores/${ctx.tenantBStoreId}/reopen`,
+    ),
   },
   'PATCH /v1/tenant/stores/:storeId': {
     // Stores are the business's own; another business's store is refused like one that exists nowhere.
@@ -2267,6 +2453,18 @@ export const PROBE_REGISTRY: ProbeRegistry = {
   ),
   'GET /v1/media/:id/status': mediaProbes('GET', '/status'),
   'POST /v1/media/:id/complete': mediaProbes('POST', '/complete', () => '{}'),
+  // Marks under the bearer device's own id and says the same for any media id, held or not, so it
+  // tells nothing of another device's item (integration/chat.test.ts).
+  'POST /v1/media/:id/given-up': {
+    crossTenant: {
+      kind: 'dedicated',
+      assertion:
+        'media given-up: every id, foreign or unknown, is answered alike, and only the bearer device’s own messages say it',
+    },
+    unassignedStore: { kind: 'dedicated', assertion: 'same leg: bound to the bearer device' },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', (ctx) => `/v1/media/${ctx.tenantBMediaId}/given-up`),
+  },
   'GET /v1/media/:id': mediaProbes('GET', ''),
 
   // ── push (the §2.2 documented exception 2) ────────────────────────────────────────────────────

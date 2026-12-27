@@ -12,6 +12,7 @@ import {
   Chip,
   ConfirmDialog,
   Dialog,
+  Menu,
   IconButton,
   OverflowText,
   PageHeader,
@@ -27,10 +28,10 @@ import {
   CalendarClock,
   CalendarOff,
   CalendarPlus,
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
+  Ellipsis,
   Clock,
   MapPin,
   TriangleAlert,
@@ -52,8 +53,13 @@ import {
   clockTimes,
   durationText,
   lateText,
+  elsewhereText,
   leaveKindText,
   tallyLines,
+  type WorkTally,
+  workNotes,
+  hoursText,
+  leaveDaysText,
 } from '../attendance-days.js';
 import {
   dayHeading,
@@ -62,7 +68,6 @@ import {
   filterEmpty,
   filterOptions,
   flagNotes,
-  leaveDaysText,
   leaveRemoveText,
   lackingKind,
   leaveText,
@@ -75,20 +80,24 @@ import {
   type AttendanceRow,
   type DayCheck,
 } from '../attendance-view.js';
+import { storeStarts } from '../schedule.js';
+import type { StoreHoursRecord } from '../../repair/store-hours.js';
 import { FAR_METERS, type LeaveKind } from '../attendance.js';
 import type { AttendanceSetting, ClockRow, LeaveRow } from '../attendance-queries.js';
 import {
   LEAVE_KINDS,
-  LEAVE_STARTS,
+  LEAVE_SPANS,
+  leaveStartText,
   MAX_LEAVE_NOTE,
   useLeaveForm,
   useLeaveRemove,
+  type LeaveSpan,
   type LeaveStartWith,
 } from '../leave-form.js';
 import {
   CORRECTION_FOR_ANYONE,
   useCorrectionRemove,
-  useOwnCorrections,
+  useOwnAsks,
   type CorrectionStart,
 } from '../clock-correction.js';
 import type { PayPerson } from '../runtime.js';
@@ -112,35 +121,42 @@ export function ClockDialog({
   readonly onClose: () => void;
 }): React.JSX.Element {
   const [asking, setAsking] = useState<CorrectionStart | null>(null);
+  const [leave, setLeave] = useState<LeaveStartWith | null>(null);
   const { say } = useDoneNote();
-  if (asking === null) return <ClockToday now={now} onClose={onClose} onAsk={setAsking} />;
-  return (
-    <CorrectionDialog
-      now={now}
-      start={asking}
-      onClose={() => setAsking(null)}
-      onDone={(notice) => {
-        say(notice);
-        setAsking(null);
-      }}
-    />
-  );
+  const close = (): void => {
+    setAsking(null);
+    setLeave(null);
+  };
+  const step = {
+    now,
+    onClose: close,
+    onDone: (notice: string): void => {
+      say(notice);
+      close();
+    },
+  };
+  if (asking !== null) return <CorrectionDialog {...step} start={asking} />;
+  if (leave !== null) return <LeaveDialog {...step} start={leave} people={[]} />;
+  return <ClockToday now={now} onClose={onClose} onAsk={setAsking} onAskLeave={setLeave} />;
 }
 
 function ClockToday({
   now,
   onClose,
   onAsk,
+  onAskLeave,
 }: {
   readonly now: () => number;
   readonly onClose: () => void;
   /** Asks for a clock that was forgotten. */
   readonly onAsk: (start: CorrectionStart) => void;
+  /** Asks for their own leave. */
+  readonly onAskLeave: (start: LeaveStartWith) => void;
 }): React.JSX.Element {
   const runtime = usePayRuntime();
   const clock = useClock(now);
   const { today, mine, status, start, people, next, phase, runner } = clock;
-  const forgotten = useOwnCorrections(now);
+  const forgotten = useOwnAsks(now);
   const { withdraw } = forgotten;
   const testId = 'pay.desk.clock';
   return (
@@ -207,14 +223,24 @@ function ClockToday({
                 {start === null ? null : <p className="text-body text-text-muted">{start}</p>}
               </div>
               {forgotten.offered ? (
-                <Button
-                  label={tpay('pay.correction.open')}
-                  variant="text"
-                  size="sm"
-                  edge="end"
-                  onClick={() => onAsk(forgotten.startWith(null))}
-                  data-testid={`${testId}.forgot`}
-                />
+                <div className="flex shrink-0 flex-col items-end">
+                  <Button
+                    label={tpay('pay.correction.open')}
+                    variant="text"
+                    size="sm"
+                    edge="end"
+                    onClick={() => onAsk(forgotten.startWith(null))}
+                    data-testid={`${testId}.forgot`}
+                  />
+                  <Button
+                    label={tpay('pay.leave.ask')}
+                    variant="text"
+                    size="sm"
+                    edge="end"
+                    onClick={() => onAskLeave(forgotten.startLeave())}
+                    data-testid={`${testId}.askLeave`}
+                  />
+                </div>
               ) : null}
             </div>
             <ActionError
@@ -245,7 +271,14 @@ function ClockToday({
                           variant="dangerText"
                           size="sm"
                           edge="end"
-                          onClick={() => withdraw.ask({ id: ask.id, status: 'waiting', amount: 0 })}
+                          onClick={() =>
+                            withdraw.ask({
+                              id: ask.id,
+                              status: 'waiting',
+                              amount: 0,
+                              approvalKind: ask.kind,
+                            })
+                          }
                           data-testid={`${testId}.ask.${ask.id}.withdraw`}
                         />
                       ) : null}
@@ -318,18 +351,55 @@ const NO_FACETS: Readonly<Record<string, never>> = {};
 
 export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.Element {
   const attendance = useAttendance(now);
-  const { read, rows, tallies, setting } = attendance;
+  const { read, rows, tallies, worked, setting } = attendance;
   const [view, setView] = useTableView('pay.attendance', () => tableView(NO_FACETS));
   const [opened, setOpened] = useState<DayRowItem | null>(null);
   const [setOpen, setSetOpen] = useState(false);
   const [leaveFor, setLeaveFor] = useState<LeaveStartWith | null>(null);
   const [correcting, setCorrecting] = useState<CorrectionStart | null>(null);
   const [schedulesOpen, setSchedulesOpen] = useState(false);
+  const [hoursOpen, setHoursOpen] = useState(false);
   const { note: notice, say: setNotice } = useDoneNote();
   const testId = 'pay.attendance.desk';
   const recordsLeave = attendance.canRecordLeave && attendance.leavePeople.length > 0;
   const columns = useMemo(() => attendanceColumns(), []);
-  const start = setting === null ? null : startLine(setting);
+  const starts = storeStarts(setting?.startMinutes ?? null, attendance.hours);
+  const start = setting === null ? null : startLine(setting, starts);
+  // What is needed now and then waits behind "Lainnya", beside the everyday "Catat cuti".
+  const more = [
+    ...(worked.length > 0
+      ? [
+          {
+            key: 'hours',
+            label: tpay('pay.attendance.hoursTitle'),
+            onSelect: () => setHoursOpen(true),
+          },
+        ]
+      : []),
+    ...(recordsLeave && setting !== null
+      ? [
+          {
+            key: 'schedules',
+            label: tpay('pay.schedule.title'),
+            onSelect: () => setSchedulesOpen(true),
+          },
+          {
+            key: 'addClock',
+            label: tpay('pay.correction.add'),
+            onSelect: () => setCorrecting(CORRECTION_FOR_ANYONE),
+          },
+        ]
+      : []),
+    ...(attendance.canSet && setting !== null && start !== null
+      ? [
+          {
+            key: 'set',
+            label: tpay('pay.attendanceSet.title'),
+            onSelect: () => setSetOpen(true),
+          },
+        ]
+      : []),
+  ];
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <PageHeader
@@ -346,31 +416,27 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                 data-testid={`${testId}.leave`}
               />
             ) : null}
-            {recordsLeave ? (
+            {attendance.canSet && setting !== null && start === null ? (
               <Button
-                label={tpay('pay.correction.add')}
-                icon={Clock}
-                onClick={() => setCorrecting(CORRECTION_FOR_ANYONE)}
-                data-testid={`${testId}.addClock`}
-              />
-            ) : null}
-            {recordsLeave && setting !== null ? (
-              <Button
-                label={tpay('pay.schedule.title')}
-                icon={CalendarDays}
-                onClick={() => setSchedulesOpen(true)}
-                data-testid={`${testId}.schedules`}
-              />
-            ) : null}
-            {attendance.canSet && setting !== null ? (
-              <Button
-                label={tpay(start === null ? 'pay.attendance.setup' : 'pay.attendanceSet.title')}
+                label={tpay('pay.attendance.setup')}
                 icon={CalendarClock}
-                variant={start === null ? 'primary' : undefined}
+                variant="primary"
                 onClick={() => setSetOpen(true)}
                 data-testid={`${testId}.set`}
               />
             ) : null}
+            {more.length === 0 ? null : (
+              <Menu
+                trigger={
+                  <Button
+                    icon={Ellipsis}
+                    label={tpay('pay.person.more')}
+                    data-testid={`${testId}.more`}
+                  />
+                }
+                items={more}
+              />
+            )}
           </>
         }
       />
@@ -518,6 +584,15 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
             setOpened(null);
             setNotice(tpay('pay.correction.removed'));
           }}
+          onChangeLeave={
+            attendance.canRecordLeave &&
+            attendance.leavePeople.some((one) => one.id === opened.person.userId)
+              ? (leave) => {
+                  setOpened(null);
+                  setLeaveFor({ userId: leave.userId, day: null, change: leave });
+                }
+              : null
+          }
           canRemoveLeave={attendance.canRecordLeave && opened.person.userId !== attendance.readerId}
           onLeaveRemoved={(leave) => {
             setOpened(null);
@@ -531,11 +606,9 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           start={leaveFor}
           people={attendance.leavePeople}
           onClose={() => setLeaveFor(null)}
-          onDone={(leave) => {
+          onDone={(notice) => {
             setLeaveFor(null);
-            setNotice(
-              tpay('pay.leave.done', { kind: leaveKindText(leave.kind), name: leave.name }),
-            );
+            setNotice(notice);
           }}
         />
       )}
@@ -551,16 +624,27 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           }}
         />
       )}
+      {hoursOpen ? (
+        <WorkHoursDialog
+          month={attendance.month}
+          worked={worked}
+          onClose={() => setHoursOpen(false)}
+        />
+      ) : null}
       {schedulesOpen && setting !== null ? (
         <SchedulesDialog
           people={attendance.leavePeople}
-          storeStart={setting.startMinutes}
+          storeStarts={starts}
           onClose={() => setSchedulesOpen(false)}
           onDone={setNotice}
         />
       ) : null}
       {setOpen && setting !== null ? (
-        <AttendanceSettingDialog current={setting} onClose={() => setSetOpen(false)} />
+        <AttendanceSettingDialog
+          current={setting}
+          hours={attendance.hours}
+          onClose={() => setSetOpen(false)}
+        />
       ) : null}
     </div>
   );
@@ -647,6 +731,12 @@ function attendanceColumns(): Column[] {
               <OverflowText text={leaveText(row.person.leave)} className="text-body text-text" />
             </span>
           )}
+          {row.person.elsewhere === null ? null : (
+            <OverflowText
+              text={elsewhereText(row.person.elsewhere)}
+              className="text-body text-text-muted"
+            />
+          )}
           {row.person.dayOff ? (
             <span className="text-body text-text-muted">{tpay('pay.schedule.dayOff')}</span>
           ) : null}
@@ -668,6 +758,58 @@ function attendanceColumns(): Column[] {
   ];
 }
 
+/** "Jam kerja": how long each person worked in the month, by their own clocks. */
+function WorkHoursDialog({
+  month,
+  worked,
+  onClose,
+}: {
+  readonly month: string;
+  readonly worked: readonly WorkTally[];
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const testId = 'pay.attendance.desk.hours';
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tpay('pay.attendance.hoursTitle')}
+      description={monthText(month)}
+      closeLabel={t('core.action.close')}
+      size="md"
+      footer={
+        <Button
+          label={t('core.action.close')}
+          variant="secondary"
+          onClick={onClose}
+          data-testid={`${testId}.done`}
+        />
+      }
+      testId={testId}
+    >
+      <ul className="divide-y divide-border">
+        {worked.map((tally) => (
+          <li
+            key={tally.userId}
+            className="flex items-baseline justify-between gap-4 py-2"
+            data-testid={`${testId}.${tally.userId}`}
+          >
+            <span className="min-w-0">
+              <span className="block text-body font-semibold text-text">{tally.name}</span>
+              <span className="block text-small text-text-muted">
+                {workNotes(tally).join(' · ')}
+              </span>
+            </span>
+            <span className="shrink-0 text-body font-semibold tabular-nums text-text">
+              {durationText(tally.minutes)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  );
+}
+
 /** A day opened: each clock with where it was made and its photo, which opens large. */
 function PersonDayDialog({
   day,
@@ -678,6 +820,7 @@ function PersonDayDialog({
   onRecordLeave,
   onAddClock,
   onClockRemoved,
+  onChangeLeave,
   canRemoveLeave,
   onLeaveRemoved,
 }: {
@@ -691,6 +834,8 @@ function PersonDayDialog({
   /** Adds a clock they forgot, and may take one away; null for whoever may not. */
   readonly onAddClock: (() => void) | null;
   readonly onClockRemoved: () => void;
+  /** Opens the day's leave to be changed; null for whoever may not. */
+  readonly onChangeLeave: ((leave: LeaveRow) => void) | null;
   readonly canRemoveLeave: boolean;
   readonly onLeaveRemoved: (leave: LeaveRow) => void;
 }): React.JSX.Element {
@@ -758,12 +903,21 @@ function PersonDayDialog({
               onClick={() => setConfirming(true)}
               data-testid={`${testId}.removeLeave`}
             />
-            <Button
-              label={t('core.action.close')}
-              variant="secondary"
-              onClick={onClose}
-              data-testid={`${testId}.close`}
-            />
+            {onChangeLeave === null ? (
+              <Button
+                label={t('core.action.close')}
+                variant="secondary"
+                onClick={onClose}
+                data-testid={`${testId}.close`}
+              />
+            ) : (
+              <Button
+                label={tpay('pay.leave.edit')}
+                variant="secondary"
+                onClick={() => onChangeLeave(leave)}
+                data-testid={`${testId}.changeLeave`}
+              />
+            )}
           </>
         ) : undefined
       }
@@ -780,6 +934,9 @@ function PersonDayDialog({
           >
             <LeaveFact label={tpay('pay.leave.kindLabel')} value={leaveKindText(leave.kind)} />
             <LeaveFact label={tpay('pay.leave.dates')} value={leaveDaysText(leave)} />
+            {leave.hours === null ? null : (
+              <LeaveFact label={tpay('pay.leave.hours')} value={hoursText(leave.hours)} />
+            )}
             {leave.note === null ? null : (
               <LeaveFact label={tpay('pay.leave.noteFact')} value={leave.note} />
             )}
@@ -994,7 +1151,10 @@ function ClockPhotoViewer({
 
 // ── leave ──────────────────────────────────────────────────────────────────────────────────────
 
-/** "Catat cuti atau izin": whose, which kind, from which day and for how many days, and why. */
+/**
+ * "Catat cuti atau izin": whose, which kind, from which day and for how many days, and why. The same
+ * form changes a record, and asks for one's own leave.
+ */
 function LeaveDialog({
   now,
   start,
@@ -1006,17 +1166,13 @@ function LeaveDialog({
   readonly start: LeaveStartWith;
   readonly people: readonly PayPerson[];
   readonly onClose: () => void;
-  readonly onDone: (leave: { readonly kind: LeaveKind; readonly name: string }) => void;
+  readonly onDone: (notice: string) => void;
 }): React.JSX.Element {
   const form = useLeaveForm(start, people, now, onDone);
   const testId = 'pay.attendance.desk.leaveForm';
   return (
     <TaskDialog
-      title={
-        start.userId === null || form.name === null
-          ? tpay('pay.leave.title')
-          : tpay('pay.leave.titleFor', { name: form.name })
-      }
+      title={form.title}
       runner={form.runner}
       dirty={form.dirty}
       discard={{
@@ -1026,7 +1182,7 @@ function LeaveDialog({
         keep: tpay('pay.discard.keep'),
       }}
       onClose={onClose}
-      submitLabel={tpay('pay.leave.save')}
+      submitLabel={form.submitLabel}
       onSubmit={form.submit}
       submitDisabled={form.missing !== null}
       hint={form.missing === null ? null : tpay(form.missing)}
@@ -1059,20 +1215,13 @@ function LeaveDialog({
         <p className="mt-2 text-small text-text-muted">{tpay('pay.leave.noPay')}</p>
       </div>
       <div className="flex flex-col gap-4">
-        <div role="group" aria-label={tpay('pay.leave.from')}>
-          <p className="mb-2 text-small font-semibold text-text">{tpay('pay.leave.from')}</p>
+        <div role="group" aria-label={tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}>
+          <p className="mb-2 text-small font-semibold text-text">
+            {tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}
+          </p>
           <Segmented
-            label={tpay('pay.leave.from')}
-            options={LEAVE_STARTS.map((from) => ({
-              value: from,
-              label: tpay(
-                from === 'today'
-                  ? 'pay.leave.today'
-                  : from === 'yesterday'
-                    ? 'pay.leave.yesterday'
-                    : 'pay.leave.otherDay',
-              ),
-            }))}
+            label={tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}
+            options={form.starts.map((from) => ({ value: from, label: leaveStartText(from) }))}
             value={form.from}
             onChange={form.setFrom}
             testId={`${testId}.from`}
@@ -1089,22 +1238,66 @@ function LeaveDialog({
             </div>
           ) : null}
         </div>
-        <TextField
-          label={tpay('pay.leave.days')}
-          value={form.daysText}
-          onChange={(event) => form.setDaysText(event.target.value)}
-          suffix={tpay('pay.leave.daysUnit')}
-          hint={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
-          error={form.missing === 'pay.leave.badDays' ? tpay(form.missing) : undefined}
-          inputMode="numeric"
-          maxLength={2}
-          autoComplete="off"
-          className="w-40"
-          data-testid={`${testId}.days`}
-        />
+        {form.offersHours ? (
+          <div role="group" aria-label={tpay('pay.leave.span')}>
+            <p className="mb-2 text-small font-semibold text-text">{tpay('pay.leave.span')}</p>
+            <Segmented<LeaveSpan>
+              label={tpay('pay.leave.span')}
+              options={LEAVE_SPANS.map((span) => ({
+                value: span,
+                label: tpay(`pay.leave.spanOf.${span}`),
+              }))}
+              value={form.span}
+              onChange={form.setSpan}
+              testId={`${testId}.span`}
+            />
+          </div>
+        ) : null}
+        {form.byHours ? (
+          <div className="flex flex-wrap items-start gap-4">
+            <TextField
+              label={tpay('pay.leave.fromTime')}
+              placeholder={tpay('pay.correction.timePlaceholder')}
+              value={form.fromTime}
+              onChange={(event) => form.setFromTime(event.target.value)}
+              error={form.badFrom ? tpay('pay.correction.badTime') : undefined}
+              inputMode="numeric"
+              maxLength={5}
+              autoComplete="off"
+              className="w-40"
+              data-testid={`${testId}.fromTime`}
+            />
+            <TextField
+              label={tpay('pay.leave.toTime')}
+              placeholder={tpay('pay.leave.toPlaceholder')}
+              value={form.toTime}
+              onChange={(event) => form.setToTime(event.target.value)}
+              error={form.badTo ? tpay('pay.leave.badHours') : undefined}
+              inputMode="numeric"
+              maxLength={5}
+              autoComplete="off"
+              className="w-40"
+              data-testid={`${testId}.toTime`}
+            />
+          </div>
+        ) : (
+          <TextField
+            label={tpay('pay.leave.days')}
+            value={form.daysText}
+            onChange={(event) => form.setDaysText(event.target.value)}
+            suffix={tpay('pay.leave.daysUnit')}
+            hint={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
+            error={form.missing === 'pay.leave.badDays' ? tpay(form.missing) : undefined}
+            inputMode="numeric"
+            maxLength={2}
+            autoComplete="off"
+            className="w-40"
+            data-testid={`${testId}.days`}
+          />
+        )}
       </div>
       <TextField
-        label={tpay('pay.leave.note')}
+        label={form.noteLabel}
         value={form.note}
         onChange={(event) => form.setNote(event.target.value)}
         maxLength={MAX_LEAVE_NOTE}
@@ -1120,12 +1313,14 @@ function LeaveDialog({
 /** The store's start time and spot; on the PC the spot is pasted from a map. */
 function AttendanceSettingDialog({
   current,
+  hours,
   onClose,
 }: {
   readonly current: AttendanceSetting;
+  readonly hours: StoreHoursRecord;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const form = useAttendanceForm(current, onClose);
+  const form = useAttendanceForm(current, hours, onClose);
   const testId = 'pay.attendance.desk.setting';
   return (
     <TaskDialog
@@ -1167,6 +1362,11 @@ function AttendanceSettingDialog({
           className="w-48"
           data-testid={`${testId}.grace`}
         />
+        {form.startNote === null ? null : (
+          <p className="basis-full text-small text-text-muted" data-testid={`${testId}.others`}>
+            {form.startNote}
+          </p>
+        )}
       </div>
       <TextField
         label={tpay('pay.attendanceSet.spot')}

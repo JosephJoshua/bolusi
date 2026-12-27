@@ -32,7 +32,14 @@ import { placesAt } from './places.js';
 const SECTION_SCREEN: {
   readonly [K in PlaceKey]: Readonly<Record<PlaceSections[K], AppScreen>>;
 } = {
-  start: { work: 'start', receive: 'start', handover: 'start', sell: 'start', closeKas: 'start' },
+  start: {
+    work: 'start',
+    receive: 'start',
+    handover: 'start',
+    sell: 'start',
+    arrived: 'start',
+    closeKas: 'start',
+  },
   beranda: { attention: 'attention', summary: 'summary', ahead: 'ahead', reports: 'reports' },
   attention: {},
   sell: {
@@ -94,6 +101,7 @@ function settingsOf({
     stores: staff && main,
     devices: hasPermission(AUTH_PERMISSION.deviceRevoke),
     aiLimits: hasPermission(AUTH_PERMISSION.limitManage),
+    idleLock: staff && main,
     searchWords: managesSearchWords(may),
     cancelFees: repair.cancelFees,
     uncollected: repair.uncollected,
@@ -221,6 +229,7 @@ const TITLE: Readonly<Record<AppScreen, (app: App) => string>> = {
   devices: () => t('auth.devices.title'),
   searchWords: () => t('platform.searchWords.title'),
   aiLimits: () => t('auth.aiLimits.title'),
+  idleLock: () => t('auth.idleLock.title'),
   device: (app) => (app === 'phone' ? t('core.settings.device') : t('auth.pc.settings.thisPc')),
 };
 

@@ -218,6 +218,8 @@ describe('Settings on the PC', () => {
     whose: 'Perangkat toko',
     when: 'Disinkronkan 5 menit lalu',
     isThis: false,
+    mayMove: false,
+    fullName: name,
     blocked: false,
     lastSyncAt: Date.UTC(2026, 10, 25, 1, 0),
     ...more,
@@ -232,6 +234,7 @@ describe('Settings on the PC', () => {
         row('d-pc', 'PC Kasir', { isThis: true }),
         ...(blocked ? [] : [row('d-hp', 'HP Ani')]),
       ],
+      elsewhere: [],
       blocked: blocked ? [row('d-hp', 'HP Ani', { blocked: true })] : [],
     });
     core.answers['devices.block'] = () => {
@@ -254,11 +257,33 @@ describe('Settings on the PC', () => {
     expect(screen.queryByTestId('desktop.settings.devices.block.d-hp')).toBeNull();
   });
 
+  it('moves this PC to another store only after a confirmation, and not while work is unsent', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['devices.list'] = (): DeviceList => ({
+      waiting: [],
+      active: [row('d-pc', 'PC Kasir', { isThis: true, mayMove: true })],
+      elsewhere: [{ storeId: 's-2', storeName: 'Toko Abepura', rows: [row('d-abe', 'PC Kasir')] }],
+      blocked: [],
+    });
+    core.answers['devices.move'] = () => ({ unsent: 2, refused: 0 });
+    renderApp();
+    await openSettings('devices');
+    await screen.findByText('Toko Abepura');
+    expect(byTestId('desktop.settings.devices.block.d-abe')).toBeTruthy();
+    fireEvent.click(byTestId('desktop.settings.devices.move'));
+    const confirm = await screen.findByTestId('desktop.settings.devices.moveConfirm');
+    expect(callsTo('devices.move')).toEqual([]);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Hapus dan pindahkan' }));
+    await screen.findByText(/2 catatan atau foto belum terkirim/);
+    expect(callsTo('devices.move')).toEqual([[OWNER.id]]);
+  });
+
   it('says a device may be blocked already when the answer never came', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     core.answers['devices.list'] = () => ({
       waiting: [],
       active: [row('d-hp', 'HP Ani')],
+      elsewhere: [],
       blocked: [],
     });
     core.answers['devices.block'] = () => Promise.reject(new StaffAdminError('offline'));
@@ -415,6 +440,43 @@ describe('Settings on the PC', () => {
     await typePin('482915');
     await screen.findByTestId('desktop.resetPin.done');
     expect(callsTo('session.resetPin')).toEqual([[OWNER.id, TECH.id, '482915']]);
+  });
+
+  it('lets an owner change their own name from their row', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['staff.list'] = () => DIRECTORY;
+    core.answers['staff.update'] = () => undefined;
+    renderApp();
+    await openSettings('staff');
+    fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${OWNER.id}`));
+    const name = await screen.findByTestId('desktop.staff.own.name');
+    expect(screen.queryByTestId('desktop.staff.edit')).toBeNull();
+    fireEvent.change(name, { target: { value: 'Yosua W.' } });
+    fireEvent.click(byTestId('desktop.staff.own.save'));
+    await waitFor(() =>
+      expect(callsTo('staff.update')).toEqual([[OWNER.id, OWNER.id, { name: 'Yosua W.' }]]),
+    );
+    await waitFor(() => expect(screen.queryByTestId('desktop.staff.own')).toBeNull());
+  });
+
+  it('puts a changed preset role back to how a new business starts, once saved', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['staff.list'] = () => DIRECTORY;
+    core.answers['staff.updateRole'] = () => undefined;
+    renderApp();
+    await openSettings('roles');
+    fireEvent.click(await screen.findByTestId('desktop.settings.roles.open.r-tech'));
+    fireEvent.click(await screen.findByTestId('desktop.roles.toPreset'));
+    expect(screen.queryByTestId('desktop.roles.toPreset')).toBeNull();
+    fireEvent.click(byTestId('desktop.roles.save'));
+    await waitFor(() => expect(callsTo('staff.updateRole')).toHaveLength(1));
+    const [, roleId, change] = callsTo('staff.updateRole')[0] as [
+      string,
+      string,
+      { switchOn: readonly string[] },
+    ];
+    expect(roleId).toBe('r-tech');
+    expect(new Set(change.switchOn)).toEqual(new Set(PRESET_ROLE_ABILITIES.technician));
   });
 
   it('offers nothing for someone who works at a store this owner does not run, and says who can', async () => {

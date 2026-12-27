@@ -15,6 +15,14 @@
     "title": "Browser menunggu persetujuan",
     "body": "Browser baru menunggu persetujuan Anda."
   },
+  "account": {
+    "pinTitle": "PIN Anda diganti",
+    "pinBody": "Jika bukan Anda yang menggantinya, segera beri tahu pemilik toko.",
+    "phoneTitle": "Perangkat baru atas nama Anda",
+    "phoneBody": "HP atau browser baru dipasang atas nama Anda. Jika bukan milik Anda, segera beri tahu pemilik toko.",
+    "recoveredTitle": "PIN pemilik utama diganti",
+    "recoveredBody": "Diganti dengan kata sandi akun. Tanyakan langsung jika Anda tidak tahu."
+  },
   "summary": {
     "title": "Ringkasan hari ini",
     "body": "Ringkasan toko hari ini sudah siap."
@@ -51,7 +59,9 @@
     "goodsAskedTitle": "Toko lain meminta barang",
     "goodsAskedBody": "Permintaan barang menunggu jawaban toko Anda.",
     "goodsDeclinedTitle": "Permintaan barang ditolak",
-    "goodsDeclinedBody": "Toko itu tidak bisa mengirim barang yang Anda minta."
+    "goodsDeclinedBody": "Toko itu tidak bisa mengirim barang yang Anda minta.",
+    "notClockedOutTitle": "Anda belum absen pulang kemarin",
+    "notClockedOutBody": "Ketuk untuk mengisi jam pulang."
   },
   "order": {
     "title": "Pesanan baru dari link",
@@ -88,7 +98,9 @@
   "messages": {
     "title": "Batas biaya WhatsApp otomatis",
     "nearBody": "Biaya bulan ini sudah lewat 80% batas. Ketuk untuk mengatur batas.",
-    "usedUpBody": "Batas biaya bulan ini habis. Kirim pesan manual atau ubah batasnya."
+    "usedUpBody": "Batas biaya bulan ini habis. Kirim pesan manual atau ubah batasnya.",
+    "downTitle": "WhatsApp toko terputus",
+    "downBody": "Pesan otomatis berhenti. Ketuk untuk menghubungkan nomornya lagi."
   },
   "chat": {
     "title": "Pesan baru di Chat",

@@ -38,6 +38,7 @@ import type {
 import { defaultInvocation } from '../runtime/ctx.js';
 import type { PermissionEnforcementPoint } from '../runtime/enforce.js';
 import type { SearchIndexCache } from '../search/live-index.js';
+import { readPaidElsewhere } from '../sync/paid-elsewhere.js';
 import { readOnlyDb, type QueryContext } from './qctx.js';
 import { ReadNotHereError, ReadsHerePlugin } from './reads-here.js';
 
@@ -72,6 +73,8 @@ export interface QueryRuntimeOptions<DB> {
   readonly dataHere?: DataHerePort;
   /** Each projection table's read (`projectionTableReads`; null: every device holds it). */
   readonly tableReads?: ReadonlyMap<string, string | null>;
+  /** See `QueryContext.storeClosed`. */
+  readonly storeClosed?: boolean;
 }
 
 /** Whether a read's data is on this device: the device's own, or the signed-in person's store. */
@@ -97,12 +100,16 @@ export interface DataHerePort {
  */
 export class QueryRuntime<DB> implements QueryExecutorPort {
   readonly #db: Kysely<DB>;
+  /** Without the check of what a handler reads: for what no module's op folds into. */
+  readonly #plain: Kysely<DB>;
   readonly #enforcement: PermissionEnforcementPoint;
   readonly #search: SearchIndexCache | undefined;
   readonly #dataHere: DataHerePort | undefined;
+  readonly #storeClosed: boolean;
 
   constructor(options: QueryRuntimeOptions<DB>) {
     const dataHere = options.dataHere;
+    this.#plain = options.db;
     // Handlers read through the check; appliers keep the plain handle.
     this.#db =
       options.tableReads === undefined
@@ -113,6 +120,7 @@ export class QueryRuntime<DB> implements QueryExecutorPort {
     this.#enforcement = options.enforcement;
     this.#search = options.search;
     this.#dataHere = dataHere;
+    this.#storeClosed = options.storeClosed === true;
   }
 
   /**
@@ -206,7 +214,9 @@ export class QueryRuntime<DB> implements QueryExecutorPort {
       limitOf: (permissionId: string): number | null =>
         limitOfAllowance(this.#enforcement.allowance(identity, permissionId)),
       rolesHeld: (): readonly string[] => this.#enforcement.rolesHeld(identity),
+      paidElsewhere: (userId: string) => readPaidElsewhere(this.#plain, userId),
       ...(this.#search !== undefined ? { search: this.#search } : {}),
+      ...(this.#storeClosed ? { storeClosed: true } : {}),
     });
   }
 }

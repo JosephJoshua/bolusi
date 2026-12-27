@@ -59,7 +59,9 @@ import {
 import { permissionsFor, PRESET_ROLE_ABILITIES, ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
 import { demoClock } from '../shared/demo-clock.js';
 import { judgedPort, type DemoCommands } from '../shared/demo-judge.js';
+import { demoRefill } from './demo-refused.js';
 import { repairModule } from './manifest.js';
+export { demoRefused, demoRefusedRows } from './demo-refused.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import type { ApprovalRow } from '../approvals/queries.js';
@@ -132,6 +134,7 @@ import { demoApprovalKinds } from './demo-approval-kinds.js';
 import { demoStoreHours } from './store-hours-demo.js';
 import { demoBookings } from './booking-demo.js';
 import { demoPrices } from './price-demo.js';
+import { LEARN_PAGES, putAwayMark } from './learn-pages.js';
 import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
 import { priceGaps } from './price-gaps.queries.js';
 import type { PriceRow } from './price-rows.js';
@@ -238,7 +241,7 @@ import { claimProblem, missingPhotos, REPAIR_REFUSALS, requireProposal } from '.
 import type { DemoPayment } from '../money/demo-rules.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import type { DocumentSettlement } from '../money/settlements.js';
-import { statusCodeFor } from './status-link.js';
+import { statusCodeFor, statusCodeInLink } from './status-link.js';
 import {
   DEFAULT_REMINDER_SETTINGS,
   pickupReminderDue,
@@ -1351,6 +1354,11 @@ export function demoSharedBank(search: string): boolean {
   return new URLSearchParams(search).get('sharedbank') === '1';
 }
 
+/** Whether a preview URL's store has a phone whose sales have not arrived (`?latedevice=1`). */
+export function demoLateDevice(search: string): boolean {
+  return new URLSearchParams(search).get('latedevice') === '1';
+}
+
 /** Whether a preview URL's other stores send phones here and repair this one's (`?stores=1`). */
 export function demoBetweenStores(search: string): boolean {
   return new URLSearchParams(search).get('stores') === '1';
@@ -1554,6 +1562,8 @@ export interface DemoRepairOptions {
   readonly konterBon?: number | null | undefined;
   /** The bank account takes another store's money too (`demoSharedBank`). */
   readonly sharedBank?: boolean | undefined;
+  /** A phone of the store took cash and has been silent since (`demoLateDevice`). */
+  readonly lateDevice?: boolean | undefined;
   /** The store sends WhatsApp messages by itself, and two did not arrive. */
   readonly messaging?: boolean | undefined;
   /**
@@ -1701,6 +1711,7 @@ function demoPractised(now: number): readonly PracticeMarkRow[] {
     ...(Object.keys(DEMO_REPAIR_ROLES) as DemoRepairRole[]).flatMap((role) => [
       mark(role, PRACTICE_LATER),
       mark(role, PRACTICE_LATER_OWN_PHONE),
+      ...LEARN_PAGES.map((page) => mark(role, putAwayMark(page))),
     ]),
     mark('technician', 'take'),
     mark('manager', 'decide'),
@@ -1725,6 +1736,7 @@ export function demoRepairRuntime(
     betweenStores = false,
     konterBon = null,
     sharedBank = false,
+    lateDevice = false,
     offers = () => true,
     practising,
   }: DemoRepairOptions = {},
@@ -2329,12 +2341,17 @@ export function demoRepairRuntime(
       return page([...loads].map(([technicianId, load]) => ({ technicianId, load })));
     },
     // The same shared fuzzy search the device runs, so typos and spelling variants behave alike.
-    searchTickets: (input) =>
-      page(
+    searchTickets: (input) => {
+      const linked = statusCodeInLink(String(input['text']));
+      if (linked !== null) {
+        return page(tickets.filter((one) => one.statusCode === linked).map(summary));
+      }
+      return page(
         ticketSearch()
           .search(String(input['text']), Number(input['limit'] ?? 20), demoSynonyms())
           .map((hit) => summary(find(hit.id))),
-      ),
+      );
+    },
     searchDeviceModels: (input) =>
       page(demoSearchDeviceModels(String(input['text']), Number(input['limit'] ?? 6))),
     findDeviceModel: (input) =>
@@ -4456,6 +4473,7 @@ export function demoRepairRuntime(
       // The requests the store starts with are asked before its pay is made: none is added yet.
       clocksAdded: (userId, kind) => pay?.clocksAdded(userId, kind) ?? [],
       clocksOf: (userId) => pay?.clocksOf(userId) ?? [],
+      leavesOf: (userId) => pay?.leavesOf(userId) ?? [],
       run: {
         repair: (name, input) => commands[name]!(input),
         money: runMoney,
@@ -4600,7 +4618,10 @@ export function demoRepairRuntime(
       limits: actor.limits ?? {},
     }),
     staff: [...DEMO_NAMES].map(([id, name]) => ({ id, name })),
-    former: [{ id: 'u-yohan', name: 'Yohan Tabuni' }],
+    // Left last week, this month's pay not handed over yet.
+    former: [
+      { id: 'u-yohan', name: 'Yohan Tabuni', away: [{ from: now - 7 * 86_400_000, to: null }] },
+    ],
     owners: [DEMO_REPAIR_ROLES.owner.userId, DEMO_REPAIR_ROLES.storeOwner.userId],
     subscribe: (listener) => {
       listeners.add(listener);
@@ -4650,6 +4671,8 @@ export function demoRepairRuntime(
       return () => listeners.delete(listener);
     },
     ticketSyncStatuses: () => Promise.resolve({ 't-1': ['local'] }),
+    refused: (opId: string) =>
+      Promise.resolve(demoRefill(opId, inventory.demoItemNamed('Tempered glass 9D'))),
     // The ledger as the screens read it: the store's methods, a servisan's payments and the Kas.
     money: {
       query: async (name: string, input: Input) => {
@@ -4697,6 +4720,8 @@ export function demoRepairRuntime(
       },
       qris,
       statementElsewhere: demoStatementElsewhere(sharedBank, ledger.bankLedger),
+      lateDevices: () =>
+        Promise.resolve({ kind: 'listed' as const, names: lateDevice ? ['HP Kasir Depan'] : [] }),
       statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),

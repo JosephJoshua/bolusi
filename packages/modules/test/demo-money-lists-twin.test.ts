@@ -483,6 +483,9 @@ const testedMachine = (row: Readonly<Record<string, unknown>>) =>
 const testedQris = (row: Readonly<Record<string, unknown>>) => row['name'] === 'QRIS uji';
 
 const of = 'money';
+/** When each store's drawer held the same: from then on, what moves it is the steps. */
+const levelledAt = new Map<TwinStore, number>();
+
 const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   recurringCosts: { of, query: 'recurringCosts' },
   recurringDue: { of, query: 'recurringDue', input: (w) => ({ at: w.now() }) },
@@ -529,6 +532,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     of,
     query: 'drawerCashedOut',
     input: (w) => ({ drawer: 'cash', from: today(w), before: today(w) + DAY }),
+  },
+  drawerUntilCount: {
+    of,
+    query: 'drawerUntilCount',
+    input: (w, s) => s['count'] && { countId: s['count'].entryId, from: levelledAt.get(w)! },
   },
   drawers: { of, query: 'drawers', input: () => ({ includeInactive: true }) },
   moneyCategories: { of, query: 'moneyCategories' },
@@ -653,8 +661,18 @@ let madeUp: Readonly<Record<string, Shown>>;
 beforeAll(async () => {
   const { store } = await realStore(7001);
   const now = store.now();
+  levelledAt.set(store, now + 1);
   real = await shownBy(store, STEPS, WATCHED);
-  madeUp = await shownBy(await levelled(await madeUpStore(false, now)), STEPS, WATCHED);
+  const practice = await levelled(await madeUpStore(false, now));
+  // Its records are a moment apart, whatever its clock says: from just after the last one.
+  const [last] = (
+    await owner(practice).query('moneyEntries', {
+      from: today(practice),
+      to: today(practice) + DAY,
+    })
+  ).rows;
+  levelledAt.set(practice, last.createdAt + 1);
+  madeUp = await shownBy(practice, STEPS, WATCHED);
 }, 120_000);
 
 test.each([ANSWERS, ...Object.keys(WATCHED)])('%s', (read) => {

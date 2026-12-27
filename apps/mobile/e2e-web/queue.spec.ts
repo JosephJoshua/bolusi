@@ -41,6 +41,7 @@ test('an owner narrows which repairs a technician does', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-technician-skills');
   const screen = page.getByTestId('repair.skills');
   await expect(screen).toContainText('Keahlian teknisi');

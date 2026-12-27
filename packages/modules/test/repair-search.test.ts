@@ -3,6 +3,7 @@
 import { sql } from 'kysely';
 import { afterEach, expect, test } from 'vitest';
 
+import { statusCodeInLink, statusQrText } from '../src/repair/status-link.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -105,4 +106,22 @@ test('a ticket is found by its complaint in the shop’s own words', async () =>
   expect(ids(await h.query('searchTickets', { text: 'jato' }, h.cashierId))).toEqual([
     opened.ticketId,
   ]);
+});
+
+test("a slip's QR code finds its servisan alone; its bare code is an ordinary search", async () => {
+  const h = await openRepairHarness(409);
+  open.push(h);
+  const opened = (await h.run('openTicket', intake(h), h.cashierId)) as { ticketId: string };
+  await h.run('openTicket', intake(h), h.cashierId);
+  const [ticket] = (await h.query('getTicket', { ticketId: opened.ticketId }, h.cashierId))
+    .rows as {
+    statusCode: string;
+  }[];
+  const link = statusQrText('https://bolusi.id', ticket!.statusCode);
+  expect(ids(await h.query('searchTickets', { text: link }, h.cashierId))).toEqual([
+    opened.ticketId,
+  ]);
+  const other = statusQrText('https://bolusi.id', '000000000000');
+  expect(ids(await h.query('searchTickets', { text: other }, h.cashierId))).toEqual([]);
+  expect(statusCodeInLink('081234567890')).toBeNull();
 });

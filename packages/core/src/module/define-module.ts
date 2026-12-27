@@ -197,13 +197,22 @@ export interface OperationDeclaration<DB> {
    * their stores. Everything else belongs to the store's own devices (numbers, drawers, printers),
    * so the server refuses it from any other store's device and a visiting runtime never appends it,
    * but for the decision such a type leads (`unit`, an approval's).
+   *
+   * `'closed'`: only into a store that has closed, which has no devices of its own left (owner
+   * decision 2026-12-27): what customers still owe it and what it still owes is settled from another store.
    */
-  readonly anyStore?: true;
+  readonly anyStore?: true | 'closed';
   /**
    * Stamped by this device's clock even when it runs behind the server's (sync/clock-guard.ts
    * `notBeforeServer`): its rule holds the stamp against a photo's, which is that clock's.
    */
   readonly ownClock?: true;
+  /**
+   * A decision of its author's, though their permission also covers everyday work: recorded on a
+   * shared device it takes their approval PIN, as an op of a `decision` permission does. Approving a
+   * request that records one takes it too, as the two stand or fall together.
+   */
+  readonly decision?: true;
   /**
    * The permission the op's author must hold, in the emitting device's store, for the server to
    * accept a pushed op of this type. A device checks it locally before writing; the server checks

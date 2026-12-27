@@ -120,6 +120,36 @@ describe('a role’s switches', () => {
     expect(screen.get('roles-limited').props['accessibilityState']?.checked).toBe(true);
   });
 
+  test('a changed preset goes back to what a new business starts with, once saved', async () => {
+    const manager = preset('r-manager', 'manager');
+    const changed = {
+      ...manager,
+      permissionIds: permissionsFor(new Set(['repairView', 'notes'])),
+      limits: null,
+    };
+    const { screen, props, press, on } = setup({
+      load: () =>
+        Promise.resolve({ roles: [preset('r-tech', 'technician'), changed], members: [] }),
+    });
+    await flush();
+    press('roles-role-r-manager');
+    press('roles-to-preset');
+    expect(on('repairDiscount') && !on('notes')).toBe(true);
+    // Nothing left to put back.
+    expect(screen.query('roles-to-preset')).toBeNull();
+    expect(props.onUpdate).not.toHaveBeenCalled();
+    press('roles-save');
+    await flush();
+    const [, change] = vi.mocked(props.onUpdate).mock.calls[0]!;
+    expect(change).toMatchObject({ switchOff: ['notes'], limited: true });
+    expect(new Set([...change.switchOn!, 'repairView'])).toEqual(
+      new Set(PRESET_ROLE_ABILITIES.manager),
+    );
+    // One never changed, and one made here, have nothing to go back to.
+    press('roles-role-r-tech');
+    expect(screen.query('roles-to-preset')).toBeNull();
+  });
+
   test('offline: says so and keeps what was changed', async () => {
     const onUpdate = vi.fn(() => Promise.reject(new StaffAdminError('offline')));
     const { screen, press, on } = setup({ onUpdate });
@@ -179,6 +209,14 @@ describe('a made role', () => {
     fire(free.screen.get('roles-delete-confirm.confirm'), 'onPress');
     await flush();
     expect(free.props.onDelete).toHaveBeenCalledWith('r-senior');
+  });
+
+  test('has no first version to go back to', async () => {
+    const { screen, press } = setup();
+    await flush();
+    press('roles-role-r-senior');
+    press('roles-ability-notes');
+    expect(screen.query('roles-to-preset')).toBeNull();
   });
 
   test('a preset has no name field and no delete', async () => {

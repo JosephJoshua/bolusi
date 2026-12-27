@@ -35,7 +35,11 @@ import {
   Text,
   Rows,
 } from '@bolusi/ui';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+
+import { useBrowserHost } from '../../browser/host.js';
+import { SignOutSheet } from '../../browser/SignOutSheet.js';
 
 import {
   PASSWORD_MIN,
@@ -76,17 +80,20 @@ const STEPS = ['credentials', 'confirm', 'done'] as const;
 
 export function EnrollmentScreen(props: EnrollmentScreenProps): React.JSX.Element {
   const { state, onBack, discardPrompt, onConfirmDiscard, onCancelDiscard } = props;
+  const browser = useBrowserHost();
+  const words = useWords();
+  const [leaving, setLeaving] = useState(false);
   const stepNumber = STEPS.indexOf(state.step) + 1;
 
   return (
     <AppShell
       // A tenant with several stores overflows a small viewport (task 206).
       scrollable
-      title={t('auth.enroll.title')}
+      title={t(words.title)}
       {...(onBack === undefined ? NO_BACK : { onBack, backLabel: t('core.action.back') })}
       syncChip={null}
       avatar={<View testID="enroll-no-avatar" />}
-      banner={<EnrollBanner state={state} />}
+      banner={<EnrollBanner state={state} onLeave={() => setLeaving(true)} />}
       bottomAction={<BottomAction {...props} />}
       testID="enrollment-screen"
       // OVERLAY slot, not children: this screen is `scrollable`, and inside a ScrollView the sheet's
@@ -103,6 +110,15 @@ export function EnrollmentScreen(props: EnrollmentScreenProps): React.JSX.Elemen
             onCancel={onCancelDiscard}
             testID="enroll-discard-sheet"
           />
+        ) : leaving && browser !== null ? (
+          <SignOutSheet
+            unsent={(state.phone?.unsynced ?? []).reduce(
+              (sum, author) => sum + author.count,
+              state.phone?.pendingMedia ?? 0,
+            )}
+            onSignOut={browser.leave}
+            onClose={() => setLeaving(false)}
+          />
         ) : null
       }
     >
@@ -113,10 +129,12 @@ export function EnrollmentScreen(props: EnrollmentScreenProps): React.JSX.Elemen
           progressLabel={t('auth.enroll.progress', { step: stepNumber, total: STEPS.length })}
           title={
             state.step === 'credentials'
-              ? t('auth.enroll.credentialsTitle')
-              : (state.login?.stores.length ?? 0) === 1
-                ? t('auth.enroll.nameTitle')
-                : t('auth.enroll.storeTitle')
+              ? t(words.credentials)
+              : state.requesting
+                ? t('auth.web.requestTitle')
+                : (state.login?.stores.length ?? 0) === 1
+                  ? t('auth.enroll.nameTitle')
+                  : t('auth.enroll.storeTitle')
           }
           testID="enroll-progress"
         />
@@ -127,6 +145,29 @@ export function EnrollmentScreen(props: EnrollmentScreenProps): React.JSX.Elemen
       {state.step === 'done' ? <DoneStep {...props} /> : null}
     </AppShell>
   );
+}
+
+/** What the phone app and the web app in a browser say differently. */
+const PHONE_WORDS = {
+  title: 'auth.enroll.title',
+  credentials: 'auth.enroll.credentialsTitle',
+  name: 'auth.enroll.deviceNameField',
+  namePlaceholder: 'auth.enroll.deviceNamePlaceholder',
+  nameFirst: 'auth.enroll.nameDeviceFirst',
+  revoked: 'auth.revoked.body',
+} as const;
+const BROWSER_WORDS = {
+  title: 'auth.web.enrollTitle',
+  // Anyone with web access signs in here, not only an owner.
+  credentials: 'auth.web.credentialsTitle',
+  name: 'auth.web.deviceNameField',
+  namePlaceholder: 'auth.web.deviceNamePlaceholder',
+  nameFirst: 'auth.web.nameDeviceFirst',
+  revoked: 'auth.web.revoked',
+} as const satisfies Record<keyof typeof PHONE_WORDS, string>;
+
+function useWords(): typeof PHONE_WORDS | typeof BROWSER_WORDS {
+  return useBrowserHost() === null ? PHONE_WORDS : BROWSER_WORDS;
 }
 
 function CredentialsStep({ state, onChange }: EnrollmentScreenProps): React.JSX.Element {
@@ -159,6 +200,8 @@ function CredentialsStep({ state, onChange }: EnrollmentScreenProps): React.JSX.
 
 function ConfirmStep({ state, onChange }: EnrollmentScreenProps): React.JSX.Element {
   const stores = state.login?.stores ?? [];
+  const browser = useBrowserHost();
+  const words = useWords();
   return (
     <View testID="enroll-step-confirm">
       {state.login === null ? null : (
@@ -192,8 +235,8 @@ function ConfirmStep({ state, onChange }: EnrollmentScreenProps): React.JSX.Elem
       {/* The name first: the button waits on it, so it stays in view above a long staff list. */}
       <View style={styles.section}>
         <TextInput
-          label={t('auth.enroll.deviceNameField')}
-          placeholder={t('auth.enroll.deviceNamePlaceholder')}
+          label={t(words.name)}
+          placeholder={t(words.namePlaceholder)}
           value={state.deviceName}
           onChangeText={(deviceName) => onChange({ deviceName })}
           disabled={state.busy}
@@ -201,7 +244,8 @@ function ConfirmStep({ state, onChange }: EnrollmentScreenProps): React.JSX.Elem
           testID="enroll-device-name"
         />
       </View>
-      <PhoneOwner state={state} onChange={onChange} />
+      {/* A browser is always its person's own. */}
+      {browser === null ? <PhoneOwner state={state} onChange={onChange} /> : null}
       <UnsyncedChanges state={state} />
     </View>
   );
@@ -333,6 +377,7 @@ function BottomAction({
   onEnroll,
   onFinish,
 }: EnrollmentScreenProps): React.JSX.Element {
+  const words = useWords();
   if (state.step === 'done') {
     return <Button label={t('auth.enroll.finish')} onPress={onFinish} testID="enroll-finish" />;
   }
@@ -364,14 +409,16 @@ function BottomAction({
     <View>
       {missing === null || state.busy ? null : (
         <Text style={styles.hint} testID="enroll-hint">
-          {missing === 'store' ? t('auth.enroll.pickStoreFirst') : t('auth.enroll.nameDeviceFirst')}
+          {missing === 'store' ? t('auth.enroll.pickStoreFirst') : t(words.nameFirst)}
         </Text>
       )}
       <Button
         label={
-          summary === null
-            ? t('auth.enroll.bindWithoutStore')
-            : t('auth.enroll.bind', { store: summary.storeName })
+          state.requesting
+            ? t('auth.web.requestSubmit')
+            : summary === null
+              ? t('auth.enroll.bindWithoutStore')
+              : t('auth.enroll.bind', { store: summary.storeName })
         }
         onPress={onEnroll}
         disabled={!canSubmitConfirm(state)}
@@ -383,13 +430,32 @@ function BottomAction({
 }
 
 /** The revoked notice (§8.5: told WHY, in danger, before retrying) outranks a failed attempt. */
-function EnrollBanner({ state }: { readonly state: EnrollmentState }): React.JSX.Element | null {
+function EnrollBanner({
+  state,
+  onLeave,
+}: {
+  readonly state: EnrollmentState;
+  /** Sign this browser out, when it holds another store's data. */
+  readonly onLeave: () => void;
+}): React.JSX.Element | null {
+  const browser = useBrowserHost();
+  const words = useWords();
   if (state.revoked && state.failure === null) {
-    return (
-      <Banner variant="danger" message={t('auth.revoked.body')} testID="enroll-revoked-banner" />
-    );
+    return <Banner variant="danger" message={t(words.revoked)} testID="enroll-revoked-banner" />;
   }
   if (state.failure === null) return null;
+  if (browser !== null && state.failure.kind === 'otherStore') {
+    // The person works at another store now: this browser is theirs to erase and register again.
+    return (
+      <Banner
+        variant="danger"
+        message={t('auth.web.otherStore')}
+        actionLabel={t('auth.web.signOut')}
+        onAction={onLeave}
+        testID="enroll-failure-otherStore"
+      />
+    );
+  }
   return (
     <Banner
       variant="danger"

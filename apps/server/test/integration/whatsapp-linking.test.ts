@@ -6,10 +6,12 @@ import type { WhatsAppNumber } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import type { AuthDirectory } from '../../src/auth/directory.js';
+import { FakePushPort } from '../../src/push/port.js';
 import { createSecretSealer } from '../../src/qris/seal.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import type { DualhookAccount, DualhookHealth } from '../../src/whatsapp/dualhook.js';
 import { resolveDeps, type ServerDeps } from '../../src/deps.js';
+import { validateComposedPush } from '../../src/push/payload.js';
 import { checkLinks, dualhookAccount } from '../../src/whatsapp/linking.js';
 import { storeConnection } from '../../src/whatsapp/sends.js';
 import {
@@ -35,6 +37,7 @@ let device: string;
 let otherDevice: string;
 let health: DualhookHealth;
 let asked: DualhookAccount[];
+let pushes: FakePushPort;
 
 const whatsappHealth = (account: DualhookAccount) => {
   asked.push(account);
@@ -44,8 +47,14 @@ const whatsappHealth = (account: DualhookAccount) => {
 beforeEach(async () => {
   health = 'works';
   asked = [];
+  pushes = new FakePushPort();
   h = await makeIdentityHarness({
-    deps: () => ({ whatsappSealer: sealer, whatsappHealth, publicUrl: 'https://toko.test' }),
+    deps: () => ({
+      whatsappSealer: sealer,
+      whatsappHealth,
+      publicUrl: 'https://toko.test',
+      pushPort: pushes,
+    }),
   });
   const made = await provision(h, {
     tenantName: 'Toko Uji',
@@ -96,6 +105,7 @@ const hourlyLook = (asks: NonNullable<ServerDeps['whatsappHealth']> = whatsappHe
       now: () => h.clock.now(),
       whatsappSealer: sealer,
       whatsappHealth: asks,
+      pushPort: pushes,
       publicUrl: 'https://toko.test',
       authDirectory: {
         findEveningTenants: () => Promise.resolve([tenantId]),
@@ -316,6 +326,98 @@ test('a key Dualhook refuses, or no answer, keeps nothing', async () => {
   // The key is right, but the number cannot send: it is linked, and said not to work.
   health = 'blocked';
   expect((await put(KEY)).json).toMatchObject({ step: 'linked', healthy: false });
+});
+
+/** Someone's own phone, which gets their notifications. */
+async function phoneOf(userId: string): Promise<string> {
+  h.clock.advance(1);
+  const { deviceId } = await seedDevice(h, { tenantId, storeId });
+  const token = `ExponentPushToken[${deviceId}]`;
+  await h.idb.db
+    .updateTable('devices')
+    .set({ personalUserId: userId })
+    .where('id', '=', deviceId)
+    .execute();
+  await h.idb.db
+    .insertInto('pushTokens')
+    .values({ id: deviceId, tenantId, deviceId, userId, expoPushToken: token, updatedAt: 1 })
+    .execute();
+  return token;
+}
+
+const removedAt = (begun: WhatsAppNumber) =>
+  h.app.request(new URL(begun.setup!.address).pathname, {
+    method: 'POST',
+    body: JSON.stringify({
+      object: 'whatsapp_business_account',
+      entry: [
+        { id: '900', changes: [{ field: 'account_update', value: { event: 'PARTNER_REMOVED' } }] },
+      ],
+    }),
+  });
+
+describe('a number that stopped sending is told of', () => {
+  const linked = async () => {
+    const begun = await start();
+    await arrives(begun);
+    await call('PUT', `/number/${begun.id}/key`, { apiKey: KEY });
+    return begun;
+  };
+  const look = async (says: DualhookHealth, afterMs = 3_600_000) => {
+    health = says;
+    h.clock.advance(afterMs);
+    await hourlyLook();
+  };
+
+  test('to a main owner and not to a store’s own, once a day at most', async () => {
+    const owner = await phoneOf(ownerId);
+    await phoneOf(managerId);
+    await linked();
+    await look('works');
+    expect(pushes.allSent).toEqual([]);
+    await look('refused');
+    await look('refused');
+    // On and off again the same day is one trouble.
+    await look('works');
+    await look('refused');
+    expect(pushes.allSent.map((one) => one.to)).toEqual([owner]);
+    const { push } = pushes.allSent[0]!;
+    expect(push.data).toEqual({
+      category: 'messages',
+      route: 'whatsAppNumber',
+      params: { storeId },
+    });
+    expect(validateComposedPush(push).success).toBe(true);
+    await look('works');
+    await look('refused', 24 * 3_600_000);
+    expect(pushes.allSent).toHaveLength(2);
+  });
+
+  test('again the same day once an owner linked it again', async () => {
+    await phoneOf(ownerId);
+    const begun = await linked();
+    await look('refused');
+    expect(pushes.allSent).toHaveLength(1);
+    health = 'works';
+    await call('PUT', `/number/${begun.id}/key`, { apiKey: KEY });
+    await look('refused');
+    expect(pushes.allSent).toHaveLength(2);
+  });
+
+  test('when WhatsApp ends the link, not when an owner takes the number off', async () => {
+    await phoneOf(ownerId);
+    const begun = await linked();
+    expect((await removedAt(begun)).status).toBe(200);
+    expect(pushes.allSent).toHaveLength(1);
+
+    const again = await start('0811-3333-444');
+    await arrives(again, '628113333444');
+    await call('PUT', `/number/${again.id}/key`, { apiKey: KEY });
+    await call('DELETE', `/number/${again.id}?storeId=${storeId}`);
+    expect(await read()).toBeNull();
+    await look('refused');
+    expect(pushes.allSent).toHaveLength(1);
+  });
 });
 
 test('the hourly look notices a link that stopped, and one that works again', async () => {

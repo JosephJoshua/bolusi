@@ -23,8 +23,9 @@ import { expectCleanLayout, type LayoutRule } from '@bolusi/test-support/layout-
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
+import { NOON_TODAY } from './noon.js';
 import { pointerAway } from './pointer.js';
-import { navButton, openPlace, toBoard, openFoundItem } from './sidebar.js';
+import { navButton, openPlace, toBoard, openFoundItem, openView } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
@@ -85,6 +86,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await toBoard(page);
     // The installed app ignores BOLUSI_DESKTOP_DATA_DIR: wipe its page settings (the sidebar) too.
     await page.evaluate(() => window.localStorage.clear());
+    await page.clock.install({ time: NOON_TODAY });
     await page.reload();
     await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
@@ -100,6 +102,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
 
     // Di toko and the check of the phones on the shelves.
+    await page.getByTestId('repair.desk.board.views.more').click();
+    await expect(page.getByTestId('repair.desk.board.views.inStore')).toBeVisible();
+    await check(`more-lists-${size}`);
     await page.getByTestId('repair.desk.board.views.inStore').click();
     await expect(page.getByTestId('repair.desk.board.check.start')).toBeVisible();
     await check(`in-store-${size}`);
@@ -108,7 +113,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`phone-check-${size}`);
     await page.getByTestId('repair.desk.check').getByRole('button', { name: 'Kembali' }).click();
     // The customers due a reminder, and those due a review ask, each list on its own tab.
-    await page.getByTestId('repair.desk.board.views.remind').click();
+    await openView(page, 'remind');
     await expect(page.getByText('Agustina Rumbiak').first()).toBeVisible();
     // How long the phone waited and which reminder is due, even where the date column folds away.
     await expect(page.getByTestId('repair.desk.board.due').first()).toContainText(
@@ -148,7 +153,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('repair.desk.board.views.late').click();
     await expect(page.getByText(/^Terlambat \d+ hari$/).first()).toBeVisible();
     await check(`board-late-${size}`);
-    await page.getByTestId('repair.desk.board.views.review').click();
+    await openView(page, 'review');
     await expect(page.getByText('Yakob Tabuni').first()).toBeVisible();
     await check(`board-review-${size}`);
     await page.getByTestId('repair.desk.board.views.active').click();
@@ -869,7 +874,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.reports.taxYear.lastYear').click();
     // Last year's figures, not this year's still dimmed while they load.
     await expect(page.getByRole('table').first()).toContainText(
-      `Desember ${String(Number(storeDayOf(Date.now()).slice(0, 4)) - 1)}`,
+      `Desember ${String(Number(storeDayOf(NOON_TODAY).slice(0, 4)) - 1)}`,
     );
     await check(`reports-tax-last-year-${size}`);
     // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
@@ -1426,7 +1431,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await page.getByTestId('pay.desk.setCommission').click();
+    await page.getByTestId('pay.desk.more').click();
+    await page.getByRole('menuitem', { name: 'Atur komisi toko' }).click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toBeVisible();
     await check(`gaji-store-commission-${size}`);
     // Commission on sales: its own switch.
@@ -1437,7 +1443,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);
     await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
     // BPJS: the main owner turns it on for the business, then Siti's month holds her share back.
-    await page.getByTestId('pay.desk.setBpjs').click();
+    await page.getByTestId('pay.desk.more').click();
+    await page.getByRole('menuitem', { name: 'Atur BPJS dan PPh 21' }).click();
     await expect(page.getByTestId('pay.desk.bpjs')).toBeVisible();
     await page.getByTestId('pay.desk.bpjs.on').click();
     await page.getByTestId('pay.desk.bpjs.taxOn').click();
@@ -1540,7 +1547,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pay.attendance.desk.day')).toHaveCount(0);
     await page.getByTestId('pay.attendance.desk.filter').getByText('Semua').click();
-    await page.getByTestId('pay.attendance.desk.set').click();
+    await page.getByTestId('pay.attendance.desk.more').click();
+    await page.getByRole('menuitem', { name: 'Aturan absen' }).click();
     await expect(page.getByTestId('pay.attendance.desk.setting')).toBeVisible();
     await expect(page.getByTestId('pay.attendance.desk.setting.grace')).toHaveValue('10');
     await expect(page.getByTestId('pay.attendance.desk.setting.map')).toBeVisible();
@@ -1666,6 +1674,35 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`store-add-${size}`);
     await page.getByTestId('desktop.stores.edit.save').click();
     await expect(page.getByTestId('desktop.settings.stores.list')).toContainText('Gudang Surabaya');
+    // Closing a store: what is left there first, then one with nothing left, then opened again.
+    const stores = page.getByTestId('desktop.settings.stores.list');
+    await stores.getByText('Toko Jayapura Abepura', { exact: true }).click();
+    await page.getByTestId('desktop.stores.edit.close').click();
+    await expect(page.getByTestId('desktop.stores.close.steps')).toBeVisible();
+    await check(`store-close-left-${size}`);
+    await page
+      .getByTestId('desktop.stores.close')
+      .getByRole('button', { name: 'Kembali', exact: true })
+      .click();
+    await page.keyboard.press('Escape');
+    await stores.getByText('Toko Manokwari', { exact: true }).click();
+    await check(`store-edit-${size}`);
+    await page.getByTestId('desktop.stores.edit.close').click();
+    await expect(page.getByTestId('desktop.stores.close.confirm')).toBeVisible();
+    await check(`store-close-${size}`);
+    await page.getByTestId('desktop.stores.close.confirm').click();
+    await expect(stores).toContainText('Ditutup');
+    await check(`store-closed-${size}`);
+    await stores.getByText('Toko Manokwari', { exact: true }).click();
+    await check(`store-reopen-${size}`);
+    await page.getByTestId('desktop.stores.reopen').click();
+    await expect(stores).not.toContainText('Ditutup');
+
+    // Kunci layar otomatis: a click saves the time, and says so.
+    await page.getByRole('button', { name: 'Kunci layar otomatis', exact: true }).first().click();
+    await page.getByRole('radio', { name: '15 menit' }).click();
+    await expect(page.getByText('Layar terkunci setelah 15 menit tidak digunakan.')).toBeVisible();
+    await check(`idle-lock-${size}`);
 
     // Kategori harga: one row per category; a row opens its own edit, saved at once.
     await page.getByRole('button', { name: 'Kategori harga', exact: true }).first().click();
@@ -2248,6 +2285,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Today's cards lead, each said against the same weekday last week.
     await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('Senin');
     await check(`beranda-today-${size}`);
+    await page.getByTestId('desktop.beranda.card.payments.total').getByRole('button').click();
+    await expect(page.getByTestId('desktop.beranda.records')).toContainText('3 catatan');
+    await check(`beranda-records-${size}`);
+    await page
+      .getByTestId('desktop.beranda.records')
+      .getByRole('button', { name: 'Tutup' })
+      .click();
     // The month day by day with last month in grey, then one store's cards.
     await page.getByTestId('desktop.beranda.period').getByText('Bulan ini').click();
     await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('bulan');
@@ -2276,9 +2320,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(2);
     // A card of this PC's own store opens the list it counts: the late servisan on the board.
-    await expect(page.getByTestId('desktop.beranda.card.open.open')).toHaveText(
-      'Lihat yang terlambat',
-    );
+    await expect(page.getByTestId('desktop.beranda.card.open.open')).toHaveText('Buka Servisan');
     await page.getByTestId('desktop.beranda.card.open.open').click();
     await expect(page.getByTestId('repair.desk.board')).toBeVisible();
     await check(`beranda-opened-${size}`);
@@ -2412,7 +2454,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('inventory.desk.table').waitFor();
 
     // Parts sitting still: how long each has sat, and "Jangan dipesan lagi" for the ticked ones.
-    await page.getByTestId('inventory.desk.views').getByText('Lama tidak keluar').click();
+    await openView(page, 'slow', 'inventory.desk.views');
     await expect(page.locator('[data-testid^="inventory.desk.table.fact."]').first()).toHaveText(
       /Belum\Wpernah\Wkeluar|Tidak\Wkeluar\Wsejak/u,
     );
@@ -2423,7 +2465,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
       '1 barang tidak dipesan lagi.',
     );
-    await page.getByTestId('inventory.desk.views').getByText('Tidak dipesan lagi').click();
+    await openView(page, 'notOrdered', 'inventory.desk.views');
     await expect(page.locator('[data-testid^="inventory.desk.table.fact."]')).toHaveCount(1);
     await check(`not-ordered-${size}`);
 
@@ -2719,7 +2761,10 @@ for (const [width, height] of [
     // A Manajer reads Absensi too (owner decision 2026-12-11); the start time stays the owners'.
     await nav('Absensi', 'Tim');
     await expect(page.getByTestId('pay.attendance.desk.table')).toBeVisible();
-    await expect(page.getByTestId('pay.attendance.desk.set')).toHaveCount(0);
+    await page.getByTestId('pay.attendance.desk.more').click();
+    await expect(page.getByRole('menuitem', { name: 'Jam kerja' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Aturan absen' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await check(`attendance-manager-${size}`);
 
     // An owner answers a cash-out in Perlu dicek itself, with its drawer, kind and amount. Each

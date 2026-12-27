@@ -47,7 +47,10 @@ import { sendWaitingChats } from '@bolusi/device/bootstrap/chat-background';
 import { createChatCache, type KeptChatCache } from '@bolusi/device/bootstrap/chat-cache';
 import { createChatTransport } from '@bolusi/device/bootstrap/chat-transport';
 import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verifier-transport';
-import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
+import {
+  createFetchElsewhereDays,
+  createFetchOwnPay,
+} from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchAssistant,
@@ -56,6 +59,7 @@ import {
   createFetchCountSheetReader,
   createFetchOftenFaulty,
   createFetchSpendCheck,
+  createFetchLateDevices,
   createFetchStatementElsewhere,
   createFetchStockElsewhere,
   createFetchHandoverPhotoCheck,
@@ -101,7 +105,12 @@ import {
   readPrintedLines,
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
-import { createVoiceTuning, hushable, type VoiceRecorder } from '@bolusi/modules/screen-kit';
+import {
+  createVoiceTuning,
+  hushable,
+  type VisitStore,
+  type VoiceRecorder,
+} from '@bolusi/modules/screen-kit';
 import {
   clearHeldVoice,
   createNativeVoiceDeck,
@@ -646,7 +655,7 @@ function createRepair(
   > & {
     readonly scanCode: (() => Promise<string | null>) | undefined;
   },
-  visitStoreId?: string,
+  visited?: VisitStore,
 ): RepairRuntime {
   const { scanCode, ...photos } = capture;
   const sendPhoto = (mediaId: string): Promise<void> =>
@@ -669,7 +678,7 @@ function createRepair(
     app,
     runtime,
     identity,
-    ...(visitStoreId === undefined ? {} : { visitStoreId }),
+    ...(visited === undefined ? {} : { visit: visited }),
     media:
       readPrintedLines === null
         ? seams
@@ -681,6 +690,12 @@ function createRepair(
     scanCode,
     // QRIS through Xendit: online-only server calls as the signed-in person, on the device bearer.
     qris: createFetchQris({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // Which days this store's people were at another one, for its Absensi.
+    elsewhereDays: createFetchElsewhereDays({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
@@ -707,6 +722,12 @@ function createRepair(
     }),
     // Stok di toko lain, read live as the person.
     stockElsewhere: createFetchStockElsewhere({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // Other devices whose cash sales may be missing, said as the drawer is counted.
+    lateDevices: createFetchLateDevices({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

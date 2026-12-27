@@ -35,7 +35,7 @@ interface Line {
 /** Each drawer and account's balance, and `OWNER_ACCOUNTS`', at `at`. */
 async function ledgerBalances(db: TenantDb, ids: readonly string[], at: number) {
   const rows = await db
-    .selectFrom(ledgerLines(db))
+    .selectFrom(ledgerLines())
     .leftJoin('moneyAccounts as a', (join) =>
       join.on(sql<boolean>`l.account = 'account:' || a.id::text`),
     )
@@ -78,7 +78,7 @@ export async function paidToGudangs(
   at: number,
 ): Promise<Moved[]> {
   const rows = await db
-    .selectFrom(ledgerLines(db))
+    .selectFrom(ledgerLines())
     .innerJoin('purchasingGudangPayments as p', 'p.id', 'l.entryId')
     .select(['p.gudangId', 'l.at', sql<string>`l.debit - l.credit`.as('amount')])
     .where('p.gudangId', 'in', [...ids])
@@ -168,6 +168,12 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
     { key: 'suppliers', label: '', term: 'acct.suppliers', balance: -debt('debt.suppliers') },
     { key: 'unbilled', label: '', term: 'acct.unbilled', balance: -debt('debt.unbilled') },
     { key: 'loans', label: '', term: 'acct.loans', balance: -debt('debt.loans') },
+    {
+      key: 'staffDues',
+      label: '',
+      term: 'acct.staffDues',
+      balance: asset('asset.staffDues') - debt('debt.staffDues'),
+    },
     { key: 'deposits', label: '', term: 'acct.deposits', balance: -debt('debt.deposits') },
     {
       key: 'customerDeposits',

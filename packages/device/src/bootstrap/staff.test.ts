@@ -9,6 +9,7 @@ function port(): StaffAdminPort {
   return {
     listDevices: vi.fn(() => Promise.resolve([])),
     blockDevice: vi.fn(() => Promise.resolve()),
+    leaveStore: vi.fn(() => Promise.resolve()),
     webLogin: vi.fn(() => Promise.resolve({ loginIdentifier: null })),
     setWebLogin: vi.fn(() => Promise.resolve()),
     clearWebLogin: vi.fn(() => Promise.resolve()),
@@ -24,10 +25,15 @@ function port(): StaffAdminPort {
     deleteRole: vi.fn(() => Promise.resolve()),
     addStore: vi.fn(() => Promise.resolve({ storeId: 's-new' })),
     renameStore: vi.fn(() => Promise.resolve()),
+    storeClosing: vi.fn(() => Promise.reject(new Error('not asked here'))),
+    closeStore: vi.fn(() => Promise.reject(new Error('not asked here'))),
+    reopenStore: vi.fn(() => Promise.resolve()),
+    setIdleLock: vi.fn(() => Promise.resolve()),
     setApprovalPin: vi.fn(() => Promise.resolve()),
     approvalPinSet: vi.fn(() => Promise.resolve({ set: false, ownPhone: false })),
     clearApprovalPin: vi.fn(() => Promise.resolve()),
     changePassword: vi.fn(() => Promise.resolve()),
+    forgottenPin: vi.fn(() => Promise.resolve({ timestamp: 0, deviceId: '', seq: 0 })),
     beforeLeaving: vi.fn(() => Promise.resolve({ devices: [], holds: [] })),
     workplaces: vi.fn(() => Promise.resolve({ stores: [], people: [] })),
     heldWork: vi.fn(() => Promise.resolve([])),
@@ -52,6 +58,7 @@ describe('createStaffControls', () => {
       canSetLimits: false,
       load: () => Promise.resolve(EMPTY),
       loadStores: () => Promise.resolve({ homeStoreId: 's-1', stores: [] }),
+      loadIdleLock: () => Promise.resolve(300),
       context: () => ({ actingUserId: 'u-owner', storeId: 's-1' }),
       refreshDirectory: () => {
         order.push('refresh');
@@ -125,7 +132,9 @@ describe('createStaffControls', () => {
       storeId: 's-1',
       name: 'Toko Abepura',
     });
-    expect(order.filter((step) => step === 'refresh')).toHaveLength(9);
+    await controls.idleLock.set(900);
+    expect(admin.setIdleLock).toHaveBeenCalledWith({ actingUserId: 'u-owner', seconds: 900 });
+    expect(order.filter((step) => step === 'refresh')).toHaveLength(10);
   });
 
   test('a refused change is not followed by a refresh, and a failed refresh does not undo a change', async () => {
@@ -138,6 +147,7 @@ describe('createStaffControls', () => {
       canSetLimits: true,
       load: () => Promise.resolve(EMPTY),
       loadStores: () => Promise.resolve({ homeStoreId: 's-1', stores: [] }),
+      loadIdleLock: () => Promise.resolve(300),
       context: () => ({ actingUserId: 'u-owner', storeId: 's-1' }),
       refreshDirectory,
     });
@@ -158,6 +168,7 @@ describe('createStaffControls', () => {
       canSetLimits: false,
       load: () => Promise.resolve(EMPTY),
       loadStores: () => Promise.resolve({ homeStoreId: 's-1', stores: [] }),
+      loadIdleLock: () => Promise.resolve(300),
       context: () => null,
       refreshDirectory: () => Promise.resolve(),
     });
@@ -175,6 +186,7 @@ describe('createStaffControls', () => {
       canSetLimits: false,
       load: () => Promise.resolve(EMPTY),
       loadStores: () => Promise.resolve({ homeStoreId: 's-1', stores }),
+      loadIdleLock: () => Promise.resolve(300),
       context: () => ({ actingUserId: 'u-owner', storeId: 's-1' }),
       refreshDirectory: () => Promise.resolve(),
     });

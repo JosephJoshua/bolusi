@@ -86,6 +86,8 @@
     "laterCountSettled": "Hitungan kas berikutnya sudah beres, catatan tidak bisa dibatalkan.",
     "notADrawer": "Itu bukan laci kas toko ini.",
     "drawerNotYours": "Laci kas ini bukan untuk jabatan Anda.",
+    "drawerStoreClosed": "Toko ini sudah ditutup dan tidak menerima uang tunai. Pilih rekening.",
+    "depositStoreClosed": "Toko ini sudah ditutup dan tidak bisa menyimpan titipan pelanggan.",
     "sameDrawer": "Pilih laci kas tujuan yang lain.",
     "sameAccount": "Pilih rekening tujuan yang lain.",
     "mainDrawerStays": "Laci kas utama tidak bisa dinonaktifkan.",
@@ -264,7 +266,10 @@
     "keptAtOpen": "Dihitung {time}",
     "recountOrReason": "Hitung ulang atau tulis alasannya.",
     "overtaken": "Laci ini baru saja dihitung. Hitung lagi, alasan Anda tetap tersimpan.",
-    "overtakenBy": "Laci ini baru saja dihitung {name}. Hitung lagi, alasan Anda tetap tersimpan."
+    "overtakenBy": "Laci ini baru saja dihitung {name}. Hitung lagi, alasan Anda tetap tersimpan.",
+    "devicesLate": "Penjualan di {devices} mungkin belum masuk. Buka Bolusi di sana dulu.",
+    "deviceUnnamed": "Penjualan di perangkat lain mungkin belum masuk. Buka Bolusi di sana dulu.",
+    "devicesOffline": "Tidak ada internet. Penjualan di perangkat lain mungkin belum masuk."
   },
   "move": {
     "fromAccount": "Dari rekening",
@@ -340,6 +345,31 @@
     "message": "Data yang belum disimpan akan hilang.",
     "confirm": "Keluar",
     "keep": "Tetap di sini"
+  },
+  "daySummary": {
+    "job": "Ringkasan kas {date}",
+    "title": "Ringkasan kas",
+    "print": "Cetak ringkasan",
+    "done": "Ringkasan kas dicetak.",
+    "failed": "Ringkasan kas gagal dicetak. Coba lagi.",
+    "printed": "Dicetak {date}",
+    "printedBy": "Dicetak {date} oleh {name}",
+    "in": "Uang masuk",
+    "moves": "Uang lain masuk dan keluar",
+    "count": "Hitungan laci",
+    "counted": "Uang dihitung",
+    "expected": "Seharusnya ada",
+    "difference": "Selisih",
+    "exact": "Pas",
+    "countedBy": "Dihitung oleh",
+    "receivedBy": "Diterima oleh",
+    "note": "Catatan",
+    "before": "Uang di laci saat mulai",
+    "cashIn": "Uang tunai masuk",
+    "cashOut": "Uang tunai keluar",
+    "checkedBy": "Diperiksa oleh",
+    "cancelled": "Pembayaran dibatalkan",
+    "cancelledOn": "{what}, dibatalkan {date}"
   },
   "history": {
     "cashRecord": "Catatan kas",
@@ -631,6 +661,7 @@
     "scrap": "Jual barang bekas",
     "cashback": "Cashback & bonus",
     "rent": "Sewa toko",
+    "bpjs": "BPJS & PPh 21 karyawan",
     "bank": "Admin bank",
     "interest": "Bunga bank"
   },

@@ -23,7 +23,10 @@
     "clockCorrectionVoided": "Added clock removed",
     "thrTermsSet": "Employee THR details set",
     "extraRecorded": "THR or bonus recorded",
-    "extraVoided": "THR or bonus cancelled"
+    "extraVoided": "THR or bonus cancelled",
+    "adjustmentVoided": "Commission correction cancelled",
+    "kasbonCutSet": "Kasbon installment changed",
+    "taxOpeningSet": "Pay from before PPh 21 entered"
   },
   "refusal": {
     "notStaff": "This person does not work at this store.",
@@ -39,7 +42,6 @@
     "payoutNotFound": "This payout is not in this store.",
     "alreadyVoided": "This was already cancelled.",
     "drawerSettled": "The drawer was closed and settled after this, so it can no longer be cancelled.",
-    "writeOffStands": "A kasbon write-off cannot be cancelled.",
     "newerPayout": "Cancel the later month’s pay first. Pay is cancelled newest first.",
     "monthPaid": "That month is already paid.",
     "monthOutOfRange": "Pay is only for this month or one of the two before it.",
@@ -70,7 +72,7 @@
     "clockNotFound": "This added clock was not found.",
     "clockAlready": "A clock at this time is already recorded.",
     "clockBeforeIn": "The time out must be after that day’s time in.",
-    "leaveOverlap": "These dates already have leave. Remove the old one first.",
+    "leaveOverlap": "There is leave on these days already. Open that record to change it.",
     "bonusNotOpen": "This bonus was already paid or cancelled. Open Pay salary again.",
     "thrNotSet": "First choose this employee’s holiday and first day of work.",
     "thrPaid": "The THR for this holiday is already paid.",
@@ -79,7 +81,11 @@
     "startDayAhead": "The first day of work cannot be after today.",
     "extraNotFound": "This THR or bonus is not at this store.",
     "extraSettled": "This is already counted in a salary payment. Cancel that salary first.",
-    "owners": "Owners do not take a kasbon in Gaji. For money an owner takes, use the cash handed to the owner in Kas."
+    "owners": "Owners do not take a kasbon in Gaji. For money an owner takes, use the cash handed to the owner in Kas.",
+    "adjustmentPaid": "This correction is already in a payout. Make a new correction.",
+    "adjustmentNotFound": "This commission correction was not found.",
+    "noKasbon": "This person has no kasbon.",
+    "taxOpeningYear": "That year’s tax is already settled."
   },
   "place": {
     "title": "Pay"
@@ -123,10 +129,9 @@
     "former": "No longer here",
     "bpjs": "BPJS {amount}",
     "pph21": "PPh 21 {amount}",
-    "dues": "To pay over for {month}: {parts}",
-    "duesBpjs": "BPJS {amount} (incl. the store’s share)",
+    "dues": "To pay over: {parts}",
+    "duesBpjs": "BPJS {amount}",
     "duesTax": "PPh 21 {amount}",
-    "duesOff": "BPJS and PPh 21 off",
     "bonus": "Bonus {amount}",
     "thrDue": "THR {amount}, due by {date}",
     "thrLate": "THR {amount} is late, it was due {date}",
@@ -146,8 +151,8 @@
     "pay": "Pay salary",
     "payMonth": "Pay {month}",
     "repay": "Take installment",
-    "writeOff": "Write off remaining kasbon",
-    "adjust": "Adjust commission",
+    "writeOff": "Forgive the remaining kasbon",
+    "adjust": "Correct commission",
     "more": "More",
     "servisan": "Repair commission not yet paid",
     "waitingCost": "Waiting for the goods cost",
@@ -160,7 +165,7 @@
     "waitingPrice": "Waiting for a part price",
     "repaidSalary": "Taken off pay",
     "repaidBy": "Paid by {method}",
-    "writtenOff": "Kasbon written off",
+    "writtenOff": "Remaining kasbon forgiven",
     "payouts": "Payouts",
     "adjustments": "Commission corrected",
     "voided": "Cancelled: {reason}",
@@ -189,7 +194,9 @@
     "bonus": "Bonus",
     "cancelThr": "Cancel THR {amount} ({date})",
     "cancelBonus": "Cancel bonus {amount} ({date})",
-    "refused": "Kasbon {amount} was not approved."
+    "refused": "Kasbon {amount} was not approved.",
+    "cancelWriteOff": "Collect kasbon {amount} again ({date})",
+    "cancelAdjustment": "Cancel commission correction {amount} ({date})"
   },
   "kasbon": {
     "title": "Give kasbon",
@@ -224,7 +231,14 @@
     "current": "Kasbon left now: {amount}.",
     "currentOver": "Kasbon overpaid: {amount}.",
     "planAll": "Kasbon in total {owed}, {cut} taken from the next salary. Paid off in {months} months.",
-    "planCovered": "Nothing is taken from pay: what was overpaid covers it."
+    "planCovered": "Nothing is taken from pay: what was overpaid covers it.",
+    "cutTitle": "Change kasbon installment",
+    "left": "Kasbon left",
+    "cutNow": "Installment now",
+    "cutNew": "New monthly installment",
+    "cutTooHigh": "The installment is more than the kasbon left.",
+    "cutSame": "Enter the new installment.",
+    "cutDone": "Kasbon installment changed."
   },
   "repay": {
     "title": "Take a kasbon installment",
@@ -264,12 +278,25 @@
     "doneFor": "{month} pay for {name} is paid.",
     "bpjs": "BPJS held back",
     "bpjsStore": "The store bears {amount}, paid to BPJS yourself.",
+    "bpjsElsewhere": "Another store already paid part of this month’s BPJS.",
     "pph21": "PPh 21 held back",
     "pph21Refund": "PPh 21 overpaid, paid back",
     "pph21Ter": "Effective rate {rate}% of {amount}.",
+    "pph21TerAll": "Effective rate {rate}% of the pay at every store, {amount}.",
     "pph21Year": "Counted for the year, less what was held back.",
     "pph21Settled": "PPh 21 (counted for the year)",
-    "bonus": "Bonus"
+    "bonus": "Bonus",
+    "part": "Pay part of the month",
+    "whole": "Pay the full month",
+    "partDays": "Working days paid",
+    "partOf": "of {working} working days",
+    "partSalary": "Salary paid",
+    "partNote": "Why the salary is less",
+    "partReason": "Paid for {paid} of {working} working days",
+    "missingPart": "Enter the salary paid.",
+    "partTooHigh": "The salary paid is above the monthly salary.",
+    "missingPartNote": "Write why the salary is less.",
+    "paidFrom": "Paid from {account}."
   },
   "terms": {
     "title": "Salary and commission",
@@ -291,7 +318,7 @@
     "ptkp": "PTKP status",
     "ptkpHint": "TK = single, K = married, number = dependants (at most 3).",
     "ptkpUnset": "Not set: counted as TK/0.",
-    "percentWhole": "Type it without a comma, for example 7.",
+    "percentDecimals": "At most one digit after the decimal point, for example 7.5.",
     "ownOff": "Technician commission is off at this store, so this rate does not count yet."
   },
   "storeCommission": {
@@ -305,7 +332,7 @@
     "salesHint": "Profit is the selling price less what the goods cost. It goes to whoever sold, once the sale is paid in full."
   },
   "adjust": {
-    "title": "Adjust commission",
+    "title": "Correct commission",
     "add": "Add",
     "deduct": "Take off",
     "amount": "Amount",
@@ -330,13 +357,13 @@
     "payoutTitle": "Cancel pay of {amount}?",
     "payoutMessage": "That month’s salary, commission and kasbon installment count as unpaid again.",
     "payoutConfirm": "Cancel pay",
-    "writeOffTitle": "Write off {amount} of kasbon?",
-    "writeOffMessage": "This kasbon is no longer owed. A write-off cannot be cancelled.",
-    "writeOffConfirm": "Write off",
+    "writeOffTitle": "Forgive the remaining kasbon of {amount}?",
+    "writeOffMessage": "This kasbon is no longer owed.",
+    "writeOffConfirm": "Forgive kasbon",
     "reason": "Reason",
     "missingReason": "Write the reason.",
     "done": "Cancelled.",
-    "writtenOff": "Kasbon written off.",
+    "writtenOff": "The remaining kasbon is forgiven.",
     "thrTitle": "Cancel THR {amount}?",
     "thrMessage": "This THR counts as not paid again.",
     "thrConfirm": "Cancel THR",
@@ -344,7 +371,13 @@
     "bonusMessage": "This bonus counts as never given.",
     "bonusConfirm": "Cancel bonus",
     "at": "Recorded",
-    "note": "Note"
+    "note": "Note",
+    "writtenOffTitle": "Collect kasbon {amount} again?",
+    "writtenOffMessage": "This kasbon is owed again.",
+    "writtenOffConfirm": "Collect again",
+    "adjustmentTitle": "Cancel correction of {amount}?",
+    "adjustmentMessage": "Commission goes back to what it was before the correction.",
+    "adjustmentConfirm": "Cancel correction"
   },
   "discard": {
     "title": "Discard this?",
@@ -388,10 +421,9 @@
     "month": "Month"
   },
   "bpjs": {
-    "set": "BPJS and PPh 21",
     "title": "BPJS and PPh 21",
     "on": "Count BPJS in pay",
-    "onHint": "Applies to every store. You still pay BPJS yourself.",
+    "onHint": "Applies to every store. You still pay BPJS yourself; record it in Store costs under “Staff BPJS & PPh 21”.",
     "ratesHint": "The official 2026 rates are filled in; change them if the rules change.",
     "programme": {
       "kesehatan": "BPJS Kesehatan",
@@ -416,8 +448,7 @@
     "missingCap": "Type the wage cap.",
     "programmeHeader": "Programme",
     "taxOn": "Count PPh 21 in pay",
-    "taxOnHint": "Held back from pay each month and counted again for the year in December. You still pay and report it to the tax office yourself.",
-    "setShort": "Set up",
+    "taxOnHint": "Held back from pay each month and counted again for the year in December. You still pay and report it to the tax office yourself; record it in Store costs under “Staff BPJS & PPh 21”.",
     "setLink": "Set up BPJS and PPh 21"
   },
   "taxYear": {
@@ -430,11 +461,12 @@
     "taxable": "Taxable income",
     "tax": "PPh 21 for the year",
     "withheld": "Already held back",
-    "final": "Final for the A1 slip.",
+    "final": "Final, ready for the A1 slip.",
     "short": "Held back too little",
     "over": "Held back too much",
     "even": "Difference",
-    "partial": "Counts only the {months} months recorded in Bolusi. For the A1 slip, add this year’s other months."
+    "partial": "Counts only the {months} months recorded in Bolusi. For the A1 slip, add this year’s other months.",
+    "opening": "Pay from before PPh 21 was on is not in the tax yet. Enter it under More."
   },
   "clock": {
     "title": "Attendance",
@@ -475,7 +507,7 @@
     "noStart": "Set a start time to count who is late.",
     "noStartOwner": "The owner has not set a start time yet.",
     "setup": "Set start time",
-    "startLine": "Starts {time} · {grace} min grace",
+    "startLine": "In at {time} · up to {grace} minutes late is fine",
     "farIn": "Clocked in far from the store",
     "farOut": "Clocked out far from the store",
     "near": "{distance} from the store",
@@ -495,7 +527,8 @@
       "in": "In",
       "out": "Out",
       "notes": "Notes",
-      "late": "Late (minutes)"
+      "late": "Late (minutes)",
+      "worked": "Worked (minutes)"
     },
     "lateShort": "+{duration}",
     "photoPrevious": "Previous photo",
@@ -524,17 +557,23 @@
     "tallyLate": "Late {count} times, {duration}",
     "tallyAbsent": "Missing {count} days",
     "tallyLeave": "{kind} {count} days",
+    "elsewhere": "Came in at {store}",
+    "elsewhereLeave": "{kind}, recorded at {store}",
+    "tallyPart": "Some hours off {count} times",
     "absent": "Missing",
     "filterAway": "Away",
     "emptyAway": "Nobody was away this month.",
     "leaveDays": "{from} to {to}",
     "leaveRecorded": "Recorded by {name}",
-    "unclosed": "Did not clock out"
+    "unclosed": "Did not clock out",
+    "hoursTitle": "Total hours worked",
+    "hoursUnclosed": "{count} days not counted: no clock out"
   },
   "attendanceSet": {
     "title": "Clock-in rules",
     "start": "Start time",
     "startPlaceholder": "For example: 08:00",
+    "startOthers": "Days with other opening hours move with them: {days}.",
     "spot": "Store location",
     "spotPlaceholder": "Paste a point from Google Maps",
     "useHere": "Use this device’s location",
@@ -565,6 +604,7 @@
     "personSearch": "Search by name",
     "kindLabel": "Kind",
     "from": "From",
+    "onDay": "Day",
     "today": "Today",
     "yesterday": "Yesterday",
     "otherDay": "Another day",
@@ -590,7 +630,29 @@
     "fewer": "Fewer days",
     "more": "More days",
     "badDays": "Enter 1 to 31 days.",
-    "daysUnit": "days"
+    "span": "How long",
+    "spanOf": {
+      "days": "A day or more",
+      "hours": "Some hours"
+    },
+    "fromTime": "From",
+    "toTime": "Until",
+    "toPlaceholder": "e.g. 10.00",
+    "hours": "Hours",
+    "badHours": "The end must be after the start.",
+    "missingHours": "Enter the start and end time.",
+    "daysUnit": "days",
+    "daysCount": "{count} days",
+    "askedTitle": "{name} · {kind} · {dates}",
+    "approvalAfter": "Recorded in Attendance once approved.",
+    "ask": "Ask for leave",
+    "askReason": "Reason",
+    "missingReason": "Write the reason.",
+    "tomorrow": "Tomorrow",
+    "edit": "Change",
+    "editTitle": "Change {name}’s {kind}",
+    "changed": "{name}’s {kind} changed.",
+    "notChanged": "Nothing changed yet."
   },
   "schedule": {
     "title": "Staff schedule",
@@ -672,6 +734,8 @@
     "forHoliday": "Holiday",
     "basisFull": "One month’s salary",
     "basisPart": "{months} of 12 months worked",
+    "basisAll": "salary at every store",
+    "lastDay": "last day {day}",
     "dueBy": "Due by {date}.",
     "late": "Late. It was due {date}.",
     "next": "Next THR: {holiday}",
@@ -681,6 +745,9 @@
     "payAmount": "THR to pay",
     "note": "Why the amount changed",
     "taxHint": "PPh 21 is held back from the next salary.",
+    "taxNow": "This year’s pay is all paid, so PPh 21 is held back now.",
+    "taxDone": "No PPh 21 is held back from this money.",
+    "received": "Money handed over",
     "missingAmount": "Enter the amount.",
     "missingNote": "Write why the amount changed.",
     "doneFor": "THR for {name} is paid.",
@@ -692,15 +759,14 @@
     "missingStart": "Choose the first day of work.",
     "done": "THR details for {name} saved.",
     "byRule": "THR by the rule",
-    "setShort": "Set up",
-    "yearSettled": "This year’s PPh 21 does not count this THR. To count it, cancel December’s pay first."
+    "setShort": "Set up"
   },
   "bonus": {
     "give": "Give a bonus",
     "title": "Bonus for {name}",
     "amount": "Bonus amount",
     "reason": "Reason",
-    "when": "Paid",
+    "when": "When to pay",
     "now": "Now",
     "withPay": "With the salary",
     "saveLater": "Add to the salary",
@@ -711,7 +777,41 @@
     "doneLater": "Bonus for {name} is added to the {month} salary.",
     "given": "Bonus: {reason}",
     "waiting": "Not paid yet, goes with the salary",
-    "paidWith": "With the {month} salary",
-    "yearSettled": "This year’s PPh 21 does not count this bonus. To count it, cancel December’s pay first."
+    "paidWith": "With the {month} salary"
+  },
+  "slip": {
+    "open": "Pay slip",
+    "title": "Pay slip {month}",
+    "jobName": "Pay slip {name} {month}",
+    "paper": "PAY SLIP",
+    "name": "Name",
+    "paidAt": "Date",
+    "account": "Paid from",
+    "received": "Received",
+    "note": "Note: {note}",
+    "receivedBy": "Received by",
+    "paidBy": "Paid by",
+    "print": "Print",
+    "shared": "Send PDF",
+    "saved": "Save PDF",
+    "printed": "The pay slip is printed.",
+    "savedDone": "PDF saved in the Downloads folder.",
+    "failed": "The pay slip could not be made. Try again.",
+    "hint": "Save the PDF to send it on WhatsApp, or print it.",
+    "printHint": "Printed only on a store PC. For a PDF, open it on a phone.",
+    "parts": "Details"
+  },
+  "taxOpening": {
+    "title": "Pay from before PPh 21 was on",
+    "hint": "So the tax for {year} comes out right in December.",
+    "months": "Months worked",
+    "gross": "Total pay",
+    "held": "PPh 21 already held back (if any)",
+    "pension": "JHT and JP already held back (if any)",
+    "fewer": "Fewer months",
+    "more": "More months",
+    "missingGross": "Enter the total pay.",
+    "aboveGross": "What was held back is more than the pay.",
+    "done": "Earlier pay saved."
   }
 }

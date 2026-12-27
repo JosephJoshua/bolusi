@@ -26,7 +26,7 @@ import type { OpnameSheetLine, OpnameSheetPrintRow } from '../opname/queries.js'
 import {
   countedByText,
   SHEET_FILTERS,
-  countBlocked,
+  ownRecount,
   lineByCode,
   linesPrinted,
   parseCount,
@@ -42,6 +42,7 @@ import {
 } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryRuntime } from '../runtime.js';
+import { useScanner } from '../../screen-kit/desktop/scanner.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 
 export interface CountSheetProps {
@@ -122,10 +123,7 @@ export function CountSheet({
     const at = entries.findIndex((e) => e.kind === 'line' && e.line.itemId === itemId);
     const next = entries
       .slice(at + 1)
-      .find(
-        (e): e is Extract<SheetEntry, { kind: 'line' }> =>
-          e.kind === 'line' && !countBlocked(e.line, runtime.userId),
-      );
+      .find((e): e is Extract<SheetEntry, { kind: 'line' }> => e.kind === 'line');
     if (next !== undefined) focusBox(next.line.itemId);
   };
 
@@ -145,10 +143,23 @@ export function CountSheet({
     focusBox(jumpTo, 'center');
   }, [jumpTo]);
 
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Scanned with the cursor in no box, or in the search: straight to that part's box.
+  useScanner({
+    page: searchRef,
+    search: searchRef,
+    onScan: (code) => {
+      const line = lineByCode(lines, code);
+      if (line === null) setText(code);
+      else jump(line.itemId);
+    },
+  });
+
   return (
     <div ref={frameRef} className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3 @container">
         <SearchField
+          ref={searchRef}
           value={text}
           onChange={setText}
           placeholder={ti('inventory.opname.sheet.search')}
@@ -238,8 +249,8 @@ export function CountSheet({
             ) : (
               <CountRow
                 line={entry.line}
-                editable={editable && !countBlocked(entry.line, runtime.userId)}
-                blocked={countBlocked(entry.line, runtime.userId)}
+                editable={editable}
+                own={ownRecount(entry.line, runtime.userId)}
                 states={saver.states}
                 number={numbers === null ? null : (numbers.get(entry.line.itemId) ?? null)}
                 onSave={(counted, rusak) => {
@@ -299,7 +310,7 @@ function GroupTitle({
 function CountRow({
   line,
   editable,
-  blocked,
+  own,
   number,
   states,
   onNext,
@@ -310,8 +321,8 @@ function CountRow({
   /** Its row number on the paper sheet being typed in; null while counting directly. */
   readonly number: number | null;
   readonly editable: boolean;
-  /** Their count was sent back: someone else counts it. */
-  readonly blocked: boolean;
+  /** Their own count was sent back: someone else should count it. */
+  readonly own: boolean;
   readonly states: ReadonlyMap<string, CountSaveState>;
   readonly onNext: () => void;
   readonly testId: string;
@@ -348,7 +359,7 @@ function CountRow({
           {line.recount ? (
             <Chip label={ti('inventory.opname.sheet.recount')} icon={RotateCcw} tone="warning" />
           ) : null}
-          {blocked ? <span>{ti('inventory.opname.sheet.notYou')}</span> : null}
+          {own ? <span>{ti('inventory.opname.sheet.own')}</span> : null}
         </p>
         {line.undecided === 0 ? null : (
           <p className="text-small text-warning" data-testid={`${testId}.undecided`}>

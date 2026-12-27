@@ -579,6 +579,7 @@ export function EditableGrid({
       <div
         ref={scrollRef}
         role="grid"
+        data-takes-typing=""
         aria-label={label}
         aria-rowcount={rowCount + 1}
         aria-colcount={colCount}

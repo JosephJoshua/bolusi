@@ -23,6 +23,7 @@ import {
   type ChatSearchResponse,
   type ChatVersionsResponse,
   type ChatOverseeResponse,
+  type ChatOverseeSearchAsk,
   type ChatOverseenHistoryResponse,
 } from '@bolusi/schemas';
 
@@ -48,7 +49,7 @@ import {
   withSyncResponse,
   type ChatState,
 } from '../models/chat/state.js';
-import { conversationsOf } from '../models/chat/view.js';
+import { conversationsOf, opensOf } from '../models/chat/view.js';
 
 import type { ChatAnswer, ChatFailure, ChatTransport } from './chat-transport.js';
 
@@ -208,11 +209,17 @@ export interface ChatController {
    * device; `refused` for anyone who may not.
    */
   oversee(): Promise<ChatAnswer<ChatOverseeResponse>>;
-  /** A page of one of them before `before`, deleted messages with what they said. */
+  /**
+   * A page of one of them before `before`, deleted messages with what they said. `far`: on the way
+   * to a message far back, so as much at once as the server gives.
+   */
   overseeHistory(
     conversationId: string,
     before: number,
+    far?: boolean,
   ): Promise<ChatAnswer<ChatOverseenHistoryResponse>>;
+  /** What fits among all of them, read live and never kept. */
+  overseeSearch(request: ChatOverseeSearchAsk): Promise<ChatAnswer<ChatOverseenHistoryResponse>>;
   /**
    * The app is in front of the person, unlocked as them, or is not any more. While it is, the
    * server is told once a minute; whoever set it true sets it false when the person leaves.
@@ -459,6 +466,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       // The server ends it with the message.
       if (typed?.conversationId === conversationId) typed = null;
       if (media.length > 0) deps.holdMedia?.(messageId, media);
+      set(opensOf(state, [conversationId], deps.newId).reduce(withChange, state));
       act((changeId) => ({
         changeId,
         type: 'message.send',
@@ -481,7 +489,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     forward(messageIds, conversationIds) {
       const changes = forwardsOf(state, messageIds, conversationIds, deps.newId, deps.now());
       if (changes.length === 0) return [];
-      set(changes.reduce(withChange, state));
+      set([...opensOf(state, conversationIds, deps.newId), ...changes].reduce(withChange, state));
       void sync();
       return changes.map((change) => change.messageId);
     },
@@ -605,8 +613,9 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
         : { ok: true, value: { message: held } };
     },
     oversee: () => deps.transport.oversee(),
-    overseeHistory: (conversationId, before) =>
-      deps.transport.overseeHistory(conversationId, before, HISTORY_PAGE),
+    overseeHistory: (conversationId, before, far = false) =>
+      deps.transport.overseeHistory(conversationId, before, far ? CHAT_PAGE_MAX : HISTORY_PAGE),
+    overseeSearch: (request) => deps.transport.overseeSearch(request),
     setActive(active) {
       if (active === (beating !== null)) return;
       if (beating !== null) clearInterval(beating);

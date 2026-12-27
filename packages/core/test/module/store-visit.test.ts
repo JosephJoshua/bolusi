@@ -58,6 +58,30 @@ describe('a store visit’s runtime', () => {
     }
   });
 
+  test('what settles a closed store is written only once it has closed, a decision always', async () => {
+    const cases = [
+      { seed: 4411, anyStore: true, closed: true, written: 1 },
+      { seed: 4412, anyStore: 'closed', closed: true, written: 1 },
+      { seed: 4413, anyStore: 'closed', closed: false, written: 0 },
+    ] as const;
+    for (const { seed, anyStore, closed, written } of cases) {
+      const h = await openModuleHarness(seed, {
+        visitStoreId: VISITED,
+        anyStore,
+        visitClosed: closed,
+      });
+      try {
+        const run = h.commands.execute(createItem(h), input, h.commands.createContext(h.adminId));
+        if (written === 0) expect((await refusal(run)).code).toBe('HOME_STORE_ONLY');
+        else await run;
+        expect(h.commands.offers('fixture.create')).toBe(written === 1);
+        expect(h.appended).toHaveLength(written);
+      } finally {
+        await h.close();
+      }
+    }
+  });
+
   test('writes a decision into the store visited', async () => {
     const h = await openModuleHarness(4402, { visitStoreId: VISITED, anyStore: true });
     try {

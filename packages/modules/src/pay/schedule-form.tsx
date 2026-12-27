@@ -1,6 +1,5 @@
 // "Jadwal karyawan", the same on the phone and the PC (owner decision 2026-12-24): each person's
 // weekly days off and when they start, set by whoever keeps Absensi. Each app only draws it.
-import { t } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner } from '../screen-kit/index.js';
@@ -8,14 +7,11 @@ import { useActionRunner } from '../screen-kit/index.js';
 import { parseStartTime, startTimeText } from './attendance.js';
 import { tpay } from './i18n.js';
 import { usePayQuery, usePayRuntime, type PayPerson } from './runtime.js';
+import { weekdayText } from './schedule-text.js';
 import { WEEKDAYS, weekNow, type Weekday, type WorkDay, type WorkWeek } from './schedule.js';
 
 export { WEEKDAYS, type Weekday };
-
-/** "Senin". */
-export function weekdayText(day: Weekday): string {
-  return t(`auth.overview.weekday.${day}`);
-}
+export { startPlaceholder, storeStartText, weekdayText } from './schedule-text.js';
 
 /** How someone's start times are set: the store's, one of their own, or one for each day. */
 export type StartMode = 'store' | 'own' | 'perDay';
@@ -133,6 +129,7 @@ export function useScheduleForm(
         : [
             {
               day,
+              index,
               time: times[index] ?? '',
               setTime: (text: string): void =>
                 setTimes((before) => before.map((one, at) => (at === index ? text : one))),

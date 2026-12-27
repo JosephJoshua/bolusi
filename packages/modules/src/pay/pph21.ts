@@ -7,7 +7,7 @@
 // Platform-free and pure: the rule, the queries and both apps' forms work out the same figures here.
 import { z } from 'zod';
 
-import type { BpjsFigures } from './bpjs.js';
+import { NO_BPJS, type BpjsFigures } from './bpjs.js';
 
 /** PTKP statuses: single (TK) or married (K), with 0 to 3 dependants. */
 export const PTKP_STATUSES = ['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3'] as const;
@@ -104,6 +104,93 @@ export interface TaxYearSoFar {
   readonly withheld: number;
 }
 
+/** What someone earned in the first `months` months of a year, before their PPh 21 was counted. */
+export interface TaxOpening {
+  readonly months: number;
+  readonly gross: number;
+  /** Their own JHT and JP held back. */
+  readonly pension: number;
+  readonly held: number;
+}
+
+/** An opening as one share for each of its months, so one paid with PPh 21 counted is not in twice. */
+export function openingMonths(year: string, opening: TaxOpening) {
+  const share = (total: number, index: number): number =>
+    Math.floor((total * (index + 1)) / opening.months) -
+    Math.floor((total * index) / opening.months);
+  return Array.from({ length: opening.months }, (_, index) => ({
+    month: `${year}-${String(index + 1).padStart(2, '0')}`,
+    gross: share(opening.gross, index),
+    pension: share(opening.pension, index),
+    held: share(opening.held, index),
+  }));
+}
+
+/** What an owner may still enter of a year that PPh 21 counts only from a later month on. */
+export interface TaxOpeningAsk {
+  readonly year: string;
+  /** The months worked before the first one PPh 21 counts. */
+  readonly months: number;
+  /** What Bolusi recorded as paid for them. */
+  readonly gross: number;
+  /** What an owner entered before; null until then. */
+  readonly set: TaxOpening | null;
+}
+
+/** The months whose years to ask about: `month`'s, and last year's while its December is unpaid. */
+export function openingMonthsAsked(month: string, unpaid: readonly string[]): readonly string[] {
+  const december = `${Number(month.slice(0, 4)) - 1}-12`;
+  return unpaid.includes(december) ? [month, december] : [month];
+}
+
+/**
+ * The months of `month`'s year before PPh 21 was first counted, for someone here since `startDay`.
+ * Null when it counted them all, or once December's pay settled the year.
+ */
+export function openingAsk(input: {
+  readonly month: string;
+  readonly startDay: string | null;
+  /** The oldest month still to be paid. While no pay stands, PPh 21 is first counted for it. */
+  readonly unpaid: string | null;
+  /** The year's pay that stands, here and at other stores. */
+  readonly paid: readonly {
+    readonly month: string;
+    readonly taxed: boolean;
+    readonly gross: number;
+  }[];
+  readonly set: TaxOpening | null;
+}): TaxOpeningAsk | null {
+  const year = input.month.slice(0, 4);
+  const numberOf = (month: string): number => Number(month.slice(5, 7));
+  const paid = input.paid.filter((row) => row.month.startsWith(`${year}-`));
+  if (paid.some((row) => numberOf(row.month) === 12)) return null;
+  const taxed = paid.filter((row) => row.taxed).map((row) => numberOf(row.month));
+  const untaxed = paid.filter((row) => !row.taxed);
+  const { unpaid } = input;
+  const next =
+    unpaid !== null && unpaid < input.month && unpaid.startsWith(`${year}-`)
+      ? numberOf(unpaid)
+      : numberOf(input.month);
+  const first =
+    taxed.length > 0
+      ? Math.min(...taxed)
+      : untaxed.length > 0
+        ? Math.max(...untaxed.map((row) => numberOf(row.month))) + 1
+        : next;
+  const start = input.startDay?.slice(0, 7) ?? '';
+  const from = start > `${year}-01` ? (start.startsWith(year) ? numberOf(start) : 13) : 1;
+  const months = Math.min(first, 12) - from;
+  if (months <= 0) return null;
+  return {
+    year,
+    months,
+    gross: untaxed
+      .filter((row) => numberOf(row.month) < first)
+      .reduce((sum, row) => sum + row.gross, 0),
+    set: input.set,
+  };
+}
+
 export const NO_TAX_YEAR: TaxYearSoFar = { months: 0, gross: 0, pension: 0, withheld: 0 };
 
 /** The year's tax as the A1 slip reports it. */
@@ -123,7 +210,7 @@ export interface TaxYear {
 
 /** A year's tax on `sofar`, for someone of `status`. */
 export function taxYear(status: PtkpStatus, sofar: TaxYearSoFar): TaxYear {
-  const jabatan = Math.min(Math.floor(sofar.gross / 20), 500_000 * sofar.months);
+  const jabatan = Math.min(Math.floor(sofar.gross / 20), 500_000 * Math.max(1, sofar.months));
   const ptkp = ptkpAmount(status);
   const net = sofar.gross - jabatan - sofar.pension;
   const taxable = Math.max(0, Math.floor((net - ptkp) / 1_000) * 1_000);
@@ -138,6 +225,14 @@ export function taxYear(status: PtkpStatus, sofar: TaxYearSoFar): TaxYear {
     withheld: sofar.withheld,
   };
 }
+
+/** What was already taxed of a month's income: at another store, or as it was handed over. */
+export interface TaxedBefore {
+  readonly gross: number;
+  readonly held: number;
+}
+
+const NOT_TAXED_BEFORE: TaxedBefore = { gross: 0, held: 0 };
 
 /** How a month's PPh 21 is worked out: the TER rate, or the year settled (December, a leaver). */
 export type TaxMethod = 'ter' | 'year';
@@ -173,12 +268,17 @@ export function taxFigures(input: {
   readonly gross: number;
   readonly pension: number;
   readonly sofar: TaxYearSoFar;
+  readonly before?: TaxedBefore | undefined;
 }): TaxFigures {
   if (!input.on) return NO_TAX;
   const { gross, pension, method } = input;
   if (method === 'ter') {
-    const rate = terRate(input.status, gross);
-    return { gross, pension, method, rate, due: Math.floor((gross * rate) / 10_000) };
+    // One rate for all of the month's income, whichever store pays it.
+    const before = input.before ?? NOT_TAXED_BEFORE;
+    const total = before.gross + gross;
+    const rate = terRate(input.status, total);
+    const due = Math.max(0, Math.floor((total * rate) / 10_000) - before.held);
+    return { gross, pension, method, rate, due };
   }
   const year = taxYear(input.status, {
     months: input.sofar.months + 1,
@@ -216,6 +316,8 @@ export interface TaxContext {
   readonly ptkp: PtkpStatus | null;
   readonly method: TaxMethod;
   readonly sofar: TaxYearSoFar;
+  /** Counted with the pay by the TER rate; the year has it in `sofar`. */
+  readonly before?: TaxedBefore;
 }
 
 export const NO_TAX_CONTEXT: TaxContext = {
@@ -244,10 +346,23 @@ export function monthTax(
     gross: pay + taxedBpjs(bpjs),
     pension: pensionOf(bpjs, held),
     sofar: context.method === 'year' ? context.sofar : NO_TAX_YEAR,
+    before: context.before,
   });
 }
 
 /** The PPh 21 held back from a month's pay: as far as `room` goes; a refund is paid in full. */
 export function heldTax(due: number, room: number): number {
   return due <= 0 ? due : Math.max(0, Math.min(due, room));
+}
+
+/**
+ * The PPh 21 held back from a THR or bonus of `amount` handed over with no month's pay to count it:
+ * the year settled again with it in, or for someone another store now pays, the TER rate. Null when a month's pay is still to count it (`context` null).
+ */
+export function handedOverTax(context: TaxContext | null, amount: number): number | null {
+  if (context === null) return null;
+  if (context.method === 'ter') return heldTax(monthTax(context, amount, NO_BPJS, 0).due, amount);
+  const { sofar } = context;
+  const year = taxYear(context.ptkp ?? DEFAULT_PTKP, { ...sofar, gross: sofar.gross + amount });
+  return heldTax(year.tax - year.withheld, amount);
 }

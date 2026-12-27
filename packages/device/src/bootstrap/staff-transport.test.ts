@@ -273,6 +273,17 @@ describe('the staff wire', () => {
     });
   });
 
+  test('leaving a store asked again after a lost answer counts as left', async () => {
+    const leave = (doFetch: () => Promise<Response>) =>
+      admin(doFetch as unknown as typeof fetch).leaveStore({ actingUserId: 'u-owner' });
+    await expect(
+      leave(async () => jsonResponse(401, { error: { code: 'DEVICE_REVOKED', message: 'x' } })),
+    ).resolves.toBeUndefined();
+    await expect(
+      leave(async () => jsonResponse(403, { error: { code: 'PERMISSION_DENIED', message: 'x' } })),
+    ).rejects.toMatchObject({ reason: 'denied' });
+  });
+
   test('renameDevice patches this device’s name', async () => {
     const doFetch = vi.fn(async () => jsonResponse(200, { deviceId: 'd-1', deviceName: 'Kasir' }));
     await admin(doFetch as unknown as typeof fetch).renameDevice({
@@ -416,6 +427,10 @@ describe('the device list wire', () => {
         blocked: true,
         blockedAt: 12,
         personalUserId: 'u-ani',
+        // From a server that does not say them yet.
+        storeName: null,
+        personalUserName: null,
+        mayMove: false,
         lastSyncAt: 10,
         lastSeenAt: 11,
       },

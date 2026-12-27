@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { toServisan } from './shell';
+import { toServisan, openView } from './shell';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 
@@ -45,7 +45,7 @@ test('intake asks before anything is sent automatically', async ({ page }) => {
 test('a message that did not arrive waits in Perlu dikabari with its reason', async ({ page }) => {
   const shoot = (name: string) => check(page, 'whatsapp', name);
   await open(page, 'counter');
-  await tap(page, 'repair.board.views.remind');
+  await openView(page, 'remind');
   await expect(page.getByTestId('repair.board.row.t-4')).toContainText('Pesan tidak terkirim');
   await shoot('not-delivered-list');
   await tap(page, 'repair.board.row.t-4');
@@ -61,7 +61,7 @@ test('the limit used up asks the counter to tell the customer, which takes them 
 }) => {
   const shoot = (name: string) => check(page, 'whatsapp', name);
   await open(page, 'counter');
-  await tap(page, 'repair.board.views.remind');
+  await openView(page, 'remind');
   await tap(page, 'repair.board.row.t-2');
   const untold = page.getByTestId('repair.ticket.untold').first();
   await expect(untold).toContainText('Batas biaya WhatsApp bulan ini habis');
@@ -76,7 +76,7 @@ test('the limit used up asks the counter to tell the customer, which takes them 
 test('what the customer wrote back is read on the servisan', async ({ page }) => {
   const shoot = (name: string) => check(page, 'whatsapp', name);
   await open(page, 'counter');
-  await tap(page, 'repair.board.views.remind');
+  await openView(page, 'remind');
   await tap(page, 'repair.board.row.t-2');
   const replies = page.getByTestId('repair.ticket.replies').first();
   await expect(replies).toContainText('Kemarin baterainya');
@@ -97,6 +97,7 @@ test('the owner sees what it cost this month and changes the limit', async ({ pa
   await open(page, 'storeOwner');
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await page.getByTestId('settings-automatic-messages').scrollIntoViewIfNeeded();
   await shoot('settings-row');
   await tap(page, 'settings-automatic-messages');
@@ -123,6 +124,7 @@ test('a store with no number yet is told why it cannot be turned on', async ({ p
   await open(page, 'storeOwner', false);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-automatic-messages');
   await expect(page.getByTestId('repair.messages.blocked')).toContainText('Tidak wajib');
   await expect(page.getByTestId('repair.messages.link')).toBeHidden();
@@ -136,6 +138,7 @@ test('the main owner goes from the automatic messages to linking a number, and b
   await open(page, 'owner', false);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-automatic-messages');
   await shoot('settings-no-number-owner');
   await tap(page, 'repair.messages.link');
@@ -152,6 +155,7 @@ test('an owner links their own WhatsApp, leaves it to another store, and takes i
   await open(page, 'owner', false);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-whatsapp-number');
   await expect(at('.optional')).toContainText('Tidak wajib');
   await shoot('number-whose');
@@ -192,6 +196,7 @@ test("the owner links the store's number, corrected to the one that was scanned"
   await open(page, 'owner', false);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-repair');
   await tap(page, 'settings-whatsapp-number');
   await tap(page, 'repair.number.whose.store');
   // What it changes comes before anything is asked for.

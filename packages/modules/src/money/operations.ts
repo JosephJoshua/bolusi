@@ -571,6 +571,9 @@ export function createMoneyOperations(
     ];
   };
   const entry = { entityType: MONEY_ENTRY_ENTITY, apply: entryRecordedApplier, concerns } as const;
+  /** Paying the bills a closed store still owes is done from another store. */
+  const settlesClosed = (kind: PayoutKind): { readonly anyStore?: 'closed' } =>
+    kind === 'supplier_paid' || kind === 'gudang_paid' ? { anyStore: 'closed' } : {};
   function payoutOperations(
     kind: PayoutKind,
     recordType: string,
@@ -612,9 +615,11 @@ export function createMoneyOperations(
           };
     // Each moves money only beside its record (core op-units.ts): a month's pay can pay nothing.
     const unit = kind === 'salary_paid' ? {} : { unit: entityUnit('part') };
+    const where = settlesClosed(kind);
     return {
       [recordType]: {
         ...entry,
+        ...where,
         ...version,
         ...unit,
         payload,
@@ -627,6 +632,7 @@ export function createMoneyOperations(
         ? {}
         : {
             [voided.type]: {
+              ...where,
               ...voidVersion,
               ...unit,
               payload: paymentVoidedPayload,
@@ -653,8 +659,10 @@ export function createMoneyOperations(
   ): Record<string, OperationDeclaration<MoneyDatabase>> {
     const { permission, voidPermission } = payouts[kind];
     const unit = entityUnit('part');
+    const where = settlesClosed(kind);
     return {
       [recordType]: {
+        ...where,
         schemaVersion: 1,
         unit,
         payload: supplierPaidPayload,
@@ -669,6 +677,7 @@ export function createMoneyOperations(
         ? {}
         : {
             [voided.type]: {
+              ...where,
               schemaVersion: 1,
               unit,
               payload: paymentVoidedPayload,
@@ -855,6 +864,8 @@ export function createMoneyOperations(
       read: MONEY_PERMISSION.read,
     },
     [MONEY_OP.paymentReceived]: {
+      // What customers still owe a closed store is paid to an owner at another one.
+      anyStore: 'closed',
       ...entry,
       schemaVersion: 1,
       payload: paymentReceivedPayload,
@@ -865,6 +876,7 @@ export function createMoneyOperations(
       read: MONEY_PERMISSION.read,
     },
     [MONEY_OP.paymentVoided]: {
+      anyStore: 'closed',
       schemaVersion: 1,
       payload: paymentVoidedPayload,
       reversal: 'Not reversible: record the payment again if it was real.',

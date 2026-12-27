@@ -78,6 +78,20 @@ function whereaboutsFor(
   };
 }
 
+/** Everyone a store's devices list: who works there, and who moved to another store. */
+export async function storeUserIds(
+  db: TenantDb,
+  storeId: string,
+  movedAway?: readonly string[],
+): Promise<string[]> {
+  const works = await db
+    .selectFrom('userStores')
+    .select('userId')
+    .where('storeId', '=', storeId)
+    .execute();
+  return [...works.map((row) => row.userId), ...(movedAway ?? (await movedAwayFrom(db, storeId)))];
+}
+
 /**
  * Build the bundle for a device at `(tenantId, storeId)`, inside the caller's forTenant tx. A
  * personal device (`personalUserId`) still lists the store's people, whose names and roles its
@@ -112,22 +126,15 @@ export async function buildBundle(
 
   const stores = await db
     .selectFrom('stores')
-    .select(['id', 'name', 'kind'])
+    .select(['id', 'name', 'kind', 'closedAt'])
     .where('tenantId', '=', tenantId)
     .orderBy('id')
     .execute();
 
-  const storeUsers = await db
-    .selectFrom('userStores')
-    .select('userId')
-    .where('storeId', '=', storeId)
-    .execute();
   // Whoever moved to another store no longer works here: listed as deactivated, with no role and no
   // PIN, so the records they made here keep their name and Gaji can still settle what is owed.
   const movedAway = new Set(await movedAwayFrom(db, storeId));
-  const userIds = personLeft
-    ? [personalUserId!]
-    : [...storeUsers.map((r) => r.userId), ...movedAway];
+  const userIds = personLeft ? [personalUserId!] : await storeUserIds(db, storeId, [...movedAway]);
 
   const whereabouts = await whereaboutsAt(db, storeId, userIds);
   // Who works at another store too: changing them or their PIN takes the right there as well.
@@ -245,6 +252,7 @@ export async function buildBundle(
       id: row.id,
       name: row.name,
       kind: StoreKindSchema.parse(row.kind),
+      ...(row.closedAt === null ? {} : { closed: true }),
     })),
     settings: { idleLockSeconds: readIdleLock(tenant.configuration) },
     ...(knows.has('booksOpenFrom') ? { booksOpenFrom: await booksOpenFrom(db) } : {}),

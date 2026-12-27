@@ -91,6 +91,7 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
             readonly name: string;
             /** A shop when left out. */
             readonly kind?: StoreKind | undefined;
+            readonly closed?: boolean | undefined;
           }[]
         >)
       | undefined;

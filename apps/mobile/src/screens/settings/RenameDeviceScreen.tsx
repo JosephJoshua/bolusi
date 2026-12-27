@@ -16,6 +16,8 @@ import { AppShell, Banner, Button, TextInput, space } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useBrowserHost } from '../../browser/host.js';
+
 export function RenameDeviceScreen({
   current,
   onRename,
@@ -44,6 +46,7 @@ export function RenameDeviceScreen({
     testID: 'rename-device',
   });
 
+  const browser = useBrowserHost();
   const save = (): void => {
     setAttempted(true);
     if (problem !== null || busy) return;
@@ -62,7 +65,7 @@ export function RenameDeviceScreen({
   return (
     <AppShell
       scrollable
-      title={t('auth.rename.titlePhone')}
+      title={t(browser === null ? 'auth.rename.titlePhone' : 'auth.web.renameTitle')}
       titleVariant="detail"
       onBack={() => (busy ? undefined : requestLeave(onClose))}
       backLabel={t('core.action.back')}
@@ -90,7 +93,7 @@ export function RenameDeviceScreen({
     >
       <View style={styles.form}>
         <TextInput
-          label={t('auth.enroll.deviceNameField')}
+          label={t(browser === null ? 'auth.enroll.deviceNameField' : 'auth.web.deviceNameField')}
           value={name}
           onChangeText={(next) => {
             setFailure(null);

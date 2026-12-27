@@ -6,7 +6,7 @@
 // whether the money's drawer was counted and that count settled after it (`drawerSettled`, which
 // the rows carry from the same drawer lock the rules use).
 
-import { SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
+import { SALARY_REPAYMENT } from './constants.js';
 
 interface Standing {
   readonly voidedAt: number | null;
@@ -18,12 +18,14 @@ interface Standing {
 export interface PayCancelFacts {
   /** A kasbon: whole while nothing came back off the person's kasbon since. */
   readonly advance: Standing & { readonly amount: number; readonly balance: number };
-  /** Money paid back: an installment goes with its payout, and a write-off stands. */
+  /** Money paid back, or a kasbon written off: an installment goes with its payout. */
   readonly repayment: Standing & { readonly via: string };
   /** A month's pay: taken back newest first, as they were paid. */
   readonly payout: Standing & { readonly newerStanding: boolean };
   /** A THR or bonus: while no month's pay that stands paid it or counted its PPh 21. */
   readonly extra: Standing & { readonly settled: boolean };
+  /** A commission correction: until a payout that stands counted it. */
+  readonly adjustment: Pick<Standing, 'voidedAt'> & { readonly paid: boolean };
 }
 
 export type PayCancel = keyof PayCancelFacts;
@@ -33,22 +35,18 @@ export type PayCancelRefusal =
   | 'drawerSettled'
   | 'advanceSettled'
   | 'repaymentNotAsPayout'
-  | 'writeOffStands'
   | 'newerPayout'
-  | 'extraSettled';
+  | 'extraSettled'
+  | 'adjustmentPaid';
 
 const CHECKS: {
   readonly [K in PayCancel]: (facts: PayCancelFacts[K]) => PayCancelRefusal | null;
 } = {
   advance: (facts) => (facts.balance < facts.amount ? 'advanceSettled' : null),
-  repayment: (facts) =>
-    facts.via === SALARY_REPAYMENT
-      ? 'repaymentNotAsPayout'
-      : facts.via === WRITTEN_OFF
-        ? 'writeOffStands'
-        : null,
+  repayment: (facts) => (facts.via === SALARY_REPAYMENT ? 'repaymentNotAsPayout' : null),
   payout: (facts) => (facts.newerStanding ? 'newerPayout' : null),
   extra: (facts) => (facts.settled ? 'extraSettled' : null),
+  adjustment: (facts) => (facts.paid ? 'adjustmentPaid' : null),
 };
 
 /** Why this cannot be cancelled now; null when it can. */
@@ -57,7 +55,7 @@ export function payCancelRefusal<K extends PayCancel>(
   facts: PayCancelFacts[K],
 ): PayCancelRefusal | null {
   if (facts.voidedAt !== null) return 'alreadyVoided';
-  if (facts.drawerSettled) return 'drawerSettled';
+  if ('drawerSettled' in facts && facts.drawerSettled) return 'drawerSettled';
   return CHECKS[kind](facts);
 }
 

@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/renderer/App.js';
 import type * as CaptureDialogs from '../src/renderer/capture-dialogs.js';
 import type * as Capture from '../src/renderer/capture.js';
-import { onBoard } from './desk.js';
+import { onBoard, viewTab } from './desk.js';
 import { drawerPrinter } from './fake-printers.js';
 
 // jsdom has no webcam: a photo or signature asked for is taken at once. The dialogs have their own tests.
@@ -118,7 +118,7 @@ async function openMore(item: string): Promise<void> {
 
 async function showView(view: string): Promise<void> {
   await onBoard();
-  const tab = await screen.findByTestId(`repair.desk.board.views.${view}`);
+  const tab = await viewTab('repair.desk.board.views', view);
   fireEvent.mouseDown(tab, { button: 0 });
   fireEvent.click(tab);
 }

@@ -66,7 +66,6 @@ import { findRefusal, isLogged, loadBatchVerdicts } from './steps/dedupe.js';
 import {
   checkDecisionProof,
   createDecisionProofs,
-  isDecisionPermission,
   sealDecisionSessions,
   type DecisionProofs,
 } from './steps/decision.js';
@@ -650,8 +649,7 @@ async function judgeBatch(
       }
       // An op written into another store from a shared device (a store visit) is taken only with
       // its author's decision session, like a decision: the device's word alone names nobody there.
-      let usedDecision =
-        isDecisionPermission(deps.registry.permissionOf(op.type)) || visitsAnotherStore(op, device);
+      let usedDecision = deps.registry.isDecision(op.type) || visitsAnotherStore(op, device);
 
       // 8. the op type's rules, against the server's records as of this op (earlier ops of the
       // batch are already folded). No anomaly: two people changing one ticket offline is not tamper.
@@ -873,7 +871,8 @@ async function judgeBatch(
       // Its decision may be written from here as the lead may, when the lead is taken in this very
       // unit (refused, it refuses them all). One the log already holds takes nothing along: its
       // decision came with it, so an honest resend is all duplicates.
-      const leadMay = unit.leads && unit.complete && deps.registry.anyStore(ops[unit.start]!.type);
+      const leadMay =
+        unit.leads && unit.complete && deps.registry.anyStore(ops[unit.start]!.type, false);
       let ledFromHere = false;
       for (const op of span) {
         await processOp(op, null, ledFromHere);

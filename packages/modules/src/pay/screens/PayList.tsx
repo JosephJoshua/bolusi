@@ -62,7 +62,8 @@ export interface PayListProps {
   readonly now: () => number;
   readonly onOpenPerson: (userId: string) => void;
   readonly onGiveKasbon: () => void;
-  readonly onSetCommission: (current: StoreRates) => void;
+  /** The store's commission, and the main owner's way on to BPJS and PPh 21; null for others. */
+  readonly onSetCommission: (current: StoreRates, bpjs: BpjsSettingRow | null) => void;
   /** The main owner's BPJS setting for the whole business. */
   readonly onSetBpjs: (current: BpjsSettingRow) => void;
   /** Someone's holiday for their THR, never chosen yet. */
@@ -198,10 +199,10 @@ export function PayList({
                         label={t('core.action.edit')}
                         accessibilityLabel={tpay('pay.board.setCommission')}
                         onPress={() =>
-                          onSetCommission({
-                            servisan: ready.storeCommission,
-                            sales: ready.salesCommission,
-                          })
+                          onSetCommission(
+                            { servisan: ready.storeCommission, sales: ready.salesCommission },
+                            can.bpjs ? ready.bpjs : null,
+                          )
                         }
                         testID={`${testID}.setCommission`}
                       />
@@ -262,8 +263,8 @@ export function PayList({
 }
 
 /**
- * The month's BPJS and PPh 21 to pay over, and the main owner's way to set them up; nothing for
- * anyone else while both are off.
+ * The month's BPJS and PPh 21 to pay over, and the main owner's way to change them; nothing while
+ * there is none. Turned on from "Atur komisi toko".
  */
 function BpjsLine({
   board,
@@ -275,14 +276,14 @@ function BpjsLine({
   readonly testID: string;
 }): React.JSX.Element | null {
   const line = monthDuesLine(board);
-  if (line === null && onSet === undefined) return null;
+  if (line === null) return null;
   return (
     <InlineAction
       action={
         onSet === undefined ? null : (
           <View style={styles.rateAction}>
             <TextButton
-              label={tpay('pay.bpjs.setShort')}
+              label={t('core.action.edit')}
               accessibilityLabel={tpay('pay.bpjs.setLink')}
               onPress={onSet}
               testID={`${testID}.set`}
@@ -292,7 +293,7 @@ function BpjsLine({
       }
     >
       <Text style={styles.rateText} testID={testID}>
-        {line ?? tpay('pay.board.duesOff')}
+        {line}
       </Text>
     </InlineAction>
   );

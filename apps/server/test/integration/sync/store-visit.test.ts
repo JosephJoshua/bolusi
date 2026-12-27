@@ -4,6 +4,8 @@
 // judged by their grants there, and taken from a shared device only with their decision session.
 // Real Postgres, real routes, the production op registry; a note stands in for a decision (the
 // registry lets a visit write it), and one test checks the real registry refuses it.
+import type { TenantDb } from '@bolusi/db-server';
+import { storeClosing } from '../../../src/identity/store-closing.js';
 import { buildPinVerifier, FLOOR_KDF_PARAMS, utf8ToBytes } from '@bolusi/core';
 import { buildPinVerifierRow } from '@bolusi/db-server';
 import { formatTicketNumber } from '@bolusi/modules/repair';
@@ -27,7 +29,8 @@ import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.
 /** The production registry, letting a visit write a note too. */
 const visitNotes: OpRegistry = {
   ...serverOpRegistry,
-  anyStore: (type) => type === 'notes.note_created' || serverOpRegistry.anyStore(type),
+  anyStore: (type, closed) =>
+    (type === 'notes.note_created' && !closed) || serverOpRegistry.anyStore(type, closed),
 };
 
 let h: SyncHarness;
@@ -211,6 +214,137 @@ describe("a visit's pull reads the other store", () => {
     expect(body.ops.every((op) => op.storeId === w.storeB || op.storeId === null)).toBe(true);
     expect(body.readSet).toContain('notes.read');
     expect(body.devices).toBeUndefined();
+  });
+
+  test('what its people were paid at the other stores comes to whoever reads its pay, each way', async () => {
+    const w = await world();
+    const { tenantId, storeA, storeB, owner } = w;
+    const staff = w.counterB.world.userId;
+    await h.db
+      .insertInto('userStores')
+      .values({ userId: staff, storeId: storeA, tenantId })
+      .execute();
+    const at = h.clock.now() - 1_000;
+    const term = { tenantId, userId: staff, setBy: owner, setAt: BigInt(at) };
+    const ids = [1, 2, 3, 4, 5].map((n) => `0191e000-0000-7000-8000-0000000d000${String(n)}`);
+    await h.db
+      .insertInto('payTerms')
+      .values([
+        { ...term, id: ids[0]!, storeId: storeA, salary: 2_000_000, commissionTenths: null },
+        { ...term, id: ids[1]!, storeId: storeB, salary: 1_500_000, commissionTenths: null },
+      ])
+      .execute();
+    await h.db
+      .insertInto('payThrTerms')
+      .values({ ...term, id: ids[2]!, storeId: storeA, holiday: 'natal', startDay: '2024-01-08' })
+      .execute();
+    await h.db
+      .insertInto('payTaxTerms')
+      .values({ ...term, id: ids[3]!, storeId: storeB, ptkp: 'K/1' })
+      .execute();
+    const month = new Date(at).toISOString().slice(0, 7);
+    await h.db
+      .insertInto('payPayouts')
+      .values({
+        id: ids[4]!,
+        tenantId,
+        storeId: storeB,
+        userId: staff,
+        month,
+        salary: 1_500_000,
+        commission: 0,
+        deduction: 0,
+        repaymentId: null,
+        paid: 1_400_000,
+        account: 'cash',
+        note: null,
+        createdBy: owner,
+        createdAt: BigInt(at),
+        bpjs: 60_000,
+        bpjsStore: 100_000,
+        pph21: 40_000,
+        taxGross: 1_560_000,
+        taxPension: 45_000,
+        bonus: 0,
+        extrasJson: '[]',
+      })
+      .execute();
+    // The owner's own phone at A holds A's pay, and is told what B paid.
+    const phone = await ownerPhone(w);
+    const pulled = async (body: object) =>
+      (await (await h.pull(phone.auth, body as never)).json()) as PullResponse;
+    const all = { cursor: 0, devicesDirectoryVersion: 0 };
+    expect((await pulled({ ...all, limit: 1 })).paidElsewhere).toBeUndefined();
+    expect((await pulled(all)).paidElsewhere).toEqual({
+      [staff]: {
+        salary: 1_500_000,
+        ptkp: [{ ptkp: 'K/1', setAt: at }],
+        bpjs: [],
+        thr: [],
+        paid: [
+          { month, pay: true, wage: 1_500_000, gross: 1_560_000, pension: 45_000, held: 40_000 },
+        ],
+        openings: [],
+        thrDays: [],
+      },
+    });
+    // Visiting B, it is told A's part instead.
+    const signedIn = await session(w.counterA, owner);
+    const visit = (await (
+      await visitPull(w.counterA, signedIn.token, storeB)
+    ).json()) as PullResponse;
+    expect(visit.paidElsewhere).toEqual({
+      [staff]: {
+        salary: 2_000_000,
+        ptkp: [],
+        bpjs: [],
+        thr: [{ holiday: 'natal', startDay: '2024-01-08', setAt: at }],
+        paid: [],
+        openings: [],
+        thrDays: [],
+      },
+    });
+  });
+
+  test('a device that does not read pay is told nothing of it', async () => {
+    const w = await world();
+    const staff = await h.seedDeviceIn(w.tenantId, w.storeA, 9508);
+    const roleId = '0191e000-0000-7000-8000-0000000d0010';
+    await h.db
+      .insertInto('roles')
+      .values({
+        id: roleId,
+        tenantId: w.tenantId,
+        name: 'Teknisi',
+        scopeType: 'store',
+        isSystemDefault: false,
+        createdAt: 1n,
+      })
+      .execute();
+    await h.db
+      .insertInto('rolePermissions')
+      .values({ roleId, permissionId: 'pay.own', tenantId: w.tenantId })
+      .execute();
+    await h.db.deleteFrom('userRoles').where('userId', '=', staff.world.userId).execute();
+    await h.db
+      .insertInto('userRoles')
+      .values({
+        tenantId: w.tenantId,
+        userId: staff.world.userId,
+        roleId,
+        storeId: w.storeA,
+      })
+      .execute();
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: staff.world.userId })
+      .where('id', '=', staff.world.deviceId)
+      .execute();
+    const body = (await (
+      await h.pull(staff.auth, { cursor: 0, devicesDirectoryVersion: 0 } as never)
+    ).json()) as PullResponse;
+    expect(body.readSet).not.toContain('pay.read');
+    expect(body).not.toHaveProperty('paidElsewhere');
   });
 
   test('who works there, by name and role, never with their PIN, and only on the first page', async () => {
@@ -504,8 +638,8 @@ describe('with the production registry', () => {
   });
 
   test('a change its type keeps to the store’s own devices is refused from another store', async () => {
-    expect(serverOpRegistry.anyStore('notes.note_created')).toBe(false);
-    expect(serverOpRegistry.anyStore('approvals.request_approved')).toBe(true);
+    expect(serverOpRegistry.anyStore('notes.note_created', false)).toBe(false);
+    expect(serverOpRegistry.anyStore('approvals.request_approved', false)).toBe(true);
     const w = await world();
     const phone = await ownerPhone(w);
     const genesis = phone.builder.genesis({ userId: w.owner });
@@ -524,7 +658,7 @@ describe('with the production registry', () => {
       'inventory.opname_stock_adjusted',
       'inventory.transfer_settled',
     ]) {
-      expect(serverOpRegistry.anyStore(type), type).toBe(true);
+      expect(serverOpRegistry.anyStore(type, false), type).toBe(true);
     }
     for (const type of [
       'money.cash_moved',
@@ -534,7 +668,7 @@ describe('with the production registry', () => {
       'money.card_settlement_corrected',
       'inventory.opname_counted',
     ]) {
-      expect(serverOpRegistry.anyStore(type), type).toBe(false);
+      expect(serverOpRegistry.anyStore(type, false), type).toBe(false);
     }
   });
 
@@ -752,7 +886,7 @@ describe('with the production registry', () => {
         .executeTakeFirstOrThrow();
       return { outcome, status };
     };
-    return { ...w, phone, other, approve, reject, cancel, standing };
+    return { ...w, phone, other, ticket, approve, reject, cancel, standing };
   }
   const asWaiting = { outcome: 'received', status: 'waiting' };
 
@@ -761,6 +895,70 @@ describe('with the production registry', () => {
     const ops = [w.approve(w.phone, w.owner), w.cancel(w.phone, w.owner)];
     expect((await push(w.phone, ops)).map((r) => r.status)).toEqual(['accepted', 'accepted']);
     expect(await w.standing()).toEqual({ outcome: 'cancelled', status: 'approved' });
+  });
+
+  test('a store that has closed takes payments of what it is owed, not cash or other work', async () => {
+    const w = await askedAtB();
+    const at = h.clock.now();
+    // What it still holds: the phone, and the cancel that waits for an owner.
+    expect(
+      await storeClosing(
+        h.db as unknown as TenantDb,
+        { tenantId: w.tenantId, userId: w.owner },
+        w.storeB,
+        at,
+      ),
+    ).toMatchObject({ servisan: 1, approvals: 1, held: 0, opnames: 0 });
+    await h.db
+      .updateTable('stores')
+      .set({ closedAt: BigInt(at - 5_000), closedBy: w.owner })
+      .where('id', '=', w.storeB)
+      .execute();
+    const entry = (n: number) =>
+      `0198f400-0000-7000-8000-${(0x500 + n).toString(16).padStart(12, '0')}`;
+    const pay = (n: number, account: string, timestamp = at - 1_000) =>
+      w.phone.builder.append({
+        type: 'money.payment_received',
+        entityType: 'money_entry',
+        entityId: entry(n),
+        schemaVersion: 1,
+        payload: {
+          document: {
+            kind: 'repair.ticket',
+            id: w.ticket,
+            label: formatTicketNumber(w.counterB.world.deviceId, 1),
+          },
+          account,
+          amount: 50_000,
+          reference: null,
+          tendered: null,
+        },
+        storeId: w.storeB,
+        userId: w.owner,
+        timestamp,
+      });
+    const results = await push(w.phone, [
+      note(w.phone, 'everyday work', { storeId: w.storeB, userId: w.owner }),
+      pay(1, 'cash'),
+      pay(2, `account:${entry(9)}`),
+      // A clock set back before the closing does not reach the drawer either.
+      pay(3, 'cash', at - 10_000),
+    ]);
+    // The store's everyday work stays its own, and no drawer there takes cash. A payment into a
+    // bank account goes on to the ledger's own rules: here, that the account exists.
+    expect(results.map((r) => [r.status, r.code, r.reason])).toEqual([
+      ['rejected', 'SCOPE_VIOLATION', expect.any(String)],
+      ['rejected', 'RULE_VIOLATED', 'money.refusal.drawerStoreClosed'],
+      ['rejected', 'RULE_VIOLATED', 'money.refusal.accountNotUsable'],
+      ['rejected', 'SCOPE_VIOLATION', expect.stringContaining('before the store closed')],
+    ]);
+    // Nothing about the phone is wrong: it only had not heard.
+    const device = await h.db
+      .selectFrom('devices')
+      .select('status')
+      .where('id', '=', w.phone.world.deviceId)
+      .executeTakeFirstOrThrow();
+    expect(device.status).toBe('active');
   });
 
   test('a cancel sent from A with no approval, or not the one asked for, is refused', async () => {

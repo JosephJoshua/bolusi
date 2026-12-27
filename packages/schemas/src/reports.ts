@@ -4,7 +4,7 @@
 // writes each to Excel.
 import { z } from 'zod';
 
-import { zStoreDay } from './ai.js';
+import { OVERVIEW_CARDS, OVERVIEW_FIGURES, OverviewReq, zStoreDay } from './ai.js';
 
 /** The reports, in the order Laporan lists them. */
 export const REPORTS = [
@@ -191,6 +191,12 @@ export const REPORT_TERMS = [
   'record.payment',
   'record.cashCount',
   'record.kas',
+  /** What a drawer already held as the days began. */
+  'record.before',
+  /** Cash moves of drawers the person does not open, added up without saying what they were. */
+  'record.keptDrawer',
+  /** Money a store paid its Gudang for Kiriman. */
+  'record.gudangPaid',
   'record.count',
   'record.repriced',
   'record.lost',
@@ -250,6 +256,10 @@ export const REPORT_TERMS = [
   'asset.advances',
   /** Store costs paid for months still to come (rent a year ahead). */
   'asset.prepaid',
+  /** More paid over for BPJS and PPh 21 than was held back of pay. */
+  'asset.staffDues',
+  /** The same for someone who does not see pay. */
+  'asset.other',
   'asset.stock',
   /** Damaged parts set aside as Rusak: still worth their cost until written off or returned. */
   'asset.rusak',
@@ -266,6 +276,10 @@ export const REPORT_TERMS = [
   'debt.suppliers',
   /** Parts counted in from an order whose bill is not recorded yet. */
   'debt.unbilled',
+  /** BPJS and PPh 21 held back of pay, with the store's own share, not paid over yet. */
+  'debt.staffDues',
+  /** The same for someone who does not see pay. */
+  'debt.other',
   'debt.loans',
   'debt.deposits',
   /** Money customers left with the stores to buy from later (Titipan). */
@@ -316,6 +330,9 @@ export const REPORT_TERMS = [
   'acct.gudangOwed',
   'acct.suppliers',
   'acct.unbilled',
+  'acct.staffDues',
+  /** The same for someone who does not see pay. */
+  'acct.other',
   'acct.loans',
   'acct.deposits',
   'acct.customerDeposits',
@@ -383,7 +400,7 @@ export type ReportUnit = (typeof REPORT_UNITS)[number];
  * lists every row's. Rows the app names itself as a group of others ("Barang lainnya") do not open.
  */
 export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly ReportColumnId[]>>> = {
-  stores: ['payments', 'returned', 'cashDifference'],
+  stores: ['payments', 'income', 'profit', 'returned', 'cashDifference'],
   methods: ['amount'],
   items: ['sold', 'income'],
   categories: ['sold', 'income'],
@@ -415,6 +432,7 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   stockCard: ['cameIn', 'wentOut', 'recounted'],
   profit: ['amount'],
   costs: ['amount'],
+  cashflow: ['amount'],
 };
 
 /** Whether a table's figure opens its records. */
@@ -578,6 +596,13 @@ export const ReportRow = z.object({
   detail: z.string().optional(),
   /** A record Bolusi made itself: the app says so where another names its person. */
   automatic: z.boolean().optional(),
+  /** A servisan or bill past its day: by how many days. */
+  lateDays: z.number().int().positive().optional(),
+  /**
+   * What a record's row opens, under the kind the app's places know (modules record-kinds.tsx).
+   * Only on a record kept in the asking device's store: its lists hold no other.
+   */
+  record: z.object({ kind: z.string(), id: z.string() }).optional(),
   /** The period before, one per column; null where the column does not compare. */
   before: z.array(zCell),
 });
@@ -749,3 +774,24 @@ export const MonthCloseReq = z
   .strict()
   .refine((req) => req.action === 'close' || req.reason !== undefined, { path: ['reason'] });
 export type MonthCloseReq = z.infer<typeof MonthCloseReq>;
+
+/** POST /v1/ai/overview/records: the records behind one figure of a Beranda card. */
+export const OverviewRecordsReq = OverviewReq.extend({
+  card: z.enum(OVERVIEW_CARDS),
+  figure: z.enum(OVERVIEW_FIGURES),
+  /** The key of the card's row they are kept to (a store, a day, a category); absent, every one. */
+  row: z.string().max(160).optional(),
+}).strict();
+export type OverviewRecordsReq = z.infer<typeof OverviewRecordsReq>;
+
+export const OverviewRecordsRes = z.object({
+  from: zStoreDay,
+  to: zStoreDay,
+  /** The stores counted. */
+  stores: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** One table, `records`, as Laporan lists a figure's. */
+  table: ReportTable,
+  /** More than `REPORT_MAX_RECORDS`: the oldest are left out. */
+  cut: z.boolean(),
+});
+export type OverviewRecordsRes = z.infer<typeof OverviewRecordsRes>;

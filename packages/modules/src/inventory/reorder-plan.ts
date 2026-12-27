@@ -50,12 +50,18 @@ export interface ReorderScope {
   readonly gudangs: ReadonlySet<string>;
 }
 
-/** The ids of the Gudang among the business's stores. */
+/** The ids of the Gudang among the business's stores; one that has closed supplies nobody. */
 export function gudangsOf(
-  stores: readonly { readonly id: string; readonly kind?: string }[],
+  stores: readonly {
+    readonly id: string;
+    readonly kind?: string;
+    readonly closed?: boolean | undefined;
+  }[],
 ): ReadonlySet<string> {
   return new Set(
-    stores.filter((store) => (store.kind ?? 'store') !== 'store').map((store) => store.id),
+    stores
+      .filter((store) => (store.kind ?? 'store') !== 'store' && store.closed !== true)
+      .map((store) => store.id),
   );
 }
 

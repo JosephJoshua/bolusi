@@ -63,7 +63,12 @@ import {
   type PaymentAccountKind,
 } from './constants.js';
 import { depositRecordsKnown, depositTakenUnseen, depositThatPaid } from './deposits.js';
-import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
+import {
+  categoryList,
+  categoryListProblems,
+  STAFF_DUES_CATEGORY,
+  type MoneyCategory,
+} from './categories.js';
 import type {
   DocumentLookup,
   MoneyDocument,
@@ -73,6 +78,7 @@ import type {
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
 import { isOpenCheck, openingOfCounts, type OpenCheckFacts } from './count-checks.js';
 import type { OutsideJobSource } from './outside-job.js';
+import type { PayDatabase } from '../pay/schema.js';
 import type { MoneyDatabase } from './schema.js';
 import { voidedOff, type VoidsJudged } from './voided-off.js';
 import { SALES_DOCUMENT_KIND, SALES_OP } from '../sales/constants.js';
@@ -86,6 +92,8 @@ export const MONEY_REFUSALS = defineRefusals(
   'money',
   [
     'alreadyRecorded',
+    'drawerStoreClosed',
+    'depositStoreClosed',
     'documentNotFound',
     'notChargeable',
     'chargeMismatch',
@@ -614,6 +622,38 @@ export async function countsExpected(
     }
     return total - after;
   });
+}
+
+/**
+ * What {@link countsExpected} finds for `count`, in the parts it is made of since `from`: what the
+ * drawer held then, and what came in and went out until the count.
+ */
+export async function drawerSince(
+  db: Db,
+  storeId: string,
+  drawer: string,
+  { from, count }: { readonly from: number; readonly count: CountMoment },
+): Promise<{ readonly before: number; readonly cashIn: number; readonly cashOut: number }> {
+  const [[before = 0, expected = 0], lines] = await Promise.all([
+    countsExpected(db, storeId, drawer, [{ id: '', createdAt: from }, count]),
+    db
+      .selectFrom('moneyLines as l')
+      .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
+      // A cancelled cash move is dated with the move, so the two make one line of nothing.
+      .select(['e.id', 'l.at', sql<string | number>`SUM(l.debit - l.credit)`.as('net')])
+      .where('l.storeId', '=', storeId)
+      .where('l.account', '=', drawer)
+      .where('l.at', '>=', from)
+      .where('l.at', '<', count.createdAt)
+      // A correction stands at the count it settles: it is what the parts do not explain.
+      .where('e.kind', '!=', 'cash_adjusted')
+      .groupBy(['e.id', 'l.at'])
+      .execute(),
+  ]);
+  const cashIn = lines.reduce((sum, line) => sum + Math.max(0, Number(line.net)), 0);
+  const out = before + cashIn - expected;
+  // A drawer corrected upwards between two counts of the day came in.
+  return out < 0 ? { before, cashIn: cashIn - out, cashOut: 0 } : { before, cashIn, cashOut: out };
 }
 
 /** The drawer's counts, by time then id. */
@@ -1254,11 +1294,39 @@ function isDrawerKind(kind: MoneyAccountKind | 'cash'): boolean {
 
 export type DrawerCtx = Pick<
   Parameters<Rule>[1],
-  'db' | 'holdsPermission' | 'rolesOf' | 'unheard' | 'stands'
+  'db' | 'holdsPermission' | 'rolesOf' | 'storeClosed' | 'unheard' | 'stands'
 >;
+
+/** A store closes with its drawers empty, and nobody is there to open one again. */
+async function requireOpenDrawer(
+  ctx: Pick<DrawerCtx, 'storeClosed'>,
+  op: SignedOperation,
+  drawer: string,
+): Promise<void> {
+  if (await ctx.storeClosed(storeOf(op), op.timestamp)) {
+    throw refuse('drawerStoreClosed', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'drawer', issue: 'the store has closed', account: drawer },
+    });
+  }
+}
+
+/** A store closes with every Titipan given back, and could not give back one it held again. */
+async function requireDepositsOpen(
+  ctx: Pick<DrawerCtx, 'storeClosed'>,
+  op: SignedOperation,
+): Promise<void> {
+  if (await ctx.storeClosed(storeOf(op), op.timestamp)) {
+    throw refuse('depositStoreClosed', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'document', issue: 'the store has closed' },
+    });
+  }
+}
 
 /** The op's author may use this drawer (`drawerOpenTo`), by the judging side's directory. */
 export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, drawer: string) {
+  await requireOpenDrawer(ctx, op, drawer);
   const roleIds = await drawerRoles(ctx.db, storeOf(op), drawer);
   if (roleIds.length === 0) return;
   const manages = await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts, {
@@ -2483,6 +2551,7 @@ export function createMoneyRules(
         provider?: string;
         depositOf?: string;
       }>(op);
+    if (document.kind === DEPOSIT_DOCUMENT_KIND) await requireDepositsOpen(ctx, op);
     // Only the server records what a provider confirmed (qris/service.ts), signed by the tenant's
     // system device and never through these rules: a device naming a provider claims a check the
     // owner would then skip.
@@ -2594,6 +2663,7 @@ export function createMoneyRules(
     if (entry.voidedBy !== null) {
       throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
     }
+    if (entry.account === SYSTEM_ACCOUNT.customerDeposits) await requireDepositsOpen(ctx, op);
     if (entry.documentKind !== null && entry.documentId !== null) {
       const document = { kind: entry.documentKind, id: entry.documentId };
       const all = await givenBackAndPaidIn(db, storeOf(op), document, undefined);
@@ -3433,7 +3503,8 @@ export function createMoneyRules(
    */
   const payoutVoidedRule =
     (kind: PayoutKind, book: PayoutBook = 'shared'): Rule =>
-    async (op, { db }) => {
+    async (op, ctx) => {
+      const { db } = ctx;
       const entry = await db
         .selectFrom(book === 'owner' ? 'moneyOwnerEntries' : 'moneyEntries')
         .select(['kind', 'account', 'voidedBy', 'createdAt'])
@@ -3459,6 +3530,7 @@ export function createMoneyRules(
         });
       }
       if (await isDrawerAccount(db, op, account)) {
+        await requireOpenDrawer(ctx, op, account);
         await requireNoLaterSettledCount(db, op, account, Number(entry.createdAt));
       }
     };
@@ -3778,6 +3850,21 @@ async function requireSameAccount(db: Db, op: SignedOperation, kind: string): Pr
  * A store's own account. Only a drawer names roles. The account whose id is the store's own holds
  * the main drawer's settings: it is a drawer, and stays on, since every store has its drawer.
  */
+/** Whether BPJS or PPh 21 is on, as far as the records here say. */
+async function staffDuesOn(db: Db, tenantId: string): Promise<boolean> {
+  const pay = db as unknown as Kysely<Pick<PayDatabase, 'payBpjsSettings' | 'payTaxSettings'>>;
+  const last = (table: 'payBpjsSettings' | 'payTaxSettings') =>
+    pay
+      .selectFrom(table)
+      .select('enabled')
+      .where('tenantId', '=', tenantId)
+      .orderBy('setAt', 'desc')
+      .orderBy('id', 'desc')
+      .executeTakeFirst();
+  const settings = [await last('payBpjsSettings'), await last('payTaxSettings')];
+  return settings.some((row) => row !== undefined && Number(row.enabled) === 1);
+}
+
 /** One of the business's category lists as these records hold it (the built-ins until saved). */
 export async function savedCategories(
   db: Db,
@@ -3790,10 +3877,15 @@ export async function savedCategories(
     .where('tenantId', '=', tenantId)
     .where('kind', '=', kind)
     .executeTakeFirst();
-  return categoryList(
+  const list = categoryList(
     kind,
     row === undefined ? null : (JSON.parse(row.itemsJson) as MoneyCategory[]),
   );
+  // Turned on before this cost was on any list, or beside a list saved without it.
+  const without = kind === 'expense' && !list.some((item) => item.id === STAFF_DUES_CATEGORY);
+  return without && (await staffDuesOn(db, tenantId))
+    ? [...list, { id: STAFF_DUES_CATEGORY, name: null, active: true }]
+    : list;
 }
 
 /**

@@ -37,7 +37,7 @@ import type { CostPrefill, KasOpenTarget } from '@bolusi/modules/money';
 import { storeDayBounds } from '@bolusi/schemas';
 
 import { ta } from '@bolusi/modules/approvals/screens';
-import type { DiscardGuard } from '@bolusi/modules/screen-kit';
+import type { DiscardGuard, DocumentPrinter } from '@bolusi/modules/screen-kit';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
@@ -105,6 +105,8 @@ export interface KasHomeProps {
   readonly banner?: ReactNode;
   /** Opens the servisan or sale a Riwayat record was for, in its own place. */
   readonly openDocument?: DocumentOpener | undefined;
+  /** Prints a counted day from Riwayat; null where this phone cannot print. */
+  readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Peralatan dan pinjaman, for whoever keeps them: a route of its own, back to Kas. */
   readonly onOpenBooks?: (() => void) | undefined;
   /** "Mulai menggunakan Bolusi" (owners): a route of its own, back to Kas. */
@@ -124,6 +126,7 @@ export function KasHome({
   visiting = false,
   banner,
   openDocument,
+  documentPrinter = null,
   onOpenBooks,
   beforeBolusi,
 }: KasHomeProps): React.JSX.Element {
@@ -329,6 +332,7 @@ export function KasHome({
           <KasHistory
             chrome={stepChrome}
             now={now}
+            printer={documentPrinter}
             day={historyDay}
             onDay={setHistoryDay}
             onBack={() => closeStep(view)}

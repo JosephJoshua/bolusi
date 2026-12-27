@@ -4,6 +4,7 @@
  * rules (rules.ts, commands.ts and repair/part-use.ts) closely enough that a reviewer sees the same
  * names, filters and refusals.
  */
+import { RETURN_STOCK_SOURCE, type StockOutcome } from '../purchasing/constants.js';
 import type { z } from 'zod';
 
 import { DEMO_SERVICE_CATEGORY } from './demo-services.js';
@@ -545,7 +546,7 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   /** Parts sent to a supplier for a return, or come back from it (a replacement, or refused). */
   /** Takes back what a supplier's answer brought in, refused once some of it moved on. */
   readonly reverseDemoReturn: (
-    outcome: 'replaced' | 'refused',
+    outcome: StockOutcome,
     lines: readonly {
       readonly itemId: string;
       readonly qty: number;
@@ -563,7 +564,7 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     }[],
   ) => boolean;
   readonly returnDemoStock: (
-    direction: 'out' | 'replaced' | 'refused',
+    direction: 'out' | StockOutcome,
     line: { readonly itemId: string; readonly qty: number; readonly place: StockPlace },
     of: { readonly id: string; readonly label: string },
   ) => void;
@@ -1839,6 +1840,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         if ((option.counted ?? 0) > 0) countIn(id, option.counted!);
         return id;
       });
+      importedPrices.push(
+        ...((input['prices'] as { categoryId: string; price: number }[] | undefined) ?? []).map(
+          (price) => ({ itemId: productId, ...price, own: input['priceList'] === 'store' }),
+        ),
+      );
       return { itemIds, productId };
     },
     assignBarcodes: (input) => {
@@ -2286,7 +2292,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       });
     },
     returnDemoStock: (
-      direction: 'out' | 'replaced' | 'refused',
+      direction: 'out' | StockOutcome,
       line: { itemId: string; qty: number; place: StockPlace },
       of: { id: string; label: string },
     ) => {
@@ -2300,16 +2306,16 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         return;
       }
       record(line.itemId, 'received', line.qty, {
-        useKind: direction === 'replaced' ? 'return_replacement' : 'return_refused',
+        useKind: RETURN_STOCK_SOURCE[direction],
         useId: of.id,
         useLabel: of.label,
-        // Refused parts go back where they were kept; a replacement is good stock.
-        place: direction === 'refused' ? line.place : 'stock',
+        // A replacement is good stock; other parts go back where they were kept.
+        place: direction === 'replaced' ? 'stock' : line.place,
       });
     },
     demoReversible: reversible,
     reverseDemoReturn: (
-      outcome: 'replaced' | 'refused',
+      outcome: StockOutcome,
       lines: readonly { itemId: string; qty: number; place?: 'rusak' }[],
       of: { id: string; label: string },
     ) => {
@@ -2318,7 +2324,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       }
       for (const { itemId, qty, place } of lines) {
         record(itemId, 'reversed', -qty, {
-          useKind: outcome === 'replaced' ? 'return_replacement' : 'return_refused',
+          useKind: RETURN_STOCK_SOURCE[outcome],
           useId: of.id,
           useLabel: of.label,
           place: place ?? 'stock',
@@ -2364,13 +2370,17 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
               item: row(item),
               lots,
               moves: own.flatMap((m) => {
-                const undone = own.some(
-                  (r) =>
-                    r.useId === m.useId &&
-                    (r.kind === 'reversed' ||
-                      r.useKind === 'transfer_cancel' ||
-                      (m.useKind === 'transfer_cancel' && r.kind === 'sent')),
-                );
+                const undone =
+                  own.some(
+                    (r) =>
+                      r.useId === m.useId &&
+                      (r.kind === 'reversed' ||
+                        r.useKind === 'transfer_cancel' ||
+                        (m.useKind === 'transfer_cancel' && r.kind === 'sent')),
+                  ) ||
+                  // A cancelled return's pieces never left: both its moves name its number.
+                  ((m.useKind === 'supplier_return' || m.useKind === 'return_cancelled') &&
+                    own.some((r) => r.useKind === 'return_cancelled' && r.useLabel === m.useLabel));
                 const qty = undone ? 0 : placeQty(m, 'rusak');
                 const kind = lots.includes(m)
                   ? ('lot' as const)

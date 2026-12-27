@@ -13,7 +13,8 @@ import type {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { CaptureIdentity } from '@bolusi/device/media/capture';
-import type { MediaClient } from '@bolusi/device/media/client';
+import type { VideoRef } from '@bolusi/schemas';
+import type { Rendered } from './CaptureHost.js';
 import type { RecordedVideo } from '@bolusi/device/media/import';
 import { usePendingCapture } from './pending-capture.js';
 import type { VideoScreenState } from './VideoScreen.js';
@@ -63,8 +64,22 @@ export interface VideoHost {
   readonly surface: VideoSurface | null;
 }
 
+/** What this host asks of the device's media (`MediaClient`; the core, in a browser). */
+export interface VideoMedia {
+  storageBand(): StorageBand | null;
+  importVideo(
+    identity: CaptureIdentity,
+    recorded: RecordedVideo,
+  ): Promise<
+    | { readonly kind: 'imported'; readonly ref: VideoRef }
+    | { readonly kind: 'refused_low_storage' }
+    | { readonly kind: 'refused_too_large' }
+  >;
+  loadForRender(ref: VideoMediaRef): Promise<Rendered>;
+}
+
 export interface VideoHostDeps {
-  readonly media: MediaClient | null;
+  readonly media: VideoMedia | null;
   readonly platform: VideoPlatform | null;
   readonly identity: CaptureIdentity | null;
 }
@@ -89,7 +104,7 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
     setPlayingState(next);
   }, []);
   const recorderRef = useRef<VideoRecorderPort | null>(null);
-  const mediaRef = useRef<MediaClient | null>(deps.media);
+  const mediaRef = useRef<VideoMedia | null>(deps.media);
   mediaRef.current = deps.media;
 
   const watcher = playing?.userId ?? null;

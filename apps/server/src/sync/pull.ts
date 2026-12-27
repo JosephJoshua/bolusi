@@ -27,7 +27,10 @@ import {
 } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
-import { storePeople } from '../identity/bundle.js';
+import { PAY_PERMISSION } from '@bolusi/modules/pay';
+import { storePeople, storeUserIds } from '../identity/bundle.js';
+import { paidElsewhere } from '../identity/paid-elsewhere.js';
+import { kindsReadWith, othersAsk, withheldKinds } from './private-asks.js';
 import { deviceReadSet, ownerLeft, personalDeviceReadSet, personExtraReadSet } from './read-set.js';
 
 /** The token-authenticated device pulling (api/00 §3; store null = system/tenant-scoped device). */
@@ -57,6 +60,8 @@ export interface CopyPullIdentity {
   readonly tenantId: string;
   readonly storeId: string | null;
   readonly readSet: readonly string[];
+  /** For someone's own devices: without the requests only their asker may read (private-asks.ts). */
+  readonly personal: boolean;
 }
 
 export interface PullDeps {
@@ -306,6 +311,10 @@ export async function runPull(
       deps.readScope,
       readPermissionsOf(deps.readScope).filter((read) => !reads.has(read)),
     );
+    // Someone's own device, and whoever reads for their session, are not sent what another person
+    // asked for privately.
+    const reader = person ?? readDevice.personalUserId;
+    const withheld = reader !== null || copy?.personal === true ? withheldKinds(reads) : [];
     // A person pull is the same stream cut to the person's extra reads: only types read with one of
     // them, so nothing the device already holds (or every device reads) comes twice, and the store's
     // conflicts the person may read, which the person store holds whole in place of the device's.
@@ -329,6 +338,11 @@ export async function runPull(
               request.backfill.reads.filter((read) => allowed.has(read)),
             ),
             through: request.backfill.through,
+            // Withheld from this person until now; a shared device had them all along.
+            asks:
+              reader === null
+                ? []
+                : kindsReadWith(request.backfill.reads.filter((read) => allowed.has(read))),
           };
     // This server was restored from a backup, and the reader had pulled past what the backup holds.
     const restored =
@@ -375,6 +389,7 @@ export async function runPull(
                 ]),
               ),
             )
+            .$if(withheld.length > 0, (qb) => qb.where((eb) => eb.not(othersAsk(withheld, reader))))
             .$if(only !== undefined, (qb) => qb.where('type', 'in', only ?? []))
             // A catch-up brings the conflicts about what became readable with the changes they name.
             .$if(backfill !== undefined, (qb) =>
@@ -386,6 +401,9 @@ export async function runPull(
                       eb('entityType', '=', PLATFORM_ENTITY.conflict),
                       conflictAbout(backfill?.types ?? []),
                     ]),
+                    ...(backfill === undefined || backfill.asks.length === 0
+                      ? []
+                      : [othersAsk(backfill.asks, reader)]),
                   ]),
                 )
                 .where('serverSeq', '<=', String(backfill?.through ?? 0)),
@@ -428,6 +446,21 @@ export async function runPull(
     // The device visiting knows its own store's people only; the visit names the others.
     if (visit !== undefined && request.cursor === 0) {
       response.people = await storePeople(db, identity.tenantId, visit);
+    }
+
+    if (
+      pulling !== undefined &&
+      storeId !== null &&
+      backfill === undefined &&
+      !hasMore &&
+      allowed.has(PAY_PERMISSION.read)
+    ) {
+      response.paidElsewhere = await paidElsewhere(
+        db,
+        storeId,
+        await storeUserIds(db, storeId),
+        deps.now(),
+      );
     }
 
     // The device's own pull carries back its held changes the owner decided against.

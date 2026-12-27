@@ -94,6 +94,8 @@ import {
   sendReturnInput,
   settleReturnHandler,
   settleReturnInput,
+  cancelReturnHandler,
+  cancelReturnInput,
   undoReturnAnswerHandler,
   undoReturnAnswerInput,
   voidSupplierCreditHandler,
@@ -151,6 +153,7 @@ import {
   receiptOrdersQuery,
   repricedDeliveriesQuery,
 } from './queries.js';
+import { incompleteDeliveriesQuery } from './incomplete.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
 
@@ -308,6 +311,11 @@ export const purchasingModuleManifest = {
       input: noteReturnShippingInput,
       handler: noteReturnShippingHandler,
     },
+    cancelReturn: {
+      permission: INVENTORY_PERMISSION.returnParts,
+      input: cancelReturnInput,
+      handler: cancelReturnHandler,
+    },
     undoReturnAnswer: {
       permission: INVENTORY_PERMISSION.voidReceipt,
       input: undoReturnAnswerInput,
@@ -329,6 +337,7 @@ export const purchasingModuleManifest = {
     supplierWords: supplierWordsQuery,
     receiptOrders: receiptOrdersQuery,
     repricedDeliveries: repricedDeliveriesQuery,
+    incompleteDeliveries: incompleteDeliveriesQuery,
     nextOrderNumber: nextOrderNumberQuery,
     listBills: listBillsQuery,
     getBill: getBillQuery,

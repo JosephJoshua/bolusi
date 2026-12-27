@@ -10,6 +10,7 @@ import type { QueryContext, QueryPage } from '@bolusi/core';
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
 import {
+  INVENTORY_OP,
   INVENTORY_PERMISSION,
   OPNAME_USE_KIND,
   type OpnameStage,
@@ -17,6 +18,7 @@ import {
 } from '../constants.js';
 import type { InventoryDatabase } from '../schema.js';
 import { loadTransferStates } from '../transfers/state.js';
+import { highestRefusedCounter } from '../../shared/refused-numbers.js';
 import {
   adjustmentOf,
   averageCosts,
@@ -221,17 +223,15 @@ export interface OpnameSheetLine {
   readonly counted: number | null;
   /** The latest count of its Rusak pieces, or null while nobody counted them. */
   readonly countedRusak: number | null;
-  /** Who counted the part last, either place: who may not recount it. */
+  /** Who counted the part last, either place: best not who recounts it. */
   readonly countedBy: string | null;
   readonly countedByName: string | null;
   readonly countedAt: number | null;
-  /** Sent back: counted again by someone other than `recountFrom`. */
+  /** To be counted again, best by someone other than `recountFrom`. */
   readonly recount: boolean;
   /** Since when its stock, and its Rusak pieces, wait to be counted again; null when they do not. */
   readonly awaits: AwaitedCount;
   readonly recountFrom: string | null;
-  /** Whose count was sent back: they count it no more in this opname, the recount done or not. */
-  readonly sentBackFrom: string | null;
   /** Broken pieces of a Kiriman here that belong to neither store yet: not to be counted. */
   readonly undecided: number;
 }
@@ -267,7 +267,6 @@ export function toSheetLine(
     recount,
     awaits: awaited.get(item.id) ?? { stock: null, rusak: null },
     recountFrom: recount ? (recounts.get(item.id)?.fromUser ?? null) : null,
-    sentBackFrom: recounts.get(item.id)?.fromUser ?? null,
     undecided,
   };
 }
@@ -475,6 +474,8 @@ export interface OpnameReviewLine {
   /** Moves between the sheet's printing and the count being typed in. */
   readonly movedWhileCounted: number;
   readonly recountPending: boolean;
+  /** Sent back and counted again by the same person: no second person looked. */
+  readonly sameCounter: boolean;
   /** Average cost per piece, only for those who may see costs (otherwise null). */
   readonly unitCost: number | null;
 }
@@ -515,6 +516,7 @@ export function toReviewLine(
     difference: line.difference,
     movedWhileCounted: line.movedWhileCounted,
     recountPending: line.recountPending,
+    sameCounter: line.sameCounter,
     unitCost,
   };
 }
@@ -714,7 +716,13 @@ export async function nextOpnameNumberHandler(
     .where('storeId', '=', storeOf(qctx))
     .where(sql<string>`substr(opname_number, 1, 7)`, '=', prefix)
     .executeTakeFirst();
-  const highest = Number(row?.counter ?? 0);
+  const refused = await highestRefusedCounter(
+    qctx.db,
+    [INVENTORY_OP.opnameStarted],
+    'opnameNumber',
+    prefix,
+  );
+  const highest = Math.max(Number(row?.counter ?? 0), refused);
   return {
     rows: [{ opnameNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,

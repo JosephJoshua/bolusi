@@ -9,6 +9,7 @@ import type { MediaRef } from '@bolusi/schemas';
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
 import {
+  INVENTORY_OP,
   INVENTORY_PERMISSION,
   type SettlementOutcome,
   type StockPlace,
@@ -16,6 +17,7 @@ import {
 } from '../constants.js';
 import { damagePhoto } from './damage.js';
 import type { InventoryDatabase } from '../schema.js';
+import { highestRefusedCounter } from '../../shared/refused-numbers.js';
 import {
   reportProgress,
   loadTransferStates,
@@ -443,7 +445,13 @@ export async function nextTransferNumberHandler(
     .where('storeId', '=', qctx.storeId)
     .where(sql<string>`substr(transfer_number, 1, 7)`, '=', prefix)
     .executeTakeFirst();
-  const highest = Number(row?.counter ?? 0);
+  const refused = await highestRefusedCounter(
+    qctx.db,
+    [INVENTORY_OP.transferSent],
+    'transferNumber',
+    prefix,
+  );
+  const highest = Math.max(Number(row?.counter ?? 0), refused);
   return {
     rows: [{ transferNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,

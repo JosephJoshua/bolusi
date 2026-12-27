@@ -18,6 +18,7 @@ import {
   type TaxSettings,
   storeTime,
   storeDayOf,
+  type OverviewPeriod,
 } from '@bolusi/schemas';
 
 import type { AssistantControls, OverviewControls } from '../../bootstrap/assistant.js';
@@ -28,7 +29,12 @@ import { DEMO_CHAT_ANI } from '../chat/demo.js';
 import { aheadModel } from './ahead.js';
 import { savedCharts } from './charts.js';
 import { demoAhead, type DemoAhead } from './demo-ahead.js';
-import { asReported, DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
+import {
+  asReported,
+  DEMO_NOVEMBER_PAYMENTS,
+  demoOverview,
+  demoOverviewRecords,
+} from './demo-overview.js';
 import { demoRecordAnswer } from './demo-records.js';
 import { overviewModel } from './overview.js';
 import {
@@ -38,7 +44,7 @@ import {
   withBooksOnly,
   withDemoJournal,
 } from '../reports/demo.js';
-import { reportModel } from '../reports/model.js';
+import { recordsModel, reportModel } from '../reports/model.js';
 import {
   assistantAnswer,
   assistantConversations,
@@ -1011,6 +1017,10 @@ export function createDemoAssistantControls({
   };
   let turns = 0;
   // Tutup bulan: the months closed, oldest first, changed as the owner closes or reopens one.
+  const cardsOf = (period: OverviewPeriod, storeId: string | null) =>
+    today === DEMO_TODAY
+      ? demoOverview(period, storeId)
+      : asReported(demoOverview(period, storeId, today), storeId);
   let closed = DEMO_CLOSED_MONTHS;
   // Pajak: off until the owner turns it on.
   // An accountant only reads Pajak, so the owner has already turned it on.
@@ -1462,12 +1472,15 @@ export function createDemoAssistantControls({
       await new Promise((resolve) => setTimeout(resolve, 400));
       return {
         kind: 'listed',
-        overview: overviewModel(
-          today === DEMO_TODAY
-            ? demoOverview(period, storeId)
-            : asReported(demoOverview(period, storeId, today), storeId),
-          period,
-        ),
+        overview: overviewModel(cardsOf(period, storeId), period),
+        at: Date.now(),
+      };
+    },
+    overviewRecords: async (period, storeId, figure) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return {
+        kind: 'listed',
+        overview: recordsModel(demoOverviewRecords(cardsOf(period, storeId), figure)),
         at: Date.now(),
       };
     },

@@ -11,6 +11,7 @@
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 
 import { hasPermission } from '../auth/permissions.js';
+import type { PushDeliveryDeps } from '../push/fanout.js';
 import { TENANT_ADMIN_PERMISSION } from '../identity/permissions.js';
 
 import {
@@ -19,6 +20,7 @@ import {
   type WhatsAppPort,
   type WhatsAppTemplateMessage,
 } from './port.js';
+import { tellDown, wentDown } from './went-down.js';
 
 /** How long WhatsApp may take to answer; after that the message's fate is unknown. */
 const ANSWER_WITHIN_MS = 30_000;
@@ -40,6 +42,7 @@ export interface WhatsAppSendDeps {
   readonly forTenant: ForTenant;
   readonly now: () => number;
   readonly whatsapp: WhatsAppPort;
+  readonly pushDelivery: PushDeliveryDeps;
 }
 
 export interface StoreConnection {
@@ -224,21 +227,23 @@ export async function sendFromStore(
   } catch (error) {
     if (!(error instanceof WhatsAppRefusal)) return { status: 'unconfirmed' };
     const { failure } = error;
-    await deps.forTenant(tenantId, async (db) => {
+    const down = await deps.forTenant(tenantId, async (db) => {
       await db
         .updateTable('whatsappSends')
         .set({ status: 'failed', failure, updatedAt: deps.now() })
         .where('id', '=', id)
         .where('status', '=', 'unconfirmed')
         .execute();
-      if (failure === 'connection') {
-        await db
+      if (failure !== 'connection') return null;
+      return wentDown(db, connectionId, deps.now(), () =>
+        db
           .updateTable('whatsappConnections')
           .set({ healthy: false })
           .where('id', '=', connectionId)
-          .execute();
-      }
+          .execute(),
+      );
     });
+    await tellDown(deps, tenantId, down);
     return { status: 'failed', failure };
   }
   const state = await deps.forTenant(tenantId, (db) =>

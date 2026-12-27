@@ -21,6 +21,7 @@ import {
   editableRoles,
   groupTitle,
   hasLimitableAbility,
+  presetDraftOf,
   roleChangeOf,
   roleDraftOf,
   roleHint,
@@ -415,6 +416,7 @@ function RoleEditor({
   const problem = role.custom ? roleNameProblem(draft.name, directory.roles, role.id) : null;
   const dirty = change !== null;
   const inUse = roleInUse(directory, role.id);
+  const preset = presetDraftOf(role, draft);
 
   const leave = useLatestCallback(() => {
     if (busy) return;
@@ -547,6 +549,16 @@ function RoleEditor({
             />
           </View>
         ) : null}
+        {preset === null ? null : (
+          <View style={styles.edge}>
+            <TextButton
+              label={t('auth.roles.toPreset')}
+              onPress={() => edit(() => preset)}
+              disabled={busy}
+              testID="roles-to-preset"
+            />
+          </View>
+        )}
         {role.custom ? (
           <View style={styles.delete}>
             <View style={styles.edge}>

@@ -42,6 +42,47 @@ test('a Kasir opens on Mulai; each job opens on itself and comes back', async ({
   await tap(page, 'shell-tabs.start');
 });
 
+test('Mulai says who has not clocked in yet, and opens Absen', async ({ page }) => {
+  await page.goto('/?screen=repair&state=counter');
+  const line = page.getByTestId('pay.clockReminder');
+  await expect(line).toContainText('Belum absen hari ini');
+  await line.getByRole('button', { name: 'Absen', exact: true }).click();
+  await expect(page.getByTestId('pay.clock').first()).toBeVisible();
+});
+
+test('Barang datang lists what is on the way, and counting one in takes it off', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=counter');
+  await expect(page.getByTestId('repair.start.arrived')).toContainText('ditunggu');
+  await tap(page, 'repair.start.arrived');
+  await expect(page.getByTestId('purchasing.arrivals').first()).toBeVisible();
+  const lines = page.getByTestId(/^purchasing\.arrivals\.row\.[^.]+$/);
+  const before = await lines.count();
+  await shoot(page, 'arrivals');
+
+  // Opened and left, the list is there again; from the list, Mulai.
+  const orders = page.getByTestId('purchasing.arrivals.orders');
+  await orders
+    .getByTestId(/^purchasing\.arrivals\.row\.[^.]+$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('purchasing.receive').first()).toBeVisible();
+  await shoot(page, 'arrivals-receive');
+  await back(page);
+  await expect(lines).toHaveCount(before);
+
+  await orders
+    .getByTestId(/^purchasing\.arrivals\.row\.[^.]+$/)
+    .first()
+    .click();
+  await page.getByTestId('purchasing.receive.primary').last().click();
+  await expect(lines).toHaveCount(before - 1);
+  await shoot(page, 'arrivals-received');
+  await back(page);
+  await expect(page.getByTestId('repair.start')).toBeVisible();
+});
+
 test('Tutup kas from Mulai counts the drawer, and Mulai then says it is done', async ({ page }) => {
   await page.goto('/?screen=repair&state=counter');
   await tap(page, 'repair.start.closeKas');

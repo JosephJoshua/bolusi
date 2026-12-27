@@ -18,6 +18,58 @@ export interface AdvanceBalance {
   readonly installment: number;
 }
 
+/** What comes off pay each month as an owner last changed it, and since when. */
+export interface KasbonCut {
+  readonly installment: number;
+  readonly at: number;
+}
+
+/** A kasbon as its monthly cut is worked out from. */
+export interface CutAdvance {
+  readonly amount: number;
+  readonly installment: number;
+}
+
+/**
+ * Kasbon still standing, oldest first, with the monthly cut an owner changed since: that much each
+ * month for all those handed out before it, and what was agreed for each one after. Repayments pay
+ * the oldest first, so it is put on the newest: it stays whole until the last of them is paid.
+ */
+export function withCut(
+  advances: readonly (CutAdvance & { readonly createdAt: number })[],
+  cut: KasbonCut | null,
+): readonly CutAdvance[] {
+  if (cut === null) return advances;
+  let left = cut.installment;
+  return [...advances]
+    .reverse()
+    .map((advance) => {
+      if (advance.createdAt > cut.at) return advance;
+      const installment = Math.min(left, advance.amount);
+      left -= installment;
+      return { ...advance, installment };
+    })
+    .reverse();
+}
+
+/** The monthly cut an owner last set for someone; null while each kasbon's own stands. */
+export async function kasbonCutOf(
+  db: ReadonlyProjectionDb<PayDatabase>,
+  scope: PayScope,
+  userId: string,
+): Promise<KasbonCut | null> {
+  const row = await db
+    .selectFrom('payKasbonCuts')
+    .select(['installment', 'setAt'])
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  return row === undefined ? null : { installment: Number(row.installment), at: Number(row.setAt) };
+}
+
 export async function advanceBalance(
   db: ReadonlyProjectionDb<PayDatabase>,
   scope: PayScope,
@@ -42,7 +94,14 @@ export async function advanceBalance(
     .where('voidedAt', 'is', null)
     .execute();
   return kasbonLeft(
-    advances.map((row) => ({ amount: Number(row.amount), installment: Number(row.installment) })),
+    withCut(
+      advances.map((row) => ({
+        amount: Number(row.amount),
+        installment: Number(row.installment),
+        createdAt: Number(row.createdAt),
+      })),
+      await kasbonCutOf(db, scope, userId),
+    ),
     repaid.reduce((sum, row) => sum + Number(row.amount), 0),
   );
 }

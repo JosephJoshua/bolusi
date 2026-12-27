@@ -21,7 +21,7 @@ import type {
   StaffChatTyping,
   StaffChatUnread,
 } from '@bolusi/modules/screen-kit';
-import { CHAT_TOPS_MAX, type ChatSearchKind } from '@bolusi/schemas';
+import { CHAT_TOPS_MAX } from '@bolusi/schemas';
 import {
   AppShell,
   type AppShellBack,
@@ -46,26 +46,15 @@ import {
   space,
   touch,
   type,
-  type IconName,
   type ListState,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { CARD_ICON } from './card.js';
 import { NotDoneBanner, WaitingBanner } from './banners.js';
 import { DaySheet, TopRow } from './lists.js';
+import { FIND_KIND, FindRow } from './finds.js';
 import { ChatFaceView, TickIcon } from './parts.js';
-
-/** What a kind of find is called on its chip, and pictured as beside a find. */
-const KIND: Record<ChatSearchKind, { readonly icon: IconName; readonly label: () => string }> = {
-  image: { icon: 'camera', label: () => t('auth.chat.find.image') },
-  video: { icon: 'video', label: () => t('auth.chat.find.video') },
-  audio: { icon: 'speak', label: () => t('auth.chat.find.audio') },
-  file: { icon: 'document', label: () => t('auth.chat.find.file') },
-  card: { icon: 'list', label: () => t('auth.chat.find.card') },
-};
-
 /** One row of the list while searching: a conversation by its name, a heading, or a message. */
 type Row =
   | { readonly kind: 'conversation'; readonly key: string; readonly entry: ChatInboxEntry }
@@ -616,8 +605,8 @@ export function ChatInbox({
                 {CHAT_SEARCH_FILTERS.map((kind) => (
                   <ToggleChip
                     key={kind}
-                    label={KIND[kind].label()}
-                    icon={KIND[kind].icon}
+                    label={FIND_KIND[kind].label()}
+                    icon={FIND_KIND[kind].icon}
                     selected={search.kinds.includes(kind)}
                     onToggle={() => search.toggleKind(kind)}
                     testID={`chat-find-kind-${kind}`}
@@ -699,68 +688,6 @@ export function ChatInbox({
 }
 
 const keyOf = (row: Row): string => row.key;
-
-/** A found message: where it is, who wrote it, what it says, and when. */
-const FindRow = memo(function FindRow({
-  find,
-  face,
-  scoped,
-  onOpen,
-}: {
-  readonly find: ChatFind;
-  readonly face: ReturnType<typeof faceOf>;
-  /** Within one conversation: the row is headed by who wrote it, since where is known. */
-  readonly scoped: boolean;
-  readonly onOpen: (conversationId: string, find?: string) => void;
-}): React.JSX.Element {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={(scoped
-        ? [find.author ?? find.title, find.said, find.time]
-        : [find.title, find.author, find.said, find.time]
-      )
-        .filter((part) => part !== null)
-        .join(', ')}
-      onPress={() => onOpen(find.conversationId, find.messageId)}
-      style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
-      testID={`chat-find-${find.messageId}`}
-    >
-      {scoped ? null : <ChatFaceView face={face} />}
-      <View style={styles.words}>
-        <View style={styles.line}>
-          <ValueText lines={1} style={styles.title}>
-            {scoped ? (find.author ?? find.title) : find.title}
-          </ValueText>
-          <Text style={styles.time}>{find.time}</Text>
-        </View>
-        <View style={styles.found}>
-          {find.carries === null ? null : (
-            <View style={styles.foundIcon}>
-              <Icon
-                name={find.record === null ? KIND[find.carries].icon : CARD_ICON[find.record]}
-                size={size.iconChip}
-                color={color.textMuted}
-              />
-            </View>
-          )}
-          <ValueText lines={2} style={styles.previewText}>
-            {scoped || find.author === null ? null : `${find.author}: `}
-            {find.parts.map((part, index) =>
-              part.hit ? (
-                <Text key={index} style={styles.hit}>
-                  {part.text}
-                </Text>
-              ) : (
-                part.text
-              ),
-            )}
-          </ValueText>
-        </View>
-      </View>
-    </Pressable>
-  );
-});
 
 const InboxRow = memo(function InboxRow({
   entry,
@@ -952,10 +879,6 @@ const styles = StyleSheet.create({
   time: { ...type.caption, color: color.textMuted },
   timeUnread: { color: color.primary, fontWeight: '600' },
   preview: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  // A find's line may take two rows: what it carries is pictured beside the first.
-  found: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
-  foundIcon: { height: type.bodySm.lineHeight, justifyContent: 'center' },
-  hit: { fontWeight: '700', color: color.text },
   previewText: { flex: 1, ...type.bodySm, color: color.textMuted },
   previewQuiet: { fontStyle: 'italic' },
   previewUnread: { color: color.text },

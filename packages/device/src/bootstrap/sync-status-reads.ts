@@ -28,6 +28,7 @@ import type { ClientDatabase, ClientDb } from '@bolusi/db-client';
 import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
+import { refillsWhole } from './refused-work.js';
 import {
   refusedOps,
   type ColleagueRefusals,
@@ -280,7 +281,14 @@ function listRejected(
     // Why the first of them was refused: the rest fell with it.
     const first = together.reduce((a, b) => (b.seq < a.seq ? b : a));
     const subject = subjectOf.get(`${row.entityType}:${row.entityId}`);
+    const step = rejectedRows.filter((other) => other.timestampMs === row.timestampMs);
     rejected.push({
+      ...(refillsWhole(
+        row.type,
+        step.map(({ type }) => type),
+      ) && !isHeld(row)
+        ? { refill: true }
+        : {}),
       opId: row.id,
       with: together.flatMap(({ id }) => (id === null || id === row.id ? [] : [id])),
       type: row.type,

@@ -53,6 +53,19 @@ test('on a wide tablet Perlu dicek sits beside the rail', async ({ page }) => {
   await shoot(page, 'tablet-attention');
 });
 
+test('an owner sees goods that came without a price or bill, and opens their order', async ({
+  page,
+}) => {
+  await open(page, 'owner');
+  const row = page.getByTestId(/^attention\.incomplete\.[^.]+$/).first();
+  await row.scrollIntoViewIfNeeded();
+  await expect(row).toContainText('Belum ada');
+  await shoot(page, 'phone-incomplete');
+  await row.click();
+  await expect(page.getByTestId('purchasing.order').first()).toBeVisible();
+  await shoot(page, 'phone-incomplete-order');
+});
+
 test('an owner sees a bill that was paid on a servisan already cancelled', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');

@@ -23,19 +23,22 @@ import {
 import type { PaymentAccountRow } from '../money/queries.js';
 import { methodsByHand, useXenditMethods } from '../money/qris-hooks.js';
 import type { MoneyDone } from '../money/receive-debt.js';
-import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
+import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from '../money/runtime.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { tsales } from './i18n.js';
 import { useSalesRuntime } from './runtime.js';
 
-/** Who may take a deposit, and who may hand one back. */
-export function depositAccess(hasPermission: (id: string) => boolean): {
+/** Who may take a deposit, and who may hand one back. A store that has closed takes none. */
+export function depositAccess({
+  hasPermission,
+  settling,
+}: Pick<MoneyRuntime, 'hasPermission' | 'settling'>): {
   readonly take: boolean;
   readonly giveBack: boolean;
 } {
   return {
-    take: hasPermission(MONEY_PERMISSION.receive),
+    take: settling !== true && hasPermission(MONEY_PERMISSION.receive),
     giveBack: hasPermission(MONEY_PERMISSION.refund),
   };
 }

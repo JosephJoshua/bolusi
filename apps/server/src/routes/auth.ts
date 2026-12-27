@@ -34,6 +34,7 @@ import {
   type StoredResponse,
 } from '../identity/idempotency.js';
 import { registerDevice } from '../identity/register-device.js';
+import { sendAccountNews } from '../push/fanout.js';
 import { claimHashOf } from './device-requests.js';
 import { ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
@@ -135,6 +136,7 @@ export function createAuthRouter(deps: ServerDeps) {
                 .innerJoin('stores', 'stores.id', 'userStores.storeId')
                 .select(['stores.id as id', 'stores.name as name'])
                 .where('userStores.userId', '=', cred.userId)
+                .where('stores.closedAt', 'is', null)
                 .orderBy('stores.id')
                 .execute()
             ).filter((store) => enrollable.storeIds.includes(store.id));
@@ -145,6 +147,7 @@ export function createAuthRouter(deps: ServerDeps) {
                 .innerJoin('stores', 'stores.id', 'userStores.storeId')
                 .select(['stores.id as id', 'stores.name as name'])
                 .where('userStores.userId', '=', cred.userId)
+                .where('stores.closedAt', 'is', null)
                 .orderBy('stores.id')
                 .execute()
             ).filter((store) => !enrollable.storeIds.includes(store.id));
@@ -192,6 +195,8 @@ export function createAuthRouter(deps: ServerDeps) {
           await deps.forTenant(body.tenantId, (db) =>
             purgeExpiredIdempotency(db, body.tenantId, t),
           );
+          /** Whose browser this call set up; nobody's when it was already, or waits. */
+          const setUpFor: string[] = [];
           const outcome = await deps.forTenant(
             body.tenantId,
             async (db): Promise<{ readonly status: number; readonly body: unknown }> => {
@@ -267,9 +272,20 @@ export function createAuthRouter(deps: ServerDeps) {
                   return { status: 201, body: res };
                 },
               });
+              if (!result.replay) setUpFor.push(request.userId);
               return result;
             },
           );
+          for (const userId of setUpFor) {
+            deps.deliveryDispatcher.dispatch(() =>
+              sendAccountNews(deps.pushDelivery, {
+                tenantId: body.tenantId,
+                kind: 'phoneSetUp',
+                userId,
+                deviceId: body.deviceId,
+              }),
+            );
+          }
           return c.json(outcome.body as object, outcome.status as 200 | 201);
         }),
       )
@@ -361,7 +377,7 @@ export function createAuthRouter(deps: ServerDeps) {
                 t,
                 c.req.header('Authorization')?.replace(/^Bearer /i, ''),
               );
-              await refuseOpenDeviceRequests(db, acting.userId, acting.userId, t);
+              await refuseOpenDeviceRequests(db, { userId: acting.userId }, acting.userId, t);
               await appendAudit(db, acting.tenantId, {
                 actorUserId: acting.userId,
                 action: 'password.changed',

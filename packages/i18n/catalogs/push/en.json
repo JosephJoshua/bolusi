@@ -15,6 +15,14 @@
     "title": "A browser waits for approval",
     "body": "A new browser is waiting for your approval. Tap to view."
   },
+  "account": {
+    "pinTitle": "Your PIN was changed",
+    "pinBody": "If you didn’t change it, tell the store owner right away.",
+    "phoneTitle": "New device in your name",
+    "phoneBody": "A phone or browser was set up in your name. If it isn’t yours, tell the store owner right away.",
+    "recoveredTitle": "A main owner’s PIN was changed",
+    "recoveredBody": "It was changed with their account password. Ask them if you didn’t know."
+  },
   "summary": {
     "title": "Today’s summary",
     "body": "Today’s store summary is ready. Tap to view."
@@ -51,7 +59,9 @@
     "goodsAskedTitle": "Another store asks for goods",
     "goodsAskedBody": "A request for goods waits for your store’s answer.",
     "goodsDeclinedTitle": "Request for goods declined",
-    "goodsDeclinedBody": "That store cannot send the goods you asked for."
+    "goodsDeclinedBody": "That store cannot send the goods you asked for.",
+    "notClockedOutTitle": "You did not clock out yesterday",
+    "notClockedOutBody": "Tap to fill in when you left."
   },
   "order": {
     "title": "New order from a link",
@@ -88,7 +98,9 @@
   "messages": {
     "title": "Automatic WhatsApp cost limit",
     "nearBody": "This month’s cost is past 80% of the limit. Tap to see or change it.",
-    "usedUpBody": "This month’s limit is used up. Messages need to be sent by hand. Tap to change the limit."
+    "usedUpBody": "This month’s limit is used up. Messages need to be sent by hand. Tap to change the limit.",
+    "downTitle": "The store’s WhatsApp is disconnected",
+    "downBody": "Automatic messages have stopped. Tap to link the number again."
   },
   "chat": {
     "title": "New message in Chat",

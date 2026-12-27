@@ -5,6 +5,7 @@ import { ConfirmDialog } from '@bolusi/ui-web';
 import { useState } from 'react';
 
 import { RecordPane } from '../../screen-kit/desktop/record-view.js';
+import type { DocumentPrinter } from '../../screen-kit/index.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { damageLines } from '../transfers/damage-view.js';
 import type { TransferDamageRow, TransferDetailRow } from '../transfers/queries.js';
@@ -21,7 +22,11 @@ export interface TransferPaneProps {
   /** What the list's last task did ("Barang dikirim."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
+  readonly printer: DocumentPrinter | null;
 }
+
+/** The moves that open a dialog. */
+type TransferTask = Exclude<TransferMove, { readonly kind: 'packingList' }>;
 
 const TEST_ID = 'inventory.desk.transfer';
 
@@ -30,13 +35,11 @@ export function TransferPane({
   onClose,
   notice,
   onClearNotice,
+  printer,
 }: TransferPaneProps): React.JSX.Element {
-  const { query, transfer, page, runner, reload, shown, say, cancel, withdraw } = useTransferPage({
-    transferId,
-    notice,
-    onClearNotice,
-  });
-  const [task, setTask] = useState<TransferMove | null>(null);
+  const { query, transfer, page, runner, reload, shown, say, printPackingList, cancel, withdraw } =
+    useTransferPage({ transferId, notice, onClearNotice, printer });
+  const [task, setTask] = useState<TransferTask | null>(null);
   const close = (): void => setTask(null);
   return (
     <RecordPane
@@ -45,13 +48,17 @@ export function TransferPane({
       page={page}
       onRetry={reload}
       onMove={(move) => {
+        if (move.kind === 'packingList') {
+          if (transfer !== undefined) printPackingList(transfer);
+          return;
+        }
         say(null);
         setTask(move);
       }}
       onClose={onClose}
       closeLabel={ti('inventory.transfer.desk.close')}
       runner={runner}
-      notice={shown === null ? null : { text: ti(shown), tone: 'success' }}
+      notice={shown}
       onClearNotice={() => say(null)}
       testId={TEST_ID}
     >
@@ -88,7 +95,7 @@ function TaskDialogFor({
   onWithdraw,
   onDone,
 }: {
-  readonly task: TransferMove;
+  readonly task: TransferTask;
   readonly transfer: TransferDetailRow;
   readonly onClose: () => void;
   readonly onCancelTransfer: () => void;

@@ -165,14 +165,21 @@ export class SessionManager<TWork = unknown> {
    */
   async checkIdle(): Promise<readonly AppendedOp[]> {
     if (this.#current === null) return [];
-    const idleMs = this.#idleLockSeconds * 1000;
-    if (this.#clock.now() - this.#lastActivityAt < idleMs) return [];
+    if (!this.#idleTooLong()) return [];
     return this.#lock('idle_lock', 'system');
   }
 
-  /** Record user activity — resets the idle deadline. */
+  /**
+   * Record user activity — resets the idle deadline, unless an open session already passed it: a
+   * device that slept through its deadline locks at the next check, whoever touches it first.
+   */
   recordActivity(): void {
+    if (this.#current !== null && this.#idleTooLong()) return;
     this.#lastActivityAt = this.#clock.now();
+  }
+
+  #idleTooLong(): boolean {
+    return this.#clock.now() - this.#lastActivityAt >= this.#idleLockSeconds * 1000;
   }
 
   /** Retain in-progress work for `userId` (SEC-AUTH-08) — survives a lock, restored on next unlock. */

@@ -58,6 +58,10 @@ export type AmountRowProps = AmountRowBase &
 
 interface AmountRowBase {
   readonly label: string;
+  /** The label in the colour of a link, in a list where only some rows open what they name. */
+  readonly link?: boolean | undefined;
+  /** The amount in the colour of a link: pressing the row opens what it counts. */
+  readonly valueLink?: boolean | undefined;
   /** A line under the label: who, which servisan, when. */
   readonly detail?: string | undefined;
   /**
@@ -145,6 +149,8 @@ function labelFloor(
 
 export function AmountRow({
   label,
+  link = false,
+  valueLink = false,
   detail,
   detailWide = false,
   detailTone = 'muted',
@@ -240,7 +246,9 @@ export function AmountRow({
             stacked && styles.rowTextStacked,
           ]}
         >
-          <Text style={strong ? styles.rowLabelStrong : styles.rowLabel}>{label}</Text>
+          <Text style={[strong ? styles.rowLabelStrong : styles.rowLabel, link && styles.link]}>
+            {label}
+          </Text>
           {below ? null : (
             <>
               {detailText}
@@ -253,7 +261,11 @@ export function AmountRow({
           <View style={[styles.valueLine, styles.valueEnd]}>
             {short}
             <Text
-              style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
+              style={[
+                strong ? styles.strong : styles.rowValue,
+                toneStyle(tone),
+                valueLink && styles.link,
+              ]}
               testID={`${testID}.value`}
             >
               {shown}
@@ -264,7 +276,11 @@ export function AmountRow({
             <View style={styles.valueLine}>
               {short}
               <Text
-                style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
+                style={[
+                  strong ? styles.strong : styles.rowValue,
+                  toneStyle(tone),
+                  valueLink && styles.link,
+                ]}
                 testID={`${testID}.value`}
               >
                 {shown}
@@ -318,6 +334,7 @@ function toneStyle(tone: AmountTone) {
 }
 
 const styles = StyleSheet.create({
+  link: { color: color.primary },
   title: { ...type.title, ...numeric, color: color.text },
   strong: { ...type.bodyBold, ...numeric, color: color.text },
   body: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },

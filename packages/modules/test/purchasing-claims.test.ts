@@ -227,6 +227,27 @@ describe('what can be claimed', () => {
     );
   });
 
+  test('a cancelled return leaves its parts as claimable as before; refused ones are not', async () => {
+    const h = await harness(7714);
+    const { supplierId, itemId } = await setUp(h);
+    const before = await claimable(h);
+    const mistaken = await send(h, supplierId, itemId, 2);
+    expect(await claimable(h)).toEqual([]);
+    await h.purchasing(
+      'cancelReturn',
+      { returnId: mistaken.returnId, reason: 'Salah supplier' },
+      h.ownerId,
+    );
+    expect(await claimable(h)).toEqual(before);
+    const { returnId } = await send(h, supplierId, itemId, 2);
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'refused', lines: [{ itemId, qty: 2 }], note: null },
+      h.ownerId,
+    );
+    expect(await claimable(h)).toEqual([]);
+  });
+
   test('a part no delivery is on record for has no supplier and no deadline', async () => {
     const h = await harness(7713);
     const itemId = await item(h, 'Baterai A12');

@@ -16,6 +16,7 @@ import {
   type Spot,
   type SpotSet,
 } from './attendance.js';
+import type { ElsewhereDay, ElsewhereDays } from './attendance-days.js';
 import type {
   AttendanceRead,
   AttendanceSetting,
@@ -26,6 +27,7 @@ import type {
 import { PAY_PERMISSION } from './constants.js';
 import { PAY_REFUSALS } from './rules.js';
 import { NO_HOURS_SET, type StoreHoursRecord } from '../repair/store-hours.js';
+import type { WorkRules } from './work-days.js';
 import { STORE_WEEK, type ScheduleSet, type WorkWeek } from './schedule.js';
 import { clockProblem, clocksNow, clocksWithin, openDays, shiftRange } from './shifts.js';
 
@@ -135,7 +137,20 @@ export function demoAttendance(options: {
   const lastOpen = openDayBefore(today, 1);
   const missedDay = openDayBefore(today, 3);
   const sickFrom = openDayBefore(missedDay, 3);
+  // Siti works at two stores, and was at the other one the open day before the last.
+  const elsewhereDay = openDayBefore(today, 2);
+  const elsewhere: ElsewhereDay | null =
+    options.practising === true || elsewhereDay < monthStart
+      ? null
+      : {
+          userId: 'u-siti',
+          day: storeDayOf(elsewhereDay),
+          store: 'Toko Sanggeng',
+          inAt: elsewhereDay + (7 * 60 + 55) * MINUTE,
+          leave: null,
+        };
   const away = (userId: string, day: number): boolean =>
+    (userId === elsewhere?.userId && day === elsewhereDay) ||
     (userId === 'u-budi' && day >= sickFrom && day <= sickFrom + DAY) ||
     (userId === 'u-maria' && day === missedDay);
   const leaves: LeaveRow[] = [
@@ -145,6 +160,7 @@ export function demoAttendance(options: {
       kind: 'sakit',
       fromDay: storeDayOf(sickFrom),
       toDay: storeDayOf(sickFrom + DAY),
+      hours: null,
       note: 'Demam, ada surat dokter',
       createdBy: 'u-andi',
       createdAt: sickFrom + 9 * 60 * MINUTE,
@@ -457,12 +473,29 @@ export function demoAttendance(options: {
         kind: input['kind'] as LeaveKind,
         fromDay,
         toDay,
+        hours:
+          input['fromMinutes'] == null || input['toMinutes'] == null
+            ? null
+            : { from: Number(input['fromMinutes']), to: Number(input['toMinutes']) },
         note: (input['note'] as string | null | undefined) ?? null,
         createdBy: actor().userId,
         createdAt: now + (ticks += 1) * MINUTE,
       });
       notify();
       return { leaveId: id };
+    },
+    changeLeave: (input) => {
+      const at = leaves.findIndex((leave) => leave.id === input['id']);
+      const old = leaves[at];
+      commands['voidLeave']!({ id: input['id'] });
+      try {
+        return commands['recordLeave']!(input['leave'] as Record<string, unknown>);
+      } catch (cause) {
+        // Refused as one: the old record stands as it did.
+        if (old !== undefined) leaves.splice(at, 0, old);
+        cancelled.delete(String(input['id']));
+        throw cause;
+      }
     },
     voidLeave: (input) => {
       require(PAY_PERMISSION.attendance);
@@ -482,5 +515,25 @@ export function demoAttendance(options: {
     corrections
       .filter((clock) => clock.userId === userId && clock.kind === kind)
       .map((clock) => clock.at);
-  return { queries, commands, addedOn, clocksOf };
+  const leavesOf = (userId: string): readonly LeaveRow[] =>
+    leaves.filter((leave) => leave.userId === userId);
+  /** Who also works at another store, and since when: always. */
+  const worksElsewhere = (userId: string): boolean => userId === elsewhere?.userId;
+  /** Their days there in a month, as the server tells them. */
+  const elsewhereDays = (month: string): ElsewhereDays => ({
+    userIds: elsewhere === null ? [] : [elsewhere.userId],
+    days: elsewhere?.day.startsWith(month) === true ? [elsewhere] : [],
+  });
+  /** What working days are read from (`workRulesOf`). */
+  const workRules = (): WorkRules => ({ schedules, hours: storeHours?.() ?? NO_HOURS_SET });
+  return {
+    queries,
+    commands,
+    addedOn,
+    clocksOf,
+    leavesOf,
+    worksElsewhere,
+    elsewhereDays,
+    workRules,
+  };
 }

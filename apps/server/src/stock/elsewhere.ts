@@ -17,6 +17,7 @@ export async function stockElsewhere(
   const stores = await db
     .selectFrom('stores')
     .select(['id', 'name', 'kind'])
+    .where('closedAt', 'is', null)
     .orderBy('name')
     .execute();
   const ids = [...new Set(itemIds)];

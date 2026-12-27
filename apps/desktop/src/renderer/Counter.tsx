@@ -47,6 +47,7 @@ import {
   GajiPage,
   AttendancePage,
   ClockAsk,
+  ClockReminder,
   ClockDialog,
   OwnPayDialog,
   PayRuntimeProvider,
@@ -71,6 +72,7 @@ import {
   startedByOther,
   BELANJA_TAB,
   screenOpener,
+  REPAIR_OP,
 } from '@bolusi/modules/repair';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
 import { QUOTE_RECORD_KIND, saleCardHit, salesCardSources } from '@bolusi/modules/sales/desktop';
@@ -102,6 +104,10 @@ import {
   customerCardHit,
   customerSearchSources,
   openLink,
+  LEARN_PAGES,
+  LearnHere,
+  LearnHereProvider,
+  type LearnPage,
   PracticeOffer,
   type PracticeStart,
   repairSearchSources,
@@ -112,6 +118,8 @@ import {
   useWorkReached,
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
+import { placeKeeping } from '@bolusi/device/state/kept-place';
+import type { RefillOf } from '@bolusi/device/models/sync-status/model';
 import type { PushNavigation } from '@bolusi/device/push/routes';
 import {
   CHAT_VIDEO_MAX_SECONDS,
@@ -147,12 +155,13 @@ import {
 import type { KasOpenTarget } from '@bolusi/modules/money';
 import {
   OrderDraftCard,
+  ArrivalsPage,
   OrdersPage,
   PurchasingRuntimeProvider,
   tp,
   type BelanjaTab,
 } from '@bolusi/modules/purchasing/desktop';
-import { buysParts, opensBills, type OrderDraft } from '@bolusi/modules/purchasing';
+import { EMPTY_ORDER, buysParts, opensBills, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   AttentionPage,
   StartPage,
@@ -246,6 +255,7 @@ import { PrinterReminder } from './setup/PrinterReminder.js';
 import { PrintersDialog } from './PrintersDialog.js';
 import { StoreBanner, StoreMenu } from './StoreMenu.js';
 import { BAR_CONTROL, TitleBar } from './TitleBar.js';
+import { useLockKey } from './lock-key.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
@@ -270,12 +280,23 @@ import type { AheadPlace } from '@bolusi/device/models/assistant/ahead';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
 
+/** The page each of the lessons offered on a page is on. */
+const LEARN_PAGE_KIND = {
+  orders: 'purchasing',
+  transfers: 'transfers',
+  opname: 'opname',
+  attendance: 'attendance',
+  pay: 'pay',
+  staff: 'team',
+} as const satisfies Readonly<Record<LearnPage, Page['kind']>>;
+
 /**
  * The pages a store visit never shows: they work the store's own counter (an intake, a sale, the
  * phones check) or this PC (settings, setup), or read the whole business (Beranda, Tanya AI).
  */
 const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
   'start',
+  'arrivals',
   'intake',
   'check',
   'sell',
@@ -342,6 +363,8 @@ type Page =
       /** "Pesan semua" on Perlu dipesan, with when it was asked, so each opens afresh. */
       readonly restock?: number | undefined;
     }
+  /** Barang datang, from Mulai. */
+  | { readonly kind: 'arrivals' }
   | {
       readonly kind: 'transfers';
       /** A Kiriman opened beside the list (from an item's history). */
@@ -394,6 +417,41 @@ const SERVISAN_PAGES: ReadonlySet<Page['kind']> = new Set([
 /** The screen a toast belongs to: the page, and on the board the servisan open beside it. */
 function toastPlace(page: Page, ticketId: string | null): string {
   return page.kind === 'board' ? `board:${ticketId ?? ''}` : page.kind;
+}
+
+const KEPT_PLACE = placeKeeping(window.sessionStorage);
+
+/** What a page of the web app is opened on again after a reload: the records it shows, by their ids. */
+const KEPT_AIMS = [
+  'conversationId',
+  'bookingId',
+  'quoteId',
+  'open',
+  'customerId',
+  'list',
+  'orderId',
+  'supplierId',
+  'claimsOf',
+  'returnId',
+  'billId',
+  'transferId',
+  'requestId',
+  'opnameId',
+  'userId',
+  'page',
+  'section',
+  'report',
+] as const;
+/** Started or asked for once: never opened again by itself. */
+const ONCE_PAGES: ReadonlySet<Page['kind']> = new Set(['setup', 'check']);
+
+function placeOf(page: Page, ticketId: string | null): unknown {
+  if (ONCE_PAGES.has(page.kind)) return null;
+  const aims = Object.entries(page).filter(
+    // Kas opens on work to fill in, a sale of the history on its day.
+    ([key]) => KEPT_AIMS.includes(key as never) && !(key === 'open' && page.kind === 'kas'),
+  );
+  return { page: { kind: page.kind, ...Object.fromEntries(aims) }, ticketId };
 }
 
 const SIDEBAR_KEY = 'bolusi.sidebar';
@@ -453,7 +511,7 @@ interface CounterProps {
   /** What the person menu offers: switching to someone else, locking the screen. */
   readonly menuItems: readonly MenuItem[];
   /** The sync status in the title bar; absent in the demo, which has nothing to send. */
-  readonly sync?: ReactNode;
+  readonly sync?: ((refillOf: RefillOf) => ReactNode) | undefined;
   /** Opens the sync panel, from a servisan the server refused a change on. */
   readonly onOpenSyncStatus?: (() => void) | undefined;
   /** This PC has no connection now, for the pages that work only online to say so as they open. */
@@ -518,6 +576,9 @@ interface CounterProps {
   readonly onPushOpened?: (() => void) | undefined;
   /** Opens Latihan from Mulai; absent while practising. */
   readonly onPractice?: ((start: PracticeStart) => void) | undefined;
+  /** The page a lesson just left was opened from: shown first, then `onLearnedOn`. */
+  readonly learnedOn?: LearnPage | null | undefined;
+  readonly onLearnedOn?: (() => void) | undefined;
   /**
    * The strip over every page while practising. With it the PC offers only the jobs: nothing about
    * the person, this PC or its settings, which are real.
@@ -593,6 +654,8 @@ function CounterPages({
   chatAnnounces,
   chatOversees,
   onPractice,
+  learnedOn,
+  onLearnedOn,
   practiceBar,
 }: CounterProps): React.JSX.Element {
   // Another store open: every place of it to read, and only the decisions made from afar to make
@@ -738,7 +801,15 @@ function CounterPages({
       ),
     [onDraftChange, personId, personName],
   );
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  // In a browser, a page loaded again opens where this person was.
+  const [reopened] = useState(() =>
+    inBrowser && !visiting
+      ? (KEPT_PLACE.read(person.userId) as { page: Page; ticketId: string | null } | null)
+      : null,
+  );
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(
+    reopened?.ticketId ?? null,
+  );
   // The answer to a request of the person's, from a notification: what it was about opens.
   const [answerTap, setAnswerTap] = useState<AnswerTap | null>(null);
   // The servisan an intake just opened, so its number is stamped in once; any other pick clears it.
@@ -757,6 +828,23 @@ function CounterPages({
     // Already started from the same servisan or booking: carry on with it.
     else if (sameIntakeSource(restoredDraft, draft)) setPage({ kind: 'intake' });
     else setIntakeAsked(draft);
+  };
+  /** "Isi lagi" on Status data: Terima HP or Jual, filled in as the refused record was. */
+  const refillOf: RefillOf = (row) => {
+    const read = repair.refused;
+    const may =
+      row.type === REPAIR_OP.ticketOpened
+        ? showsRepair && repairAbilities(repair.hasPermission).intake
+        : showsSale;
+    if (row.refill !== true || read === undefined || visiting || !may) return null;
+    return async () => {
+      const refill = await read(row.opId);
+      if (refill === null) return false;
+      if (refill.kind === 'sale') {
+        go({ kind: 'sell', sellTo: { nonce: Date.now(), refused: refill.cart } });
+      } else leave(() => startIntakeFrom(refill.draft));
+      return true;
+    };
   };
   const replaceText = replacesIntakeText(intakeAsked ?? emptyIntakeDraft());
   // Customers who asked for a booking, and those who booked for today and are still to come.
@@ -780,7 +868,6 @@ function CounterPages({
   // Approvals waiting for this person, counted on Perlu dicek from every page.
   const requestsWaiting = useRequestsWaiting(repair);
   // Other modules' pages (a stock count sheet, a sale's invoice) print as the slips do: this PC's printer and paper.
-  const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const saleReceipts = useMemo(() => receiptPrinter(repair), [repair]);
   const [openPart, setOpenPart] = useState<{ readonly itemId: string } | undefined>(undefined);
   const [partsList, setPartsList] = useTableView<PartsView>('inventory.parts', partsView, {
@@ -814,15 +901,19 @@ function CounterPages({
   const cartOpen = showsSale && (salesKeeping?.restored?.current?.lines.length ?? 0) > 0;
   // A visit opens where it was asked to, whatever waits unfinished at this PC's own counter.
   const [chosen, setPage] = useState<Page>(() =>
-    visiting
-      ? home
-      : setupPending
-        ? { kind: 'setup' }
-        : ownDraft && showsRepair
-          ? { kind: 'intake' }
-          : cartOpen
-            ? { kind: 'sell' }
-            : home,
+    learnedOn !== null && learnedOn !== undefined
+      ? { kind: LEARN_PAGE_KIND[learnedOn] }
+      : visiting
+        ? home
+        : setupPending
+          ? { kind: 'setup' }
+          : reopened !== null && (reopened.page.kind !== 'intake' || ownDraft)
+            ? reopened.page
+            : ownDraft && showsRepair
+              ? { kind: 'intake' }
+              : cartOpen
+                ? { kind: 'sell' }
+                : home,
   );
   // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
   const page: Page =
@@ -831,6 +922,9 @@ function CounterPages({
       : showsRepair || !SERVISAN_PAGES.has(chosen.kind)
         ? chosen
         : firstPlace;
+  useEffect(() => {
+    if (inBrowser && !visiting) KEPT_PLACE.keep(person.userId, placeOf(page, selectedTicketId));
+  }, [inBrowser, visiting, person.userId, page, selectedTicketId]);
   const attentionItem = {
     key: 'attention',
     label: tn('repair.attention.title'),
@@ -846,7 +940,11 @@ function CounterPages({
   };
   // Tim: Absensi for owners and Manajer, Gaji for whoever reads pay or keeps kasbon, and Karyawan
   // for whoever looks after colleagues. Salary paid out still posts to Kas.
-  const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
+  const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
+  const pay = useMemo(
+    () => payRuntimeOf(repair, nameOf, documentPrinter, !inBrowser),
+    [repair, nameOf, documentPrinter, inBrowser],
+  );
   const showsPay = shows(placesShown, 'team', 'pay');
   const showsStaff = shows(placesShown, 'team', 'staff');
   const showsAudit = shows(placesShown, 'team', 'audit');
@@ -1098,7 +1196,6 @@ function CounterPages({
         go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'history' } } });
         return;
       case 'board':
-      case 'late':
       case 'pickup':
         openBoardOn(place === 'board' ? 'inStore' : place);
         return;
@@ -1146,10 +1243,20 @@ function CounterPages({
     ownPhone: false,
   };
   const openPractice = (): void => onPractice?.(practiceStart);
+  // Tim's jabatan and limits are pages of their own, taught by neither lesson of Karyawan's list.
+  const learnPage =
+    page.kind === 'team' && page.page !== undefined && page.page !== 'staff'
+      ? undefined
+      : LEARN_PAGES.find((one) => LEARN_PAGE_KIND[one] === page.kind);
+  useEffect(() => {
+    if (learnedOn !== null && learnedOn !== undefined) onLearnedOn?.();
+  }, [learnedOn, onLearnedOn]);
   const practiceOffer =
     onPractice === undefined ? null : (
       <PracticeOffer key={person.userId} start={practiceStart} onPractice={openPractice} />
     );
+  const lockItem = inBrowser ? undefined : menuItems.find((item) => item.key === 'lock');
+  useLockKey(lockItem === undefined ? null : leaving(lockItem).onSelect);
   const personMenu: readonly MenuItem[] = [
     ...menuItems.filter((item) => item.tone !== 'danger').map(leaving),
     ...(photoCapture === undefined
@@ -1281,6 +1388,7 @@ function CounterPages({
       case 'devices':
       case 'searchWords':
       case 'aiLimits':
+      case 'idleLock':
         visit({ kind: 'settings', section: screen });
         return;
       default:
@@ -1350,6 +1458,9 @@ function CounterPages({
       case 'sell':
         go({ kind: 'sell' });
         return;
+      case 'arrived':
+        go({ kind: 'arrivals' });
+        return;
       case 'closeKas':
         go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'count' } } });
         return;
@@ -1410,7 +1521,11 @@ function CounterPages({
         openFromBeranda('low', null, null);
         return;
       case 'messages':
-        go({ kind: 'settings', section: 'messages' });
+      case 'whatsAppNumber':
+        go({ kind: 'settings', section: place.screen });
+        return;
+      case 'clock':
+        if (showsClock) setClockOpen(true);
         return;
       case 'devices':
         if (settings.devices !== undefined) go({ kind: 'settings', section: 'devices' });
@@ -1840,7 +1955,7 @@ function CounterPages({
             {page.kind === 'setup' ? null : (
               <EverywhereControl sources={searchSources} onOpen={records.open} />
             )}
-            {sync}
+            {sync?.(refillOf)}
             {practising && !showsClock ? null : (
               <PersonMenu
                 person={person}
@@ -1886,7 +2001,7 @@ function CounterPages({
                     key: 'start',
                     label: tn('repair.start.title'),
                     icon: House,
-                    active: page.kind === 'start',
+                    active: page.kind === 'start' || page.kind === 'arrivals',
                     onSelect: () => go({ kind: 'start' }),
                   },
                 ]
@@ -2141,6 +2256,7 @@ function CounterPages({
       }
     >
       {stores === undefined ? null : <StoreBanner stores={storeSwitch} />}
+      {learnPage === undefined ? null : <LearnHere page={learnPage} />}
       {page.kind === 'setup' ? (
         <DeviceSetupPage
           onDone={finishSetup}
@@ -2203,6 +2319,17 @@ function CounterPages({
           tasks={sectionsOf(placesShown, 'start')}
           name={person.name}
           now={Date.now}
+          reminder={
+            !inBrowser && showsClock ? (
+              <PayRuntimeProvider runtime={pay}>
+                <ClockReminder
+                  key={person.userId}
+                  now={Date.now}
+                  onClock={() => setClockOpen(true)}
+                />
+              </PayRuntimeProvider>
+            ) : undefined
+          }
           intakeWaiting={restoredDraft !== null}
           onJob={openStartJob}
           onOpenTicket={openTicket}
@@ -2218,6 +2345,11 @@ function CounterPages({
           onOpen={openFromBeranda}
           onOpenSummary={(day) => go({ kind: 'assistant', summaryDay: day })}
           onOpenAhead={showsAhead ? () => go({ kind: 'ahead' }) : undefined}
+          onOpenProfit={
+            readableReports(repair, otherStores).includes('profit')
+              ? () => jump(() => go({ kind: 'reports', report: 'profit' }))
+              : undefined
+          }
         />
       ) : page.kind === 'ahead' && showsAhead && overview !== undefined ? (
         <AheadPage
@@ -2360,6 +2492,20 @@ function CounterPages({
             />
           </PurchasingRuntimeProvider>
         </InventoryRuntimeProvider>
+      ) : page.kind === 'arrivals' &&
+        showsPurchasing &&
+        inventory !== undefined &&
+        purchasing !== undefined ? (
+        <InventoryRuntimeProvider runtime={inventory}>
+          <PurchasingRuntimeProvider runtime={purchasing}>
+            <ArrivalsPage
+              onBack={() => setPage(home)}
+              onNewOrder={() =>
+                go({ kind: 'purchasing', newOrder: { nonce: Date.now(), draft: EMPTY_ORDER } })
+              }
+            />
+          </PurchasingRuntimeProvider>
+        </InventoryRuntimeProvider>
       ) : page.kind === 'transfers' && showsTransfers && inventory !== undefined ? (
         <InventoryRuntimeProvider runtime={inventory}>
           <TransfersPage
@@ -2369,6 +2515,7 @@ function CounterPages({
             filter={transfersFilter}
             onFilterChange={setTransfersFilter}
             place={{ title: ti('inventory.transfer.section'), trail: itemsTrail }}
+            printer={documentPrinter}
           />
         </InventoryRuntimeProvider>
       ) : page.kind === 'opname' && showsOpname && inventory !== undefined ? (
@@ -2490,6 +2637,7 @@ function CounterPages({
           onPositions={landsOnKas || page.positions !== undefined}
           beforeBolusiFirst={page.positions === 'beforeBolusi'}
           openDocument={records}
+          printer={documentPrinter}
         />
       ) : page.kind === 'pay' && showsPay && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
@@ -2538,7 +2686,11 @@ function CounterPages({
         <IntakePage
           // Started from a claim or a booking; kept like any intake, it survives a lock or a visit to
           // another section and reopens as the intake in progress.
-          key={page.from === undefined ? 'intake' : 'from'}
+          key={
+            page.from === undefined
+              ? 'intake'
+              : `from:${page.from.ticketId ?? page.from.bookingId ?? page.from.claimOf?.ticketId ?? ''}`
+          }
           now={Date.now}
           restoredDraft={page.from ?? restoredDraft}
           prefilled={page.from !== undefined}
@@ -2660,7 +2812,15 @@ function CounterPages({
                 setAnswers(({ count }) => ({ count: count + 1, latest: { requestId } }))
               }
             />
-            {shell}
+            <LearnHereProvider
+              start={practiceStart}
+              port={repair.conflicts}
+              onPractice={
+                onPractice === undefined ? undefined : (start) => leave(() => onPractice(start))
+              }
+            >
+              {shell}
+            </LearnHereProvider>
             {asks}
           </ToastHost>
         </RecordOpenerProvider>

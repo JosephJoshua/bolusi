@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { toServisan } from './shell.js';
+import { toServisan, openView } from './shell.js';
 
 const DEMO_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
 
@@ -92,7 +92,7 @@ test('a phone that was here before says so at the intake and on its page', async
 
 test('a phone that went home unrepaired says so on its row and its page', async ({ page }) => {
   await open(page, 'counter');
-  await tap(page, 'repair.board.views.returned');
+  await openView(page, 'returned');
   await expect(page.getByTestId('repair.board.row.t-6.ended')).toContainText('Dibatalkan');
   await expect(page.getByTestId('repair.board.row.t-14.ended')).toBeVisible();
   await shoot(page, 'returned');

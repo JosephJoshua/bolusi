@@ -30,12 +30,12 @@ describe('pay cancels', () => {
     );
   });
 
-  test('an installment goes with its payout and a write-off stands', () => {
+  test('an installment goes with its payout, and a write-off can be cancelled', () => {
     expect(payCancelRefusal('repayment', { ...standing, via: 'cash' })).toBeNull();
     expect(payCancelRefusal('repayment', { ...standing, via: SALARY_REPAYMENT })).toBe(
       'repaymentNotAsPayout',
     );
-    expect(payCancelRefusal('repayment', { ...standing, via: WRITTEN_OFF })).toBe('writeOffStands');
+    expect(payCancelRefusal('repayment', { ...standing, via: WRITTEN_OFF })).toBeNull();
   });
 
   test('payouts are cancelled newest first', () => {

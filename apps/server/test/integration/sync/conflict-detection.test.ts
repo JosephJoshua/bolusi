@@ -66,6 +66,7 @@ import {
   testUnitOf,
   testPlacesOf,
   testAnyStore,
+  testIsDecision,
   testCheckRule,
   testPermissionOf,
   type OplogTestDb,
@@ -160,6 +161,7 @@ const suiteRegistry: OpRegistry = {
   ),
   // The production rule per type (a test-only type declares none).
   checkRule: testCheckRule,
+  isDecision: testIsDecision,
   permissionOf: testPermissionOf((type) =>
     [
       NOTE_CREATED,

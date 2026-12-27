@@ -143,6 +143,17 @@
     "approvalWaiting": "Menunggu persetujuan",
     "searchHint": "Cari nama, HP, nomor",
     "title": "Servisan",
+    "viewHint": {
+      "remind": "Pelanggan yang perlu dihubungi hari ini",
+      "uncollected": "HP selesai yang sudah lama belum diambil",
+      "inStore": "Semua HP yang ada di rak",
+      "outside": "HP yang dikirim ke tempat servis lain",
+      "missing": "Tidak ada di rak saat dicek",
+      "returned": "HP yang sudah dibawa pulang",
+      "review": "Pelanggan yang bisa dimintai ulasan",
+      "cancelled": "Servisan yang tidak jadi"
+    },
+    "moreViews": "Daftar lainnya",
     "view": {
       "active": "Aktif",
       "mine": "Tugas saya",
@@ -151,7 +162,7 @@
       "unassigned": "Belum ada teknisi",
       "late": "Terlambat",
       "cancelled": "Dibatalkan",
-      "uncollected": "Belum diambil",
+      "uncollected": "Lama belum diambil",
       "inStore": "Di toko",
       "missing": "Tidak ditemukan",
       "remind": "Perlu dikabari",
@@ -770,7 +781,8 @@
     "handoverTitle": "NOTA SERVISAN",
     "job": {
       "intake": "Tanda terima {number}",
-      "handover": "Nota servisan {number}"
+      "handover": "Nota servisan {number}",
+      "travel": "Surat jalan {number}"
     },
     "received": "Diterima {date}",
     "readyBy": "Estimasi selesai {date}",
@@ -788,7 +800,10 @@
       "status": "Status",
       "cancelReason": "Alasan batal",
       "claimOf": "Klaim dari",
-      "unrepairableReason": "Alasan"
+      "unrepairableReason": "Alasan",
+      "to": "Untuk",
+      "toPhone": "No. HP tujuan",
+      "work": "Perbaikan"
     },
     "section": {
       "complaint": "Keluhan",
@@ -809,11 +824,14 @@
     "sign": {
       "customer": "Pelanggan",
       "customerPickup": "Diterima oleh",
-      "staff": "Petugas toko"
+      "staff": "Petugas toko",
+      "sender": "Pengirim",
+      "receiver": "Penerima"
     },
     "copy": {
       "store": "Untuk toko",
-      "customer": "Untuk pelanggan"
+      "customer": "Untuk pelanggan",
+      "receiver": "Untuk penerima"
     },
     "terms": {
       "intake": "Tanda terima ini wajib dibawa saat mengambil HP.\nBiaya merupakan estimasi. Penambahan biaya akan dikonfirmasi lebih dulu.\nToko tidak bertanggung jawab atas kehilangan data.\n{uncollected}",
@@ -824,7 +842,9 @@
     "refundVia": "Dikembalikan lewat {method}",
     "refundCash": "Dikembalikan tunai",
     "refundDeposit": "Dikembalikan ke titipan",
-    "link": "Cek status servisan"
+    "link": "Cek status servisan",
+    "travelTitle": "SURAT JALAN HP",
+    "sent": "Dikirim {date}"
   },
   "print": {
     "askTitle": "Nota sudah tercetak?",
@@ -865,7 +885,8 @@
     "paperHeight": "Tinggi (mm)",
     "paperContinuous": "Kertas continuous",
     "paperContinuousHint": "Kertas berlubang tepi untuk dot-matrix.",
-    "paperRange": "Lebar {minWidth}–{maxWidth} mm, tinggi {minHeight}–{maxHeight} mm."
+    "paperRange": "Lebar {minWidth}–{maxWidth} mm, tinggi {minHeight}–{maxHeight} mm.",
+    "travel": "Surat jalan"
   },
   "downPayment": {
     "recordTitle": "Catat DP",
@@ -1081,6 +1102,7 @@
     "outsideJobNotFound": "Servis luar ini tidak ditemukan. Buka lagi servisannya.",
     "outsidePriceTheirs": "Biaya mengikuti tagihan tempat servis, tidak bisa diubah di sini.",
     "storeNotAShop": "Toko itu tidak menerima servisan. Pilih toko lain.",
+    "storeClosed": "Toko itu sudah ditutup. Pilih toko lain.",
     "storeJobNotFound": "Kiriman HP ini tidak ditemukan. Sinkronkan, lalu coba lagi.",
     "storeJobTakenBack": "Toko asal sudah mengambil kembali HP ini.",
     "storeJobPrice": "Biaya untuk toko asal berbeda dengan tagihan ini. Buka lagi servisannya.",
@@ -1094,7 +1116,7 @@
   },
   "paper": {
     "title": "Kertas nota",
-    "phoneSummary": "Ukuran kertas di HP ini"
+    "phoneSummary": "Ukuran kertas nota dan struk"
   },
   "uncollected": {
     "title": "Batas waktu",
@@ -1781,6 +1803,12 @@
       "dueToday": "Jatuh tempo hari ini",
       "overLimit": "Melebihi batas bon {limit}"
     },
+    "incomplete": {
+      "title": "Barang sudah datang",
+      "both": "Belum ada harga beli dan tagihan",
+      "price": "Belum ada harga beli",
+      "bill": "Belum ada tagihan"
+    },
     "recurring": {
       "title": "Biaya rutin belum dicatat"
     },
@@ -2292,6 +2320,9 @@
     "ready": "{count} HP siap",
     "sell": "Jual barang",
     "sellHint": "Casing dan charger",
+    "arrived": "Barang datang",
+    "arrivedHint": "Dari supplier atau toko lain",
+    "expected": "{count} ditunggu",
     "closeKas": "Tutup kas",
     "closeKasHint": "Hitung uang di laci",
     "counted": "Sudah, pukul {time}",
@@ -2335,6 +2366,7 @@
     "offerHint": "Berlatih dulu di toko latihan. Uang dan barang di toko asli tetap aman.",
     "offerYes": "Mulai belajar",
     "offerLater": "Nanti saja",
+    "learnHere": "Belajar: {title}",
     "progress": "{done} dari {count} latihan selesai",
     "progressNone": "Belum mulai berlatih",
     "atStore": "Di toko",

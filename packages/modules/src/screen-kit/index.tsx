@@ -15,10 +15,12 @@ export {
   type StepBack,
 } from './action.js';
 export { createRuntimeContext, type RuntimeContext } from './context.js';
+export { useFigureRecords, type FigureRecords } from './figure-records.js';
 export { RecordOpenerProvider, useRecordPress, type NamedRecordRef } from './record-links.js';
 export { opensRecord, PERSON_RECORD_KIND, type RecordOpener } from './record-opener.js';
 export {
   EVERYWHERE_MIN,
+  hitByCode,
   useEverywhereSearch,
   type EverywhereState,
   type SearchGroup,
@@ -86,8 +88,15 @@ export {
   type TableView,
   type TableViewStore,
 } from './table-view.js';
-export { LeftAsProvider, useLeftAs, useScrollLeftAs, type KeptScroll } from './left-as.js';
+export {
+  LeftAsProvider,
+  useHandOver,
+  useLeftAs,
+  useScrollLeftAs,
+  type KeptScroll,
+} from './left-as.js';
 export { useTick } from './tick.js';
+export { usePagePrint, type PagePrint } from './page-print.js';
 export type { DocumentPrinter, PrintResult, ReceiptPrinter, ReceiptStore } from './print.js';
 export {
   refusedMessage,
@@ -163,6 +172,8 @@ export {
   useReport,
   useReportRows,
   useReportRecords,
+  REPORTS_HAND_OVER,
+  type ReportsHandOver,
   useTaxForm,
   type JournalBook,
   type TaxForm,
@@ -383,3 +394,4 @@ export { UnreadFields } from './unread-fields.js';
 export type { DraftStanding } from './draft.js';
 export { draftEndSaid, type DraftEnd } from './draft.js';
 export { DraftDropContext, useDraftEnds, type DraftDrop, type DraftEnds } from './draft-drop.js';
+export { useRefill } from './refill.js';

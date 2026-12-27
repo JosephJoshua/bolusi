@@ -12,7 +12,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { navButton, openPlace, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard, openView } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 // A fresh profile for this file, so a setting saved by an earlier run (the sidebar left expanded)
@@ -318,7 +318,7 @@ test('an owner reaches every queue beside an open servisan on a 1366×768 screen
   // An owner opens on Perlu dicek; the board is a sidebar item away.
   await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
   await page.getByTestId('nav.repair').click();
-  await page.getByTestId('repair.desk.board.views.cancelled').click();
+  await openView(page, 'cancelled');
   await page.getByText('Lince Wakerkwa').click();
   await expect(page.getByTestId('repair.desk.ticket.customer')).toBeVisible();
   const views = page.getByTestId('repair.desk.board.views');
@@ -327,7 +327,7 @@ test('an owner reaches every queue beside an open servisan on a 1366×768 screen
   await expect(page.getByTestId('repair.desk.board.views.cancelled')).toBeInViewport({ ratio: 1 });
   await page.getByTestId('repair.desk.board.views.active').click();
   await expect(page.getByTestId('repair.desk.board.views.active')).toBeInViewport({ ratio: 1 });
-  await page.getByTestId('repair.desk.board.views.cancelled').click();
+  await openView(page, 'cancelled');
   // Nor is a filter cut off at the toolbar's edge.
   await expect(page.getByTestId('repair.desk.filter.priceWaiting')).toBeInViewport({ ratio: 1 });
   const toolbar = (await page.getByTestId('repair.desk.board.table.filters').boundingBox())!;
@@ -398,7 +398,7 @@ test('a phone nobody collected shows in its own list, and the message opens What
       return Promise.resolve();
     };
   });
-  await page.getByTestId('repair.desk.board.views.uncollected').click();
+  await openView(page, 'uncollected');
   await page.getByText('Markus Yikwa').click();
   await expect(page.getByTestId('repair.desk.ticket.customer')).toHaveText('Markus Yikwa');
   await page.getByTestId('repair.desk.ticket.action.message').click();
@@ -647,7 +647,7 @@ test('a phone back under warranty starts a claim from its servisan, with no type
 
 test('a check of the phones ticks by click and by number, and flags the rest', async () => {
   const shots = `${import.meta.dirname}/artifacts/check`;
-  await page.getByTestId('repair.desk.board.views.inStore').click();
+  await openView(page, 'inStore');
   await page.getByTestId('repair.desk.board.check.start').click();
   const rows = page.getByTestId('repair.desk.check.table').getByRole('row');
   await expect(rows.nth(1)).toBeVisible();
@@ -1264,7 +1264,7 @@ test('a store owner lets go of a phone nobody collected (Lepas HP), with a reaso
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
   await page.getByTestId('nav.repair').click();
-  await page.getByTestId('repair.desk.board.views.uncollected').click();
+  await openView(page, 'uncollected');
   await page.getByText('Markus Yikwa').click();
   const release = page.getByTestId('repair.desk.ticket.action.release');
   await release.scrollIntoViewIfNeeded();

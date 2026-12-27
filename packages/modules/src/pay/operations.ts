@@ -14,6 +14,9 @@ import {
   advanceVoidedApplier,
   bpjsSetApplier,
   taxSetApplier,
+  adjustmentVoidedApplier,
+  kasbonCutSetApplier,
+  taxOpeningSetApplier,
   taxTermsSetApplier,
   bpjsTermsSetApplier,
   commissionAdjustedApplier,
@@ -43,6 +46,7 @@ import {
   PAY_ADVANCE_ENTITY,
   PAY_BUSINESS_ENTITY,
   PAY_EMPLOYEE_ENTITY,
+  PAY_KASBON_ENTITY,
   PAY_EXTRA_ENTITY,
   PAY_OP,
   PAY_PAYOUT_ENTITY,
@@ -63,6 +67,9 @@ import {
   advanceVoidedRule,
   bpjsSetRule,
   taxSetRule,
+  adjustmentVoidedRule,
+  kasbonCutSetRule,
+  taxOpeningSetRule,
   taxTermsSetRule,
   bpjsTermsSetRule,
   commissionAdjustedRule,
@@ -82,6 +89,7 @@ import {
   clockCorrectionVoidedRule,
 } from './rules.js';
 import {
+  leaveHoursFit,
   zAttendanceKind,
   zGraceMinutes,
   zLeaveDays,
@@ -107,20 +115,30 @@ export const zGivenAccount = z.union([zPayOutAccount, z.literal(SYSTEM_ACCOUNT.o
 /** Or cash handed to the owner that never reached them (owners). */
 const zAdvanceAccount = z.union([zGivenAccount, z.literal(SYSTEM_ACCOUNT.ownerDraw)]);
 const zAmount = z.number().int().min(1).max(MAX_PAY_AMOUNT);
-const zPercent = z.number().int().min(1).max(MAX_COMMISSION_PERCENT);
+/** PPh 21 held back; negative when the year was held back too much and is paid back. */
+export const zHeldTax = z.number().int().min(-MAX_PAY_AMOUNT).max(MAX_PAY_AMOUNT);
+/** Before rates with a decimal: whole percents of the profit. */
+const zPercentV1 = z.number().int().min(1).max(MAX_COMMISSION_PERCENT);
+/** Percent of the profit: whole, or with one decimal as text ("7.5"), since payloads hold no fractions. */
+export const zCommissionPercent = z.union([zPercentV1, z.string().regex(/^(0|[1-9]\d?)\.[1-9]$/)]);
 const zReason = z.string().trim().min(1).max(MAX_PAY_NOTE);
 
 export const termsSetPayload = z
   .object({
     salary: z.number().int().min(0).max(MAX_PAY_AMOUNT),
     /** Their own rate, or null for the store's. */
-    commissionPercent: zPercent.nullable(),
+    commissionPercent: zCommissionPercent.nullable(),
   })
   .strict();
 
+/** v1: whole percents only. */
+const termsSetPayloadV1 = termsSetPayload.extend({ commissionPercent: zPercentV1.nullable() });
+
 export const storeCommissionSetPayload = z
-  .object({ commissionPercent: zPercent.nullable() })
+  .object({ commissionPercent: zCommissionPercent.nullable() })
   .strict();
+
+const storeCommissionSetPayloadV1 = z.object({ commissionPercent: zPercentV1.nullable() }).strict();
 
 /** BPJS on with its rates, or off (the rates kept for when it is turned on again). */
 export const bpjsSetPayload = z.object({ on: z.boolean(), rates: zBpjsRates }).strict();
@@ -131,6 +149,24 @@ export const bpjsTermsSetPayload = z
 
 /** PPh 21 on for the business, or off. */
 export const taxSetPayload = z.object({ on: z.boolean() }).strict();
+
+/** What someone earned and had held back in the first `months` months of `year`; none takes it away. */
+export const taxOpeningSetPayload = z
+  .object({
+    year: z.string().regex(/^\d{4}$/),
+    months: z.number().int().min(0).max(11),
+    gross: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+    pension: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+    held: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+  })
+  .strict()
+  .refine(
+    (p) => p.months > 0 || (p.gross === 0 && p.pension === 0 && p.held === 0),
+    'no months, no income',
+  )
+  .refine((p) => p.pension + p.held <= p.gross, 'more held back than earned');
+
+export const kasbonCutSetPayload = z.object({ installment: zAmount }).strict();
 
 export const taxTermsSetPayload = z.object({ ptkp: zPtkpStatus }).strict();
 
@@ -199,7 +235,7 @@ export const paidPayloadV2 = paidPayloadV1
  */
 export const paidPayloadV3 = paidPayloadV2
   .extend({
-    pph21: z.number().int().min(-MAX_PAY_AMOUNT).max(MAX_PAY_AMOUNT),
+    pph21: zHeldTax,
     taxGross: z.number().int().min(0).max(MAX_PAY_AMOUNT),
     taxPension: z.number().int().min(0).max(MAX_PAY_AMOUNT),
     taxMethod: z.enum(['ter', 'year']),
@@ -223,28 +259,39 @@ export const paidPayload = paidPayloadV4
 /** Whose holiday someone's THR goes with, and their first day of work. */
 export const thrTermsSetPayload = z.object({ holiday: zThrHoliday, startDay: zStoreDay }).strict();
 
+const extraFields = {
+  kind: zExtraKind,
+  userId: zUuid,
+  amount: zAmount,
+  account: zPayOutAccount.nullable(),
+  holiday: zThrHoliday.nullable(),
+  holidayDay: zStoreDay.nullable(),
+  note: zOptionalPayloadText(MAX_PAY_NOTE),
+};
+const extraNamed = (payload: z.output<z.ZodObject<typeof extraFields>>): boolean =>
+  payload.kind === 'thr'
+    ? payload.account !== null && payload.holiday !== null && payload.holidayDay !== null
+    : payload.holiday === null && payload.holidayDay === null && payload.note !== null;
+const EXTRA_NAMED = 'a THR names its holiday and is paid now; a bonus names only its reason';
+
+/** Version 1: its PPh 21 always waited for a month's pay. */
+export const extraRecordedPayloadV1 = z
+  .object(extraFields)
+  .strict()
+  .refine(extraNamed, { message: EXTRA_NAMED });
+
 /**
  * A THR for one holiday, or a bonus with its reason. Paid from an account now; a bonus may wait for
- * the next month's pay instead (null).
+ * the next month's pay instead (null). `pph21` is what was held back from one handed over when the
+ * year was settled already; null when a month's pay counts it.
  */
 export const extraRecordedPayload = z
-  .object({
-    kind: zExtraKind,
-    userId: zUuid,
-    amount: zAmount,
-    account: zPayOutAccount.nullable(),
-    holiday: zThrHoliday.nullable(),
-    holidayDay: zStoreDay.nullable(),
-    note: zOptionalPayloadText(MAX_PAY_NOTE),
-  })
+  .object({ ...extraFields, pph21: zHeldTax.nullable() })
   .strict()
-  .refine(
-    (payload) =>
-      payload.kind === 'thr'
-        ? payload.account !== null && payload.holiday !== null && payload.holidayDay !== null
-        : payload.holiday === null && payload.holidayDay === null && payload.note !== null,
-    { message: 'a THR names its holiday and is paid now; a bonus names only its reason' },
-  );
+  .refine(extraNamed, { message: EXTRA_NAMED })
+  .refine((payload) => payload.account !== null || payload.pph21 === null, {
+    message: 'a bonus waiting for a month is taxed with it',
+  });
 
 export const commissionAdjustedPayload = z
   .object({
@@ -273,18 +320,41 @@ export const attendanceSetPayload = z
   })
   .strict();
 
-/** Someone's leave: its kind, its first store day and how many days, and why, if said. */
-export const leaveRecordedPayload = z
-  .object({
-    userId: zUuid,
-    kind: zLeaveKind,
-    fromDay: zStoreDay,
-    days: zLeaveDays,
-    note: zOptionalPayloadText(MAX_PAY_NOTE),
-  })
-  .strict();
+const leaveFields = {
+  userId: zUuid,
+  kind: zLeaveKind,
+  fromDay: zStoreDay,
+  days: zLeaveDays,
+  note: zOptionalPayloadText(MAX_PAY_NOTE),
+};
+/** Version 1: leave of whole days only. */
+export const leaveRecordedPayloadV1 = z.object(leaveFields).strict();
 
-export const leaveVoidedPayload = z.object({}).strict();
+const leaveFieldsV2 = {
+  ...leaveFields,
+  fromMinutes: zStartMinutes.nullable(),
+  toMinutes: zStartMinutes.nullable(),
+};
+/** Version 2: a changed leave did not name the record it was changed from. */
+export const leaveRecordedPayloadV2 = z
+  .object(leaveFieldsV2)
+  .strict()
+  .refine(leaveHoursFit, 'hours only for an izin of one day');
+
+/**
+ * Someone's leave: its kind, its first store day and how many days, and why, if said. An izin of
+ * part of a day also says from which time until which. Changed leave names the record it replaces.
+ */
+export const leaveRecordedPayload = z
+  .object({ ...leaveFieldsV2, replaces: zUuid.nullable() })
+  .strict()
+  .refine(leaveHoursFit, 'hours only for an izin of one day');
+
+/** Version 1: the record it gave way to was not named. */
+export const leaveVoidedPayloadV1 = z.object({}).strict();
+
+/** Leave taken away, for the changed record that stands in its place or for none. */
+export const leaveVoidedPayload = z.object({ replacedBy: zUuid.nullable() }).strict();
 
 /** Someone's week, Monday first (schedule.ts). */
 export const scheduleSetPayload = z.object({ week: zWorkWeek }).strict();
@@ -305,8 +375,10 @@ const P = PAY_PERMISSION;
 
 export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDatabase>>> = {
   [PAY_OP.termsSet]: {
-    schemaVersion: 1,
+    // v2: a rate may have a decimal.
+    schemaVersion: 2,
     payload: termsSetPayload,
+    payloadByVersion: { 1: termsSetPayloadV1 },
     reversal: 'Superseded by the next pay.terms_set.',
     apply: termsSetApplier,
     rule: termsSetRule,
@@ -325,8 +397,10 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     },
   },
   [PAY_OP.storeCommissionSet]: {
-    schemaVersion: 1,
+    // v2: a rate may have a decimal.
+    schemaVersion: 2,
     payload: storeCommissionSetPayload,
+    payloadByVersion: { 1: storeCommissionSetPayloadV1 },
     reversal: 'Superseded by the next pay.store_commission_set.',
     apply: storeCommissionSetApplier,
     rule: storeCommissionSetRule,
@@ -335,8 +409,10 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_STORE_ENTITY,
   },
   [PAY_OP.storeSalesCommissionSet]: {
-    schemaVersion: 1,
+    // v2: a rate may have a decimal.
+    schemaVersion: 2,
     payload: storeCommissionSetPayload,
+    payloadByVersion: { 1: storeCommissionSetPayloadV1 },
     reversal: 'Superseded by the next pay.store_sales_commission_set.',
     apply: storeSalesCommissionSetApplier,
     // A store's rate is set at that store only, as for servisan.
@@ -452,6 +528,45 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     read: P.read,
     entityType: PAY_EMPLOYEE_ENTITY,
   },
+  [PAY_OP.taxOpeningSet]: {
+    schemaVersion: 1,
+    payload: taxOpeningSetPayload,
+    reversal: 'Superseded by the next pay.tax_opening_set for the same person and year.',
+    apply: taxOpeningSetApplier,
+    rule: taxOpeningSetRule,
+    permission: P.manage,
+    read: P.read,
+    entityType: PAY_EMPLOYEE_ENTITY,
+    audit: {
+      fields: [
+        { field: 'taxOpeningGross', after: 'gross' },
+        { field: 'taxOpeningHeld', after: 'held' },
+      ].map((one) => ({
+        ...one,
+        before: { previous: [PAY_OP.taxOpeningSet] },
+        match: { key: 'year' },
+      })),
+    },
+  },
+  [PAY_OP.kasbonCutSet]: {
+    schemaVersion: 1,
+    payload: kasbonCutSetPayload,
+    reversal: 'Superseded by the next pay.kasbon_cut_set for the same person.',
+    apply: kasbonCutSetApplier,
+    rule: kasbonCutSetRule,
+    permission: P.manage,
+    read: P.advances,
+    entityType: PAY_KASBON_ENTITY,
+    audit: {
+      fields: [
+        {
+          field: 'kasbonCut',
+          after: 'installment',
+          before: { previous: [PAY_OP.kasbonCutSet] },
+        },
+      ],
+    },
+  },
   [PAY_OP.salaryPaid]: {
     // v4: may be paid from the owner's own money. v5: a bonus may go with it.
     schemaVersion: 5,
@@ -479,9 +594,19 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
   [PAY_OP.commissionAdjusted]: {
     schemaVersion: 1,
     payload: commissionAdjustedPayload,
-    reversal: 'Not reversible: a mistake is put right by another change by hand.',
+    reversal: 'Cancelled by pay.adjustment_voided, or put right by another change by hand.',
     apply: commissionAdjustedApplier,
     rule: commissionAdjustedRule,
+    permission: P.manage,
+    read: P.read,
+    entityType: PAY_ADJUSTMENT_ENTITY,
+  },
+  [PAY_OP.adjustmentVoided]: {
+    schemaVersion: 1,
+    payload: voidedPayload,
+    reversal: 'Final: a correction taken away by mistake is made again.',
+    apply: adjustmentVoidedApplier,
+    rule: adjustmentVoidedRule,
     permission: P.manage,
     read: P.read,
     entityType: PAY_ADJUSTMENT_ENTITY,
@@ -497,8 +622,10 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_EMPLOYEE_ENTITY,
   },
   [PAY_OP.extraRecorded]: {
-    schemaVersion: 1,
+    // v2: says the PPh 21 held back from it.
+    schemaVersion: 2,
     payload: extraRecordedPayload,
+    payloadByVersion: { 1: extraRecordedPayloadV1 },
     reversal: 'Cancelled by pay.extra_voided.',
     apply: extraRecordedApplier,
     rule: extraRecordedRule,
@@ -541,22 +668,41 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_STORE_ATTENDANCE_ENTITY,
   },
   [PAY_OP.leaveRecorded]: {
-    schemaVersion: 1,
+    // v2: an izin may be for part of a day. v3: changed leave names the record it replaces.
+    schemaVersion: 3,
     payload: leaveRecordedPayload,
+    payloadByVersion: { 1: leaveRecordedPayloadV1, 2: leaveRecordedPayloadV2 },
     reversal: 'Taken away by pay.leave_voided.',
     apply: leaveRecordedApplier,
     rule: leaveRecordedRule,
+    // Changed on two devices, the later change is refused whole: one leave never becomes two.
+    unit: {
+      key: (op) =>
+        typeof (op.payload as { readonly replaces?: unknown }).replaces === 'string'
+          ? op.entityId
+          : null,
+      role: 'close',
+    },
     // Whoever keeps Absensi records leave, as they are the ones who see a day missing.
     permission: P.attendance,
     read: P.attendance,
     entityType: PAY_LEAVE_ENTITY,
   },
   [PAY_OP.leaveVoided]: {
-    schemaVersion: 1,
+    // v2: names the changed record that stands in its place.
+    schemaVersion: 2,
     payload: leaveVoidedPayload,
+    payloadByVersion: { 1: leaveVoidedPayloadV1 },
     reversal: 'Final: leave taken away by mistake is recorded again.',
     apply: leaveVoidedApplier,
     rule: leaveVoidedRule,
+    unit: {
+      key: (op) => {
+        const id = (op.payload as { readonly replacedBy?: unknown }).replacedBy;
+        return typeof id === 'string' ? id : null;
+      },
+      role: 'part',
+    },
     permission: P.attendance,
     read: P.attendance,
     entityType: PAY_LEAVE_ENTITY,
@@ -575,6 +721,8 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
   [PAY_OP.clockCorrected]: {
     // Approved from any store: the correction asked for is a decision on a record.
     anyStore: true,
+    // The rest of `pay.attendance` is everyday work, but this makes someone present who was not seen.
+    decision: true,
     schemaVersion: 1,
     payload: clockCorrectedPayload,
     reversal: 'Taken away by pay.clock_correction_voided.',

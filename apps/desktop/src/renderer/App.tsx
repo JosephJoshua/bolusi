@@ -3,60 +3,19 @@
 // a lock or a blocked PC can never leave someone's work on screen.
 import {
   createSilentVoiceDeck,
-  createVoiceTuning,
   LeftAsProvider,
   SignInAgainContext,
   useOnLeave,
   voicePlaybackOf,
-  useStaffChatActive,
   type StaffChatFiles,
-  type StaffChatKeptVoice,
   type StaffChatVoices,
-  type VoiceClip,
   type StoreVisits,
-  type VisitOutcome,
   type VisitStore,
   PersonPhotos,
 } from '@bolusi/modules/screen-kit';
-import {
-  derivePinAuthState,
-  needsApprovalPin,
-  retryAfterDecision,
-  type DecisionAbout,
-  type HeldPhone,
-  type BusinessStores,
-  type StaffDirectory,
-  PLATFORM_PERMISSION,
-} from '@bolusi/core';
+import { retryAfterDecision, type HeldPhone, PLATFORM_PERMISSION } from '@bolusi/core';
 import { noteSignIn } from '@bolusi/modules/pay/desktop';
-import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
 import type { PinOutcome } from '@bolusi/device/bootstrap/session';
-import { proofKindsFor, type ProofKind } from '@bolusi/device/models/approval-pin/model';
-import type { StaffControls } from '@bolusi/device/bootstrap/staff';
-import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
-import type {
-  AssistantControls,
-  OverviewControls,
-  ChartsOutcome,
-  ConversationsOutcome,
-  MemoriesOutcome,
-  RemindersOutcome,
-  OpeningOutcome,
-  OpenConversationOutcome,
-  LatestSummaryOutcome,
-  AheadOutcome,
-  OverviewOutcome,
-  ReportOutcome,
-  RemoveChartOutcome,
-  SaveChartOutcome,
-} from '@bolusi/device/bootstrap/assistant';
-import { askSent } from '@bolusi/device/bootstrap/ai-transport';
-import type {
-  ChartsFailure,
-  ReminderRefusal,
-  MonthOutcome,
-  TranscribeOutcome,
-} from '@bolusi/device/bootstrap/ai-transport';
 import {
   createDemoAssistantControls,
   createDemoVoiceRecorder,
@@ -68,9 +27,6 @@ import {
   demoChatState,
 } from '@bolusi/device/models/chat/demo';
 import { createDemoPersonPhotos } from '@bolusi/device/models/person-photos-demo';
-import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
-import type { DeviceList } from '@bolusi/device/models/devices/model';
-import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import type { LoginResult } from '@bolusi/device/models/enrollment/model';
 import { tapTarget, type SwitcherUser } from '@bolusi/device/models/switcher/model';
 import { resolveZone, type Zone } from '@bolusi/device/navigation/zone';
@@ -81,7 +37,6 @@ import {
   LessonSpeakerProvider,
   RepairRuntimeProvider,
   type IntakeDraft,
-  type PracticeStart,
   type RepairRuntime,
 } from '@bolusi/modules/repair/desktop';
 import {
@@ -89,7 +44,7 @@ import {
   SALES_MODULE_ID,
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/desktop';
-import { dataArriving, dataStalled } from '@bolusi/device/models/sync-status/model';
+import { dataArriving, dataStalled, type RefillOf } from '@bolusi/device/models/sync-status/model';
 import { storeKindOf } from '@bolusi/device/models/staff/stores';
 import { Button, PortalHost, setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
 import { CircleAlert, Lock, LogOut, RefreshCw, Users } from 'lucide-react';
@@ -102,18 +57,9 @@ import {
   useRef,
   useState,
 } from 'react';
-
-import {
-  CORE_EVENTS,
-  type AskProgress,
-  type CoreState,
-  type SessionView,
-  type SignOutOutcome,
-  type CoreMethod,
-} from '../core/api.js';
+import { type CoreState, type SessionView, type SignOutOutcome } from '../core/api.js';
 import type { CoreClient } from './core-client.js';
 import { useBrowserAlerts, usePushOpened } from './browser-push.js';
-
 import { EnrolScreen } from './auth/EnrolScreen.js';
 import { RequestWaitingScreen } from './auth/RequestWaitingScreen.js';
 import { SignOutDialog } from './auth/SignOutDialog.js';
@@ -124,18 +70,16 @@ import { createCaptureDialogs, type CaptureDialogs } from './capture-dialogs.js'
 import { CloseGuard, holdsUnsaved } from './close-guard.js';
 import { windowHandoff } from './phone-handoff.js';
 import type { PcCapture } from './capture.js';
-import { useDecisionPrompt, type ApprovalPinPort, type ConfirmingOwner } from './approval-pin.js';
-import { createCoreRepairRuntime } from './core-runtime.js';
+import { useDecisionPrompt, type ApprovalPinPort } from './approval-pin.js';
+import { createCoreRepairRuntime, windowCapture } from './core-runtime.js';
 import { printersBridge } from './print.js';
 import type { SettingsAccess } from './settings/access.js';
-import { createWindowChat } from './chat/controller.js';
-import { useWindowInFront } from './chat/presence.js';
+import { useStayingHere } from './staying-here.js';
 import { documentMimeOf } from '@bolusi/schemas';
-import { createWindowPersonPhotos } from './person-photos.js';
-import { createWindowChatFiles, forgetOpenedFiles } from './chat/files.js';
+import { forgetOpenedFiles } from './chat/files.js';
 import { Counter, type CounterPerson } from './Counter.js';
 import { lessonVoice } from './lesson-recordings.js';
-import { PracticeCounter, useWindowDrafts } from './practice.js';
+import { PracticeCounter, usePractising, useWindowDrafts } from './practice.js';
 import {
   DEMO_PEOPLE,
   DEMO_STORE,
@@ -145,24 +89,23 @@ import {
   demoAiLimitsFor,
   demoDevicesFor,
   demoStaffFor,
+  demoRefusedSync,
   type DemoPerson,
 } from './demo.js';
 import { refuseStrayFiles } from './stray-files.js';
 import { SyncStatusButton } from './SyncStatus.js';
 import { useReportBusy } from './updates.js';
 import { useCore } from './use-core.js';
-import { WINDOW_VOICE_DECK } from './window-voice.js';
+import {
+  useApprovalPin,
+  useAssistantControls,
+  useOverviewControls,
+  useSettingsAccess,
+  useStoreVisits,
+  useWindowStaffChat,
+} from './person-controls.js';
+import { WINDOW_VOICE_DECK, WINDOW_VOICE_TUNING } from './window-voice.js';
 
-/** How fast voice notes play on this PC or in this browser. */
-const VOICE_RATE_KEY = 'bolusi.chat.voiceRate';
-const VOICE_TUNING = createVoiceTuning({
-  store: {
-    read: () => window.localStorage.getItem(VOICE_RATE_KEY),
-    write: (value) => window.localStorage.setItem(VOICE_RATE_KEY, value),
-  },
-  ear: false,
-});
-const WINDOW_VOICE_PLAYBACK = voicePlaybackOf(WINDOW_VOICE_DECK, VOICE_TUNING);
 const LESSON_VOICE = lessonVoice(WINDOW_VOICE_DECK);
 
 /** The demo's documents: a made-up PDF or clip chosen at once, and an open and a save that touch
@@ -219,16 +162,8 @@ const DEMO_CHAT_VOICES: Omit<StaffChatVoices, 'load'> = {
       mime: 'audio/webm',
       sizeBytes: 14_000,
     }),
-  usePlayback: voicePlaybackOf(createSilentVoiceDeck(7_000), VOICE_TUNING),
+  usePlayback: voicePlaybackOf(createSilentVoiceDeck(7_000), WINDOW_VOICE_TUNING),
 };
-
-/** How often typing and clicking count as "still here" for the idle lock. */
-const ACTIVITY_EVERY_MS = 5_000;
-/**
- * How long a photo or signature being waited for (the customer signing on the paired phone) keeps
- * the idle lock away without a click: a hand-off takes minutes, a PC left open must still lock.
- */
-const CAPTURE_KEEPS_AWAKE_MS = 15 * 60_000;
 
 export function App(): React.JSX.Element {
   // The webcam, signature and phone dialogs, once for the window; leaving the counter backs out.
@@ -410,28 +345,9 @@ function LiveApp({
     if (showingSwitcher) client.call('session.refresh').catch(() => undefined);
   }, [client, showingSwitcher]);
 
-  // Typing and clicking keep the idle lock away, as touches do on the phone.
-  useEffect(() => {
-    let last = 0;
-    const onActivity = (): void => {
-      const now = Date.now();
-      if (now - last < ACTIVITY_EVERY_MS) return;
-      last = now;
-      client.call('session.recordActivity').catch(() => undefined);
-    };
-    window.addEventListener('pointerdown', onActivity, true);
-    window.addEventListener('keydown', onActivity, true);
-    // Waiting on the customer to sign or a photo from the phone is being here too, for a while.
-    const waiting = window.setInterval(() => {
-      const since = dialogs.waitingSince();
-      if (since !== null && Date.now() - since < CAPTURE_KEEPS_AWAKE_MS) onActivity();
-    }, ACTIVITY_EVERY_MS);
-    return () => {
-      window.removeEventListener('pointerdown', onActivity, true);
-      window.removeEventListener('keydown', onActivity, true);
-      window.clearInterval(waiting);
-    };
-  }, [client, dialogs]);
+  // Typing and clicking keep the idle lock away, as touches do on the phone, and so does waiting on
+  // the customer to sign or a photo from the phone, for a while.
+  useStayingHere(client, dialogs.waitingSince);
 
   // Locked or switched: whatever was being captured is backed out of, not left over the lock.
   const inShell = zone.kind === 'shell';
@@ -612,6 +528,12 @@ function PinGate({
       row={session?.pinRows[user.id] ?? null}
       onSubmit={submit}
       onSwitchUser={onBack}
+      onReplaceForgotten={
+        session?.personal === true
+          ? (password, newPin) =>
+              client.call<void>('session.replaceForgottenPin', user.id, password, newPin)
+          : undefined
+      }
     />
   );
 }
@@ -649,7 +571,7 @@ function LiveCounter({
   // their pages are gone, and open again from the server for the person's return.
   const holdsServerPages = shown || web;
   const [signingOut, setSigningOut] = useState(false);
-  const [practising, setPractising] = useState<PracticeStart | null>(null);
+  const { practising, leave: leavePractice, ...practice } = usePractising();
   // Locking or switching away closes an open capture: nothing of this person's stays on screen,
   // and a phone still recording for it is told the computer stopped waiting instead of "sent".
   useEffect(() => () => capture.backOut(), [capture]);
@@ -661,21 +583,9 @@ function LiveCounter({
     // Another store open is another runtime too: every screen reads that store from then on.
     visiting: session.stores?.visiting?.id ?? null,
   });
-  // The store switch (a store visit): the core opens and closes it as this person.
-  const storesJson = JSON.stringify(session.stores);
+  const stores = useStoreVisits(client, session, userId);
   // Where the next store visit starts; kept here because a visit remounts the counter.
   const [visitLanding, setVisitLanding] = useState<'kas' | null>(null);
-  const stores = useMemo((): StoreVisits | undefined => {
-    const view = JSON.parse(storesJson) as SessionView['stores'];
-    if (view === null) return undefined;
-    return {
-      home: view.home,
-      visiting: view.visiting,
-      others: () => Promise.resolve(view.others),
-      visit: (store) => client.call<VisitOutcome>('stores.visit', userId, store.id),
-      leave: () => client.call<void>('stores.leave', userId),
-    };
-  }, [storesJson, client, userId]);
   const visiting = session.stores?.visiting != null;
   const users = session.users;
   const approval = useApprovalPin(client, session, userId);
@@ -697,7 +607,7 @@ function LiveCounter({
         userId,
         storeName,
         visiting,
-        capture,
+        capture: windowCapture(client, userId, capture),
         statusSite: state.statusSite,
         askDecision: (about) => askDecision.current(about),
       }),
@@ -715,237 +625,19 @@ function LiveCounter({
   );
   // The place a clicked notification is about, opened once the person is signed in.
   const [pushOpened, donePushOpened] = usePushOpened();
-  // The person's staff chat: held by this window while they are signed in, fetched through the
-  // core, and asked again after every sync cycle (the server's poke starts one).
-  const chat = useMemo(
-    () => (holdsServerPages ? createWindowChat(client, userId) : undefined),
-    [client, userId, holdsServerPages],
+  const { chat, personPhotos, chatVoices, chatFiles } = useWindowStaffChat(
+    client,
+    userId,
+    state.sync,
+    holdsServerPages,
   );
-  // Colleagues' profile photos, following the people of the chats.
-  const personPhotos = useMemo(
-    () => (chat === undefined ? undefined : createWindowPersonPhotos(client, userId, chat)),
-    [client, userId, chat],
-  );
-  // Voice notes: the core keeps a recording as this person; the window's one player plays them.
-  const chatVoices = useMemo(
-    () => ({
-      keep: (clip: VoiceClip) =>
-        client.call<StaffChatKeptVoice | null>('chat.keepVoice', userId, clip),
-      usePlayback: WINDOW_VOICE_PLAYBACK,
-    }),
-    [client, userId],
-  );
-  const chatFiles = useMemo(() => createWindowChatFiles(client, userId), [client, userId]);
-  useEffect(() => {
-    void chat?.start();
-  }, [chat]);
   const lastSyncAt = state.sync?.state.lastSuccessfulSyncAt ?? null;
-  useEffect(() => {
-    if (lastSyncAt !== null) void chat?.sync();
-  }, [chat, lastSyncAt]);
-  // This part of the window is taken down while it is locked, so nobody is said to be here then.
-  useStaffChatActive(chat ?? null, useWindowInFront() && state.sync?.isOffline !== true);
-  // "Tanya AI": the core asks the server as this person; a call that fails is an answer it explains.
-  const canAskAi = session.canAskAi && holdsServerPages;
-  const assistant = useMemo(
-    (): AssistantControls | undefined =>
-      canAskAi
-        ? {
-            ask: async (question, conversationId, follow) => {
-              // The core answers as the words come; this window hears its own question's only.
-              const askId = crypto.randomUUID();
-              const stopListening = client.on(CORE_EVENTS.askProgress, (event) => {
-                const progress = event as AskProgress;
-                if (progress.askId !== askId) return;
-                if ('step' in progress) follow?.onStep?.(progress.step);
-                else follow?.onText?.(progress.text);
-              });
-              const stop = () =>
-                void client.call('assistant.stopAsk', askId).catch(() => undefined);
-              follow?.signal?.addEventListener('abort', stop);
-              try {
-                return await client.call<AssistantOutcome>(
-                  'assistant.ask',
-                  userId,
-                  question,
-                  conversationId,
-                  askId,
-                  askSent(follow),
-                );
-              } catch {
-                return { kind: 'unavailable' };
-              } finally {
-                stopListening();
-                follow?.signal?.removeEventListener('abort', stop);
-              }
-            },
-            conversations: (search, after) =>
-              client
-                .call<ConversationsOutcome>('assistant.conversations', userId, search, after)
-                .catch((): ConversationsOutcome => ({ kind: 'unavailable' })),
-            questionPhoto: (conversationId, photoId) =>
-              client
-                .call<string | null>('assistant.questionPhoto', userId, conversationId, photoId)
-                .catch(() => null),
-            openConversation: (id) =>
-              client
-                .call<OpenConversationOutcome>('assistant.openConversation', userId, id)
-                .catch((): OpenConversationOutcome => ({ kind: 'unavailable' })),
-            openSummary: (day) =>
-              client
-                .call<OpenConversationOutcome>('assistant.openSummary', userId, day)
-                .catch((): OpenConversationOutcome => ({ kind: 'unavailable' })),
-            removeConversation: (id) =>
-              client
-                .call<'removed' | ChartsFailure>('assistant.removeConversation', userId, id)
-                .catch((): ChartsFailure => 'unavailable'),
-            memories: () =>
-              client
-                .call<MemoriesOutcome>('assistant.memories', userId)
-                .catch((): MemoriesOutcome => ({ kind: 'unavailable' })),
-            forgetMemory: (id) =>
-              client
-                .call<'removed' | ChartsFailure>('assistant.forgetMemory', userId, id)
-                .catch((): ChartsFailure => 'unavailable'),
-            shareMemory: (id) =>
-              client
-                .call<'shared' | ChartsFailure>('assistant.shareMemory', userId, id)
-                .catch((): ChartsFailure => 'unavailable'),
-            sawMemories: (ids) =>
-              client.call<void>('assistant.sawMemories', userId, ids).catch(() => undefined),
-            setLearning: (learns) =>
-              client
-                .call<'saved' | ChartsFailure>('assistant.setLearning', userId, learns)
-                .catch((): ChartsFailure => 'unavailable'),
-            reminders: () =>
-              client
-                .call<RemindersOutcome>('assistant.reminders', userId)
-                .catch((): RemindersOutcome => ({ kind: 'unavailable' })),
-            startReminder: (turnId) =>
-              client
-                .call<'started' | ReminderRefusal | ChartsFailure>(
-                  'assistant.startReminder',
-                  userId,
-                  turnId,
-                )
-                .catch((): ChartsFailure => 'unavailable'),
-            switchReminder: (id, active) =>
-              client
-                .call<'switched' | ReminderRefusal | ChartsFailure>(
-                  'assistant.switchReminder',
-                  userId,
-                  id,
-                  active,
-                )
-                .catch((): ChartsFailure => 'unavailable'),
-            removeReminder: (id) =>
-              client
-                .call<'removed' | ChartsFailure>('assistant.removeReminder', userId, id)
-                .catch((): ChartsFailure => 'unavailable'),
-            rateTurn: (conversationId, turnId, helpful) =>
-              client
-                .call<'rated' | ChartsFailure>(
-                  'assistant.rateTurn',
-                  userId,
-                  conversationId,
-                  turnId,
-                  helpful,
-                )
-                .catch((): ChartsFailure => 'unavailable'),
-            dropDraft: (conversationId, turnId) =>
-              client
-                .call<'dropped' | ChartsFailure>(
-                  'assistant.dropDraft',
-                  userId,
-                  conversationId,
-                  turnId,
-                )
-                .catch((): ChartsFailure => 'unavailable'),
-            judgeFinding: (findingId, verdict) =>
-              client
-                .call<'judged' | ChartsFailure>(
-                  'assistant.judgeFinding',
-                  userId,
-                  findingId,
-                  verdict,
-                )
-                .catch((): ChartsFailure => 'unavailable'),
-            transcribe: (recording) =>
-              client
-                .call<TranscribeOutcome>('assistant.transcribe', userId, recording)
-                .catch((): TranscribeOutcome => ({ kind: 'unavailable' })),
-            charts: () =>
-              client
-                .call<ChartsOutcome>('assistant.charts', userId)
-                .catch((): ChartsOutcome => ({ kind: 'unavailable' })),
-            saveChart: (spec) =>
-              client
-                .call<SaveChartOutcome>('assistant.saveChart', userId, spec)
-                .catch((): SaveChartOutcome => 'unavailable'),
-            removeChart: (id) =>
-              client
-                .call<RemoveChartOutcome>('assistant.removeChart', userId, id)
-                .catch((): RemoveChartOutcome => 'unavailable'),
-            opening: () =>
-              client
-                .call<OpeningOutcome>('assistant.opening', userId)
-                .catch((): OpeningOutcome => ({ kind: 'unavailable' })),
-            latestSummary: () =>
-              client
-                .call<LatestSummaryOutcome>('assistant.latestSummary', userId)
-                .catch((): LatestSummaryOutcome => ({ kind: 'unavailable' })),
-          }
-        : undefined,
-    [canAskAi, client, userId],
-  );
-  // Beranda's cards, for owners and Manajer with Tanya AI on or off: counted on the server as them.
-  const canSeeOverview = session.canSeeOverview && holdsServerPages;
-  const overview = useMemo(
-    (): OverviewControls | undefined =>
-      canSeeOverview
-        ? {
-            overview: (period, storeId) =>
-              client
-                .call<OverviewOutcome>('assistant.overview', userId, period, storeId)
-                .catch((): OverviewOutcome => ({ kind: 'unavailable' })),
-            report: (report, range, storeId, open) =>
-              client
-                .call<ReportOutcome>('assistant.report', userId, report, range, storeId, open)
-                .catch((): ReportOutcome => ({ kind: 'unavailable' })),
-            // Tutup bulan asks for the approval PIN on this shared PC, then is sent once more.
-            month: (req) =>
-              retryAfterDecision(
-                () => client.call<MonthOutcome>('assistant.month', userId, req),
-                (about) => askDecision.current(about),
-              ).catch((error: unknown): MonthOutcome => {
-                if (needsApprovalPin(error)) throw error;
-                return 'unavailable';
-              }),
-            // So is Pajak's settings.
-            tax: (settings) =>
-              retryAfterDecision(
-                () => client.call<'saved' | ChartsFailure>('assistant.tax', userId, settings),
-                (about) => askDecision.current(about),
-              ).catch((error: unknown): ChartsFailure => {
-                if (needsApprovalPin(error)) throw error;
-                return 'unavailable';
-              }),
-            ahead: (storeId) =>
-              client
-                .call<AheadOutcome>('assistant.ahead', userId, storeId)
-                .catch((): AheadOutcome => ({ kind: 'unavailable' })),
-            aheadSettings: (settings) =>
-              retryAfterDecision(
-                () =>
-                  client.call<'saved' | ChartsFailure>('assistant.aheadSettings', userId, settings),
-                (about) => askDecision.current(about),
-              ).catch((error: unknown): ChartsFailure => {
-                if (needsApprovalPin(error)) throw error;
-                return 'unavailable';
-              }),
-          }
-        : undefined,
-    [canSeeOverview, client, userId],
+  const assistant = useAssistantControls(client, userId, session.canAskAi && holdsServerPages);
+  const overview = useOverviewControls(
+    client,
+    userId,
+    session.canSeeOverview && holdsServerPages,
+    askDecision,
   );
   // The directory names everyone, the colleagues a personal browser never signs in included.
   const names = session.names;
@@ -1021,6 +713,7 @@ function LiveCounter({
   );
 
   if (!entered) return <BootScreen failed={false} />;
+  const syncInput = state.sync;
   const person: CounterPerson = {
     userId,
     name: user?.name ?? '',
@@ -1034,7 +727,7 @@ function LiveCounter({
         records={runtime.conflicts}
         start={practising}
         person={person}
-        onLeave={() => setPractising(null)}
+        onLeave={leavePractice}
       />
     );
   }
@@ -1058,7 +751,7 @@ function LiveCounter({
                 : (state.deviceInfo?.storeKind ?? 'store')
             }
             person={person}
-            onPractice={setPractising}
+            {...practice}
             nameOf={nameOf}
             inBrowser={web}
             menuItems={[
@@ -1092,18 +785,23 @@ function LiveCounter({
                 : []),
             ]}
             sync={
-              state.sync === null ? null : (
-                <SyncStatusButton
-                  input={state.sync}
-                  open={syncOpen}
-                  onOpenChange={setSyncOpen}
-                  onSyncNow={() => void client.call('sync.requestManual').catch(() => undefined)}
-                  onMarkRejectedHandled={(opIds) =>
-                    void client.call('sync.markRejectedHandled', opIds).catch(() => undefined)
-                  }
-                  onReenrol={onReenrol}
-                />
-              )
+              syncInput === null
+                ? undefined
+                : (refillOf) => (
+                    <SyncStatusButton
+                      refillOf={refillOf}
+                      input={syncInput}
+                      open={syncOpen}
+                      onOpenChange={setSyncOpen}
+                      onSyncNow={() =>
+                        void client.call('sync.requestManual').catch(() => undefined)
+                      }
+                      onMarkRejectedHandled={(opIds) =>
+                        void client.call('sync.markRejectedHandled', opIds).catch(() => undefined)
+                      }
+                      onReenrol={onReenrol}
+                    />
+                  )
             }
             onOpenSyncStatus={() => setSyncOpen(true)}
             offline={state.sync?.isOffline === true}
@@ -1141,187 +839,6 @@ function LiveCounter({
   );
 }
 
-/**
- * The signed-in person's approval PIN on this PC, a shared device: opening a decision session with
- * it, and setting it with a proof (their password as the main owner, else an owner here confirming).
- */
-function useApprovalPin(
-  client: CoreClient,
-  session: SessionView,
-  userId: string,
-): {
-  readonly port: ApprovalPinPort;
-  readonly proofKinds: readonly ProofKind[];
-  readonly owners: readonly ConfirmingOwner[];
-} {
-  const { tenantAdmin, users } = session;
-  const port = useMemo(
-    (): ApprovalPinPort => ({
-      open: (pin) => client.call<DecisionOpening>('session.openDecision', userId, pin),
-      set: (pin, proof) => client.call<void>('approvalPin.set', userId, pin, proof),
-      isSet: () => client.call<boolean>('approvalPin.isSet', userId),
-    }),
-    [client, userId],
-  );
-  const owners = useMemo(
-    () =>
-      (users ?? [])
-        .filter((other) => other.id !== userId && other.roleKeys.some(isOwnerRole))
-        .map((other) => ({ userId: other.id, name: other.name })),
-    [users, userId],
-  );
-  const proofKinds = useMemo(
-    () => proofKindsFor({ personalDevice: false, tenantAdmin, mayHaveOne: true }),
-    [tenantAdmin],
-  );
-  return { port, proofKinds, owners };
-}
-
-function isOwnerRole(roleKey: string): boolean {
-  return roleKey === 'main_owner' || roleKey === 'store_owner';
-}
-
-/**
- * What Settings may do for the person signed in, each part only when the core says they may: their
- * own PIN always, colleagues' PINs with unlock or reset, "Karyawan" with staff rights. Every call
- * names the person, and the core refuses it for anyone else.
- */
-function useSettingsAccess(
-  client: CoreClient,
-  state: CoreState,
-  session: SessionView,
-  userId: string,
-  approval: SettingsAccess['approvalPin'],
-  /** Asks for the approval PIN when an owner's change was refused for want of it. */
-  askDecision: (about: DecisionAbout | null) => Promise<boolean>,
-): SettingsAccess {
-  // Read at the ask, so the controls are not rebuilt each time the prompt renders.
-  const askDecisionRef = useRef(askDecision);
-  askDecisionRef.current = askDecision;
-  const {
-    canUnlock,
-    canReset,
-    canManageStaff,
-    canSetLimits,
-    canRenameDevice,
-    canBlockDevices,
-    tenantAdmin,
-    makesDecisions,
-    pinRows,
-  } = session;
-  // Colleagues whose PIN is locked here, from the same lockout machine as the PIN pad.
-  const lockedCount = Object.entries(pinRows).filter(
-    ([id, row]) => id !== userId && derivePinAuthState(row) === 'locked_out',
-  ).length;
-  const device = state.deviceInfo;
-  return useMemo((): SettingsAccess => {
-    const call = <T,>(method: CoreMethod, ...args: readonly unknown[]): Promise<T> =>
-      client.call<T>(method, userId, ...args);
-    // An owner's change the server takes only with the approval PIN on this shared PC asks for it
-    // and is sent once more (core port.ts `retryAfterDecision`).
-    const decide = <T,>(method: CoreMethod, ...args: readonly unknown[]): Promise<T> =>
-      retryAfterDecision(
-        () => call<T>(method, ...args),
-        (about) => askDecisionRef.current(about),
-      );
-    const staff: StaffControls | undefined = canManageStaff
-      ? {
-          tenantAdmin,
-          load: () => call<StaffDirectory>('staff.list'),
-          onCreate: (draft) => decide<{ readonly userId: string }>('staff.create', draft),
-          onUpdate: (memberId, change) => decide<void>('staff.update', memberId, change),
-          workplaces: () =>
-            call<Awaited<ReturnType<StaffControls['workplaces']>>>('staff.workplaces'),
-          onSetActive: (memberId, active) => decide<void>('staff.setActive', memberId, active),
-          canSetLimits,
-          onSetLimits: (roleId, limits) => decide<void>('staff.setLimits', roleId, limits),
-          onCreateRole: (name, copyFromRoleId) =>
-            decide<{ readonly roleId: string }>('staff.createRole', name, copyFromRoleId),
-          onUpdateRole: (roleId, change) => decide<void>('staff.updateRole', roleId, change),
-          onDeleteRole: (roleId) => decide<void>('staff.deleteRole', roleId),
-          loadStores: () => call<BusinessStores>('staff.stores'),
-          onAddStore: (name, kind) =>
-            decide<{ readonly storeId: string }>('staff.addStore', name, kind),
-          onRenameStore: (storeId, name) => decide<void>('staff.renameStore', storeId, name),
-          beforeLeaving: (memberId) =>
-            call<Awaited<ReturnType<StaffControls['beforeLeaving']>>>(
-              'staff.beforeLeaving',
-              memberId,
-            ),
-          webLogin: {
-            read: (memberId) => call<string | null>('staff.webLogin', memberId),
-            set: (memberId, login, password) =>
-              decide<void>('staff.setWebLogin', memberId, login, password),
-            clear: (memberId) => decide<void>('staff.clearWebLogin', memberId),
-          },
-          auditLog: (query) =>
-            call<Awaited<ReturnType<StaffControls['auditLog']>>>('audit.read', query),
-          heldWork: {
-            list: () =>
-              call<Awaited<ReturnType<StaffControls['heldWork']['list']>>>('heldWork.list'),
-            decide: (group, decision) =>
-              decide<Awaited<ReturnType<StaffControls['heldWork']['decide']>>>(
-                'heldWork.decide',
-                { deviceId: group.deviceId, userId: group.userId, storeId: group.storeId },
-                decision,
-              ),
-          },
-        }
-      : undefined;
-    return {
-      changePin: (currentPin, newPin) => call<void>('session.changePin', currentPin, newPin),
-      changePassword: tenantAdmin
-        ? (currentPassword, newPassword) =>
-            call<void>('account.changePassword', currentPassword, newPassword)
-        : undefined,
-      staffPins:
-        canUnlock || canReset
-          ? {
-              canUnlock,
-              canReset,
-              lockedCount,
-              list: () => call<readonly PinTargetUser[]>('session.listPinTargets'),
-              clearLockout: (targetUserId) => call<void>('session.clearLockout', targetUserId),
-              resetPin: (targetUserId, newPin) =>
-                call<void>('session.resetPin', targetUserId, newPin),
-            }
-          : undefined,
-      staff,
-      device,
-      renameDevice: canRenameDevice ? (name) => decide<void>('device.rename', name) : undefined,
-      devices: canBlockDevices
-        ? {
-            load: () => call<DeviceList>('devices.list'),
-            block: (deviceId) => decide<void>('devices.block', deviceId),
-            decide: (requestId, approve) => decide<void>('devices.decide', requestId, approve),
-          }
-        : undefined,
-      aiLimits: canSetLimits
-        ? {
-            load: () => call<AiLimitsView>('aiLimits.load'),
-            set: (target, monthlyRp) => decide<void>('aiLimits.set', target, monthlyRp),
-          }
-        : undefined,
-      chooseLocale: (locale) => call<void>('device.setLocale', locale),
-      approvalPin: makesDecisions ? approval : undefined,
-    };
-  }, [
-    approval,
-    makesDecisions,
-    client,
-    userId,
-    canUnlock,
-    canReset,
-    canManageStaff,
-    canSetLimits,
-    canRenameDevice,
-    canBlockDevices,
-    tenantAdmin,
-    lockedCount,
-    device,
-  ]);
-}
-
 /** The other stores the demo's main owner may open. */
 const DEMO_OTHER_STORES: readonly VisitStore[] = [
   { id: 'store-sentani', name: 'Servis Ponsel Maju Sentani' },
@@ -1333,11 +850,27 @@ function demoNameOf(userId: string): string | null {
 }
 
 /** The seeded demo (the dev server in a browser, and the demo build): four people, no core. */
+/** Status data in the made-up store, when its URL says work of it was refused. */
+function DemoSync({ refillOf }: { readonly refillOf: RefillOf }): React.JSX.Element | null {
+  const [open, setOpen] = useState(false);
+  return demoRefusedSync === null ? null : (
+    <SyncStatusButton
+      input={demoRefusedSync}
+      open={open}
+      onOpenChange={setOpen}
+      onSyncNow={() => undefined}
+      onReenrol={() => undefined}
+      onMarkRejectedHandled={() => undefined}
+      refillOf={refillOf}
+    />
+  );
+}
+
 function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Element {
   const [person, setPerson] = useState<DemoPerson>(DEMO_PEOPLE[0]!);
   const [pushOpened, donePushOpened] = usePushOpened();
   const drafts = useWindowDrafts();
-  const [practising, setPractising] = useState<PracticeStart | null>(null);
+  const { practising, leave: leavePractice, ...practice } = usePractising();
   const approval = useMemo(() => demoApprovalPinFor(person), [person]);
   const decision = useDecisionPrompt({
     person: { userId: person.userId, name: person.name },
@@ -1429,7 +962,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         records={runtime.conflicts}
         start={practising}
         person={shownAs}
-        onLeave={() => setPractising(null)}
+        onLeave={leavePractice}
       />
     );
   }
@@ -1461,8 +994,11 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
                 },
               }),
             )}
+            sync={
+              demoRefusedSync === null ? undefined : (refillOf) => <DemoSync refillOf={refillOf} />
+            }
             {...drafts}
-            onPractice={setPractising}
+            {...practice}
             pushOpened={pushOpened}
             onPushOpened={donePushOpened}
             settings={settings}

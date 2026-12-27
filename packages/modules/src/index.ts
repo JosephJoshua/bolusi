@@ -58,6 +58,7 @@ import { gudangPaymentPayout } from './purchasing/gudang/payout.js';
 import { supplierRefundPayout } from './purchasing/payments/refunds.js';
 import { kasbonGrantedPayout, kasbonSettledPayout, salaryPaidPayout } from './pay/payout.js';
 import {
+  returnCancelledSource,
   returnRefusedSource,
   returnReplacementSource,
   supplierReturnSink,
@@ -100,6 +101,7 @@ const STOCK_SOURCES = {
   purchase_receipt: purchaseReceiptSource,
   return_replacement: returnReplacementSource,
   return_refused: returnRefusedSource,
+  return_cancelled: returnCancelledSource,
   consignment_receipt: consignmentReceiptSource,
 };
 /** Where parts come from besides Kiriman, for smart reordering: supplier orders. */
@@ -206,14 +208,14 @@ export const ALL_MODULES = [
   authModule,
 ] as unknown as readonly AnyModuleDefinition<never>[];
 
-let homeStoreOnly: ((permission: string) => boolean) | null = null;
+let homeStoreOnly: ((permission: string, closed: boolean) => boolean) | null = null;
 
 /**
  * Whether a store visit offers a permission's actions, as the core's runtime judges it
  * (`OperationRegistry.homeStoreOnly`), for a preview that has no core (the demo's store visit).
  */
-export function offeredOnVisit(permission: string): boolean {
+export function offeredOnVisit(permission: string, closed = false): boolean {
   homeStoreOnly ??= registerModules(ALL_MODULES).operations.homeStoreOnly;
-  return !homeStoreOnly(permission);
+  return !homeStoreOnly(permission, closed);
 }
 export * from './role-abilities.js';

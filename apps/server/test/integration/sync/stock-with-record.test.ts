@@ -1,4 +1,4 @@
-// A delivery, a Kiriman arrival and a cancelled Kiriman bring parts into stock, and each stands
+// A delivery, a Kiriman arrival, a cancelled Kiriman and a cancelled return bring parts into stock, and each stands
 // only with its stock: the record and every one of its lines' `inventory.stock_received` are one
 // unit (core op-units.ts), which the server takes whole or refuses. A modified app that pushes the
 // record alone, or misses a line, would otherwise mark an order received, or a transfer arrived or
@@ -267,6 +267,82 @@ test('a whole delivery, its prices between its parts, is accepted', async () => 
   expect(await receiptStands()).toBe(true);
   expect([await onHand(s.a.storeId, SCREEN), await onHand(s.a.storeId, BATTERY)]).toEqual([3, 2]);
   expect(await db.selectFrom('inventoryCosts').select('movementId').execute()).toHaveLength(2);
+});
+
+// ── a return ───────────────────────────────────────────────────────────────────────────────────
+
+const RETURN = id(0x80);
+const CANCEL = id(0x90);
+
+/** The delivery sent back whole to its supplier, then cancelled as recorded by mistake. */
+function returned(deviceId: string, at: number): { sent: OpSpec[]; cancelled: OpSpec[] } {
+  const label = `RT-${formatTicketNumber(deviceId, 1)}`;
+  const lines = [
+    { itemId: SCREEN, qty: 3 },
+    { itemId: BATTERY, qty: 2 },
+  ];
+  return {
+    sent: [
+      {
+        type: 'purchasing.return_sent',
+        entityType: 'purchasing_return',
+        entityId: RETURN,
+        timestamp: at,
+        payload: {
+          returnNumber: label,
+          supplierId: SUPPLIER,
+          orderId: ORDER,
+          reason: 'Layar bergaris',
+          lines: lines.map((line) => ({ ...line, name: 'Uji', place: 'stock' })),
+        },
+      },
+      ...lines.map((line, n): OpSpec => ({
+        type: 'inventory.stock_returned',
+        entityType: 'inventory_movement',
+        entityId: id(0x81 + n),
+        timestamp: at,
+        payload: { ...line, place: 'stock', sink: { kind: 'supplier_return', id: RETURN, label } },
+      })),
+    ],
+    cancelled: [
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: CANCEL,
+        timestamp: at + 10,
+        schemaVersion: 3,
+        payload: { returnId: RETURN, outcome: 'cancelled', note: 'Salah supplier', lines },
+      },
+      ...lines.map((line, n): OpSpec => ({
+        type: 'inventory.stock_received',
+        entityType: 'inventory_movement',
+        entityId: id(0x91 + n),
+        timestamp: at + 10,
+        payload: { ...line, source: { kind: 'return_cancelled', id: CANCEL, label } },
+      })),
+    ],
+  };
+}
+
+test('a return is cancelled only with every one of its parts back in stock', async () => {
+  const s = await stores(7704);
+  await s.pushA(ordered(s.a.deviceId));
+  await s.pushA(delivery(s.a.deviceId, T0 + 10));
+  const { sent: out, cancelled } = returned(s.a.deviceId, T0 + 20);
+  expect(await s.pushA(out)).toEqual(Array(3).fill(accepted));
+  const left = async () => [
+    await onHand(s.a.storeId, SCREEN),
+    await onHand(s.a.storeId, BATTERY),
+    (await db.selectFrom('purchasingReturnSettlements').select('id').execute()).length,
+  ];
+  expect(await s.pushA(cancelled.slice(0, 1))).toEqual([rejected(UNIT_INCOMPLETE_REASON)]);
+  expect(await s.pushA(cancelled.slice(0, 2))).toEqual([
+    rejected(`${UNIT_REFUSED_REASON}: inventory.refusal.notInStock`),
+    refusedToo,
+  ]);
+  expect(await left()).toEqual([0, 0, 0]);
+  expect(await s.pushA(cancelled)).toEqual(Array(3).fill(accepted));
+  expect(await left()).toEqual([3, 2, 1]);
 });
 
 // ── a Kiriman ──────────────────────────────────────────────────────────────────────────────────

@@ -29,8 +29,8 @@ import {
   describeRepairApproval,
   type CashOutPlaces,
 } from './approval-copy.js';
-import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/approval-copy.js';
-import { kasbonWith, salaryNow } from '../pay/forms.js';
+import { describePayApproval, isOwnDayApproval, type KasbonAsked } from '../pay/approval-copy.js';
+import { departedOf, kasbonWith, salaryNow } from '../pay/forms.js';
 import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
 import { approvalBeyondLimit, type ApprovalDescription } from '../approvals/copy.js';
@@ -66,6 +66,7 @@ import { readFlaggedCounts, type FlaggedCount } from '../inventory/lowered-count
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
 import { readOftenFaulty, type OftenFaulty } from '../inventory/often-faulty.js';
 import { readOddCosts, type OddCost } from '../purchasing/odd-costs.js';
+import { readIncompleteDeliveries, type IncompleteDeliveryRow } from '../purchasing/incomplete.js';
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import {
   readCountChanges,
@@ -438,6 +439,11 @@ export interface Attention {
    * check them, and until they are read (`useAttention`).
    */
   readonly margins: readonly MarginFlag[] | null;
+  /**
+   * Orders whose goods are here without a buy price or a bill; null for whoever keeps no bills, and
+   * until they are read (`useAttention`). A state: each leaves once both are in.
+   */
+  readonly incomplete: readonly IncompleteDeliveryRow[] | null;
 }
 
 /**
@@ -2656,6 +2662,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     claims: await readClaimReminders(inventory, purchasing, now),
     flagged,
     margins: null,
+    incomplete: null,
   };
 }
 
@@ -2671,8 +2678,14 @@ async function readThrToPay(
   ) {
     return null;
   }
-  const { rows } = await pay.query('thrToPay', { at: now });
-  return rows.filter((row) => pay.colleagueHasPermission(row.userId, PAY_PERMISSION.own));
+  const former = await pay.formerStaff();
+  const departed = departedOf(former, now);
+  const { rows } = await pay.query('thrToPay', { at: now, departed });
+  return rows.filter(
+    (row) =>
+      departed[row.userId] !== undefined ||
+      pay.colleagueHasPermission(row.userId, PAY_PERMISSION.own),
+  );
 }
 
 /** Customers past their bon's due date or above their limit, the longest overdue first. */
@@ -2908,12 +2921,18 @@ export function useAttention(
   const read = useFaultyCounts(useRepairQuery((rt) => readAttention(rt, now()), key));
   const margins = useRepairQuery((rt) => readMarginFlags(rt, now()), `${key}:margins`);
   const flags = margins.status === 'ready' ? margins.data : null;
+  // Bills and buy prices reach a store's device with the owner too, so nothing waits for these either.
+  const deliveries = useRepairQuery(
+    (rt) => readIncompleteDeliveries(rt.purchasing),
+    `${key}:incomplete`,
+  );
+  const incomplete = deliveries.status === 'ready' ? deliveries.data : null;
   const query = useMemo(
     (): QueryState<Attention> =>
-      read.status === 'ready' && flags !== null
-        ? { ...read, data: { ...read.data, margins: flags } }
+      read.status === 'ready' && (flags !== null || incomplete !== null)
+        ? { ...read, data: { ...read.data, margins: flags, incomplete } }
         : read,
-    [read, flags],
+    [read, flags, incomplete],
   );
   return { query, prices: margins.status === 'ready' ? null : margins };
 }
@@ -2965,6 +2984,7 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
     attention.requests.length === 0 &&
     attention.flagged.length === 0 &&
     (attention.margins ?? []).length === 0 &&
+    (attention.incomplete ?? []).length === 0 &&
     (attention.wrongGrades ?? []).length === 0 &&
     (attention.bon ?? []).length === 0 &&
     (attention.outsidePay ?? []).length === 0 &&
@@ -3169,6 +3189,7 @@ export const ATTENTION_SECTIONS = [
   'unrepairable',
   'handoverPhoto',
   'order',
+  'incomplete',
   'billPrice',
   'oddCost',
   'clock',
@@ -3235,6 +3256,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   handoverPhoto: { title: 'repair.attention.handoverPhoto.title', id: 'handoverPhoto' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
+  incomplete: { title: 'repair.attention.incomplete.title', id: 'incomplete' },
   billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
   oddCost: { title: 'repair.attention.oddCosts.title', id: 'oddCost' },
   clock: { title: 'repair.attention.clockFar.title', id: 'clockFar' },
@@ -3292,6 +3314,12 @@ type AttentionRecord =
       readonly id: string;
       readonly line: AttentionLine;
       readonly job: OutsideJobMoney;
+    }
+  | {
+      readonly section: 'incomplete';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly delivery: IncompleteDeliveryRow;
     }
   | {
       readonly section: 'recurring';
@@ -3363,7 +3391,7 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
             .join(' · ')
         : ticket !== null
           ? ticketLine(ticket)
-          : ((isClockApproval(request) ? description.title : request.targetName) ??
+          : ((isOwnDayApproval(request) ? description.title : request.targetName) ??
             (request.kind in repairApprovalKinds
               ? t('core.errors.NOT_ON_DEVICE')
               : request.subject === null
@@ -3371,9 +3399,9 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
                 : [description.title, ...description.notes].join(' · '))),
     // The reason is what the owner decides on, so it reads in text colour, not with who and when.
     note: request.reason,
-    // A forgotten clock is its own person's ask, named in what it is about already.
+    // A forgotten clock or leave is its own person's ask, named in what it is about already.
     meta: metaLine(
-      isClockApproval(request) ? null : request.requestedByName,
+      isOwnDayApproval(request) ? null : request.requestedByName,
       request.requestedAt,
       readAt,
     ),
@@ -3468,6 +3496,26 @@ export function thrLine(row: ThrToPayRow): AttentionLine {
     note: thrNotice(row),
     noteWarns: true,
     meta: '',
+    tone: 'text',
+  };
+}
+
+/** Goods here without a price or a bill: whose, on which order, what is missing, and who took them in. */
+function incompleteLine(delivery: IncompleteDeliveryRow, readAt: number): AttentionLine {
+  const { unpriced, unbilled } = delivery;
+  return {
+    what: delivery.supplierName,
+    value: null,
+    on: delivery.orderNumber,
+    note: tn(
+      unpriced > 0 && unbilled > 0
+        ? 'repair.attention.incomplete.both'
+        : unpriced > 0
+          ? 'repair.attention.incomplete.price'
+          : 'repair.attention.incomplete.bill',
+    ),
+    noteWarns: true,
+    meta: metaLine(delivery.receivedBy, delivery.receivedAt, readAt),
     tone: 'text',
   };
 }
@@ -3595,6 +3643,17 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         stake: null,
         since: job.backAt,
         job,
+      })),
+    },
+    {
+      section: 'incomplete',
+      items: (attention.incomplete ?? []).map((delivery) => ({
+        section: 'incomplete' as const,
+        id: delivery.id,
+        line: incompleteLine(delivery, readAt),
+        stake: null,
+        since: delivery.receivedAt,
+        delivery,
       })),
     },
     {

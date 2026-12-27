@@ -18,6 +18,7 @@ import type { CommandIdentity, QueryExecutorPort, QueryHandle } from '../runtime
 import { QueryRuntime, type DataHerePort } from '../query/execute.js';
 import type { DecisionPrompt } from './port.js';
 import { projectionTableReads } from '../sync/person-store.js';
+import { readPaidElsewhere } from '../sync/paid-elsewhere.js';
 import type { ProjectionDb } from '../projection/manifest.js';
 import type { SearchIndexCache } from '../search/live-index.js';
 import { PLATFORM_REFUSALS } from '../platform/rules.js';
@@ -121,7 +122,9 @@ export function createModuleRuntime<DB>(
       const own = registry.operations.permissionFor(op.type);
       // An op written into another store (a store visit) needs its author's proof on a shared
       // device like a decision does: the server takes it only with their decision session.
-      let usedDecision = isDecision(own) || (op.storeId !== null && op.storeId !== homeStoreId);
+      let usedDecision =
+        registry.operations.decisionFor(op.type) ||
+        (op.storeId !== null && op.storeId !== homeStoreId);
       // The decision the prompt names beside the op: one its rule used, with the amount a limit was
       // checked for (a discount's size), so the owner sees what they approve. The op's own
       // permission with no amount adds nothing to the op's name.
@@ -169,6 +172,7 @@ export function createModuleRuntime<DB>(
           Promise.resolve(
             options.evaluator.rolesHeld({ userId, tenantId: op.tenantId, storeId: op.storeId }),
           ),
+        paidElsewhere: (userId) => readPaidElsewhere(db, userId),
         // What this device last heard: the server, which knows of a month closed since, judges again.
         monthOpen: async (month) => {
           const from = await readBooksOpenFrom(db);
@@ -178,6 +182,8 @@ export function createModuleRuntime<DB>(
           const store = (await readStores(db)).find((row) => row.id === storeId);
           return store === undefined ? null : (store.kind ?? 'store');
         },
+        storeClosed: async (storeId) =>
+          (await readStores(db)).some((row) => row.id === storeId && row.closed === true),
         withinLimit: (userId, permissionId, amount, check) =>
           Promise.resolve(
             used(
@@ -220,6 +226,7 @@ export function createModuleRuntime<DB>(
     ...(search !== undefined ? { search } : {}),
     ...(dataHere !== undefined ? { dataHere } : {}),
     tableReads: projectionTableReads(registry.projections, registry.operations),
+    storeClosed: options.visitClosed === true,
   });
 
   return {

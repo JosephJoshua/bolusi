@@ -62,6 +62,12 @@ export function salesSearchSources(runtime: SalesRuntime): readonly SearchSource
       find: byNumber(async (text) =>
         (await runtime.query('salesByNumber', { text, limit: 5 })).rows.map(saleHit),
       ),
+      byCode: async (code) => {
+        const [sale] = (await runtime.query('salesByNumber', { text: code, limit: 1 })).rows;
+        return sale !== undefined && plainNumber(sale.saleNumber) === plainNumber(code)
+          ? saleHit(sale)
+          : null;
+      },
     },
   ];
 }

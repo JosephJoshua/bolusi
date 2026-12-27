@@ -1,5 +1,6 @@
 // What Barang offers the one search: items by name, code or the phones they fit, with this
 // store's stock (a Jasa says so instead), opened on the item's page.
+import { ITEM_RECORD_KIND, TRANSFER_RECORD_KIND } from './constants.js';
 import { formatDay, joinFactsWhole } from '@bolusi/i18n';
 
 import { byNumber, type SearchHit, type SearchSource } from '../screen-kit/everywhere.js';
@@ -10,8 +11,7 @@ import type { ItemRow } from './queries.js';
 import type { InventoryRuntime } from './runtime.js';
 import type { TransferRow } from './transfers/queries.js';
 
-/** An item hit: opened on its page in Barang › Stok. */
-export const ITEM_RECORD_KIND = 'inventory.item' as const;
+export { ITEM_RECORD_KIND, TRANSFER_RECORD_KIND };
 
 function itemHit(row: Pick<ItemRow, 'id' | 'name' | 'service' | 'onHand'>): SearchHit {
   return {
@@ -36,9 +36,6 @@ export async function itemCardHit(
   const [row] = (await runtime.query('getItem', { itemId: id })).rows;
   return row === undefined ? null : itemHit(row);
 }
-
-/** A Kiriman between stores: opened on its page in Barang › Kiriman. */
-export const TRANSFER_RECORD_KIND = 'inventory.transfer' as const;
 
 function transferHit(row: TransferRow, stores: ReadonlyMap<string, string>): SearchHit {
   // Where it goes, or where it comes from, when this device knows that store's name.
@@ -105,6 +102,10 @@ export function inventorySearchSources(runtime: InventoryRuntime): readonly Sear
       title: ti('inventory.everywhere.items'),
       find: async (text) =>
         (await runtime.query('listItems', { text, limit: 5 })).rows.map(itemHit),
+      byCode: async (code) => {
+        const { rows } = await runtime.query('findByCode', { code });
+        return rows.length === 1 ? itemHit(rows[0]!) : null;
+      },
     },
   ];
 }

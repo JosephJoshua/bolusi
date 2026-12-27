@@ -51,6 +51,7 @@ import {
   deleteMeta,
   firstPinUserOnThisDevice,
   listSignInUsers,
+  replaceForgottenPin as replaceForgottenPinFlow,
   setFirstPin as setFirstPinFlow,
   clearPinLockoutFlow as clearLockoutFlow,
   createLockedOutEmitter,
@@ -84,6 +85,7 @@ import {
   type PinFlowDeps,
   type PinVerifierUploadPort,
   type BusinessStores,
+  type StaffAdminPort,
   type StaffDirectory,
 } from '@bolusi/core';
 import { deleteChatCacheExcept } from './chat-cache.js';
@@ -216,6 +218,14 @@ export interface AppSessionController {
    */
   setFirstPin(userId: string, pin: string): Promise<void>;
   /**
+   * A main owner makes a new PIN on their own phone or browser without the old one, proven by their
+   * account password (core `replaceForgottenPin`). Online only; REJECTS with a `StaffAdminError`.
+   */
+  replaceForgottenPin(
+    port: Pick<StaffAdminPort, 'forgottenPin'>,
+    input: { readonly userId: string; readonly password: string; readonly newPin: string },
+  ): Promise<void>;
+  /**
    * Change the SIGNED-IN user's own PIN (api/02-auth §6.6). Runs core's `changePin` flow: it verifies
    * the CURRENT PIN locally (gated by the lockout machine), computes + applies the new verifier at the
    * op's `asOf`, emits `auth.pin_changed`, and queues the verifier for POST on next online contact.
@@ -266,6 +276,8 @@ export interface AppSessionController {
   listStaff(): Promise<StaffDirectory>;
   /** Every store of the business, for the main owner's "Toko & Gudang". */
   listStores(): Promise<BusinessStores>;
+  /** The business's lock time in seconds, as the last bundle said (not a browser's own). */
+  idleLockSetting(): Promise<number>;
   /**
    * Who a staff change is made as and for which store: the signed-in user and this device's store.
    * Null with no session, so a change can never be sent anonymously.
@@ -421,10 +433,17 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
    * session. These only show/hide an entry; core re-checks in the flow, so a wrongly-shown entry fails
    * closed. One helper for both owner gates (unlock / reset) — CLAUDE.md §2.8.
    */
-  const decisionPermissions = deps.app.registry.permissions
-    .all()
-    .filter((entry) => entry.decision === true)
-    .map((entry) => entry.id);
+  const { permissions, operations } = deps.app.registry;
+  const decisionPermissions = [
+    ...permissions
+      .all()
+      .filter((entry) => entry.decision === true)
+      .map((entry) => entry.id),
+    ...operations
+      .types()
+      .filter((type) => operations.decisionFor(type))
+      .flatMap((type) => operations.permissionFor(type) ?? []),
+  ];
   // Whose own phone this is (null: shared). Read at start and with each refresh of the roster: a
   // phone enrolled as someone's own learns it only once enrolment has finished.
   let personalUserId: string | null | undefined;
@@ -646,6 +665,16 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
       }
     },
 
+    async replaceForgottenPin(port, { userId, password, newPin }): Promise<void> {
+      try {
+        await replaceForgottenPinFlow(pinFlowDeps, { userId, newPin }, (verifier) =>
+          port.forgottenPin({ userId, password, verifier }),
+        );
+      } finally {
+        await controller.refresh().catch(() => undefined);
+      }
+    },
+
     // Change the signed-in user's OWN PIN. Affects the acting user's row; a wrong current PIN burns a
     // lockout attempt, a success clears the counter (§6.5) — either way `runPinFlow` re-reads it.
     changePin: (currentPin, newPin) =>
@@ -685,6 +714,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
 
     listStaff: () => readStaffDirectory(db),
     listStores: () => readBusinessStores(db),
+    idleLockSetting: () => readIdleLockSeconds(db),
 
     staffContext: () => {
       const active = manager.current;

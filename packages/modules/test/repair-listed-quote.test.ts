@@ -23,6 +23,7 @@ import {
   listedLines,
   listedRow,
   withListedLines,
+  withMarks,
 } from '../src/repair/listed-quote.js';
 import type { PriceRow } from '../src/repair/prices.queries.js';
 
@@ -132,6 +133,22 @@ describe('the lines an intake starts from', () => {
     expect(taken.unlisted).toEqual(['battery|original']);
     const wanted = listed.filter((l) => !taken.unlisted.includes(l.key));
     expect(withListedLines(taken.lines, wanted)).toEqual(taken.lines);
+  });
+
+  test('lines known only by their words get their mark back, so the list adds none twice', () => {
+    const listed = listedLines(rows, pickedRepairs(draft, options));
+    const byKey = new Map(listed.map((line) => [line.key, line]));
+    // The screen's price raised, the battery's line reworded: neither is charged a second time.
+    const saved: QuoteLineDraft[] = [
+      { kind: 'part', description: listed[0]!.description, amount: 900_000 },
+      { kind: 'part', description: 'Baterai dari pelanggan', amount: 50_000 },
+    ];
+    const marked = withMarks(saved, [...byKey.keys()], byKey);
+    expect(marked.unlisted).toEqual(['battery|original']);
+    const wanted = listed.filter((line) => !marked.unlisted.includes(line.key));
+    expect(withListedLines(marked.lines, wanted).map((line) => line.amount)).toEqual([
+      900_000, 50_000,
+    ]);
   });
 
   test('typed below the list, the line goes back to it with the difference as a discount', () => {

@@ -12,6 +12,7 @@ import {
   type QrisPort,
   type ReceiptReader,
   type SpendCheck,
+  type LateDevicesRead,
   type StatementServerRead,
 } from '@bolusi/modules/money';
 import { DEPOSIT_DOCUMENT_KIND } from '@bolusi/modules/money';
@@ -23,7 +24,7 @@ import {
   SALES_SALE_ENTITY,
   type OrderReader,
 } from '@bolusi/modules/sales';
-import type { OwnPayResult } from '@bolusi/modules/pay';
+import type { ElsewhereDays, OwnPayResult } from '@bolusi/modules/pay';
 import {
   type CustomerRepliesReader,
   REPAIR_CUSTOMER_ENTITY,
@@ -56,7 +57,7 @@ import type { Bootstrapped } from './bootstrap.js';
 import { notesMediaSeamsFor } from './notes.js';
 import { createRepairPrinting, type PrintPlatform } from './repair-printing.js';
 import { payloadOf, STOCK_REJECTED_SUBJECTS } from './refused-stock-subjects.js';
-import type { AppRuntime } from './runtime.js';
+import type { AppRuntime, VisitedStore } from './runtime.js';
 import type { RejectedSubject, RejectedSubjectReaders } from './sync-status-reads.js';
 
 export type { RepairMediaSeams };
@@ -129,6 +130,10 @@ export function createSessionRepairRuntime(deps: {
   readonly qris?: ((userId: string) => QrisPort) | undefined;
   /** "Gaji saya" from the server for a user (`pay-transport.ts`); absent ⇒ it is not offered. */
   readonly ownPay?: ((userId: string) => (at: number) => Promise<OwnPayResult>) | undefined;
+  /** What other stores' Absensi has of a store's people (`pay-transport.ts`); absent ⇒ not asked. */
+  readonly elsewhereDays?:
+    | ((userId: string, storeId: string) => (month: string) => Promise<ElsewhereDays | null>)
+    | undefined;
   /** The server's nota reader for a user (`ai-transport.ts`); absent ⇒ receiving reads no nota. */
   readonly readNota?:
     ((userId: string) => (mediaId: string) => Promise<NotaReadOutcome>) | undefined;
@@ -142,6 +147,7 @@ export function createSessionRepairRuntime(deps: {
   readonly stockElsewhere?:
     ((userId: string) => NonNullable<InventoryRuntime['stockElsewhere']>) | undefined;
   /** What stores recorded into an account, for a user (`ai-transport.ts`); absent ⇒ not read. */
+  readonly lateDevices?: ((userId: string) => LateDevicesRead) | undefined;
   readonly statementElsewhere?: ((userId: string) => StatementServerRead) | undefined;
   /** The server's price-list reader for a user (`ai-transport.ts`); absent ⇒ none is read. */
   readonly readPriceList?:
@@ -176,17 +182,17 @@ export function createSessionRepairRuntime(deps: {
    * that store and make its decisions, through a runtime acting there. Nothing that belongs to the
    * device itself (its printer) is offered.
    */
-  readonly visitStoreId?: string;
+  readonly visit?: VisitedStore;
 }): RepairRuntime {
   const { app } = deps;
-  const visit = deps.visitStoreId;
+  const { visit } = deps;
   const home = {
     tenantId: deps.identity.tenantId,
     storeId: deps.identity.storeId,
     deviceId: deps.identity.deviceId,
   };
   const identity: CommandIdentity =
-    visit === undefined ? deps.identity : { ...deps.identity, storeId: visit };
+    visit === undefined ? deps.identity : { ...deps.identity, storeId: visit.id };
   const printing =
     deps.print === undefined || visit !== undefined
       ? undefined
@@ -265,6 +271,7 @@ export function createSessionRepairRuntime(deps: {
     // approval PIN, which the prompt this runtime's commands use asks for.
     qris: qrisPort === undefined ? undefined : askingDecision(qrisPort, askDecision),
     readReceipt: deps.readReceipt?.(identity.userId),
+    lateDevices: deps.lateDevices?.(identity.userId),
     statementElsewhere: deps.statementElsewhere?.(identity.userId),
     checkSpend,
     readPriceList: deps.readPriceList?.(identity.userId),
@@ -279,6 +286,10 @@ export function createSessionRepairRuntime(deps: {
     checkHandoverPhoto: deps.checkHandoverPhoto?.(identity.userId),
     readOrder: deps.readOrder?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),
+    elsewhereDays:
+      identity.storeId === null
+        ? undefined
+        : deps.elsewhereDays?.(identity.userId, identity.storeId),
     statusSite: deps.statusSite ?? null,
     visiting: visit !== undefined,
     scanCode: deps.scanCode,

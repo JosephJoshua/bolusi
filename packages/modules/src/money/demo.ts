@@ -1547,6 +1547,28 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page([
             { total: demoCashedOutToday(ledgerBook, String(input['drawer'] ?? CASH_ACCOUNT)) },
           ]);
+        case 'drawerUntilCount': {
+          const count = byId(String(input['countId']));
+          if (count === undefined || !seesExpected(options.holds, options.limitOf)) return page([]);
+          const from = Number(input['from']);
+          const before = countExpected({ ...count, id: '', createdAt: from });
+          const cashIn = entries
+            .filter(
+              (e) =>
+                e.kind !== 'cash_adjusted' && e.createdAt >= from && e.createdAt < count.createdAt,
+            )
+            // A payment cancelled before the count came in and went out again.
+            .reduce((sum, e) => {
+              const undone =
+                e.kind === 'payment_received' &&
+                e.account === inDrawer(count) &&
+                e.voidedAt !== null &&
+                e.voidedAt < count.createdAt;
+              return sum + (undone ? e.amount : Math.max(0, cashEffect(e, inDrawer(count))));
+            }, 0);
+          const out = before + cashIn - countExpected(count);
+          return page([{ before, cashIn: cashIn - Math.min(0, out), cashOut: Math.max(0, out) }]);
+        }
         case 'drawerCashedOut': {
           const total = entries
             .filter(

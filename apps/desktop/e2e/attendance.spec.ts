@@ -17,6 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { NOON_TODAY } from './noon.js';
 import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
@@ -69,6 +70,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await toBoard(page);
     await page.evaluate(() => window.localStorage.clear());
+    await page.clock.install({ time: NOON_TODAY });
     await page.reload();
     await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
@@ -88,6 +90,19 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.desk.clock.asks')).toContainText('jam 17.10');
     await expect(unclosed).toHaveCount(0);
     await check(`asked-${size}`);
+    await page.keyboard.press('Escape');
+
+    // Her own leave, asked from the same place.
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Absen' }).click();
+    await page.getByTestId('pay.desk.clock.askLeave').click();
+    const ownLeave = page.getByTestId('pay.attendance.desk.leaveForm');
+    await ownLeave.getByText('Besok', { exact: true }).click();
+    await page.getByTestId('pay.attendance.desk.leaveForm.note').fill('Antar ibu ke rumah sakit');
+    await check(`ask-leave-${size}`);
+    await page.getByTestId('pay.attendance.desk.leaveForm.submit').click();
+    await expect(page.getByTestId('pay.desk.clock.asks')).toContainText('1 hari');
+    await check(`asked-leave-${size}`);
     await page.keyboard.press('Escape');
 
     // Switching people starts the demo over: in the busy store she has asked already. The owner finds
@@ -136,17 +151,27 @@ for (const [width, height] of [
     await expect(table.getByText('Belum absen pulang')).toHaveCount(0);
 
     // For someone without a row that day: picked by name.
-    await page.getByTestId('pay.attendance.desk.addClock').click();
+    await page.getByTestId('pay.attendance.desk.more').click();
+    await page.getByRole('menuitem', { name: 'Tambah absen' }).click();
     await check(`add-anyone-${size}`);
     await page.getByTestId('pay.desk.correction.people').getByText('Budi Santoso').click();
-    await page.getByTestId('pay.desk.correction.time').fill('00.05');
+    await page.getByTestId('pay.desk.correction.time').fill('00.00');
     await page.getByTestId('pay.desk.correction.note').fill('HP mati');
     await check(`add-picked-${size}`);
     await page.getByTestId('pay.desk.correction.submit').click();
     await expect(page.getByTestId('toast')).toContainText('Absen Budi Santoso ditambahkan.');
 
+    // Everyone's hours in the month.
+    await page.getByTestId('pay.attendance.desk.more').click();
+    await check(`more-${size}`);
+    await page.getByRole('menuitem', { name: 'Jam kerja' }).click();
+    await expect(page.getByTestId('pay.attendance.desk.hours.u-siti')).toContainText('hari');
+    await check(`hours-${size}`);
+    await page.getByTestId('pay.attendance.desk.hours.done').click();
+
     // Each person's week: the list, then one with a day off and a start of their own.
-    await page.getByTestId('pay.attendance.desk.schedules').click();
+    await page.getByTestId('pay.attendance.desk.more').click();
+    await page.getByRole('menuitem', { name: 'Jadwal karyawan' }).click();
     await expect(page.getByTestId('pay.desk.schedule.person.u-budi')).toContainText('Libur Minggu');
     await check(`schedules-${size}`);
     await page.getByTestId('pay.desk.schedule.person.u-siti').click();
@@ -160,5 +185,19 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.desk.schedule.person.u-siti')).toContainText(
       'Libur Senin · masuk 10.00',
     );
+    await page.keyboard.press('Escape');
+
+    // A day at the business's other store is not missing here, and an izin may be some hours.
+    await page.getByText('Masuk di Toko Sanggeng').first().scrollIntoViewIfNeeded();
+    await check(`other-store-${size}`);
+    await page.getByTestId('pay.attendance.desk.leave').click();
+    const leave = 'pay.attendance.desk.leaveForm';
+    await page.getByTestId(`${leave}.people`).getByText('Siti Rahayu').click();
+    await page.getByTestId(leave).getByText('Izin', { exact: true }).click();
+    await page.getByTestId(`${leave}.span`).getByText('Beberapa jam').click();
+    await page.getByTestId(`${leave}.fromTime`).fill('10.00');
+    await page.getByTestId(`${leave}.toTime`).fill('12.30');
+    await page.getByTestId(`${leave}.note`).fill('Antar anak ke puskesmas');
+    await check(`leave-hours-${size}`);
   });
 }

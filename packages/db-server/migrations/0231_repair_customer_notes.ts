@@ -1,4 +1,4 @@
-// What the staff keep in mind about a customer. Mirrors client migration 150.
+// What the staff keep in mind about a customer. Mirrors client migration 154.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

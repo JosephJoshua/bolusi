@@ -107,6 +107,33 @@ export function withListedLines(
   return [...filled, ...own];
 }
 
+/**
+ * Lines the list may have filled, with their mark back: "Isi lagi" knows a refused servisan's lines
+ * only by their words. Such a line's repair is no longer among those taken out (`unlisted`).
+ */
+export function withMarks(
+  lines: readonly QuoteLineDraft[],
+  unlisted: readonly string[],
+  listed: ReadonlyMap<string, ListedLine>,
+): { readonly lines: readonly QuoteLineDraft[]; readonly unlisted: readonly string[] } {
+  const marked = [...lines];
+  const left = unlisted.filter((key) => {
+    const item = listed.get(key);
+    if (item === undefined) return false;
+    const at = marked.findIndex(
+      (line) =>
+        line.listed === undefined &&
+        line.told !== true &&
+        line.kind === item.kind &&
+        line.description === item.description,
+    );
+    if (at === -1) return true;
+    marked[at] = { ...marked[at]!, listed: key };
+    return false;
+  });
+  return { lines: marked, unlisted: left };
+}
+
 /** Whether `withListedLines` would change nothing, so a draft is not rewritten for nothing. */
 export function sameLines(a: readonly QuoteLineDraft[], b: readonly QuoteLineDraft[]): boolean {
   return (

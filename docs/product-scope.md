@@ -372,7 +372,8 @@ Agreed with the owner after reviewing what the repair release still lacks.
 - **Phones not collected:** a repaired or cancelled phone still in the store is
   flagged once it has waited the store's number of days (30 until its owner sets
   another, 1 to 365; Joseph 2026-12-27). The app's intake terms print that same number,
-  also inside terms the store edited; a sentence the store wrote itself stays as it is. The counter and owners see it on the board ("Belum diambil",
+  also inside terms the store edited; a sentence the store wrote itself stays as it is.
+  The counter and owners see it on the board ("Lama belum diambil",
   longest waiting first) and on the servisan. The flag itself changes nothing. The
   days count from when it was last marked repaired, or cancelled. Once flagged, an
   owner may let the phone go ("Lepas HP", Joseph 2026-12-01): a reason and a photo,
@@ -415,7 +416,7 @@ for it ("WhatsApp that sends itself").
 
 - **Pickup reminders:** a finished or cancelled phone still in the store is due
   a reminder at 3, 14 and 30 days after it was ready (the owner can change the
-  days), then falls to the "Belum diambil" flag. The board lists the phones due
+  days), then falls to the "Lama belum diambil" flag. The board lists the phones due
   ("Perlu dikabari").
 - **A tap records the reminder:** pressing the WhatsApp button records who
   reminded and when, with no extra step. It cannot know whether send was
@@ -470,6 +471,15 @@ elsewhere, so a self-made first PIN there would let a coworker sign in as them.
   and tells them to ask an owner.
 - Phones set up before this change have no such owner on record, so an owner
   without a PIN there gets theirs from another owner.
+- **A main owner who forgot theirs (2026-12-27)** makes a new one from "Lupa PIN?" with their
+  account password, on the phone or browser set up as their own, never on a store's device. It
+  needs the internet, ends every session of theirs, and tells the other owners at once. Staff and
+  store owners still ask someone above them.
+- **An owner's own name and the built-in jabatan (Joseph, 2026-12-27, "All 10"):** an owner changes their own
+  name from their row in Karyawan. A built-in jabatan that was changed offers "Kembalikan ke awal", which
+  puts back what a new business starts with once saved.
+- **Told when it happens (2026-12-27):** someone whose PIN was changed, or in whose name a phone
+  or browser was set up, hears it on their other devices of their own.
 
 ## Repair payments (2026-10-28)
 
@@ -548,6 +558,9 @@ book for repairs and starts the store's money ledger.
   beyond their bill, through the method they paid with (a cancelled servisan's
   DP less its fee, an overpayment). Anything more, a lower bill or a cancelled
   payment is an owner's. A cancel fee larger than the DP is paid at handover.
+- **Sales not here yet (2026-12-27):** Tutup kas names another device of the store that took cash
+  in the last 7 days and has not been heard from for over an hour, and says when there is no
+  internet to ask. It only warns; the count goes on.
 - **Tutup kas, daily:** each store counts its drawer once a day. Bolusi knows
   what should be there (cash in, less refunds, less cash taken out with a
   reason: to the owner, a small expense, a bank deposit; or change money put
@@ -776,6 +789,9 @@ Designed so a later warehouse is just another place stock moves between.
   Manajer on shift can count in what arrived (2026-12-01). Only the sending store's owner settles.
 - **Sending:** no request step. A send works offline and the parts leave the
   sender's stock at once; while on the way they belong to neither store.
+- **Packing list** (2026-12-27): until something arrived the sender can print "Daftar kiriman" to
+  put in the box: each item and how many, room to write what came, and lines to sign. It has no
+  prices.
 - **Receiving:** count what came, in as many arrivals as it takes, never more
   than was sent. What has not come stays "Belum sampai", seen by both stores.
 - **Settling:** the sending owner puts parts that never came back into stock, or
@@ -818,6 +834,11 @@ Designed so a later warehouse is just another place stock moves between.
   held as supplier credit, recorded only by whoever records bills). Parts a
   supplier refused or replaced come back at what they left at (the server
   prices them); parts back from a cancelled transfer come in at the average.
+  "Batalkan retur" (2026-12-27) undoes a return recorded by mistake whose parts
+  never left: whoever may settle a refused return, with a reason, and only while
+  the supplier has answered none of it. Every part goes back where it was kept
+  at the cost it left at, and what the return counted for claims stops counting.
+  It is whole and final; shipping already paid stays in Kas.
 - **Money back from a supplier ("Terima uang dari supplier", 2026-12-09):**
   whoever pays suppliers takes the store's credit with a supplier back as cash
   or a transfer into a drawer or bank account, from the supplier's page. It
@@ -944,22 +965,23 @@ fixing one part on the spot (lowering still needs a reason).
 - **Recounts** (2026-12-25): the asker's note stays in view of the counters. A
   recount is of the shelf now, never judged as of an older paper sheet, and the
   counting cannot end while one is waiting. Asking for a recount after the counting
-  ended opens it again for every part.
+  ended opens it again for every part. Someone else should make a recount, but the
+  same person may (2026-12-27), as a store can have one who counts: Periksa then
+  marks it "Dihitung orang yang sama", and the approval names it.
 - **Archived items** still in stock are listed and counted (2026-12-25), so
   "Jadikan 0" never reaches one nobody could count. A closed opname keeps the
   parts it had, whatever is added later.
 - **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
 - **Approval:** nothing moves until approved. The approver sees each difference
   and, for owners, its value at average cost; approves, sends parts back for a
-  recount by someone else, or cancels. A Manajer approves up to the role's
+  recount, or cancels. A Manajer approves up to the role's
   stock loss limit ("Selisih stok" in Batas wewenang, Rp 0 until set) and never
   an opname they counted in; above that an owner approves. A gain never offsets
   a loss in that limit. Approved differences do not also go to Perlu dicek.
 - **Money:** no cash moves, so nothing posts to Kas. The opname keeps its loss
   and gain value for bookkeeping to post later.
 - **Server checks:** every step, including that a count's moment is its own or
-  its sheet's, that a recount is by someone else, and that each adjustment
-  matches its count.
+  its sheet's, and that each adjustment matches its count.
 
 ## Managers, limits, approvals and roles (2026-10-28)
 
@@ -1121,6 +1143,36 @@ with BPJS and PPh 21 comes later and builds on these records.
   no longer be paid.
 - **Someone who left (audit fixes, 2026-12-26)** is paid commission or a bonus that falls to them after
   their last month without a salary, its BPJS or a note. With nothing waiting there is nothing to pay.
+- **Part of a month (Joseph, 2026-12-27, "Share of their own working days"):** the salary times the
+  days paid over that person's working days in the month, by their Jadwal and the store's hours and
+  closed dates. "Bayar sebagian bulan" in Bayar gaji asks how many days; for someone who left within
+  the month it is open already, counted to their last day. The owner may change the days or the
+  amount; the note, filled in from the days, says why. BPJS stays on the whole salary.
+- **Pay slip (Joseph, 2026-12-27, "All 10"):** a paid month opens as "Slip gaji", for the owner and for the
+  person in "Gaji saya", to print or send as a PDF. It lists only what was really paid or held back:
+  no BPJS or PPh 21 line, and no word about either, for someone who has neither.
+  The shared counter PC only prints it: a saved file there could be opened by anyone.
+- **BPJS and PPh 21 stay out of sight until a store turns them on:** Gaji asks for neither and shows
+  neither as missing. While either is on, "Iuran dan pajak karyawan" is a money category.
+- **Rates with a decimal (Joseph, 2026-12-27, "All 10"):** a commission rate takes one decimal, such as 7,5%.
+- **Corrections (Joseph, 2026-12-27, "All 10"):** an owner may cancel a write-off (the kasbon is owed
+  again) and a commission correction until a payout counted it, each with a reason. "Ubah cicilan
+  kasbon" changes what comes off each month for good, for the kasbon owed then; one given later adds
+  its own installment.
+- **PPh 21 from the middle of a year (Joseph, 2026-12-27, "All 10"):** "Gaji sebelum PPh 21 aktif"
+  takes the months worked, the pay and any PPh 21 held back before it was on, filled in from the pay
+  Bolusi knows, so December settles the whole year. Offered in "Lainnya", only while such months exist
+  and the year is not settled.
+- **Moves, leavers and two stores (Joseph, 2026-12-27, "Change all eight"):**
+  Someone deactivated or moved to another store stays in the old store's Gaji until the months they
+  worked there are paid, for up to 12 months.
+  THR is worked out for someone who left within 30 days before their holiday, to their last day.
+  PPh 21, BPJS and THR count once per person: the pay of every store of the business adds up, the
+  store that pays first holds back its part and the next one the rest, and a THR is on the salaries of
+  all their stores and paid once, by any of them. A store gets the other stores' sums only on a device
+  that may read pay. Pay handed over before that device heard of the other store's is kept and shown to
+  an owner. All three stay off until an owner turns them on.
+  A THR or bonus handed over after December's pay settles the year's PPh 21 again, there and then.
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).
@@ -1485,6 +1537,11 @@ checked by the server, and the whole sale works offline.
   harga; the sale with payments and receipts; corrections and bon payments; AI
   order reading.
 
+- **Price of a new item** (2026-12-27): adding an item in Barang asks whoever sets
+  prices for "Harga jual" too, saved with it: Umum's price on the business's list for
+  the main owner, on the store's own for a store owner. It may stay empty. Options
+  added together share it; one added to a product sells at the product's price.
+
 ## Beranda: the owner view (2026-12-01)
 
 Beranda is the first place for owners and Manajer: in ten seconds, is today going well, is
@@ -1601,7 +1658,10 @@ Agreed with the owner on 2026-12-09.
   business ("Atur BPJS" in Gaji, its own permission); each person's programmes and an
   optional reported wage sit in "Atur gaji"; the payout records the worker's share
   held and the store's share; the owner records the actual BPJS payment in Kas as a
-  cost. PPh 21: each person's PTKP status, the
+  cost, under "BPJS & PPh 21 karyawan", which joins the list when either is turned on.
+  Pembukuan (Joseph, 2026-12-27, "All 10"): what was held back and the store's share are a cost of
+  the payout's day and a debt in Neraca ("BPJS dan PPh 21 belum disetor") until that payment;
+  with both off neither ever shows. PPh 21: each person's PTKP status, the
   monthly withholding from the TER table, the yearly total for the A1 slip; no
   e-Bupot filing. Built: turned on beside BPJS ("BPJS dan PPh 21"); the status is set
   in "Atur gaji" (none set counts as TK/0); each month the TER rate (PP 58/2023) on
@@ -1639,6 +1699,8 @@ Agreed with the owner on 2026-12-10.
   had already started clocking at the store neither clocked nor had leave counts as "Tidak masuk".
   Absensi's "Rekap bulan ini" shows each person's late days, missing days and leave days; the list
   has a "Tidak masuk" filter, and the Excel file says it per day. No pay is cut for either.
+  "Jam kerja" in "Lainnya" (Joseph, 2026-12-27, "All 10") adds up each person's days and hours in the
+  month, from each clock in to the clock out after it; a day without the clock out is named apart.
 - **A week of their own (2026-12-24, recommended options, the owner's answer pending):** whoever
   keeps Absensi sets each person's weekly days off and, where it differs, their start time, one for
   the week or one per weekday ("Jadwal karyawan"); never their own. Someone without one works every
@@ -1651,6 +1713,9 @@ Agreed with the owner on 2026-12-10.
   or Manajer approves; or whoever keeps Absensi adds the clock from that day themselves. Nobody adds
   their own. It says who added it and why, stands beside the clocks made with a photo, which are
   never changed, reaches 62 days back at most, and can be taken away again.
+- **Told the morning after (2026-12-27):** at 08.00 WIT whoever came in the day before and never
+  clocked out is notified once, and a tap opens Absen, which asks for the time. Not those who set the
+  attendance rules, nor anyone who sent the time already.
 - **How a day is read (2026-12-25):** a shift that runs past midnight stays on the day it began: a
   "Pulang" before 04.00, within 16 hours of the "Masuk", closes the evening before. Only a "Masuk"
   says the store was open. Leave counts for days already begun that the person would have worked, and
@@ -1666,6 +1731,18 @@ Agreed with the owner on 2026-12-10.
   nearer. A "Masuk" before 04.00 after a "Pulang" of the evening before, within 16 hours, is still
   that evening, and going home from it ends that evening until 06.00. A day off is never late, also when it was set after they came in. A forgotten clock
   someone asked for before they left can still be approved, and one of a day they worked still added.
+- **Owner's answers (Joseph, 2026-12-27, "Change all eight"):** the store's start time moves with its opening
+  hours, so on a weekday it opens an hour later, late is counted an hour later; a person's own start
+  time still comes first. An Izin may be for
+  part of a day, from one hour to another: they are not late while it lasts, and the day still counts as
+  worked. Someone at two stores is judged by the clocks of both: a day clocked at either is not "Tidak
+  masuk" at the other. A forgotten clock approved or added on a shared device asks for the approval PIN.
+- **Asking for leave (Joseph, 2026-12-27, "All 10"):** staff ask for their own Cuti, Izin, Sakit or Libur
+  from Absen, with a reason, offline too; whoever keeps Absensi approves it in Perlu dicek, which
+  records it. Days already recorded are not asked for again. Recorded leave can be changed ("Ubah"):
+  its kind, days, hours or note, never one's own; both halves of a change stand or fall together. A
+  request says who is ill, so only the asker and those who read Absensi see it, and a colleague's own
+  phone is not sent it.
 
 ## Bookings and the technician queue (2026-12-16)
 
@@ -1720,6 +1797,10 @@ Agreed with the owner on 2026-12-16.
 Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, all counted on the
 server from what the stores already record, never kept on a device.
 
+- Every number opens the records behind it (Joseph 2026-12-27, "tap any number to see its records"):
+  Beranda's figures, and in Laporan also each store's income and profit and every line of Uang masuk &
+  keluar. Totals of what stood on a day (Neraca, neraca saldo), tax, stock value and percentages open
+  nothing: no list of records adds up to them.
 - Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
   and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts on bills and sales, voids, emptied carts, cancelled sales, returns, Kas
   differences, stock corrections per person); Stok (value, slow movers, losses, and Kartu stok: opening, in, out, count difference and
@@ -1886,7 +1967,16 @@ As built:
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last
   sync and offers "Blokir" to whoever holds `auth.device_revoke`. The device in
-  hand cannot block itself; the server's own signer cannot be blocked.
+  hand cannot block itself; the server's own signer cannot be blocked. Below them stand
+  the devices of every other store the person may see, so a phone lost at one store is
+  blocked from any (2026-12-27).
+- **"Pindah toko" takes the device in hand to another store** (2026-12-27), for someone who
+  may block it and register devices at another store. It goes online only, once
+  nothing is left that exists on the device alone: every change, photo, new PIN and chat
+  message sent, every refused record checked. Unfinished forms go, which the confirmation
+  says. It takes no new records while leaving, erases itself as a blocked one does, keeps
+  its printer and paper, and opens the register screen, where the new store is chosen. If
+  the answer is lost, nobody works on it until the server says whether it left.
 - A blocked device erases everything the next time it reaches the server (data,
   photos, caches, keys, sign-in). The server must answer `DEVICE_REVOKED` first;
   no other failure erases. Unsent changes are lost: the confirmation names the
@@ -1944,6 +2034,8 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
   kas; a Teknisi has the servisan to repair now (a customer waiting in the shop first, never one
   that waits for a part) and Ambil servisan. A made role gets the jobs its permissions allow.
   Every other place stays as it was. Whoever decides (owners, Manajer) still opens on Beranda.
+- Until they have clocked in, a line on Mulai says "Belum absen hari ini" and opens Absen; not on a day
+  off, on leave or while the store is closed (Joseph, 2026-12-27, "All 10").
 - Their own half-done intake, handover or cart comes before Mulai after the app was closed.
 - **Latihan** guides a person through each job on the real screens one step at a time, then lets
   them try freely. It runs in a made-up store that lives only in memory: no database, key or
@@ -1979,6 +2071,20 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
 - Whoever may edit staff can press "Mulai ulang" there (owner, 2026-12-23: "get this up again for
   new employees"): the marks go in every store they work in, and Latihan is offered again at that person's next sign-in.
 
+## Barang datang on Mulai (2026-12-27)
+
+Agreed with the owner: staff take goods in from the start page, and he hears when something about
+them is missing.
+
+- **Barang datang** stands on Mulai for whoever may receive goods. It lists what the store waits
+  for, supplier orders and Kiriman from other stores together, the overdue first; a tap counts that
+  delivery in on the screen it always had, and the list comes back for the next box.
+- Goods nobody ordered: whoever buys writes the order there; anyone else is told to ask the owner
+  for one, so nothing enters stock without a record of where it came from.
+- **Goods without a buy price or a bill** stand in Perlu dicek for whoever keeps the suppliers'
+  bills, one row per order, until both are in or the goods went back. A missing price shows only to
+  someone who may read buy prices. Receiving is never held up by it.
+
 ## WhatsApp that sends itself (2026-12-22)
 
 Agreed with the owner as a trial in one store. The server sends; the partner is Dualhook for this
@@ -2004,6 +2110,9 @@ the switch cannot be turned on.
   customers there (only to the owner when it is their personal number): what this customer wrote from the intake until a week after pickup, read live
   and never kept on a device. With two servisan at once, both show them. Staff answer in WhatsApp.
   A typed "setuju" never approves a price; only the status page's button does.
+- **A link that ends** (2026-12-27): the main owners are told when the store's number stops sending,
+  or the person whose own WhatsApp it is, at most once a day. A tap opens "Nomor WhatsApp". Taking the
+  number off in Bolusi tells nobody.
 - **Optional** (owner, 2026-12-23): a store without a linked number works as before, staff telling
   customers by hand, and the screens say so.
 - **Number:** the store's existing number, or a main owner's personal WhatsApp for one who serves
@@ -2059,6 +2168,8 @@ Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
   text of an edited one. It is only read there, never answered. The main owner
   reads all of them; a store's owner reads that store's chat and every chat one of
   its people is or was in (`platform.chat_read_all`, owners only, no role switch).
+  They search its words there, in deleted messages and earlier texts too, and "Pesan dihapus"
+  lists only the deleted ones (2026-12-27).
   Staff screens do not say that owners can read their chats (Joseph 2026-12-17).
 - **Nothing is lost:** a message can be edited for 15 minutes and deleted by its
   author. An edit shows "Diedit" and keeps every earlier text; a delete shows
@@ -2159,7 +2270,18 @@ emptied after asking.
 takes its words, files, place and card from the original, so nobody can put words in it; it is marked
 "Diteruskan", never says whose it was and cannot be edited. Only someone who may read the original now can send it
 on, not once it is deleted, and what was sent on before stays. A card still needs the sender's own
-permission to read the record. Answers, names, tasks and announcements do not go along.
+permission to read the record. Answers, names, tasks and announcements do not go along. A colleague
+never chatted with is listed under the chats ("Belum pernah chat"), here and when something is shared
+into Bolusi; their one-to-one chat opens with what is sent (2026-12-27).
+
+A message that waits to be sent can be changed however long it waits, and goes out once, with its
+last words and no "Diedit": nobody read the first ones. If it was on its way at that moment, it
+becomes an ordinary edit. A voice note, a message sent on and a refused message are not changed.
+
+When a photo, video, voice note or document will never reach the server (refused there, or spoiled
+on the device), its message says "Foto gagal dikirim." to everyone who reads it, and tells its writer
+to send it again as a new message. The device that took the file reports it, and the mark goes if
+the file arrives after all (2026-12-27).
 
 Anyone in a chat can pin a message for everyone there ("Sematkan") or take it off. A chat keeps 3,
 and one more takes the place of the oldest. The chat says who pinned; a deleted message leaves.
@@ -2466,6 +2588,9 @@ earns and pays the other.
   technician's number of phones being worked on.
 - Sending it out counts as work started, for the cancel fee.
 - The customer only sees that it is being repaired, not where.
+- While it is out, "Cetak nota" also prints a "Surat jalan" to go along with it (2026-12-27): which
+  phone, its complaint, condition and repairs, who sent it and who gets it, and lines to sign. It
+  leaves out the customer, the unlock code, every price and the staff's note.
 - Taking it back asks what they charge: an amount, free, or not known yet. The counter or its
   technician fills it in or corrects it later.
 - Paying them is a store cost in Kas that names the repair ("Bayar servis"), so the drawer, its
@@ -2546,6 +2671,10 @@ Agreed with the owner on 2026-12-25 ("Yes, all three").
   "Rina: 4 catatan ditolak", until its maker marks it checked.
   Once the maker has left, an owner of the store opens the line, reads it and marks it checked. What was refused stays with its maker
   (owner, 2026-12-26).
+- **"Isi lagi"** beside a refused intake or sale opens its form filled in, so nobody types it again
+  (owner, 2026-12-27). It gets a new number (a QR sale keeps its own), and saving it clears the refusal; a
+  refused payment stays listed if none is entered. How a sale was paid and the customer's yes to
+  messages are asked again. Tukar barang is redone from its sale.
 
 ## Goods a supplier sent that were never ordered (2026-12-26)
 
@@ -2662,6 +2791,40 @@ Settled while rechecking Kas; these keep the count rules above honest when devic
   comes in after it shows as a shortage for an owner: a set-back clock would look the same.
 - A count dated before cash its device already knew of goes to Perlu dicek.
 
+## The web app on a phone (2026-12-27)
+
+Agreed with the owner: the web app gets a layout for phones, complete, not only its busiest pages.
+
+- On a phone the web app is the phone app: the same screens, words and steps, so nobody learns two.
+  Tablets and computers keep the PC's pages, and the browser's "Situs desktop" opens those on a phone.
+- It stays one person's browser: password, then PIN, the 15-minute lock, an owner's approval for a
+  Manajer's or bookkeeper's browser, and "Keluar" that erases it.
+- It uses the phone's camera, gallery, microphone, files and place. "Absen" records where the phone
+  is, as the phone app does; a computer still has no place to record.
+- The phone's Back closes what is open, then goes up a page, and leaves the site from the top.
+- Nota, struk and labels go through the browser's print window, which also saves a PDF. A Bluetooth
+  receipt printer needs the phone app. Barcodes are scanned where the browser can (Chrome on
+  Android); elsewhere the code is typed.
+- Loaded again, the page opens where the same person was, in this tab only. Bolusi installs from
+  Pengaturan ("Pasang Bolusi"); it is never offered over someone's work (owner, 2026-12-27).
+
+## Correcting a mistyped servisan price (2026-12-27)
+
+Joseph chose this on a card. Before, a price could only be added to or discounted, so "350.000"
+typed as "3.500.000" showed a discount nobody gave.
+
+- **"Ubah harga" opens with "Harga salah ketik?"**, which puts one price right. The total, the bill
+  and the reports follow the right price. The servisan's history keeps the old one, who changed it
+  and why, and the line says "Sebelumnya Rp 3.500.000".
+- **A lower price follows the discount rule**: the owner, or a Manajer within their limit; the
+  counter asks. All that corrections took off a servisan counts with its discounts, and raising a
+  price again gives none of the limit back.
+- **A higher price needs the customer's yes.** On a warranty claim only an owner may charge more.
+- Only an agreed price of an open servisan can be corrected: not a discount, not one still waiting
+  for the customer, and never to below a bill already made ("Kurangi tagihan" lowers that).
+  Technicians still only propose.
+- The server is released before the apps: `repair.quote_corrected` is new.
+
 ## Correcting a mistyped servisan price (2026-12-27)
 
 Joseph chose this on a card. Before, a price could only be added to or discounted, so "350.000"
@@ -2726,6 +2889,55 @@ stay out of the everyday screens and read simply. Intake is no longer than befor
   servisan. Nothing shows until there is one, and it never reaches the customer.
 - The server is released before the apps: `repair.ready_by_changed`, `repair.note_added`,
   `repair.customer_called`, `repair.other_phone_set` and `repair.customer_noted` are new, and `repair.device_returned` is v4.
+
+## Closing a store (2026-12-27)
+
+Joseph chose "phones, stock and cash first" on a card. In Pengaturan, "Toko & Gudang", the main
+owner opens a store and presses "Tutup toko".
+
+- **A store closes only when nothing is left there**: customers' phones (one sent there by another
+  store counts), bookings, stock, unfinished Kiriman, supplier orders, returns and opname, cash,
+  customers' Titipan and money owed back to them, and requests or records that wait for an owner.
+  Until then the page lists only what is left, in order, with what to do. The store's devices come
+  last (move or block them). The last open store never closes.
+- **Unpaid bon and bills stay.** An owner opens the closed store from "Ganti toko" and settles them
+  into or from a bank account. No drawer there takes cash, and nothing else is recorded.
+- A closed store stays in reports and history, and reads "Ditutup" where stores are
+  picked. No Kiriman, servisan, booking,
+  device or new staff member goes there. Its people stay members; the owner moves them in Tim.
+- Work recorded before it closed and synced later is judged as ever, except a Kiriman or a phone
+  another store sent it: that is refused, as nobody is there to take it in.
+- "Buka lagi" opens it again. **A store never used is removed** instead.
+- It needs internet, and is recorded in Riwayat perubahan.
+
+## How long before the screen locks (2026-12-27)
+
+The main owner picks 1 to 30 minutes in Pengaturan, "Kunci layar otomatis", for the phones and PCs
+of every store. A browser keeps its own 15 minutes.
+
+## Two printed pages (2026-12-27)
+
+Chosen by the owner; the placement is ours, kept off the everyday screens.
+
+- **"Cetak ringkasan"** in Riwayat kas, on a day its drawer was counted: what came in by method,
+  payments cancelled since, cash put in and taken out, and each count with what should have been
+  there and why. Whoever prints it signs. Someone who counts blind gets the counts alone, and signs
+  only that page.
+- **"Cetak tagihan"** on a customer's page once they owe for more than one thing: each with its date,
+  due date and what is left, the total and the store's accounts.
+
+## Quicker work on the PC (2026-12-27)
+
+Chosen by the owner. Nothing is added to the everyday screens but the key's name on a button.
+
+- **"Tombol pintas"** in Pengaturan > Komputer ini lists every key.
+- **Ctrl+L** locks at once in the installed app, asking first about unsaved changes, as "Kunci
+  layar" does; an open window is closed first. A browser keeps the key for its address bar.
+- **A scan on any page** opens the one item, servisan (its slip's QR code) or sale (its struk) the
+  code names; anything else is searched in "Cari". Pages that take scans themselves keep them, and a
+  field being typed in keeps its keys.
+- **Right click** offers Potong, Salin and Tempel in the installed app.
+- **Kas**: F2 for "Uang keluar/masuk", F3 for "Tutup kas".
 
 ## Open product choices
 

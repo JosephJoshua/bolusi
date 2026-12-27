@@ -129,8 +129,12 @@ describe('Owner Unlock reaches the screen and clears a real lockout (task 186b)'
     expect(await pinFailuresFor(fixture, SECOND_USER_ID)).toBe(PIN_HARD_LOCK_THRESHOLD);
 
     await openSettings(screen);
+    fireOn(screen, 'settings-notifications');
+    await settle();
     // Deciding conflicts, the owner is told about data that needs that decision.
     expect(screen.query('settings-notifications-conflict')).not.toBeNull();
+    fireOn(screen, 'settings-screen.back');
+    await settle();
     fireOn(screen, 'settings-screen.back');
     await settle();
 
@@ -181,9 +185,13 @@ describe('Owner Unlock reaches the screen and clears a real lockout (task 186b)'
     // The Change-PIN row (every role) is still present — proof the Security section rendered and it is
     // specifically the owner row that is gated out, not the whole section missing.
     expect(screen.query('settings-change-pin')).not.toBeNull();
+    fireOn(screen, 'settings-notifications');
+    await settle();
     // Nor the notifications about data only an owner can decide; the device ones stay.
     expect(screen.query('settings-notifications-conflict')).toBeNull();
     expect(screen.query('settings-notifications-device')).not.toBeNull();
+    fireOn(screen, 'settings-screen.back');
+    await settle();
 
     // Tim, where the staff PIN row lives, is not offered to them at all.
     fireOn(screen, 'settings-screen.back');

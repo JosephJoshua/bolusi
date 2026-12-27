@@ -1147,6 +1147,7 @@ describe('putting a mistake right', () => {
       h.cashierId,
     );
     const counter = await mount(h, h.cashierId);
+    await press(counter, 'repair.board.views.more');
     await press(counter, 'repair.board.views.returned');
     await press(counter, `repair.board.row.${ticketId}`);
     expect(counter.query('repair.ticket.action.undoHandover')).toBeNull();
@@ -1155,6 +1156,7 @@ describe('putting a mistake right', () => {
 
     // On the device's clock: a handover is taken back only within a day of it.
     const owner = await mount(h, h.storeOwnerId, { now: () => h!.now() });
+    await press(owner, 'repair.board.views.more');
     await press(owner, 'repair.board.views.returned');
     await press(owner, `repair.board.row.${ticketId}`);
     // QA round F: at the end of the page, and in "Lainnya" where people look for it too.
@@ -1363,6 +1365,7 @@ describe('cancelling (owners; the counter asks)', () => {
     await h.run('cancelTicket', { ticketId: changed, reason: 'Gratis', fee: 0 }, h.storeOwnerId);
 
     const screen = await mount(h, h.storeOwnerId);
+    await press(screen, 'repair.board.views.more');
     await press(screen, 'repair.board.views.cancelled');
     expect(text(screen, `repair.board.row.${kept}.amount`)).toContain('10.000');
     expect(text(screen, `repair.board.row.${kept}.reason`)).toBe('Tidak jadi');
@@ -2383,6 +2386,7 @@ describe('money once the phone went home', () => {
       h.cashierId,
     );
     const counter = await mount(h, h.cashierId);
+    await press(counter, 'repair.board.views.more');
     await press(counter, 'repair.board.views.returned');
     await press(counter, `repair.board.row.${ticketId}`);
     expect(counter.query('repair.ticket.refund')).toBeNull();
@@ -2390,6 +2394,7 @@ describe('money once the phone went home', () => {
     counter.unmount();
 
     const screen = await mount(h, h.ownerId);
+    await press(screen, 'repair.board.views.more');
     await press(screen, 'repair.board.views.returned');
     await press(screen, `repair.board.row.${ticketId}`);
     expect(screen.query('repair.ticket.reduce')).toBeNull();
@@ -2430,6 +2435,7 @@ describe('money once the phone went home', () => {
       h.cashierId,
     );
     const manager = await mount(h, h.managerId);
+    await press(manager, 'repair.board.views.more');
     await press(manager, 'repair.board.views.returned');
     await press(manager, `repair.board.row.${ticketId}`);
     await press(manager, 'repair.ticket.more.open');

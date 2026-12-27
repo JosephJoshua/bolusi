@@ -2,7 +2,7 @@ import type { ChatOverseenConversation, ChatOverseenMessage } from '@bolusi/sche
 import { expect, test } from 'vitest';
 
 import { DEMO_CHAT_ME, demoChatState } from './demo.js';
-import { overseenEntries, overseenRows, overseenTitle } from './oversee.js';
+import { overseenEntries, overseenFinds, overseenRows, overseenTitle } from './oversee.js';
 import { namesOf } from './rules.js';
 
 const NOW = Date.UTC(2026, 11, 17, 6);
@@ -49,6 +49,7 @@ function say(
     replyTo: null,
     quote: null,
     arriving: [],
+    lost: [],
     sentAt: NOW - (10 - seq) * MIN,
     receivedAt: null,
     editedAt: null,
@@ -133,4 +134,36 @@ test('nothing on an overseen line is the reader’s to press', () => {
   ).filter((one) => one.kind === 'message');
   expect(entry!.announcement).toEqual({ canAck: false, acked: false, readers: null });
   expect(entry!.task).toMatchObject({ finishes: false, steps: [] });
+});
+
+test('a find is shown in the text that has the words, and says when that was deleted or edited', () => {
+  const found = (typed: string) =>
+    overseenFinds(
+      [
+        say(3, citra, 'Satu saya bawa dulu.', { deletedAt: NOW - 5 * MIN }),
+        say(1, ani, 'Harga 310 ribu.', {
+          editedAt: NOW - 8 * MIN,
+          versions: [
+            { body: 'Harga 250 ribu.', replacedAt: NOW - 9 * MIN },
+            { body: 'Harga 280 ribu.', replacedAt: NOW - 8 * MIN },
+          ],
+        }),
+        { ...say(2, ani, 'Lain'), conversationId: DEMO_CHAT_ME },
+      ],
+      [apart],
+      names,
+      DEMO_CHAT_ME,
+      NOW,
+      typed,
+    );
+  // One in a conversation the list does not have is left out.
+  expect(found('')).toMatchObject([
+    { said: 'Satu saya bawa dulu.', author: names.person(citra), deleted: true },
+    { said: 'Harga 310 ribu.', author: names.person(ani), deleted: false, note: null },
+  ]);
+  expect(found('')[0]!.note).toMatch(/^Dihapus /);
+  expect(found('250')[1]).toMatchObject({ said: 'Harga 250 ribu.' });
+  expect(found('250')[1]!.note).toMatch(/^Sebelum diedit /);
+  // As it stands wherever that has the words too.
+  expect(found('harga')[1]).toMatchObject({ said: 'Harga 310 ribu.', note: null });
 });

@@ -3,6 +3,7 @@
 // recorded once and cancelled by a second op on the same entity, so the history keeps both.
 // Appliers stay total: the rules refuse what must not be recorded, and whatever the server
 // accepted still folds.
+import type { TaxOpening } from './pph21.js';
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
 
 import {
@@ -10,6 +11,7 @@ import {
   PAY_ADVANCE_ENTITY,
   PAY_BUSINESS_ENTITY,
   PAY_EMPLOYEE_ENTITY,
+  PAY_KASBON_ENTITY,
   PAY_EXTRA_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_REPAYMENT_ENTITY,
@@ -19,6 +21,8 @@ import {
   PAY_SCHEDULE_ENTITY,
   PAY_CLOCK_CORRECTION_ENTITY,
   PAY_STORE_ENTITY,
+  tenthsOf,
+  type WrittenPercent,
 } from './constants.js';
 import { LATE_GRACE_MINUTES, clockPlaceOf, leaveLastDay, type Spot } from './attendance.js';
 import { canonicalJson } from '../shared/canonical-json.js';
@@ -37,7 +41,7 @@ export const payTermsTable: ProjectionTableManifest = {
     store_id: 'text',
     user_id: 'text',
     salary: 'integer',
-    commission_percent: 'integer',
+    commission_tenths: 'integer',
     set_by: 'text',
     set_at: 'integer',
   },
@@ -52,7 +56,7 @@ export const payStoreRatesTable: ProjectionTableManifest = {
     id: 'text',
     tenant_id: 'text',
     store_id: 'text',
-    commission_percent: 'integer',
+    commission_tenths: 'integer',
     set_by: 'text',
     set_at: 'integer',
   },
@@ -67,7 +71,7 @@ export const payStoreSalesRatesTable: ProjectionTableManifest = {
     id: 'text',
     tenant_id: 'text',
     store_id: 'text',
-    commission_percent: 'integer',
+    commission_tenths: 'integer',
     set_by: 'text',
     set_at: 'integer',
   },
@@ -135,6 +139,42 @@ export const payTaxTermsTable: ProjectionTableManifest = {
   },
   primaryKey: ['id'],
   entityType: PAY_EMPLOYEE_ENTITY,
+  entityIdColumn: 'user_id',
+  projectionVersion: 1,
+};
+
+export const payTaxOpeningsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    year: 'text',
+    months: 'integer',
+    gross: 'integer',
+    pension: 'integer',
+    held: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_EMPLOYEE_ENTITY,
+  entityIdColumn: 'user_id',
+  projectionVersion: 1,
+};
+
+export const payKasbonCutsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    installment: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_KASBON_ENTITY,
   entityIdColumn: 'user_id',
   projectionVersion: 1,
 };
@@ -239,6 +279,7 @@ export const payExtrasTable: ProjectionTableManifest = {
     note: 'text',
     holiday: 'text',
     holiday_day: 'text',
+    pph21: 'integer',
     created_by: 'text',
     created_at: 'integer',
     ...VOID_COLUMNS,
@@ -259,6 +300,7 @@ export const payAdjustmentsTable: ProjectionTableManifest = {
     reason: 'text',
     created_by: 'text',
     created_at: 'integer',
+    ...VOID_COLUMNS,
   },
   primaryKey: ['id'],
   entityType: PAY_ADJUSTMENT_ENTITY,
@@ -278,7 +320,7 @@ function storeOf(op: ProjectionOperation): string {
 const notVoided = { voidedBy: null, voidedAt: null, voidReason: null } as const;
 
 export const termsSetApplier: Applier = async (db, op) => {
-  const payload = payloadOf<{ salary: number; commissionPercent: number | null }>(op);
+  const payload = payloadOf<{ salary: number; commissionPercent: WrittenPercent | null }>(op);
   await db
     .insertInto('payTerms')
     .values({
@@ -287,7 +329,7 @@ export const termsSetApplier: Applier = async (db, op) => {
       storeId: storeOf(op),
       userId: op.entityId,
       salary: payload.salary,
-      commissionPercent: payload.commissionPercent,
+      commissionTenths: tenthsOf(payload.commissionPercent),
       setBy: op.userId,
       setAt: op.timestamp,
     })
@@ -295,14 +337,14 @@ export const termsSetApplier: Applier = async (db, op) => {
 };
 
 export const storeCommissionSetApplier: Applier = async (db, op) => {
-  const payload = payloadOf<{ commissionPercent: number | null }>(op);
+  const payload = payloadOf<{ commissionPercent: WrittenPercent | null }>(op);
   await db
     .insertInto('payStoreRates')
     .values({
       id: op.id,
       tenantId: op.tenantId,
       storeId: op.entityId,
-      commissionPercent: payload.commissionPercent,
+      commissionTenths: tenthsOf(payload.commissionPercent),
       setBy: op.userId,
       setAt: op.timestamp,
     })
@@ -310,14 +352,14 @@ export const storeCommissionSetApplier: Applier = async (db, op) => {
 };
 
 export const storeSalesCommissionSetApplier: Applier = async (db, op) => {
-  const payload = payloadOf<{ commissionPercent: number | null }>(op);
+  const payload = payloadOf<{ commissionPercent: WrittenPercent | null }>(op);
   await db
     .insertInto('payStoreSalesRates')
     .values({
       id: op.id,
       tenantId: op.tenantId,
       storeId: op.entityId,
-      commissionPercent: payload.commissionPercent,
+      commissionTenths: tenthsOf(payload.commissionPercent),
       setBy: op.userId,
       setAt: op.timestamp,
     })
@@ -382,6 +424,42 @@ export const taxTermsSetApplier: Applier = async (db, op) => {
       storeId: storeOf(op),
       userId: op.entityId,
       ptkp: payload.ptkp,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const taxOpeningSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<TaxOpening & { year: string }>(op);
+  await db
+    .insertInto('payTaxOpenings')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: op.entityId,
+      year: payload.year,
+      months: payload.months,
+      gross: payload.gross,
+      pension: payload.pension,
+      held: payload.held,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const kasbonCutSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ installment: number }>(op);
+  await db
+    .insertInto('payKasbonCuts')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: op.entityId,
+      installment: payload.installment,
       setBy: op.userId,
       setAt: op.timestamp,
     })
@@ -517,6 +595,7 @@ export const extraRecordedApplier: Applier = async (db, op) => {
     note: string | null;
     holiday: string | null;
     holidayDay: string | null;
+    pph21?: number | null;
   }>(op);
   await db
     .insertInto('payExtras')
@@ -531,6 +610,8 @@ export const extraRecordedApplier: Applier = async (db, op) => {
       note: payload.note,
       holiday: payload.holiday,
       holidayDay: payload.holidayDay,
+      // Version 1 left it all to a month's pay.
+      pph21: payload.pph21 ?? null,
       createdBy: op.userId,
       createdAt: op.timestamp,
       ...notVoided,
@@ -551,12 +632,15 @@ export const commissionAdjustedApplier: Applier = async (db, op) => {
       reason: payload.reason,
       createdBy: op.userId,
       createdAt: op.timestamp,
+      ...notVoided,
     })
     .execute();
 };
 
 /** A cancel marks its record; a second cancel (two owners, offline) changes nothing. */
-function voidApplier(table: 'payAdvances' | 'payRepayments' | 'payPayouts' | 'payExtras'): Applier {
+function voidApplier(
+  table: 'payAdvances' | 'payRepayments' | 'payPayouts' | 'payExtras' | 'payAdjustments',
+): Applier {
   return async (db, op) => {
     const { reason } = payloadOf<{ reason: string }>(op);
     await db
@@ -573,6 +657,7 @@ export const advanceVoidedApplier = voidApplier('payAdvances');
 export const repaymentVoidedApplier = voidApplier('payRepayments');
 export const payoutVoidedApplier = voidApplier('payPayouts');
 export const extraVoidedApplier = voidApplier('payExtras');
+export const adjustmentVoidedApplier: Applier = voidApplier('payAdjustments');
 
 export const payAttendanceTable: ProjectionTableManifest = {
   columns: {
@@ -619,6 +704,8 @@ export const payLeavesTable: ProjectionTableManifest = {
     kind: 'text',
     from_day: 'text',
     to_day: 'text',
+    from_minutes: 'integer',
+    to_minutes: 'integer',
     note: 'text',
     created_by: 'text',
     created_at: 'integer',
@@ -718,6 +805,8 @@ export const leaveRecordedApplier: Applier = async (db, op) => {
     fromDay: string;
     days: number;
     note: string | null;
+    fromMinutes?: number | null;
+    toMinutes?: number | null;
   }>(op);
   await db
     .insertInto('payLeaves')
@@ -729,6 +818,8 @@ export const leaveRecordedApplier: Applier = async (db, op) => {
       kind: payload.kind,
       fromDay: payload.fromDay,
       toDay: leaveLastDay(payload),
+      fromMinutes: payload.fromMinutes ?? null,
+      toMinutes: payload.toMinutes ?? null,
       note: payload.note,
       createdBy: op.userId,
       createdAt: op.timestamp,

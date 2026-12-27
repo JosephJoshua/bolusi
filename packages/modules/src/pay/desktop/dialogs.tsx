@@ -2,7 +2,7 @@
 // installment back into Kas, paying the month, salary and rate, the store's commission, commission
 // by hand, and cancelling a mistake. The rules and the form state are the phone's (../forms.tsx);
 // only the layout differs.
-import { formatMoney, t } from '@bolusi/i18n';
+import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -18,10 +18,13 @@ import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { AmountField, AmountLine } from '../../money/desktop/parts.js';
 import { drawerSourceLabel } from '../../money/kas.js';
+import { QtyField } from '../../inventory/desktop/fields.js';
 
 import { MAX_PAY_NOTE } from '../constants.js';
 import {
   useAdjustForm,
+  useKasbonCutForm,
+  useTaxOpeningForm,
   useBonusForm,
   useKasbonForm,
   usePayMonthForm,
@@ -31,6 +34,7 @@ import {
   useTermsForm,
   useThrTermsForm,
   useUndoForm,
+  type HandedOver,
   type PayAccountChoice,
   percentFault,
   percentTyped,
@@ -41,8 +45,8 @@ import {
 } from '../forms.js';
 import { cutAboveSalary } from '../approval-copy.js';
 import { tpay } from '../i18n.js';
-import type { BpjsSettingRow, PayStatement } from '../queries.js';
-import { BPJS_PROGRAMMES } from '../bpjs.js';
+import type { BpjsSettingRow, KasbonStatement, PayStatement } from '../queries.js';
+import { BPJS_PROGRAMMES, type BpjsTerms } from '../bpjs.js';
 import { CAPPED_PROGRAMMES, useBpjsForm, WORKER_PROGRAMMES } from '../bpjs-forms.js';
 import { usePayRuntime } from '../runtime.js';
 import {
@@ -53,14 +57,14 @@ import {
   salaryChoices,
   monthText,
   nameWhole,
-  taxHowLine,
+  howCounted,
   thrFacts,
   undoCopy,
   undoFacts,
-  type HandedTax,
+  handedTaxLine,
 } from '../statement-view.js';
 import { THR_HOLIDAYS, type ThrDue, type ThrHoliday, type ThrTerms } from '../thr.js';
-import { PTKP_STATUSES } from '../pph21.js';
+import { PTKP_STATUSES, type TaxOpeningAsk } from '../pph21.js';
 
 interface TaskProps {
   readonly onClose: () => void;
@@ -354,7 +358,9 @@ export function PayMonthDialog({
   const form = usePayMonthForm(statement, at, onDone);
   const { figures } = form;
   const testId = 'pay.desk.payout';
+  const how = howCounted(statement, figures);
   const carried = statement.commission.owed - figures.commission;
+  const paidFrom = form.accounts.find((account) => account.ref === form.account);
   return (
     <PayDialog
       title={tpay('pay.payout.title', { name })}
@@ -364,11 +370,32 @@ export function PayMonthDialog({
       submitLabel={tpay('pay.payout.save', { amount: formatMoney(figures.paid) })}
       onSubmit={form.submit}
       submitDisabled={form.missing !== null}
-      hint={form.missing === null ? null : tpay(form.missing)}
+      // The place it leaves from is chosen last, below the fold on a short screen: named here too.
+      hint={
+        form.missing !== null
+          ? tpay(form.missing)
+          : paidFrom === undefined
+            ? null
+            : tpay('pay.payout.paidFrom', {
+                account: paidFrom.name ?? drawerSourceLabel(null, false),
+              })
+      }
       size="md"
       testId={testId}
     >
-      <p className="text-heading font-semibold text-text">{monthText(statement.month)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-heading font-semibold text-text">{monthText(statement.month)}</p>
+        {form.part === null ? null : (
+          <Button
+            label={tpay(form.part.open ? 'pay.payout.whole' : 'pay.payout.part')}
+            variant="text"
+            size="sm"
+            edge="end"
+            onClick={() => form.part?.setOpen(!form.part.open)}
+            data-testid={`${testId}.part`}
+          />
+        )}
+      </div>
       {form.closes === null ? null : (
         <div data-testid={`${testId}.closes`}>
           <Banner
@@ -395,13 +422,33 @@ export function PayMonthDialog({
           </legend>
           <Segmented
             options={salaryChoices(statement.month, form.salaries)}
-            value={String(form.salary)}
-            onChange={(value) => form.setSalary(Number(value))}
+            value={String(form.whole)}
+            onChange={(value) => form.setWhole(Number(value))}
             label={tpay('pay.payout.salaryChanged')}
             testId={`${testId}.salaries`}
           />
         </fieldset>
       )}
+      {form.part?.open === true ? (
+        <div className="flex flex-wrap items-start gap-4">
+          <QtyField
+            label={tpay('pay.payout.partDays')}
+            value={form.part.paid}
+            onChange={form.part.setPaid}
+            max={form.part.working}
+            hint={tpay('pay.payout.partOf', { working: form.part.working })}
+            testId={`${testId}.partDays`}
+          />
+          <div className="min-w-48 flex-1">
+            <AmountField
+              label={tpay('pay.payout.partSalary')}
+              digits={form.part.digits}
+              onChange={form.part.setDigits}
+              testId={`${testId}.partSalary`}
+            />
+          </div>
+        </div>
+      ) : null}
       {/* The kasbon taken this month first: the sum below follows it. */}
       {form.kasbon.balance > 0 ? (
         <div className="flex flex-col gap-1">
@@ -419,9 +466,9 @@ export function PayMonthDialog({
           </Hint>
         </div>
       ) : null}
-      {form.changed ? (
+      {form.noteLabel !== null ? (
         <NoteField
-          label={tpay('pay.payout.note')}
+          label={tpay(form.noteLabel)}
           value={form.note}
           onChange={form.setNote}
           testId={`${testId}.note`}
@@ -477,12 +524,8 @@ export function PayMonthDialog({
           />
         </div>
       </div>
-      {figures.bpjsStore > 0 ? (
-        <Hint>{tpay('pay.payout.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}</Hint>
-      ) : null}
-      {taxHowLine(statement, figures) === null ? null : (
-        <Hint>{taxHowLine(statement, figures)!}</Hint>
-      )}
+      {how.bpjs === null ? null : <Hint>{how.bpjs}</Hint>}
+      {how.tax === null ? null : <Hint>{how.tax}</Hint>}
       {carried < 0 ? (
         <Hint>{tpay('pay.payout.carry', { amount: formatMoney(-carried) })}</Hint>
       ) : null}
@@ -555,7 +598,9 @@ export function TermsDialog({
               label:
                 statement.storePercent === null
                   ? tpay('pay.terms.followStore')
-                  : tpay('pay.terms.followStoreValue', { percent: statement.storePercent }),
+                  : tpay('pay.terms.followStoreValue', {
+                      percent: formatNumber(statement.storePercent),
+                    }),
             },
             { value: 'own', label: tpay('pay.terms.own') },
           ]}
@@ -905,6 +950,112 @@ export function AdjustDialog({
   );
 }
 
+export function KasbonCutDialog({
+  userId,
+  name,
+  kasbon,
+  onDone,
+  onClose,
+}: TaskProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly kasbon: KasbonStatement;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useKasbonCutForm(userId, kasbon, onDone);
+  const testId = 'pay.desk.cut';
+  return (
+    <PayDialog
+      title={tpay('pay.kasbon.cutTitle')}
+      description={name}
+      runner={form.runner}
+      dirty={form.dirty}
+      onClose={onClose}
+      submitLabel={tpay('pay.adjust.save')}
+      onSubmit={form.submit}
+      submitDisabled={form.missing !== null}
+      hint={form.missing === null ? null : tpay(form.missing)}
+      testId={testId}
+    >
+      <div className="flex flex-col gap-2">
+        <AmountLine label={tpay('pay.kasbon.left')} value={formatMoney(kasbon.balance)} />
+        <AmountLine label={tpay('pay.kasbon.cutNow')} value={formatMoney(kasbon.installment)} />
+      </div>
+      <AmountField
+        label={tpay('pay.kasbon.cutNew')}
+        digits={form.digits}
+        onChange={form.setDigits}
+        testId={`${testId}.amount`}
+      />
+      <p className="text-small text-text-muted" data-testid={`${testId}.plan`}>
+        {kasbonPlanText(null, form.plan)}
+      </p>
+    </PayDialog>
+  );
+}
+
+export function TaxOpeningDialog({
+  userId,
+  name,
+  ask,
+  bpjs,
+  onDone,
+  onClose,
+}: TaskProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly ask: TaxOpeningAsk;
+  readonly bpjs: BpjsTerms | null;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useTaxOpeningForm(userId, ask, bpjs, onDone);
+  const testId = 'pay.desk.taxOpening';
+  return (
+    <PayDialog
+      title={tpay('pay.taxOpening.title')}
+      description={name}
+      runner={form.runner}
+      dirty={form.dirty}
+      onClose={onClose}
+      submitLabel={tpay('pay.adjust.save')}
+      onSubmit={form.submit}
+      submitDisabled={form.missing !== null}
+      hint={form.missing === null ? null : tpay(form.missing)}
+      testId={testId}
+    >
+      <p className="text-body text-text-muted">{tpay('pay.taxOpening.hint', { year: ask.year })}</p>
+      <QtyField
+        label={tpay('pay.taxOpening.months')}
+        value={form.months}
+        onChange={form.setMonths}
+        min={1}
+        max={ask.months}
+        testId={`${testId}.months`}
+      />
+      <AmountField
+        label={tpay('pay.taxOpening.gross')}
+        digits={form.grossDigits}
+        onChange={form.setGross}
+        testId={`${testId}.gross`}
+      />
+      <AmountField
+        label={tpay('pay.taxOpening.held')}
+        digits={form.heldDigits}
+        onChange={form.setHeld}
+        testId={`${testId}.held`}
+      />
+      {form.pension === null ? null : (
+        <AmountField
+          label={tpay('pay.taxOpening.pension')}
+          digits={form.pension.digits}
+          onChange={form.pension.set}
+          testId={`${testId}.pension`}
+        />
+      )}
+    </PayDialog>
+  );
+}
+
 // ── THR and bonus ─────────────────────────────────────────────────────────────────────────────
 
 export function ThrTermsDialog({
@@ -961,40 +1112,47 @@ export function ThrTermsDialog({
   );
 }
 
-/** How PPh 21 counts money handed over now: a hint, or a warning once December settled the year. */
+/** How PPh 21 counts money handed over now: with the next pay, or held back from it here. */
 function HandedTaxNote({
-  tax,
-  settled,
+  statement,
+  handed,
   testId,
 }: {
-  readonly tax: HandedTax;
-  readonly settled: 'pay.thr.yearSettled' | 'pay.bonus.yearSettled';
+  readonly statement: PayStatement;
+  readonly handed: HandedOver;
   readonly testId: string;
 }): React.JSX.Element | null {
-  if (tax === 'none') return null;
-  if (tax === 'nextPay') return <Hint>{tpay('pay.thr.taxHint')}</Hint>;
+  if (!statement.taxOn) return null;
+  if (statement.taxNow === null) return <Hint>{tpay('pay.thr.taxHint')}</Hint>;
+  const line = handedTaxLine(handed);
+  if (line === null) return <Hint>{tpay('pay.thr.taxDone')}</Hint>;
   return (
-    <div className="mt-1" data-testid={`${testId}.yearSettled`}>
-      <Banner tone="warning" message={tpay(settled)} />
+    <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
+      <AmountLine label={line.label} value={line.amount} testId={`${testId}.pph21`} />
+      <AmountLine
+        strong
+        label={tpay('pay.thr.received')}
+        value={formatMoney(handed.paid)}
+        testId={`${testId}.paid`}
+      />
+      <p className="text-small text-text-muted">{tpay('pay.thr.taxNow')}</p>
     </div>
   );
 }
 
 export function PayThrDialog({
-  userId,
+  statement,
   name,
   due,
-  tax,
   onDone,
   onClose,
 }: TaskProps & {
-  readonly userId: string;
+  readonly statement: PayStatement;
   readonly name: string;
   readonly due: ThrDue;
-  readonly tax: HandedTax;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = usePayThrForm(userId, due, onDone);
+  const form = usePayThrForm(statement, due, onDone);
   const facts = thrFacts(due);
   const testId = 'pay.desk.payThr';
   return (
@@ -1003,7 +1161,7 @@ export function PayThrDialog({
       runner={form.runner}
       dirty={form.dirty}
       onClose={onClose}
-      submitLabel={tpay('pay.payout.save', { amount: formatMoney(form.amount ?? 0) })}
+      submitLabel={tpay('pay.payout.save', { amount: formatMoney(form.handed.paid) })}
       onSubmit={form.submit}
       submitDisabled={form.missing !== null}
       hint={form.missing === null ? null : tpay(form.missing)}
@@ -1021,7 +1179,7 @@ export function PayThrDialog({
           onChange={form.setDigits}
           testId={`${testId}.amount`}
         />
-        <HandedTaxNote tax={tax} settled="pay.thr.yearSettled" testId={testId} />
+        <HandedTaxNote statement={statement} handed={form.handed} testId={testId} />
       </div>
       {form.changed ? (
         <NoteField
@@ -1043,18 +1201,16 @@ export function PayThrDialog({
 }
 
 export function BonusDialog({
-  userId,
+  statement,
   name,
-  tax,
   onDone,
   onClose,
 }: TaskProps & {
-  readonly userId: string;
+  readonly statement: PayStatement;
   readonly name: string;
-  readonly tax: HandedTax;
   readonly onDone: (when: 'now' | 'pay') => void;
 }): React.JSX.Element {
-  const form = useBonusForm(userId, onDone);
+  const form = useBonusForm(statement, onDone);
   const testId = 'pay.desk.bonus';
   return (
     <PayDialog
@@ -1066,7 +1222,7 @@ export function BonusDialog({
         form.amount === null || form.amount === 0
           ? tpay('pay.bonus.saveEmpty')
           : tpay(form.when === 'now' ? 'pay.payout.save' : 'pay.bonus.saveLater', {
-              amount: formatMoney(form.amount),
+              amount: formatMoney(form.handed.paid),
             })
       }
       onSubmit={form.submit}
@@ -1101,7 +1257,7 @@ export function BonusDialog({
           testId={`${testId}.when`}
         />
         {form.when === 'now' ? (
-          <HandedTaxNote tax={tax} settled="pay.bonus.yearSettled" testId={testId} />
+          <HandedTaxNote statement={statement} handed={form.handed} testId={testId} />
         ) : null}
       </fieldset>
       {form.when === 'now' ? (

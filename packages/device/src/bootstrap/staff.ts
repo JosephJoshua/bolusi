@@ -12,6 +12,8 @@ import {
   type Workplaces,
 } from '@bolusi/core';
 import type {
+  CloseStoreRes,
+  StoreClosingRes,
   AuditPage,
   AuditQuery,
   HeldWorkDecided,
@@ -46,6 +48,10 @@ export interface StaffControls {
   readonly loadStores: () => Promise<BusinessStores>;
   readonly onAddStore: (name: string, kind: StoreKind) => Promise<{ readonly storeId: string }>;
   readonly onRenameStore: (storeId: string, name: string) => Promise<void>;
+  /** "Tutup toko", for the main owner ({@link tenantAdmin}) only. */
+  readonly storeClosing: StoreClosingControls;
+  /** "Kunci layar otomatis", for the main owner ({@link tenantAdmin}) only. */
+  readonly idleLock: IdleLockControls;
   /** Before someone leaves a store: devices that may hold their unsent work, and what they hold. */
   readonly beforeLeaving: (userId: string) => Promise<LeavingCheck>;
   /** Work of people who have since left, waiting in Perlu dicek, and the owner's answer to it. */
@@ -54,6 +60,23 @@ export interface StaffControls {
   readonly webLogin: WebLoginControls;
   /** "Riwayat perubahan": one page of who changed what and when, read live from the server. */
   readonly auditLog: (query: AuditQuery) => Promise<AuditPage>;
+}
+
+/** Closing a store: each REJECTS with a `StaffAdminError`. */
+export interface StoreClosingControls {
+  /** What is still there, counted by the server now. */
+  readonly read: (storeId: string) => Promise<StoreClosingRes>;
+  /** Closes it, or with `remove` takes away one never used; not `done` says what is left. */
+  readonly close: (storeId: string, remove: boolean) => Promise<CloseStoreRes>;
+  readonly reopen: (storeId: string) => Promise<void>;
+}
+
+/** How long every store's devices wait unused before they ask for a PIN again. */
+export interface IdleLockControls {
+  /** In seconds, as this device last heard it. */
+  readonly read: () => Promise<number>;
+  /** REJECTS with a `StaffAdminError`. */
+  readonly set: (seconds: number) => Promise<void>;
 }
 
 /** "Akses web" (owner decision 2026-12-13): a Manajer's or bookkeeper's sign-in for the web app. */
@@ -103,6 +126,7 @@ export interface StaffControlsDeps {
   readonly canSetLimits: boolean;
   readonly load: () => Promise<StaffDirectory>;
   readonly loadStores: () => Promise<BusinessStores>;
+  readonly loadIdleLock: () => Promise<number>;
   /** The signed-in owner and this device's store; null with no session. */
   readonly context: () => { readonly actingUserId: string; readonly storeId: string } | null;
   /**
@@ -162,6 +186,21 @@ export function createStaffControls(deps: StaffControlsDeps): StaffControls {
       thenRefresh(deps.port.addStore({ actingUserId: context().actingUserId, name, kind })),
     onRenameStore: async (storeId, name) =>
       thenRefresh(deps.port.renameStore({ actingUserId: context().actingUserId, storeId, name })),
+    storeClosing: {
+      read: async (storeId) =>
+        deps.port.storeClosing({ actingUserId: context().actingUserId, storeId }),
+      close: async (storeId, remove) =>
+        thenRefresh(
+          deps.port.closeStore({ actingUserId: context().actingUserId, storeId, remove }),
+        ),
+      reopen: async (storeId) =>
+        thenRefresh(deps.port.reopenStore({ actingUserId: context().actingUserId, storeId })),
+    },
+    idleLock: {
+      read: deps.loadIdleLock,
+      set: async (seconds) =>
+        thenRefresh(deps.port.setIdleLock({ actingUserId: context().actingUserId, seconds })),
+    },
     beforeLeaving: async (userId) =>
       deps.port.beforeLeaving({ actingUserId: context().actingUserId, userId }),
     webLogin: {

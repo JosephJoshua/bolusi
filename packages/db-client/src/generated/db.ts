@@ -669,6 +669,11 @@ export interface Operations {
   userId: string;
 }
 
+export interface PaidElsewhere {
+  id: string | null;
+  record: string;
+}
+
 export interface PayAdjustments {
   amount: number;
   createdAt: number;
@@ -678,6 +683,9 @@ export interface PayAdjustments {
   storeId: string;
   tenantId: string;
   userId: string;
+  voidedAt: number | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface PayAdvances {
@@ -753,6 +761,7 @@ export interface PayExtras {
   id: string | null;
   kind: string;
   note: string | null;
+  pph21: number | null;
   storeId: string;
   tenantId: string;
   userId: string;
@@ -761,16 +770,28 @@ export interface PayExtras {
   voidReason: string | null;
 }
 
+export interface PayKasbonCuts {
+  id: string | null;
+  installment: number;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface PayLeaves {
   createdAt: number;
   createdBy: string;
   fromDay: string;
+  fromMinutes: number | null;
   id: string | null;
   kind: string;
   note: string | null;
   storeId: string;
   tenantId: string;
   toDay: string;
+  toMinutes: number | null;
   userId: string;
   voidedAt: number | null;
   voidedBy: string | null;
@@ -842,7 +863,7 @@ export interface PayStoreAttendance {
 }
 
 export interface PayStoreRates {
-  commissionPercent: number | null;
+  commissionTenths: number | null;
   id: string | null;
   setAt: number;
   setBy: string;
@@ -851,12 +872,26 @@ export interface PayStoreRates {
 }
 
 export interface PayStoreSalesRates {
-  commissionPercent: number | null;
+  commissionTenths: number | null;
   id: string | null;
   setAt: number;
   setBy: string;
   storeId: string;
   tenantId: string;
+}
+
+export interface PayTaxOpenings {
+  gross: number;
+  held: number;
+  id: string | null;
+  months: number;
+  pension: number;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  year: string;
 }
 
 export interface PayTaxSettings {
@@ -878,7 +913,7 @@ export interface PayTaxTerms {
 }
 
 export interface PayTerms {
-  commissionPercent: number | null;
+  commissionTenths: number | null;
   id: string | null;
   salary: number;
   setAt: number;
@@ -2101,6 +2136,7 @@ export interface DB {
   moneyRecurringSettled: MoneyRecurringSettled;
   notes: Notes;
   operations: Operations;
+  paidElsewhere: PaidElsewhere;
   payAdjustments: PayAdjustments;
   payAdvances: PayAdvances;
   payAttendance: PayAttendance;
@@ -2108,6 +2144,7 @@ export interface DB {
   payBpjsTerms: PayBpjsTerms;
   payClockCorrections: PayClockCorrections;
   payExtras: PayExtras;
+  payKasbonCuts: PayKasbonCuts;
   payLeaves: PayLeaves;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
@@ -2115,6 +2152,7 @@ export interface DB {
   payStoreAttendance: PayStoreAttendance;
   payStoreRates: PayStoreRates;
   payStoreSalesRates: PayStoreSalesRates;
+  payTaxOpenings: PayTaxOpenings;
   payTaxSettings: PayTaxSettings;
   payTaxTerms: PayTaxTerms;
   payTerms: PayTerms;

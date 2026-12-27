@@ -104,6 +104,7 @@ import {
   owedLine,
   owedTotal,
   takesPayments,
+  useBillAccounts,
   useCustomerBill,
   useCustomerMoneyRuntime,
   owedBackLine,
@@ -111,6 +112,7 @@ import {
   useCustomerOwed,
   type CustomerDebt,
 } from '../customer-owed.js';
+import { useBillPrint } from '../bill-document.js';
 import { tm } from '../../money/i18n.js';
 import type { KasOpenTarget } from '../../money/kas.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
@@ -314,6 +316,7 @@ export function CustomersSurface({
           onOpenKas={onOpenKas}
           onOpenTicket={onOpenTicket}
           onOpenSale={(saleId) => setShown({ kind: 'sale', id: shown.id, saleId, over: null })}
+          documentPrinter={documentPrinter}
           now={now}
           testID={`${testID}.page`}
         />
@@ -824,6 +827,7 @@ function CustomerPage({
   onOpenKas,
   onOpenTicket,
   onOpenSale,
+  documentPrinter,
   now,
   testID,
 }: {
@@ -848,6 +852,7 @@ function CustomerPage({
   readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
+  readonly documentPrinter: DocumentPrinter | null;
   readonly now: () => number;
   readonly testID: string;
 }): React.JSX.Element {
@@ -974,6 +979,7 @@ function CustomerPage({
               onDepositBack={onDepositBack}
               onOpenTicket={onOpenTicket}
               onOpenSale={onOpenSale}
+              documentPrinter={documentPrinter}
               link={link}
               onLinkAsk={setLinkAsk}
               now={now}
@@ -1007,6 +1013,7 @@ function CustomerBody({
   onDepositBack,
   onOpenTicket,
   onOpenSale,
+  documentPrinter,
   link,
   onLinkAsk,
   now: clock,
@@ -1034,6 +1041,7 @@ function CustomerBody({
   readonly onDepositBack: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
+  readonly documentPrinter: DocumentPrinter | null;
   readonly link: OrderLinkForm;
   readonly onLinkAsk: (ask: 'replace' | 'off') => void;
   readonly now: () => number;
@@ -1041,11 +1049,14 @@ function CustomerBody({
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
   const quotes = useCustomerQuotes(row, clock);
-  const { hasPermission } = useRepairRuntime();
-  const deposits = depositAccess(hasPermission);
+  const repair = useRepairRuntime();
+  const { hasPermission } = repair;
+  const deposits = depositAccess(repair);
   // Money is left only by someone the store can reach.
   const canReach = reachable([row, ...row.joined]);
-  const bill = useCustomerBill(row, owedRows);
+  const payTo = useBillAccounts();
+  const bill = useCustomerBill(row, owedRows, payTo);
+  const paper = useBillPrint(documentPrinter, row, owedRows, payTo, clock);
   const [billFailed, setBillFailed] = useState(false);
   const sendBill = (): void => {
     if (bill === null) return;
@@ -1185,6 +1196,18 @@ function CustomerBody({
               {tsales('sales.receipt.sendFailed')}
             </Text>
           ) : null}
+          {paper === null ? null : (
+            <ButtonRow>
+              <Button
+                label={tsales('sales.bill.paper.print')}
+                variant="secondary"
+                size="compact"
+                busy={paper.printing}
+                onPress={paper.print}
+                testID={`${testID}.printBill`}
+              />
+            </ButtonRow>
+          )}
         </Section>
       )}
       {owedBack.length === 0 ? null : (

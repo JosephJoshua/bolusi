@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { readKind, toServisan } from './shell.js';
+import { readKind, toServisan, openView } from './shell.js';
 
 const shoot = (page: Page, name: string) => check(page, 'sent-out', name);
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
@@ -34,9 +34,15 @@ test('a technician sends a phone out, finds it on the board, and takes it back',
   await expect(page.getByText('Selesai diperbaiki')).toHaveCount(0);
   await page.waitForTimeout(400);
   await shoot(page, '04-ticket-outside');
+  // The paper that goes along with it, among the ones "Cetak nota" prints.
+  await tap(page, 'repair.ticket.more.open');
+  await page.getByRole('button', { name: 'Cetak nota', exact: true }).click();
+  await expect(page.getByText('SURAT JALAN HP')).toBeVisible();
+  await shoot(page, '04-travel-slip');
+  await tap(page, 'repair.print.back');
   await tap(page, 'repair.ticket.back');
   await page.getByTestId('repair.board.search.field').fill('');
-  await tap(page, 'repair.board.views.outside');
+  await openView(page, 'outside');
   await expect(page.getByTestId('repair.board.row.t-2')).toContainText('hari ini');
   await shoot(page, '05-board');
   await tap(page, 'repair.board.row.t-2');

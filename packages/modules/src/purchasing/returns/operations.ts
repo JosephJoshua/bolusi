@@ -9,6 +9,7 @@ import { zUuidV7 } from '@bolusi/schemas';
 import { entityUnit } from '@bolusi/core';
 
 import { INVENTORY_PERMISSION, STOCK_PLACES } from '../../inventory/constants.js';
+import { inStockUnit, payloadLines } from '../../inventory/rules.js';
 import {
   MAX_LINE_NAME,
   MAX_LINE_QTY,
@@ -22,7 +23,10 @@ import {
   PURCHASING_PERMISSION,
   PURCHASING_RETURN_ENTITY,
   PURCHASING_RETURN_SETTLEMENT_ENTITY,
+  RETURN_ANSWERS,
   RETURN_OUTCOMES,
+  RETURN_STOCK_SOURCE,
+  bringsStock,
 } from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
 import { zOptionalPayloadText } from '../../shared/optional-text.js';
@@ -90,6 +94,9 @@ const returnSettledV1 = z
   .strict();
 
 /** `unbilled`: the supplier has them and no bill counts them, so nothing is owed or credited. */
+const returnSettledV2 = returnSettledV1.extend({ outcome: z.enum(RETURN_ANSWERS) }).strict();
+
+/** `cancelled`: the return was recorded by mistake, with why as its note. */
 export const returnSettledPayload = returnSettledV1
   .extend({ outcome: z.enum(RETURN_OUTCOMES) })
   .strict();
@@ -124,7 +131,8 @@ export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<Pur
     [PURCHASING_OP.returnSent]: {
       schemaVersion: 1,
       payload: returnSentPayload,
-      reversal: 'Closed by purchasing.return_settled: parts the supplier refused come back.',
+      reversal:
+        'Closed by purchasing.return_settled: refused parts, or all of a cancelled one, come back.',
       apply: returnSentApplier,
       rule: returnSentRule,
       // Both who buy and who return read stock; the rule asks for one of the two.
@@ -133,10 +141,16 @@ export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<Pur
       entityType: PURCHASING_RETURN_ENTITY,
     },
     [PURCHASING_OP.returnSettled]: {
-      schemaVersion: 2,
+      schemaVersion: 3,
+      // Parts back in stock come with it, all of them; a credit or `unbilled` brings none.
+      unit: inStockUnit((op) => {
+        const { outcome } = op.payload as z.infer<typeof returnSettledPayload>;
+        return bringsStock(outcome) ? RETURN_STOCK_SOURCE[outcome] : null;
+      }, payloadLines),
       payload: returnSettledPayload,
-      payloadByVersion: { 1: returnSettledV1 },
-      reversal: 'Undone by purchasing.return_answer_voided, or with its voided credit note.',
+      payloadByVersion: { 1: returnSettledV1, 2: returnSettledV2 },
+      reversal:
+        'Undone by purchasing.return_answer_voided, or with its voided credit note. A cancelled return is final: it is sent again as a new one.',
       apply: returnSettledApplier,
       rule: returnSettledRule,
       permission: INVENTORY_PERMISSION.returnParts,

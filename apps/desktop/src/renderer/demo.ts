@@ -11,6 +11,7 @@ import {
 } from '@bolusi/core';
 import type { ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
+import type { SyncStatusInput } from '@bolusi/device/models/sync-status/model';
 import { deviceList } from '@bolusi/device/models/devices/model';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { createDemoStaff } from '@bolusi/device/models/staff/demo';
@@ -19,6 +20,9 @@ import {
   demoMessaging,
   demoBetweenStores,
   demoKonterBon,
+  demoLateDevice,
+  demoRefused,
+  demoRefusedRows,
   demoSharedBank,
   demoNewStore,
   demoNewHere,
@@ -139,6 +143,46 @@ async function signaturePng({ strokes, pad }: DrawnSignature): Promise<Uint8Arra
 
 /** The page setting that fills the demo's Perlu dicek (`busy=1`), set by the layout check. */
 export const DEMO_BUSY_KEY = 'bolusi.demo.attention';
+
+const syncedAt = Date.now();
+/** What Status data shows once some of the made-up store's work was refused; else null (no sync here). */
+export const demoRefusedSync: SyncStatusInput | null = demoRefused(
+  window.localStorage.getItem(DEMO_BUSY_KEY) ?? '',
+)
+  ? {
+      state: {
+        cursor: 0,
+        devicesDirectoryVersion: 0,
+        lastSuccessfulSyncAt: syncedAt,
+        lastPushAt: syncedAt,
+        lastPullAt: syncedAt,
+        pushHalted: false,
+        syncDisabled: false,
+        syncDisabledReason: null,
+        lastSyncError: null,
+        backoffUntil: null,
+        tokenRejectedSince: null,
+        tokenRejectedCount: 0,
+        readSet: null,
+        backfill: null,
+        resendRefusedAfter: null,
+        lastServerTime: syncedAt,
+        lastServerTimeReceivedAt: syncedAt,
+      },
+      loopState: 'idle',
+      pendingOperationCount: 0,
+      pendingMediaCount: 0,
+      rejected: demoRefusedRows(syncedAt),
+      colleagueRefusals: [],
+      quarantined: [],
+      media: [],
+      isOffline: false,
+      manualSyncBusy: false,
+      manualSyncError: null,
+      firstSync: null,
+      now: syncedAt,
+    }
+  : null;
 /** Set to `?newcomer=1`, everyone is new here and is offered Latihan. */
 export const DEMO_NEW_KEY = 'bolusi.demo.new';
 
@@ -157,6 +201,7 @@ export function demoRuntimeFor(
     betweenStores: demoBetweenStores(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     konterBon: demoKonterBon(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     sharedBank: demoSharedBank(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
+    lateDevice: demoLateDevice(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     newStore: demoNewStore(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     newHere: demoNewHere(window.localStorage.getItem(DEMO_NEW_KEY) ?? window.location.search),
     // The layout check fills Perlu dicek, to see it at volume: the file page keeps no query, so it
@@ -262,6 +307,9 @@ function demoDevice(
     id,
     name,
     storeId: 's-demo',
+    storeName: null,
+    personalUserName: null,
+    mayMove: id === 'd-pc',
     blocked: false,
     blockedAt: null,
     personalUserId: null,
@@ -282,6 +330,18 @@ export function demoDevicesFor(person: DemoPerson): DeviceControls | undefined {
       lastSyncAt: Date.now() - 3 * HOUR,
     }),
     demoDevice('d-back', 'HP Teknisi Belakang', { lastSyncAt: Date.now() - 50 * HOUR }),
+    demoDevice('d-abe-pc', 'Komputer Kasir', {
+      storeId: 's-abepura',
+      storeName: 'Toko Abepura',
+      lastSyncAt: Date.now() - HOUR,
+    }),
+    demoDevice('d-abe-rina', 'Oppo A58', {
+      storeId: 's-abepura',
+      storeName: 'Toko Abepura',
+      personalUserId: 'u-maria',
+      personalUserName: 'Maria Wanggai',
+      lastSyncAt: Date.now() - 26 * HOUR,
+    }),
     demoDevice('d-old', 'HP Kasir Lama', { blocked: true, blockedAt: Date.now() - 120 * HOUR }),
   ];
   let requests: DeviceRequest[] = [
@@ -316,6 +376,11 @@ export function demoDevicesFor(person: DemoPerson): DeviceControls | undefined {
       devices = devices.map((d) =>
         d.id === deviceId ? { ...d, blocked: true, blockedAt: Date.now() } : d,
       );
+    },
+    // As a PC that still holds work the server has not had.
+    move: async () => {
+      await server();
+      return { unsent: 2, refused: 0 };
     },
     decide: async (requestId) => {
       await server();

@@ -19,6 +19,7 @@ test('an owner adds a drawer for the Manajer, then moves cash into it from Kas',
   await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-money');
   await tap(page, 'settings-payment-methods');
   await expect(page.getByTestId('money.methods.drawer.cash')).toContainText('Semua jabatan');
   await shoot(page, 'methods-one-drawer');

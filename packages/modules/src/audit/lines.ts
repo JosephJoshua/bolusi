@@ -160,6 +160,9 @@ const MONEY_FIELDS = new Set([
   'sellPrice',
   'bonLimit',
   'salary',
+  'kasbonCut',
+  'taxOpeningGross',
+  'taxOpeningHeld',
   'safe',
 ]);
 const TIME_FIELDS = new Set(['readyBy']);
@@ -181,12 +184,16 @@ function valueText(field: string, value: AuditValue): string {
   if (typeof value === 'number') {
     if (MONEY_FIELDS.has(field)) return formatMoney(value);
     if (TIME_FIELDS.has(field)) return formatDayTime(value);
-    if (PERCENT_FIELDS.has(field)) return t('auth.audit.value.percent', { percent: value });
+    if (PERCENT_FIELDS.has(field))
+      return t('auth.audit.value.percent', { percent: formatNumber(value) });
     if (SECONDS_FIELDS.has(field)) {
       return t('auth.audit.value.minutes', { count: Math.round(value / 60) });
     }
     return formatNumber(value);
   }
+  // A rate with a decimal is written as text ("7.5").
+  if (PERCENT_FIELDS.has(field))
+    return t('auth.audit.value.percent', { percent: formatNumber(Number(value)) });
   // Preset roles are kept by key; the reader knows them by name.
   if (field === 'roleIds') return value.split(', ').map(translateRoleKey).join(', ');
   const key = `auth.audit.value.${value}`;

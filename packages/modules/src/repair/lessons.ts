@@ -1174,9 +1174,10 @@ const figures: Lesson = {
       steps: [
         { target: 'beranda-period.month', say: 'repair.lesson.figures.month' },
         { target: 'assistant-total-payments', look: true, say: 'repair.lesson.figures.payments' },
-        { target: 'beranda-sections.profit', say: 'repair.lesson.figures.report' },
+        { target: 'beranda-sections.more', say: 'repair.lesson.figures.reports' },
       ],
     },
+    press('beranda-reports.profit', 'repair.lesson.figures.report'),
     {
       on: 'reports-headline-profit',
       steps: [
@@ -1352,6 +1353,7 @@ const check: Lesson = {
   missed: 'repair.practice.missedHint',
   screens: [
     press('shell-tabs.repair', 'repair.lesson.tell.tab'),
+    press('repair.board.views.more', 'repair.lesson.tell.more'),
     press('repair.board.views.inStore', 'repair.lesson.check.view'),
     press('repair.board.check.start', 'repair.lesson.check.start'),
     {
@@ -1400,6 +1402,8 @@ const LESSONS: Readonly<Record<StartTask, readonly Lesson[]>> = {
   receive: [receive],
   handover: [handover],
   sell: [sell],
+  // Its lessons stand with the rest of Barang, for whoever may do them (`MORE`).
+  arrived: [],
   closeKas: [closeKas],
 };
 

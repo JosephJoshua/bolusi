@@ -61,6 +61,7 @@ import { StyleSheet, View } from 'react-native';
 import type { UpdateCheckResult } from '../../bootstrap/app-updates.js';
 
 import { syncChipAccessibilityLabels } from './chip-a11y.js';
+import { useRefill } from '@bolusi/modules/screen-kit';
 import {
   bannerCauses,
   colleagueRefusalLine,
@@ -84,6 +85,7 @@ import {
   syncProblems,
   syncTitleState,
   type ColleagueRefusals,
+  type RefillOf,
   type RejectedOpRow,
   type SyncStatusInput,
   type SyncTitleState,
@@ -100,6 +102,8 @@ export interface SyncStatusScreenProps {
   readonly onRetryMedia: () => void;
   /** The person has dealt with the refused changes listed; they stop asking for attention. */
   readonly onMarkRejectedHandled?: ((opIds: readonly string[]) => void) | undefined;
+  /** "Isi lagi" on a refused intake or sale this person may still record, else null. */
+  readonly refillOf?: RefillOf | undefined;
   readonly onOpenSwitcher: () => void;
   /** Open device setup to register this phone again (offered only when the server forgot it). */
   readonly onReenroll: () => void;
@@ -127,6 +131,7 @@ export function SyncStatusScreen({
   onOpenRejected,
   onRetryMedia,
   onMarkRejectedHandled,
+  refillOf,
   onOpenSwitcher,
   onReenroll,
   onCheckForUpdate,
@@ -484,6 +489,7 @@ export function SyncStatusScreen({
             now={input.now}
             held={false}
             onOpen={onOpenRejected}
+            refillOf={refillOf}
             testID="sync-rejected"
           />
           {rejectedHidden > 0 ? (
@@ -591,6 +597,7 @@ function OpRows({
   now,
   held,
   onOpen,
+  refillOf,
   testID,
 }: {
   readonly rows: readonly RejectedOpRow[];
@@ -598,6 +605,7 @@ function OpRows({
   readonly held: boolean;
   /** Opens a row's detail; without it the rows only tell. */
   readonly onOpen?: ((row: RejectedOpRow) => void) | undefined;
+  readonly refillOf?: RefillOf | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   return (
@@ -611,6 +619,7 @@ function OpRows({
           subject === null
             ? t('sync.rejected.opMeta', { opType, time })
             : t('sync.rejected.opMetaSubject', { opType, subject, time });
+        const refill = refillOf?.(row) ?? null;
         return (
           <ListRow
             key={row.opId}
@@ -625,12 +634,40 @@ function OpRows({
             }
             primaryText={held ? opType : translateRejection(row.rejectionCode, row.rejectionReason)}
             secondaryText={held ? [...(subject === null ? [] : [subject]), time].join(' · ') : what}
+            below={refill === null ? undefined : <RefillAction row={row} refill={refill} />}
             onPress={onOpen === undefined ? undefined : () => onOpen(row)}
             testID={`${testID}-${row.opId}`}
           />
         );
       })}
     </Rows>
+  );
+}
+
+/** "Isi lagi": the form filled in as it was, or why it cannot be. */
+function RefillAction({
+  row,
+  refill,
+}: {
+  readonly row: RejectedOpRow;
+  readonly refill: () => Promise<boolean>;
+}): React.JSX.Element {
+  const { gone, busy, press } = useRefill(refill);
+  return (
+    <View style={styles.refill}>
+      {gone ? (
+        <Text style={styles.refillGone}>{t('sync.rejected.refillGone')}</Text>
+      ) : (
+        <Button
+          label={t('sync.rejected.refill')}
+          variant="secondary"
+          size="compact"
+          busy={busy}
+          onPress={press}
+          testID={`sync-rejected-refill-${row.opId}`}
+        />
+      )}
+    </View>
   );
 }
 
@@ -695,6 +732,8 @@ const styles = StyleSheet.create({
   section: { marginTop: space.xl },
   sectionTitle: { ...type.bodyBold, color: color.text },
   sectionText: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  refillGone: { ...type.bodySm, color: color.text },
+  refill: { flex: 1, alignItems: 'flex-start', marginTop: space.sm },
   sectionAction: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },
   rows: {
     marginTop: space.md,

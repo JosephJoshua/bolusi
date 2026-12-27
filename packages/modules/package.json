@@ -189,6 +189,10 @@
       "types": "./dist/screen-kit/desktop/day-field.d.ts",
       "default": "./dist/screen-kit/desktop/day-field.js"
     },
+    "./shared/split-views": {
+      "types": "./dist/shared/split-views.d.ts",
+      "default": "./dist/shared/split-views.js"
+    },
     "./shared/xlsx": {
       "types": "./dist/shared/xlsx.d.ts",
       "default": "./dist/shared/xlsx.js"

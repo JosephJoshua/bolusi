@@ -81,6 +81,7 @@ import { openStoreJob, storeJobHere, type StoreJobHere, type StoreJobOut } from 
 import type { RepairDatabase } from './schema.js';
 import { customerSearchSource, ticketSearchSource } from './search.js';
 import { repairsOwed } from '../sales/queries.js';
+import { statusCodeInLink } from './status-link.js';
 import { deviceCode } from './ticket-number.js';
 import { DEFAULT_REMINDER_SETTINGS, type ReminderSettings } from './reminders.js';
 
@@ -1081,6 +1082,11 @@ export async function searchTicketsHandler(
   input: SearchTicketsInput,
   qctx: Qctx,
 ): Promise<QueryPage<TicketSummaryRow>> {
+  const linked = statusCodeInLink(input.text);
+  if (linked !== null) {
+    const rows = await summaryQuery(qctx).where('t.statusCode', '=', linked).limit(1).execute();
+    return { rows: await toSummaries(qctx, rows), nextCursor: null };
+  }
   const index = await searchIndexFor(qctx, ticketSearchSource);
   const ids = index.search(input.text, input.limit, await shopSynonyms(qctx)).map((hit) => hit.id);
   if (ids.length === 0) return { rows: [], nextCursor: null };

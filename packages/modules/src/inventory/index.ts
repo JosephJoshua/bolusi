@@ -53,6 +53,7 @@ export {
   type StockJournal,
 } from './stock-journal.js';
 export { oddCostsOf } from './odd-cost.js';
+export { stockByPart } from './stock-sql.js';
 export { countLowersStock, countOddlyHigh, INVENTORY_REFUSALS, movesIntoRusak } from './rules.js';
 export { arrivesIntoRusak, settlesLost } from './transfers/flags.js';
 export { itemDocument, itemSearchSource } from './search.js';

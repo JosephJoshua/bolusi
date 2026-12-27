@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
+import { DEPOSIT_DOCUMENT_KIND } from '../src/money/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../src/repair/index.js';
 import { openRepairHarness, intake, type RepairHarness } from './support/repair-harness.js';
 
@@ -120,6 +121,76 @@ describe('drawers and who uses them', () => {
       h.cashierId,
     );
     expect((await drawer(h, 'cash', h.cashierId))?.expected).toBe(50_000);
+  });
+
+  test('on a visit to a store that has closed no drawer takes cash; a bank account still does', async () => {
+    h = await openRepairHarness(905);
+    const document = await ticket(h);
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA' },
+      h.ownerId,
+    )) as { accountId: string };
+    const visit = await openRepairHarness(
+      906,
+      {
+        tenantId: h.tenantId,
+        storeId: h.storeId,
+        users: [
+          h.cashierId,
+          h.technicianId,
+          h.technician2Id,
+          h.zeroUserId,
+          h.ownerId,
+          h.storeOwnerId,
+        ],
+      },
+      { homeStoreId: '0191e000-0000-7000-8000-00000000b00b', visitClosed: true },
+    );
+    try {
+      let arrival = 1;
+      for (const op of await h.ownOps()) await visit.deliverPulled(op, arrival++);
+      const drawers = (await visit.moneyQuery('drawers', {}, h.ownerId)).rows as {
+        usable: boolean;
+      }[];
+      expect(drawers.map((row) => row.usable)).toEqual([false]);
+      const paid = (await visit.money(
+        'receiveDebts',
+        {
+          receipts: [{ document, payments: [{ account: `account:${accountId}`, amount: 50_000 }] }],
+        },
+        h.ownerId,
+      )) as { entryIds: string[] };
+      expect(paid.entryIds).toHaveLength(1);
+      // The server's rule holds the same line for an app that did not know.
+      const op = (await visit.ownOps()).at(-1)!;
+      await expectRefused(
+        h.checkRule(
+          { ...op, entityId: document.id, payload: { ...op.payload, account: 'cash' } },
+          undefined,
+          { storeClosed: () => Promise.resolve(true) },
+        ),
+        'drawerStoreClosed',
+      );
+      // Nor does it take a customer's Titipan, by account either: it could not give it back.
+      await expectRefused(
+        h.checkRule(
+          {
+            ...op,
+            entityId: document.id,
+            payload: {
+              ...op.payload,
+              document: { ...document, kind: DEPOSIT_DOCUMENT_KIND },
+            },
+          },
+          undefined,
+          { storeClosed: () => Promise.resolve(true) },
+        ),
+        'depositStoreClosed',
+      );
+    } finally {
+      await visit.close();
+    }
   });
 
   test("another store saving under a store's id never keeps it from its own main drawer", async () => {

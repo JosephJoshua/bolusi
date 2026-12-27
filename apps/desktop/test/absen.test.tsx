@@ -167,12 +167,12 @@ it('says their own start time, their day off, or that the store is closed', asyn
   cleanup();
   show(absen(at(7)), { read: { schedules: own('off') } });
   expect(await status()).toBe('Hari ini hari libur Anda');
-  expect(screen.queryByText(/toleransi/)).toBeNull();
+  expect(screen.queryByText(/boleh terlambat/)).toBeNull();
   cleanup();
   const closures = [{ id: 'c', fromDay: '2026-12-10', toDay: '2026-12-10', note: null }];
   show(absen(at(7)), { read: { hours: { weeks: [], closures } } });
   expect(await status()).toBe('Toko tutup hari ini');
-  expect(screen.queryByText(/toleransi/)).toBeNull();
+  expect(screen.queryByText(/boleh terlambat/)).toBeNull();
 });
 
 it('asks about the oldest open day no ask waits for; a refused ask leaves it open', async () => {
@@ -188,7 +188,11 @@ const page = <AttendancePage now={() => at(20)} />;
 
 it('adds a clock for someone picked, held to the clocks they have that day', async () => {
   const { run } = show(page, { keeps: true, read: { clocks: [clock('budi', 'in', at(9))] } });
-  fireEvent.click(await screen.findByTestId('pay.attendance.desk.addClock'));
+  fireEvent.pointerDown(await screen.findByTestId('pay.attendance.desk.more'), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: idPayCatalog.correction.add }));
   const form = await screen.findByTestId('pay.desk.correction');
   expect(form.textContent).toContain('Pilih karyawan.');
   fireEvent.click(await within(form).findByText('Budi'));
@@ -216,7 +220,11 @@ it('adds a clock for someone picked, held to the clocks they have that day', asy
 it('takes going home at 01.00 today from the evening before, though they are in again today', async () => {
   const around = [clock('budi', 'in', at(17, 0, -1)), clock('budi', 'in', at(8))];
   const { run } = show(page, { keeps: true, read: { clocks: [around[1]] }, around });
-  fireEvent.click(await screen.findByTestId('pay.attendance.desk.addClock'));
+  fireEvent.pointerDown(await screen.findByTestId('pay.attendance.desk.more'), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: idPayCatalog.correction.add }));
   const form = await screen.findByTestId('pay.desk.correction');
   fireEvent.click(await within(form).findByText('Budi'));
   fireEvent.click(within(form).getByText('Pulang'));

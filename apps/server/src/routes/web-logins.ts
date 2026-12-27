@@ -124,7 +124,7 @@ export function createWebLoginRouter(deps: ServerDeps) {
           }
           // Whoever signed in with the old password is out.
           await revokeControlSessions(db, userId, t);
-          await refuseOpenDeviceRequests(db, userId, acting.userId, t);
+          await refuseOpenDeviceRequests(db, { userId }, acting.userId, t);
           await appendAudit(db, tenantId, {
             actorUserId: acting.userId,
             action: 'web_login.set',
@@ -155,7 +155,7 @@ export function createWebLoginRouter(deps: ServerDeps) {
           // A sign-in already given out ends with it.
           await revokeControlSessions(db, userId, t);
           // So do the browsers it asked for or opened.
-          await refuseOpenDeviceRequests(db, userId, acting.userId, t);
+          await refuseOpenDeviceRequests(db, { userId }, acting.userId, t);
           const registered = await db
             .selectFrom('deviceRequests')
             .select('deviceId')

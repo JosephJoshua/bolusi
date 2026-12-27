@@ -48,20 +48,25 @@ import { PERM } from '../identity/permissions.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
 import {
   CreateUserReq,
+  ForgottenPinReq,
   PutPinVerifierReq,
   UpdateUserReq,
   zClearApprovalPinRequest,
   zSetApprovalPinRequest,
   type CanonicalRef,
+  type ForgottenPinAnswer,
   type SetApprovalPinRequest,
 } from '@bolusi/schemas';
 import { randomBytes } from 'node:crypto';
 import { zJson } from '../middleware/validator-hook.js';
+import { sendAccountNews } from '../push/fanout.js';
 import { announceDirectoryChange } from '../realtime/announce.js';
 import { idOfRequest } from '../request-id.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 import { uuidv7 } from '../uuidv7.js';
 
+/** A PIN no device's record made (schemas `CanonicalRefSchema`). */
+const NIL_DEVICE_ID = '00000000-0000-0000-0000-000000000000';
 const LOWERCASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
@@ -307,6 +312,8 @@ export function createUsersRouter(deps: ServerDeps) {
                 .selectFrom('stores')
                 .select('id')
                 .where('id', '=', storeId)
+                .where('closedAt', 'is', null)
+                .forShare()
                 .executeTakeFirst();
               if (store === undefined) throw new ApiError('PERMISSION_DENIED');
               await requirePermission(db, {
@@ -420,7 +427,7 @@ export function createUsersRouter(deps: ServerDeps) {
             const [stores, users, memberships, grants, mainOwner] = await Promise.all([
               db
                 .selectFrom('stores')
-                .select(['id', 'name', 'kind'])
+                .select(['id', 'name', 'kind', 'closedAt'])
                 .where('id', 'in', [...mine])
                 .orderBy('id')
                 .execute(),
@@ -457,7 +464,12 @@ export function createUsersRouter(deps: ServerDeps) {
               return theirs ? [{ userId: user.id, name: user.name, roleIds, storeIds }] : [];
             });
             people.sort((a, b) => a.name.localeCompare(b.name));
-            return { stores, people };
+            return {
+              stores: stores.map(({ closedAt, ...store }) =>
+                closedAt === null ? store : { ...store, closed: true },
+              ),
+              people,
+            };
           });
           return c.json(workplaces);
         }),
@@ -509,14 +521,20 @@ export function createUsersRouter(deps: ServerDeps) {
               await db.updateTable('users').set(patch).where('id', '=', targetUserId).execute();
             }
             if (body.storeIds !== undefined) {
-              // Each target store must exist in this tenant.
+              // Each target store must exist in this tenant, and still be open to join.
               for (const storeId of body.storeIds) {
                 const store = await db
                   .selectFrom('stores')
-                  .select('id')
+                  .select('closedAt')
                   .where('id', '=', storeId)
+                  .forShare()
                   .executeTakeFirst();
-                if (store === undefined) throw new ApiError('PERMISSION_DENIED');
+                if (
+                  store === undefined ||
+                  (store.closedAt !== null && !currentStores.includes(storeId))
+                ) {
+                  throw new ApiError('PERMISSION_DENIED');
+                }
               }
               // Leaving a store and coming back to one are noted while their grants still stand
               // (identity/departures.ts). A deactivated person's departures stay open.
@@ -943,8 +961,77 @@ export function createUsersRouter(deps: ServerDeps) {
           });
 
           // A stale verifier changed nothing, so nobody needs to pull.
-          if (applied) announceDirectoryChange(deps, tenantId);
+          if (applied) {
+            announceDirectoryChange(deps, tenantId);
+            deps.deliveryDispatcher.dispatch(() =>
+              sendAccountNews(deps.pushDelivery, {
+                tenantId,
+                kind: 'pinChanged',
+                userId: targetUserId,
+                deviceId: device.deviceId,
+              }),
+            );
+          }
           return c.json({ userId: targetUserId, applied });
+        }),
+      )
+
+      // ---- POST /v1/users/:userId/forgotten-pin: the main owner's way back in (owner decision
+      // 2026-12-27). Only their account password, and only from the phone or browser set up as
+      // theirs; the other owners are told at once. ----
+      .post('/:userId/forgotten-pin', zJson(ForgottenPinReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const targetUserId = c.req.param('userId');
+          if (!LOWERCASE_UUID.test(targetUserId)) throw new ApiError('NOT_FOUND');
+          const { password, verifier: material } = c.req.valid('json');
+          const t = deps.now();
+          const tenantId = tenantIdFromContext(c);
+          const device = c.get('device');
+          if (device === undefined) throw new ApiError('AUTH_TOKEN_INVALID');
+          const asOf = await withTenant(c, async (db) => {
+            const phone = await personalPhoneOf(db, device.deviceId);
+            if (phone?.personalUserId !== targetUserId) throw new ApiError('PERMISSION_DENIED');
+            const { status } = await lockTarget(db, targetUserId);
+            if (status !== 'active' || !(await isTenantAdmin(db, tenantId, targetUserId))) {
+              throw new ApiError('PERMISSION_DENIED');
+            }
+            await requireAccountPassword(deps, db, targetUserId, password, t);
+            const stored = await db
+              .selectFrom('userPinVerifiers')
+              .select('asOfTimestamp')
+              .where('userId', '=', targetUserId)
+              .executeTakeFirst();
+            // Newer than the PIN it replaces, also one made on a device whose clock runs ahead.
+            const verifier = {
+              ...material,
+              asOf: {
+                timestamp: Math.max(t, Number(stored?.asOfTimestamp ?? 0) + 1),
+                deviceId: NIL_DEVICE_ID,
+                seq: 0,
+              },
+            };
+            await writeVerifier(db, tenantId, targetUserId, verifier);
+            await endPersonSessionsOf(db, { userId: targetUserId, now: t });
+            await appendAudit(db, tenantId, {
+              actorUserId: targetUserId,
+              action: 'pin_verifier.replaced',
+              entityType: 'pin_verifier',
+              entityId: targetUserId,
+              after: { proof: 'password', verifier },
+              at: t,
+            });
+            return verifier.asOf;
+          });
+          announceDirectoryChange(deps, tenantId);
+          deps.deliveryDispatcher.dispatch(() =>
+            sendAccountNews(deps.pushDelivery, {
+              tenantId,
+              kind: 'pinRecovered',
+              userId: targetUserId,
+              deviceId: device.deviceId,
+            }),
+          );
+          return c.json({ userId: targetUserId, asOf } satisfies ForgottenPinAnswer);
         }),
       )
 
@@ -1103,19 +1190,7 @@ async function requireApprovalPinProof(
     return;
   }
   if (proof.kind === 'password') {
-    const { limit, windowMs } = IDENTITY_LIMITS.passwordPerUserDay;
-    const key = `approval-password:${userId}`;
-    enforce(await deps.identityRateStore.hit(key, limit, windowMs, now));
-    const row = await db
-      .selectFrom('users')
-      .select('passwordVerifier')
-      .where('id', '=', userId)
-      .executeTakeFirst();
-    const verifier = row?.passwordVerifier ?? null;
-    if (verifier === null || !(await verifyPassword(proof.password, verifier))) {
-      throw new ApiError('AUTH_INVALID_CREDENTIALS');
-    }
-    await deps.identityRateStore.refund(key, windowMs, now);
+    await requireAccountPassword(deps, db, userId, proof.password, now);
     return;
   }
   // An owner confirms it on the spot: one who works here, with owner powers over this person, and
@@ -1132,6 +1207,29 @@ async function requireApprovalPinProof(
   if (!(await approvalPinMatches(deps, db, proof.userId, proof.pin, now))) {
     throw new ApiError('AUTH_INVALID_CREDENTIALS');
   }
+}
+
+/** Throws AUTH_INVALID_CREDENTIALS unless `password` is theirs. Everything that asks shares the tries. */
+async function requireAccountPassword(
+  deps: ServerDeps,
+  db: TenantDb,
+  userId: string,
+  password: string,
+  now: number,
+): Promise<void> {
+  const { limit, windowMs } = IDENTITY_LIMITS.passwordPerUserDay;
+  const key = `account-password:${userId}`;
+  enforce(await deps.identityRateStore.hit(key, limit, windowMs, now));
+  const row = await db
+    .selectFrom('users')
+    .select('passwordVerifier')
+    .where('id', '=', userId)
+    .executeTakeFirst();
+  const verifier = row?.passwordVerifier ?? null;
+  if (verifier === null || !(await verifyPassword(password, verifier))) {
+    throw new ApiError('AUTH_INVALID_CREDENTIALS');
+  }
+  await deps.identityRateStore.refund(key, windowMs, now);
 }
 
 /** Whose own phone a device is, and who set it up; null for an unknown device. */

@@ -26,6 +26,7 @@ import { bpjsRateText } from './bpjs.js';
 import {
   monthLabel,
   type AdjustResult,
+  type HandedOver,
   type PayAbilities,
   type PayBoard,
   type PayRow,
@@ -34,7 +35,6 @@ import {
 import { DEFAULT_PTKP, terRate, type PtkpStatus, type TaxYear } from './pph21.js';
 import { tpay } from './i18n.js';
 import {
-  monthOf,
   type AdvanceRow,
   type ExtraRow,
   type KasbonStatement,
@@ -45,6 +45,7 @@ import {
 import { usePayQuery, usePayRuntime } from './runtime.js';
 import { dayStart } from '../screen-kit/days.js';
 import type { ThrDue, ThrHoliday } from './thr.js';
+import { usualSalary } from './work-days.js';
 
 /** "Komisi teknisi 10% dari laba", or that it is off. */
 export function storeCommissionLine(rates: {
@@ -54,19 +55,18 @@ export function storeCommissionLine(rates: {
   if (rates.salesCommission === null) {
     return rates.storeCommission === null
       ? tpay('pay.board.commissionOff')
-      : tpay('pay.board.commissionOn', { percent: rates.storeCommission });
+      : tpay('pay.board.commissionOn', { percent: formatNumber(rates.storeCommission) });
   }
   return rates.storeCommission === null
-    ? tpay('pay.board.salesOnly', { percent: rates.salesCommission })
+    ? tpay('pay.board.salesOnly', { percent: formatNumber(rates.salesCommission) })
     : tpay('pay.board.commissionBoth', {
-        servisan: rates.storeCommission,
-        sales: rates.salesCommission,
+        servisan: formatNumber(rates.storeCommission),
+        sales: formatNumber(rates.salesCommission),
       });
 }
 
 /**
- * "Setor untuk Januari 2026: BPJS Rp 466.800, PPh 21 Rp 120.000": what the store pays over for the month,
- * the workers' and the store's BPJS shares and the PPh 21 held back. Null while both are off.
+ * "Perlu disetor: BPJS Rp 466.800, PPh 21 Rp 120.000": what the store pays over for the month, the workers' and the store's BPJS shares and the PPh 21 held back. Null while both are off.
  */
 export function monthDuesLine(board: PayBoard): string | null {
   const bpjsOn = board.bpjs?.on === true;
@@ -79,9 +79,11 @@ export function monthDuesLine(board: PayBoard): string | null {
   }
   if (board.taxOn) {
     const tax = rows.reduce((sum, row) => sum + Math.max(0, rowFigures(row)?.pph21 ?? 0), 0);
-    parts.push(tpay('pay.board.duesTax', { amount: formatMoney(tax) }));
+    // Most staff earn too little to be taxed: a line of nothing would only raise a question.
+    if (tax > 0) parts.push(tpay('pay.board.duesTax', { amount: formatMoney(tax) }));
   }
-  return tpay('pay.board.dues', { month: monthText(board.month), parts: parts.join(', ') });
+  if (parts.length === 0) return null;
+  return tpay('pay.board.dues', { parts: parts.join(', ') });
 }
 
 /**
@@ -180,7 +182,7 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
   const [pay] = statement.pays;
   if (pay === undefined) return null;
   return payoutFigures({
-    salary: pay.salary,
+    salary: usualSalary(pay.salary, statement.days),
     owed: statement.commission.owed,
     deduction: statement.kasbon?.installment ?? 0,
     kasbon: statement.kasbon?.balance ?? 0,
@@ -188,6 +190,18 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
     tax: statement.tax,
     extras: statement.extras,
   });
+}
+
+/** Why the month's salary is less than the one set: the days paid, or the note it was paid with. */
+export function salaryLessText(statement: PayStatement): string | null {
+  const paid = monthPayout(statement);
+  if (paid !== null) {
+    return statement.pays.every(({ salary }) => paid.salary < salary) ? paid.note : null;
+  }
+  const { left, worked, working } = statement.days;
+  return left && (statement.pays[0]?.salary ?? 0) > 0
+    ? tpay('pay.payout.partReason', { paid: worked, working })
+    : null;
 }
 
 /**
@@ -301,14 +315,17 @@ export function nameWhole(name: string): string {
 export function rateText(statement: PayStatement, own = false): string {
   if (statement.salesPercent !== null) {
     return statement.percent === null
-      ? tpay('pay.person.rateSales', { percent: statement.salesPercent })
-      : tpay('pay.person.rateBoth', { servisan: statement.percent, sales: statement.salesPercent });
+      ? tpay('pay.person.rateSales', { percent: formatNumber(statement.salesPercent) })
+      : tpay('pay.person.rateBoth', {
+          servisan: formatNumber(statement.percent),
+          sales: formatNumber(statement.salesPercent),
+        });
   }
   if (statement.percent === null) return tpay('pay.person.rateOff');
   // Read by the person themselves, whose rate it is either way.
   return own || statement.terms === null || statement.terms.commissionPercent === null
-    ? tpay('pay.person.rateValue', { percent: statement.percent })
-    : tpay('pay.person.rateOwn', { percent: statement.percent });
+    ? tpay('pay.person.rateValue', { percent: formatNumber(statement.percent) })
+    : tpay('pay.person.rateOwn', { percent: formatNumber(statement.percent) });
 }
 
 /** A colleague by name, for history lines. */
@@ -354,7 +371,7 @@ export type KasbonLine =
 /**
  * Kasbon given and paid back, newest first. A kasbon and money paid back into Kas are cancelled
  * by an owner: cancelling a cash repayment dates back to it, so no count would show the cash gone.
- * An installment off pay goes with its payout, and a write-off stands.
+ * An installment off pay goes with its payout.
  */
 export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonLine[] {
   const lines: KasbonLine[] = [
@@ -378,7 +395,7 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       undo:
         can.manage && payCancelAllowed('repayment', row)
           ? {
-              kind: 'repayment' as const,
+              kind: row.via === WRITTEN_OFF ? ('writtenOff' as const) : ('repayment' as const),
               id: row.id,
               amount: row.amount,
               at: row.createdAt,
@@ -425,7 +442,7 @@ export function payoutParts(
 
 /**
  * The corrections a reader may make on a person's pay, for "Lainnya": cancelling a kasbon, a
- * repayment or a payout, and writing off what is left. Newest first, each naming what it undoes.
+ * repayment, a commission correction or a payout, and writing off what is left. Newest first, each naming what it undoes.
  */
 export function correctionsOf(
   userId: string,
@@ -456,12 +473,30 @@ export function correctionsOf(
       id: row.id,
       amount: row.amount,
       what: row.kind,
-      handed: row.account !== null,
+      handed: row.account !== null && row.amount !== row.pph21,
       at: row.createdAt,
       note: row.note,
     };
     out.push({
       key: `extra.${row.id}`,
+      label: undoLabel(undo, formatDayInText(row.createdAt)),
+      undo,
+    });
+  }
+  for (const row of statement?.adjustments ?? []) {
+    const paid = statement!.payouts.some(
+      (payout) => payout.voidedAt === null && payout.createdAt >= row.createdAt,
+    );
+    if (!can.manage || !payCancelAllowed('adjustment', { voidedAt: row.voidedAt, paid })) continue;
+    const undo: DatedUndo = {
+      kind: 'adjustment',
+      id: row.id,
+      amount: row.amount,
+      at: row.createdAt,
+      note: row.reason,
+    };
+    out.push({
+      key: `adjustment.${row.id}`,
       label: undoLabel(undo, formatDayInText(row.createdAt)),
       undo,
     });
@@ -495,6 +530,8 @@ type DatedUndo = Extract<PayUndo, { readonly at: number }>;
 const UNDO_LABEL = {
   advance: 'pay.person.cancelAdvance',
   repayment: 'pay.person.cancelRepayment',
+  writtenOff: 'pay.person.cancelWriteOff',
+  adjustment: 'pay.person.cancelAdjustment',
   thr: 'pay.person.cancelThr',
   bonus: 'pay.person.cancelBonus',
 } as const;
@@ -545,6 +582,16 @@ export function kasbonOverNotice(
 const UNDO_COPY = {
   advance: ['pay.undo.advanceTitle', 'pay.undo.advanceMessage', 'pay.undo.advanceConfirm'],
   repayment: ['pay.undo.repaymentTitle', 'pay.undo.repaymentMessage', 'pay.undo.repaymentConfirm'],
+  writtenOff: [
+    'pay.undo.writtenOffTitle',
+    'pay.undo.writtenOffMessage',
+    'pay.undo.writtenOffConfirm',
+  ],
+  adjustment: [
+    'pay.undo.adjustmentTitle',
+    'pay.undo.adjustmentMessage',
+    'pay.undo.adjustmentConfirm',
+  ],
   payout: ['pay.undo.payoutTitle', 'pay.undo.payoutMessage', 'pay.undo.payoutConfirm'],
   thr: ['pay.undo.thrTitle', 'pay.undo.thrMessage', 'pay.undo.thrConfirm'],
   bonus: ['pay.undo.bonusTitle', 'pay.undo.bonusMessage', 'pay.undo.bonusConfirm'],
@@ -637,24 +684,24 @@ export function refusedText(row: ApprovalRow): string {
   return `${tpay('pay.person.refused', { amount: formatMoney(row.amount) })} ${approvalByLine(row)}`;
 }
 
-/** What a THR or bonus is handed over for next to a December already paid. */
-export type HandedTax = 'none' | 'nextPay' | 'yearSettled';
-
-/**
- * How PPh 21 counts money handed over now: with the next pay, or, once December's pay settled this
- * year, not in this year at all until that pay is cancelled and paid again.
- */
-export function handedTax(statement: PayStatement, now: number): HandedTax {
-  if (!statement.taxOn) return 'none';
-  const month = monthOf(now);
-  return month.endsWith('-12') &&
-    statement.payouts.some((row) => row.month === month && row.voidedAt === null)
-    ? 'yearSettled'
-    : 'nextPay';
+/** The PPh 21 held back from a THR or bonus handed over now, as the forms list it; null: none is. */
+export function handedTaxLine({
+  pph21,
+}: HandedOver): { readonly label: string; readonly amount: string } | null {
+  return pph21 === null || pph21 === 0
+    ? null
+    : {
+        label: tpay(pph21 < 0 ? 'pay.payout.pph21Refund' : 'pay.payout.pph21'),
+        amount: formatMoney(-pph21),
+      };
 }
 
 /** The year's PPh 21 as it stands: provisional, final, or settled on fewer months than worked. */
 export function taxYearNote(statement: PayStatement): string {
+  const { taxOpening } = statement;
+  if (taxOpening?.set === null && statement.month.startsWith(taxOpening.year)) {
+    return tpay('pay.taxYear.opening');
+  }
   if (statement.taxYear === null || !taxYearSettled(statement)) return tpay('pay.taxYear.hint');
   const year = statement.month.slice(0, 4);
   const start = statement.thrTerms?.startDay ?? '';
@@ -684,7 +731,9 @@ export function taxYearLines(
   if (!settled) {
     return [
       { key: 'gross', label: tpay('pay.taxYear.gross'), amount: year.gross },
-      { key: 'withheld', label: tpay('pay.taxYear.withheld'), amount: year.withheld },
+      ...(year.withheld === 0
+        ? []
+        : [{ key: 'withheld', label: tpay('pay.taxYear.withheld'), amount: year.withheld }]),
     ];
   }
   const left = year.tax - year.withheld;
@@ -713,13 +762,31 @@ export function taxYearLines(
   ];
 }
 
-/** How a month's PPh 21 was counted, for the payout: "TER 1,5% dari Rp 5.000.000" or the year. */
-export function taxHowLine(statement: PayStatement, figures: PayoutFigures): string | null {
+/**
+ * How a payout's BPJS and PPh 21 were counted: what the store adds, that another store paid part of
+ * the month's already, and "Tarif efektif 1,5% dari Rp 5.000.000" or the year.
+ */
+export function howCounted(
+  statement: PayStatement,
+  figures: PayoutFigures,
+): { readonly bpjs: string | null; readonly tax: string | null } {
+  const bpjs = [
+    figures.bpjsStore > 0
+      ? tpay('pay.payout.bpjsStore', { amount: formatMoney(figures.bpjsStore) })
+      : null,
+    statement.bpjsElsewhere ? tpay('pay.payout.bpjsElsewhere') : null,
+  ].filter((line) => line !== null);
+  return { bpjs: bpjs.length === 0 ? null : bpjs.join(' '), tax: taxHow(statement, figures) };
+}
+
+function taxHow(statement: PayStatement, figures: PayoutFigures): string | null {
   if (!statement.taxOn || figures.taxGross === 0) return null;
   if (figures.taxMethod === 'year') return tpay('pay.payout.pph21Year');
-  return tpay('pay.payout.pph21Ter', {
-    rate: bpjsRateText(terRate(statement.ptkp ?? DEFAULT_PTKP, figures.taxGross)),
-    amount: formatMoney(figures.taxGross),
+  const elsewhere = statement.tax.before?.gross ?? 0;
+  const gross = elsewhere + figures.taxGross;
+  return tpay(elsewhere > 0 ? 'pay.payout.pph21TerAll' : 'pay.payout.pph21Ter', {
+    rate: bpjsRateText(terRate(statement.ptkp ?? DEFAULT_PTKP, gross)),
+    amount: formatMoney(gross),
   });
 }
 
@@ -762,10 +829,13 @@ export function thrFacts(due: ThrDue): {
   return {
     holiday: `${holidayName(due.holiday)}, ${due.estimated ? tpay('pay.thr.about', { day }) : day}`,
     amount: formatMoney(due.amount),
-    basis:
+    basis: [
       due.months >= 12
         ? tpay('pay.thr.basisFull')
         : tpay('pay.thr.basisPart', { months: due.months }),
+      ...(due.allStores ? [tpay('pay.thr.basisAll')] : []),
+      ...(due.lastDay === null ? [] : [tpay('pay.thr.lastDay', { day: thrDay(due.lastDay) })]),
+    ].join(' · '),
   };
 }
 
@@ -810,7 +880,11 @@ export function extraLabel(row: ExtraRow): string {
 
 /** Where a THR or bonus was paid from, or the month's pay it went or goes with. */
 export function extraFrom(row: ExtraRow, nameOf: (account: string) => string): string {
-  if (row.account !== null) return nameOf(row.account);
+  if (row.account !== null) {
+    return row.pph21 === null || row.pph21 === 0
+      ? nameOf(row.account)
+      : `${nameOf(row.account)} · ${tpay(row.pph21 < 0 ? 'pay.person.pph21Refund' : 'pay.person.pph21')} ${formatMoney(Math.abs(row.pph21))}`;
+  }
   return row.settledIn === null
     ? tpay('pay.bonus.waiting')
     : tpay('pay.bonus.paidWith', { month: monthText(row.settledIn) });

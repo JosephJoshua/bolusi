@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { QueryContext, QueryPage } from '@bolusi/core';
 import { StaffAwaySchema, storeDayOf, storeMonth, zUuid, type StaffAway } from '@bolusi/schemas';
 
-import { advanceBalance } from './advances.js';
+import { advanceBalance, kasbonCutOf, type KasbonCut } from './advances.js';
 import { countSettledSince, settledCountsThrough } from '../money/rules.js';
 import { userNames } from '../shared/user-names.js';
 import type { PayoutFigures } from './commands.js';
@@ -21,7 +21,6 @@ import {
   type CommissionDb,
   type EarnedSale,
   type EarnedServisan,
-  type PayScope,
 } from './commission.js';
 import {
   BPJS_DEFAULT_RATES,
@@ -30,24 +29,46 @@ import {
   type BpjsRates,
   type BpjsTerms,
 } from './bpjs.js';
-import { bpjsSettingAt, bpjsTermsAt, monthPays, salaryAt, type MonthPay } from './bpjs-records.js';
+import {
+  bpjsSettingAt,
+  bpjsTermsAt,
+  monthPays,
+  monthSalaries,
+  salaryAt,
+  type MonthPay,
+} from './bpjs-records.js';
 import {
   DEFAULT_PTKP,
   NO_TAX_CONTEXT,
+  openingAsk,
+  openingMonthsAsked,
   taxMethodOf,
   taxYear,
   type PtkpStatus,
   type TaxContext,
+  type TaxOpeningAsk,
   type TaxYear,
 } from './pph21.js';
-import { ptkpAt, ptkpOfYear, taxContextAt, taxOnAt, taxYearSoFar } from './pph21-records.js';
-import { MONTH_PATTERN, PAY_PERMISSION } from './constants.js';
+import {
+  handedTaxAt,
+  ptkpAt,
+  ptkpOfYear,
+  settledElsewhere,
+  taxContextAt,
+  taxOnAt,
+  taxOpeningOf,
+  taxYearSoFar,
+} from './pph21-records.js';
+import { MONTH_PATTERN, PAY_PERMISSION, percentStored } from './constants.js';
 import { holidayOf, openExtras, settledExtras, thrDueAt, thrTermsAt } from './extras-records.js';
+import { monthElsewhere, type PersonScope } from './elsewhere.js';
 import { lastPayRecord } from './leavers.js';
 import {
   dueMonth,
+  zDeparted,
   NO_PAY_HISTORY,
   payMonthDue,
+  monthsLeftUnpaid,
   unpaidMonths,
   type PayHistory,
   type PayMonthDue,
@@ -61,11 +82,17 @@ import {
   type ThrHoliday,
   type ThrTerms,
 } from './thr.js';
+import { usualSalary, workDaysOf, type WorkDays } from './work-days.js';
+import { workRulesOf } from './work-days-records.js';
 
 type Qctx = QueryContext<PayDatabase>;
 
-function scopeOf(qctx: Qctx): PayScope {
-  return { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
+function scopeOf(qctx: Qctx): PersonScope {
+  return {
+    tenantId: qctx.tenantId,
+    storeId: qctx.storeId ?? '',
+    paidElsewhere: (userId) => qctx.paidElsewhere(userId),
+  };
 }
 
 /** The projection, as the shared readers take it (they only select). */
@@ -83,7 +110,7 @@ async function termsOf(qctx: Qctx, userIds: readonly string[]): Promise<Map<stri
   if (userIds.length === 0) return new Map();
   const rows = await qctx.db
     .selectFrom('payTerms')
-    .select(['userId', 'salary', 'commissionPercent', 'setAt', 'id'])
+    .select(['userId', 'salary', 'commissionTenths', 'setAt', 'id'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .where('userId', 'in', userIds)
@@ -94,7 +121,7 @@ async function termsOf(qctx: Qctx, userIds: readonly string[]): Promise<Map<stri
   for (const row of rows) {
     out.set(row.userId, {
       salary: Number(row.salary),
-      commissionPercent: row.commissionPercent === null ? null : Number(row.commissionPercent),
+      commissionPercent: percentStored(row.commissionTenths),
     });
   }
   return out;
@@ -104,28 +131,26 @@ async function termsOf(qctx: Qctx, userIds: readonly string[]): Promise<Map<stri
 export async function storeSalesCommission(qctx: Qctx): Promise<number | null> {
   const row = await qctx.db
     .selectFrom('payStoreSalesRates')
-    .select(['commissionPercent'])
+    .select(['commissionTenths'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .orderBy('setAt', 'desc')
     .orderBy('id', 'desc')
     .executeTakeFirst();
-  return row === undefined || row.commissionPercent === null ? null : Number(row.commissionPercent);
+  return percentStored(row?.commissionTenths ?? null);
 }
 
 /** The store's commission rate now, or null while it is off. */
 export async function storeCommission(qctx: Qctx): Promise<number | null> {
   const row = await qctx.db
     .selectFrom('payStoreRates')
-    .select(['commissionPercent'])
+    .select(['commissionTenths'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .orderBy('setAt', 'desc')
     .orderBy('id', 'desc')
     .executeTakeFirst();
-  return row?.commissionPercent === null || row === undefined
-    ? null
-    : Number(row.commissionPercent);
+  return percentStored(row?.commissionTenths ?? null);
 }
 
 /** A paid month's BPJS as its payout recorded it: the totals, without each programme's line. */
@@ -185,6 +210,9 @@ async function historiesOf(
   );
 }
 
+/** Whoever no longer works at the store, by id (`departedBy`). */
+const departedById = z.record(z.string(), zDeparted);
+
 export const payMonthDueInput = z
   .object({
     userIds: z.array(zUuid).max(500),
@@ -227,8 +255,25 @@ export const payPeopleInput = z
     /** The month each person's figures are for (`payMonthDue`); the one `at` falls in if left out. */
     months: z.record(z.string(), z.string().regex(MONTH_PATTERN)).optional(),
     away: awayById.optional(),
+    departed: departedById.optional(),
   })
   .strict();
+
+/** Whether someone who left the store worked a month of it whose salary was never handed over. */
+async function salaryOwed(
+  qctx: Qctx,
+  userId: string,
+  history: PayHistory | undefined,
+  at: number,
+  taxOn: boolean,
+): Promise<boolean> {
+  if (history === undefined) return false;
+  for (const month of monthsLeftUnpaid(storeDayOf(at), history, taxOn)) {
+    const salaries = await monthSalaries(qctx.db, scopeOf(qctx), userId, month);
+    if (salaries.some((salary) => salary > 0)) return true;
+  }
+  return false;
+}
 
 /** Each person's payouts of a month added up. */
 function byPersonTotal(
@@ -263,7 +308,7 @@ export interface PayPersonRow {
   readonly userId: string;
   /** Null before an owner set their terms. */
   readonly terms: PayTerms | null;
-  /** The month's own salary (`monthPays`); null before an owner set it. */
+  /** What the month pays by itself (`monthPays`, `usualSalary`); null before an owner set it. */
   readonly salary: number | null;
   /** The rate their commission is counted at now; null while the store's commission is off. */
   readonly percent: number | null;
@@ -288,6 +333,8 @@ export interface PayPersonRow {
   readonly thrSet: boolean;
   /** The next THR to pay them; null while none can be worked out. */
   readonly thrDue: ThrDue | null;
+  /** They left with a month worked here whose salary was never handed over. */
+  readonly salaryOwed: boolean;
   /** Their latest pay record at this store (`lastPayRecord`); null when they have none. */
   readonly lastPayRecord: number | null;
 }
@@ -371,6 +418,9 @@ async function payPeopleHandler(
   );
   const bpjsOn = (await bpjsSettingAt(qctx.db, qctx.tenantId, at)).on;
   const taxOn = await taxOnAt(qctx.db, qctx.tenantId, at);
+  const left = input.userIds.filter((id) => (input.away?.[id] ?? []).some(({ to }) => to === null));
+  const leftWith = await historiesOf(qctx, left, at, input.away);
+  const rules = await workRulesOf(qctx);
   const people: PayPersonRow[] = [];
   for (const userId of input.userIds) {
     const own = terms.get(userId) ?? null;
@@ -384,12 +434,16 @@ async function payPeopleHandler(
     people.push({
       userId,
       terms: own,
-      salary: pay?.salary ?? null,
+      salary:
+        pay === undefined
+          ? null
+          : usualSalary(pay.salary, workDaysOf(rules, userId, month, input.away?.[userId])),
       percent: percent === null ? null : (own?.commissionPercent ?? percent),
       commissionOwed: balance.owed,
       commissionPending: balance.pending,
       ...(seesKasbon ? { kasbon: await advanceBalance(qctx.db, scopeOf(qctx), userId) } : {}),
       month,
+      salaryOwed: await salaryOwed(qctx, userId, leftWith.get(userId), at, taxOn),
       paidThisMonth: paid.has(userId),
       paid: paid.get(userId) ?? null,
       bpjs: paidBpjs(paid.get(userId)) ?? pay?.bpjs ?? NO_BPJS,
@@ -400,7 +454,7 @@ async function payPeopleHandler(
         ? NO_EXTRAS
         : await openExtras(qctx.db, scopeOf(qctx), userId, at, month),
       thrSet: (await thrTermsAt(qctx.db, scopeOf(qctx), userId, at)) !== null,
-      thrDue: await thrDueAt(qctx.db, scopeOf(qctx), userId, at),
+      thrDue: await thrDueAt(qctx.db, scopeOf(qctx), userId, at, input.departed?.[userId]),
       lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, {
         earned,
         sold,
@@ -457,6 +511,7 @@ export const payPersonInput = z
     month: z.string().regex(MONTH_PATTERN).optional(),
     /** When they did not work at this store: a month spent away is not left to pay. */
     away: z.array(StaffAwaySchema).optional(),
+    departed: zDeparted.optional(),
   })
   .strict();
 
@@ -465,6 +520,8 @@ export interface UnpaidMonth {
   readonly month: string;
   /** The salaries it may be paid at, each with its BPJS, the usual first (`monthPays`). */
   readonly pays: readonly MonthPay[];
+  /** Their working days in it, for paying part of it. */
+  readonly days: WorkDays;
   readonly bpjs: BpjsFigures;
   readonly tax: TaxContext;
   readonly extras: PayoutExtras;
@@ -475,6 +532,8 @@ export interface ExtraRow {
   readonly id: string;
   readonly kind: ExtraKind;
   readonly amount: number;
+  /** The PPh 21 held back as it was handed over; null when a month's pay counts it. */
+  readonly pph21: number | null;
   /** Null for a bonus that goes with a month's pay. */
   readonly account: string | null;
   readonly note: string | null;
@@ -498,6 +557,8 @@ export interface PayoutRow {
   readonly bpjs: number;
   readonly bpjsStore: number;
   readonly pph21: number;
+  /** Whether PPh 21 was counted for it. */
+  readonly taxed: boolean;
   readonly bonus: number;
   readonly deduction: number;
   readonly paid: number;
@@ -520,6 +581,8 @@ export interface AdjustmentRow {
   readonly reason: string;
   readonly createdBy: string;
   readonly createdAt: number;
+  readonly voidedAt: number | null;
+  readonly voidReason: string | null;
 }
 
 export interface PayStatement {
@@ -556,15 +619,23 @@ export interface PayStatement {
   readonly bpjsTerms: BpjsTerms | null;
   /** The salaries the month may be paid at, the usual first; empty before an owner set one. */
   readonly pays: readonly MonthPay[];
+  /** Their working days in the month, for paying part of it. */
+  readonly days: WorkDays;
   /** The month's BPJS: as paid once paid, else as set now. */
   readonly bpjs: BpjsFigures;
+  /** Whether another store already paid BPJS for them this month: only the rest is due here. */
+  readonly bpjsElsewhere: boolean;
   /** Whether the business holds PPh 21 back now, and their PTKP status here (null: none set). */
   readonly taxOn: boolean;
   readonly ptkp: PtkpStatus | null;
   /** The month's PPh 21 context; `NO_TAX_CONTEXT` while it is off. */
   readonly tax: TaxContext;
+  /** How a THR or bonus handed over now is taxed there and then; null: a month's pay counts it. */
+  readonly taxNow: TaxContext | null;
   /** The year of `month` so far as the A1 slip reports it; null when nothing was taxed in it. */
   readonly taxYear: TaxYear | null;
+  /** The year's months before PPh 21 was counted, for an owner to enter; null when there are none. */
+  readonly taxOpening: TaxOpeningAsk | null;
   /** The month these figures are for, and whether it is paid. */
   readonly month: string;
   readonly paidThisMonth: boolean;
@@ -602,6 +673,7 @@ async function givenTo(
     id: row.id,
     kind: row.kind === 'thr' ? 'thr' : 'bonus',
     amount: Number(row.amount),
+    pph21: row.pph21 === null ? null : Number(row.pph21),
     account: row.account,
     note: row.note,
     holiday: row.holiday === null ? null : holidayOf(row.holiday),
@@ -614,6 +686,22 @@ async function givenTo(
     drawerSettled: false,
   }));
   return withDrawerSettled(qctx, rows, (row) => row.account ?? '');
+}
+
+/** Each month's pay that stands with all of its income, the THR and bonus handed over before it too. */
+export function paidMonths(
+  payouts: readonly PayoutRow[],
+  given: readonly ExtraRow[],
+): { readonly month: string; readonly taxed: boolean; readonly gross: number }[] {
+  return payouts
+    .filter((row) => row.voidedAt === null)
+    .map((row) => ({
+      month: row.month,
+      taxed: row.taxed,
+      gross: given
+        .filter((one) => one.settledIn === row.month && one.account !== null)
+        .reduce((sum, one) => sum + one.amount, row.salary + row.commission + row.bonus),
+    }));
 }
 
 async function payPersonHandler(
@@ -646,6 +734,7 @@ async function payPersonHandler(
     bpjs: Number(row.bpjs),
     bpjsStore: Number(row.bpjsStore),
     pph21: Number(row.pph21),
+    taxed: Number(row.taxGross) > 0,
     bonus: Number(row.bonus),
     deduction: Number(row.deduction),
     paid: Number(row.paid),
@@ -676,6 +765,8 @@ async function payPersonHandler(
     reason: row.reason,
     createdBy: row.createdBy,
     createdAt: Number(row.createdAt),
+    voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
+    voidReason: row.voidReason,
   }));
   const taxOn = await taxOnAt(qctx.db, qctx.tenantId, at);
   const ptkp = await ptkpAt(qctx.db, scope, input.userId, at);
@@ -683,32 +774,81 @@ async function payPersonHandler(
   const yearSoFar = await taxYearSoFar(qctx.db, scope, input.userId, month.slice(0, 4), null);
   const paysFor = (of: string): Promise<readonly MonthPay[]> =>
     monthPays(qctx.db, scope, input.userId, { month: of, at, away: input.away });
+  const rules = await workRulesOf(qctx);
+  const daysIn = (of: string): WorkDays => workDaysOf(rules, input.userId, of, input.away);
   const pays = await paysFor(month);
   const taxFor = async (of: string): Promise<TaxContext> =>
     taxOn
-      ? taxContextAt(qctx.db, scope, input.userId, at, of, taxMethodOf(of, false))
+      ? taxContextAt(
+          qctx.db,
+          scope,
+          input.userId,
+          at,
+          of,
+          taxMethodOf(
+            of,
+            // The store that pays them now settled the year already: what is left here settles it again.
+            input.departed?.elsewhere === true &&
+              (await settledElsewhere(scope, input.userId, of.slice(0, 4))),
+          ),
+        )
       : NO_TAX_CONTEXT;
   const history =
     (await historiesOf(qctx, [input.userId], at, { [input.userId]: input.away ?? [] })).get(
       input.userId,
     ) ?? NO_PAY_HISTORY;
   const unpaid: UnpaidMonth[] = [];
-  for (const of of unpaidMonths(storeDayOf(at), history, taxOn)) {
+  const open = unpaidMonths(storeDayOf(at), history, taxOn);
+  // Someone who left with nothing more to be paid here has no later pay to count it.
+  const gone =
+    input.departed === undefined || open.length > 0
+      ? null
+      : input.departed.elsewhere
+        ? 'moved'
+        : 'left';
+  for (const of of open) {
     if (of === month) continue;
-    const open = await paysFor(of);
+    const monthly = await paysFor(of);
     unpaid.push({
       month: of,
-      pays: open,
-      bpjs: open[0]?.bpjs ?? NO_BPJS,
+      pays: monthly,
+      days: daysIn(of),
+      bpjs: monthly[0]?.bpjs ?? NO_BPJS,
       tax: await taxFor(of),
       extras: await openExtras(qctx.db, scope, input.userId, at, of),
     });
   }
+  /** Asked for this year, else for last year until its December is paid. */
+  const taxOpening = async (): Promise<TaxOpeningAsk | null> => {
+    if (!taxOn) return null;
+    const paid = [
+      ...paidMonths(payouts, given),
+      ...(elsewhere?.paid ?? [])
+        .filter((row) => row.pay && row.gross > 0)
+        .map((row) => ({ month: row.month, taxed: true, gross: 0 })),
+    ];
+    for (const of of openingMonthsAsked(month, open)) {
+      const ask = openingAsk({
+        month: of,
+        startDay: thrTerms?.startDay ?? null,
+        unpaid: open[0] ?? null,
+        paid,
+        set: await taxOpeningOf(qctx.db, scope, input.userId, of.slice(0, 4)),
+      });
+      if (ask !== null) return ask;
+    }
+    return null;
+  };
   const since = [
     ...earned.filter((row) => row.earnedAt > lastPaidAt).map((row) => row.commission ?? 0),
     ...sold.filter((row) => row.earnedAt > lastPaidAt).map((row) => row.commission ?? 0),
-    ...adjustments.filter((row) => row.createdAt > lastPaidAt).map((row) => row.amount),
+    ...adjustments
+      .filter((row) => row.voidedAt === null && row.createdAt > lastPaidAt)
+      .map((row) => row.amount),
   ].reduce((sum, amount) => sum + amount, 0);
+  const elsewhere = await scope.paidElsewhere(input.userId);
+  const thrTerms = (await thrTermsAt(qctx.db, scope, input.userId, at))?.terms ?? null;
+  const given = await givenTo(qctx, input.userId, payouts);
   const statement: PayStatement = {
     userId: input.userId,
     terms,
@@ -728,11 +868,15 @@ async function payPersonHandler(
     bpjsOn: (await bpjsSettingAt(qctx.db, qctx.tenantId, at)).on,
     bpjsTerms: await bpjsTermsAt(qctx.db, scope, input.userId, at),
     pays,
+    days: daysIn(month),
     bpjs: paidBpjs(thisMonth) ?? pays[0]?.bpjs ?? NO_BPJS,
+    bpjsElsewhere: elsewhere !== null && monthElsewhere(elsewhere, month).wage > 0,
     taxOn,
     ptkp,
     tax: await taxFor(month),
-    taxYear: yearSoFar.months === 0 ? null : taxYear(yearPtkp ?? DEFAULT_PTKP, yearSoFar),
+    taxNow: await handedTaxAt(qctx.db, scope, input.userId, at, gone),
+    taxYear: yearSoFar.gross === 0 ? null : taxYear(yearPtkp ?? DEFAULT_PTKP, yearSoFar),
+    taxOpening: await taxOpening(),
     month,
     paidThisMonth: thisMonth !== undefined,
     unpaid,
@@ -740,9 +884,9 @@ async function payPersonHandler(
       thisMonth === undefined
         ? await openExtras(qctx.db, scope, input.userId, at, month)
         : NO_EXTRAS,
-    given: await givenTo(qctx, input.userId, payouts),
-    thrTerms: (await thrTermsAt(qctx.db, scope, input.userId, at))?.terms ?? null,
-    thrDue: await thrDueAt(qctx.db, scope, input.userId, at),
+    given,
+    thrTerms,
+    thrDue: await thrDueAt(qctx.db, scope, input.userId, at, input.departed),
   };
   return { rows: [statement], nextCursor: null };
 }
@@ -756,6 +900,7 @@ export async function ownStatement(
   db: unknown,
   scope: { readonly tenantId: string; readonly storeId: string; readonly userId: string },
   at: number,
+  paidElsewhere: Qctx['paidElsewhere'],
   away: readonly StaffAway[] = [],
 ): Promise<PayStatement> {
   const qctx: Qctx = {
@@ -766,6 +911,7 @@ export async function ownStatement(
     hasPermission: (permission) => permission === PAY_PERMISSION.advances,
     limitOf: () => 0,
     rolesHeld: () => [],
+    paidElsewhere,
   };
   const history =
     (await historiesOf(qctx, [scope.userId], at, { [scope.userId]: away })).get(scope.userId) ??
@@ -863,6 +1009,8 @@ export interface RepaymentRow {
 export interface KasbonStatement {
   readonly balance: number;
   readonly installment: number;
+  /** The monthly cut an owner set since; null while each kasbon's own stands. */
+  readonly cut: KasbonCut | null;
   readonly advances: readonly AdvanceRow[];
   readonly repayments: readonly RepaymentRow[];
 }
@@ -917,6 +1065,7 @@ async function kasbonOf(qctx: Qctx, userId: string): Promise<KasbonStatement> {
   return {
     balance,
     installment,
+    cut: await kasbonCutOf(qctx.db, scope, userId),
     advances: await withDrawerSettled(qctx, advances, (row) => row.account),
     repayments: await withDrawerSettled(qctx, repayments, (row) => row.via),
   };
@@ -1319,7 +1468,9 @@ export const openingKasbonsQuery = {
 
 // ── thrToPay ───────────────────────────────────────────────────────────────────────────────────
 
-export const thrToPayInput = z.object({ at: z.number().int().nonnegative() }).strict();
+export const thrToPayInput = z
+  .object({ at: z.number().int().nonnegative(), departed: departedById.optional() })
+  .strict();
 
 /** One person's THR an owner is reminded of. */
 export interface ThrToPayRow extends ThrDue {
@@ -1352,7 +1503,7 @@ export const thrToPayQuery = {
     );
     const rows: ThrToPayRow[] = [];
     for (const { userId } of people) {
-      const due = await thrDueAt(qctx.db, scope, userId, input.at);
+      const due = await thrDueAt(qctx.db, scope, userId, input.at, input.departed?.[userId]);
       if (due?.remind === true) rows.push({ userId, name: names.get(userId) ?? null, ...due });
     }
     return {

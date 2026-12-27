@@ -10,6 +10,7 @@ import {
   listSwitcherUsers,
   readStaffWhereabouts,
   readVisitedPeople,
+  PAID_ELSEWHERE_TABLE,
   VISITED_PEOPLE_TABLE,
   OP_SYNC_STATUS_TABLE,
   platformModule,
@@ -25,7 +26,12 @@ import {
 import type { ClientDatabase } from '@bolusi/db-client';
 import { approvalsModule, moneyModule, payModule, salesModule } from '@bolusi/modules';
 import type { OrderReader } from '@bolusi/modules/sales';
-import { PAY_PERMISSION, PAY_TABLE, type OwnPayResult } from '@bolusi/modules/pay';
+import {
+  PAY_PERMISSION,
+  PAY_TABLE,
+  type ElsewhereDays,
+  type OwnPayResult,
+} from '@bolusi/modules/pay';
 import { PURCHASING_TABLE } from '@bolusi/modules/purchasing';
 import { SALES_TABLE } from '@bolusi/modules/sales';
 import { APPROVALS_TABLE } from '@bolusi/modules/approvals';
@@ -36,6 +42,7 @@ import {
   type QrisPort,
   type ReceiptReader,
   type SpendCheck,
+  type LateDevicesRead,
   type StatementElsewhere,
   type StatementServerRead,
 } from '@bolusi/modules/money';
@@ -57,6 +64,7 @@ import {
   readEntitySyncStatuses,
   readLinkedRefusals,
 } from '../../bootstrap/entity-sync-statuses.js';
+import { readRefill } from '../../bootstrap/refused-work.js';
 import { drawerChoiceStorage, statementQrisStorage } from '../../bootstrap/drawer-choice.js';
 import { roleName } from '../staff/roles.js';
 import { consoleDiagnostics } from '../../ports/diagnostics.js';
@@ -93,6 +101,7 @@ export interface RepairRuntimeDeps {
   readonly readReceipt?: ReceiptReader | undefined;
   /** What each store using an account recorded into it, as this user; absent, none is read. */
   readonly statementElsewhere?: StatementServerRead | undefined;
+  readonly lateDevices?: LateDevicesRead | undefined;
   /** What spending would do to the forecast, as this user; absent, not said. */
   readonly checkSpend?: SpendCheck | undefined;
   /** The server reading the shop's own price list, as this user; absent, none is read. */
@@ -109,6 +118,8 @@ export interface RepairRuntimeDeps {
   readonly readOrder?: OrderReader | undefined;
   /** The signed-in person's own pay, from the server (`pay-transport.ts`). */
   readonly ownPay?: ((at: number) => Promise<OwnPayResult>) | undefined;
+  /** `PayPort.elsewhereDays`, from the server (`pay-transport.ts`). */
+  readonly elsewhereDays?: ((month: string) => Promise<ElsewhereDays | null>) | undefined;
   /** Where the device is, asked for at "Absen"; absent on a device with no location (a PC). */
   readonly location?: RepairRuntime['location'];
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
@@ -138,6 +149,7 @@ const LIVE_TABLES = [
   CONFLICTS_TABLE,
   OP_SYNC_STATUS_TABLE,
   PHONE_MODELS_TABLE,
+  PAID_ELSEWHERE_TABLE,
   VISITED_PEOPLE_TABLE,
 ];
 
@@ -197,7 +209,22 @@ function payPort(deps: RepairRuntimeDeps) {
     formerStaff: async () =>
       deps.visiting === true ? visited('deactivated') : placed(await listDeactivatedUsers(deps.db)),
     ...(deps.ownPay === undefined ? {} : { own: deps.ownPay }),
+    elsewhereDays: deps.elsewhereDays,
   };
+}
+
+async function onlyDevice(
+  db: Kysely<ClientDatabase>,
+  { storeId, deviceId }: Pick<CommandIdentity, 'storeId' | 'deviceId'>,
+): Promise<boolean> {
+  const devices = [...(await readDeviceRegistry(db)).values()];
+  return !devices.some(
+    (device) =>
+      device.kind === 'member' &&
+      device.status === 'active' &&
+      device.storeId === storeId &&
+      device.id !== deviceId,
+  );
 }
 
 /** The read with this store told apart; unread, whether this device is the store's only one. */
@@ -218,15 +245,22 @@ export function othersOf(
         ledger,
       };
     }
-    const devices = [...(await readDeviceRegistry(db)).values()];
-    const alone = !devices.some(
-      (device) =>
-        device.kind === 'member' &&
-        device.status === 'active' &&
-        device.storeId === storeId &&
-        device.id !== deviceId,
-    );
-    return { kind: outcome.kind, alone };
+    return { kind: outcome.kind, alone: await onlyDevice(db, { storeId, deviceId }) };
+  };
+}
+
+/** Without internet, only a store with another device may be missing its sales. */
+export function lateDevicesHere(
+  read: LateDevicesRead | undefined,
+  db: Kysely<ClientDatabase>,
+  here: Pick<CommandIdentity, 'storeId' | 'deviceId'>,
+): LateDevicesRead | undefined {
+  if (read === undefined) return undefined;
+  return async () => {
+    const late = await read();
+    return late.kind === 'offline' && (await onlyDevice(db, here))
+      ? { kind: 'listed', names: [] }
+      : late;
   };
 }
 
@@ -257,6 +291,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       ...(deps.readReceipt === undefined ? {} : { readReceipt: deps.readReceipt }),
       checkSpend: deps.checkSpend,
       statementElsewhere: othersOf(deps.statementElsewhere, deps.db, deps.identity),
+      lateDevices: lateDevicesHere(deps.lateDevices, deps.db, deps.identity),
       statementQris: statementQrisStorage(deps.db),
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
@@ -274,6 +309,18 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     // change to any of them must re-render the open screen (04 §7). The op log too, since each
     // screen shows its tickets' sync status.
     subscribe: (listener) => deps.invalidation.subscribeTables(LIVE_TABLES, listener),
+    refused: (opId) =>
+      readRefill(
+        deps.db,
+        deps.identity.userId,
+        opId,
+        (ticketId) =>
+          port.query('getTicket', { ticketId }).then(
+            ({ rows }) => rows[0] ?? null,
+            () => null,
+          ),
+        Date.now(),
+      ),
     ticketSyncStatuses: (ids) => readTicketSyncStatuses(deps.db, ids, deps.identity.userId),
     technicians,
     ...deps.media,

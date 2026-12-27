@@ -86,7 +86,7 @@ export const DEMO_CHAT_PHOTOS: StaffChatPhotos = {
   // One is still on its way from its sender's phone.
   load: (ref) =>
     Promise.resolve(
-      ref.mediaId === demoChatPhoto(7).mediaId
+      [7, 8, 9].some((n) => ref.mediaId === demoChatPhoto(n).mediaId)
         ? { kind: 'unavailable' }
         : { kind: 'ready', uri: placeholderUri(ref.mediaId) },
     ),

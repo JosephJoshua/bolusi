@@ -73,6 +73,7 @@
     "transferMismatch": "Data kiriman tidak sesuai.",
     "transferCancelled": "Kiriman ini sudah dibatalkan toko pengirim.",
     "sameStore": "Pilih toko lain sebagai tujuan.",
+    "storeClosed": "Toko itu sudah ditutup. Pilih toko lain.",
     "wrongStore": "Pengaturan ini hanya untuk toko ini.",
     "notOnTransfer": "Barang ini tidak ada di kiriman.",
     "moreThanSent": "Jumlah melebihi yang dikirim.",
@@ -95,7 +96,6 @@
     "notInOpname": "Barang ini tidak termasuk stok opname ini.",
     "sheetNotFound": "Lembar hitung ini tidak ditemukan.",
     "countedAtWrong": "Waktu hitung tidak sesuai dengan lembar hitungnya.",
-    "recountByOther": "Hitung ulang harus dilakukan orang lain.",
     "recountPending": "Masih ada barang yang menunggu hitung ulang.",
     "sheetChanged": "Stok berubah setelah dicetak. Hitung ulang di Lembar hitung.",
     "recountMismatch": "Data hitungan berubah. Muat ulang lalu coba lagi.",
@@ -133,6 +133,7 @@
     "rusakToGudang": "Barang rusak hanya bisa dikirim ke Gudang."
   },
   "list": {
+    "moreViews": "Daftar lainnya",
     "requested": "{count} sudah diminta",
     "title": "Barang",
     "searchHint": "Cari nama, kode, HP",
@@ -166,6 +167,13 @@
     "stock": "Stok"
   },
   "filter": {
+    "hint": {
+      "unpriced": "Harga jual belum diisi",
+      "slow": "Tidak terjual dan tidak terpakai",
+      "notOrdered": "Tidak dibeli lagi dari supplier",
+      "belowZero": "Catatan stok salah, perlu dihitung ulang",
+      "archived": "Sudah tidak dijual"
+    },
     "active": "Semua",
     "low": "Perlu dipesan",
     "belowZero": "Stok di bawah 0",
@@ -194,6 +202,7 @@
     "code": "Kode (opsional)",
     "fits": "Cocok untuk HP (opsional)",
     "stock": "Stok sekarang",
+    "price": "Harga jual (opsional)",
     "nameRequired": "Tulis nama barang dulu.",
     "fitsSearch": "Cari tipe HP",
     "fitsSearchMore": "Tambah tipe HP lain",
@@ -273,6 +282,7 @@
     "supplierReturn": "Retur ke supplier, {return}",
     "returnReplaced": "Pengganti retur {return}",
     "returnRefused": "Ditolak supplier, {return}",
+    "returnCancelled": "Retur {return} dibatalkan",
     "opname": "Stok opname {opname}: {count}",
     "toRusak": "Dipindah ke Rusak",
     "fromRusak": "Dikembalikan dari Rusak ke stok",
@@ -778,6 +788,19 @@
       "pick": "Belum ada barang di Rusak.",
       "cancel": "Semua barang kembali ke Rusak di toko ini.",
       "parts": "{count} barang rusak"
+    },
+    "paper": {
+      "print": "Cetak daftar barang",
+      "printed": "Daftar barang dicetak.",
+      "job": "Daftar kiriman {number}",
+      "title": "DAFTAR KIRIMAN",
+      "sent": "Dikirim {date}",
+      "to": "Untuk",
+      "rusak": "Barang rusak.",
+      "arrived": "Sampai",
+      "total": "Jumlah barang",
+      "sentBy": "Pengirim",
+      "receivedBy": "Penerima"
     }
   },
   "pick": {
@@ -866,7 +889,7 @@
       "count": "Jumlah {name}",
       "countedBy": "Dihitung {name}",
       "recount": "Hitung ulang",
-      "notYou": "Dihitung ulang oleh orang lain",
+      "own": "Sebelumnya dihitung Anda, sebaiknya orang lain",
       "undecided": "{count} rusak dari Kiriman belum diputuskan. Jangan ikut dihitung.",
       "empty": "Tidak ada barang yang cocok.",
       "nothing": "Tidak ada barang untuk dihitung.",
@@ -909,6 +932,7 @@
       "changed": "Berubah saat dihitung",
       "changedHint": "Stok berubah {count} setelah lembar dicetak.",
       "recountPending": "Menunggu hitung ulang",
+      "sameCounter": "Dihitung orang yang sama",
       "missing": "Kurang {count}",
       "found": "Lebih {count}",
       "empty": "Tidak ada barang di sini.",
@@ -921,7 +945,7 @@
     },
     "recount": {
       "title": "Minta hitung ulang",
-      "message": "{count} barang dihitung ulang sebelum bisa disetujui. Barang yang sudah dihitung harus dihitung orang lain.",
+      "message": "{count} barang dihitung ulang sebelum bisa disetujui. Sebaiknya oleh orang lain.",
       "note": "Catatan (opsional)",
       "submit": "Minta hitung ulang",
       "reopens": "Penghitungan dibuka lagi, jadi barang lain juga bisa dihitung."
@@ -935,6 +959,8 @@
       "leftRusak": "Rusak pada {count} barang belum dihitung.",
       "adjust": "{count} barang disesuaikan ke hasil hitung.",
       "adjustNone": "Tidak ada selisih. Stok tetap.",
+      "sameCounter": "{count} barang dihitung ulang oleh orang yang sama.",
+      "sameCounterOne": "{name} dihitung ulang oleh orang yang sama.",
       "note": "Catatan (opsional)",
       "submit": "Setujui",
       "limit": "Batas Anda {amount}",
@@ -1014,7 +1040,8 @@
       "none": "Tidak ada (0)",
       "enterFirst": "Isi jumlahnya dulu.",
       "notNumber": "Isi dengan angka, paling banyak {max}.",
-      "row": "No. {number}"
+      "row": "No. {number}",
+      "own": "Sebelumnya Anda yang menghitung. Sebaiknya orang lain yang menghitung ulang."
     },
     "unapplied": {
       "mine": "{count} perubahan stok belum diterapkan.",
@@ -1058,7 +1085,7 @@
         "repeated": "Nomor baris terbaca dua kali",
         "noPart": "Tidak ada di lembar ini",
         "twice": "Barang ini terbaca dengan jumlah berbeda",
-        "blocked": "Menunggu hitung ulang orang lain",
+        "blocked": "Hitung ulang di toko, bukan dari lembar ini",
         "skipped": "Dilewati",
         "moved": "Nomor {row} di lembar: {name}"
       },
