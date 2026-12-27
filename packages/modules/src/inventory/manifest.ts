@@ -202,6 +202,7 @@ import {
   withdrawTransferDamageInput,
 } from './transfers/damage.js';
 import { flaggedTransferRecordsQuery } from './transfers/flags.js';
+import { goodsReachedQuery } from './transfers/reached.js';
 
 export const INVENTORY_PERMISSIONS = {
   [INVENTORY_PERMISSION.read]: {
@@ -602,6 +603,7 @@ export function inventoryModuleManifest(
     queries: {
       listItems: listItemsQuery(supplies),
       countBelowZero: countBelowZeroQuery,
+      goodsReached: goodsReachedQuery,
       countItems: countItemsQuery(supplies),
       getItem: getItemQuery,
       productOptions: productOptionsQuery,

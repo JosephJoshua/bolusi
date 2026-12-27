@@ -62,6 +62,23 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     expect(resolvePushRoute({ route: 'approvals', params: {} })).toBeNull();
   });
 
+  test('work and goods that reached someone open their record, at its store', () => {
+    const storeId = '01920000-0000-7000-8000-0000000057a1';
+    const opens = (route: string, id: Record<string, string>) =>
+      resolvePushRequest({ route, params: { ...id, storeId } });
+    expect(opens('phones', {})).toMatchObject({ phones: true, storeId });
+    for (const [route, key] of [
+      ['transfers', 'transferId'],
+      ['stockRequests', 'requestId'],
+    ] as const) {
+      expect(opens(route, { [key]: DEVICE_ID })).toMatchObject({
+        goods: { [key]: DEVICE_ID },
+        storeId,
+      });
+      expect(resolvePushRoute({ route, params: { storeId } })).toBeNull();
+    }
+  });
+
   test('an answered request opens what it was about', () => {
     const data = { category: 'approval', route: 'answers', params: { requestId: DEVICE_ID } };
     expect(resolvePushRequest(data)).toEqual({ route: 'home', answeredRequestId: DEVICE_ID });
