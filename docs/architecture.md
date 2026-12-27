@@ -526,8 +526,12 @@ does not have is not shown.
   into its store's stock from a supplier delivery or a Kiriman's arrival; the
   technician holding the servisan is told once per servisan and delivery. The text names no servisan
   number (lock screen); a tap opens the servisan.
+- `work` (2026-12-27): servisan, phones and goods that reached someone, by the
+  rules in product-scope.md, "Work that reaches someone". `reachedBy` in `@bolusi/modules/reached`
+  reads the accepted changes' records as they stand; to tell of another change, add it to `TELLS`
+  there. The installed PC app reads the same records (`useWorkReached`).
 
-News of one store (`conflict`, `part`, `price`, `order`, `booking`, `reorder`,
+News of one store (`conflict`, `part`, `price`, `work`, `order`, `booking`, `reorder`,
 `messages`) goes to that store's devices and, wherever it is kept, to the own phone or
 browser of someone who works there and may read it. It names the store, so a tap opens
 that store first.

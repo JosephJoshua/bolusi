@@ -2257,7 +2257,7 @@ Chat place even where the chat is muted. A rewrite keeps the names a message wen
 out with.
 
 The counter PC has no server push. While its window is behind another program it raises a
-Windows notification when a chat, a request to decide, an order from a link or a booking
+Windows notification when a chat, a request to decide, work or goods for them, an order from a link or a booking
 request comes in, naming no customer or amount; a click opens it. A new message also has its own
 sound on the PC and in the browser, softer while another place is open in front, none while Chat
 is and none for what waited before the person signed in; Settings, "Komputer ini" turns it off.
@@ -2678,6 +2678,25 @@ Settled while rechecking Kas; these keep the count rules above honest when devic
 - Opening money ("Uang awal laci") never changes by itself. Cash dated before the first count that
   comes in after it shows as a shortage for an owner: a set-back clock would look the same.
 - A count dated before cash its device already knew of goes to Perlu dicek.
+
+## Work that reaches someone (2026-12-27)
+
+Joseph chose all the missing device and printing features of the audit; this is the first.
+
+- **A phone or browser is notified, and Windows says so on the counter PC, when someone has
+  something to do.** Each kind tells only the one it is for:
+  - a servisan given by a colleague: its technician;
+  - a servisan repaired, or one that cannot be: whoever took the phone in, to call the customer;
+  - a phone another store sent for repair: whoever takes phones in there;
+  - a Kiriman: whoever counts goods in at that store;
+  - a Permintaan barang: whoever sends goods at the store asked; declined: whoever asked.
+- **Nothing is sent that asks nothing of the reader** (owner, 2026-12-27, on clutter): no
+  notification for goods another store counted in, a supplier order received or a phone on its way
+  back. Those stay in their lists.
+- Nobody is told of their own work, of what they may not do in that store, or of what no longer
+  holds by the time the change syncs. A shared device tells only whoever is signed in on it.
+- The words name no customer, amount or number. A tap opens the record, at its store.
+- One line in Pengaturan, "Pekerjaan untuk Anda", turns them all off.
 
 ## Open product choices
 
