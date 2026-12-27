@@ -23,7 +23,7 @@ export function ShopDamageStep({
   readonly chrome: RepairChrome;
   readonly ticket: TicketDetailRow;
   readonly stale: StaleStep | null;
-  readonly onDone: () => void;
+  readonly onDone: (said: string) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
@@ -34,17 +34,30 @@ export function ShopDamageStep({
       title={tn('repair.damage.title')}
       dirty={form.dirty}
       onBack={onCancel}
-      primaryLabel={t('core.action.save')}
-      onPrimary={form.submit}
-      primaryDisabled={!form.changed}
-      primaryHint={form.hint ?? undefined}
+      question={form.removing ? tn('repair.damage.removeAsk') : undefined}
+      primaryLabel={form.removing ? tn('repair.damage.removeYes') : t('core.action.save')}
+      primaryVariant={form.removing ? 'destructive' : undefined}
+      onPrimary={form.removing ? form.remove : form.submit}
+      primaryDisabled={!form.removing && !form.changed}
+      primaryHint={form.removing ? undefined : (form.hint ?? undefined)}
+      secondary={
+        form.removing
+          ? { label: t('core.action.back'), onPress: form.keep, testID: `${testID}.keep` }
+          : form.recorded
+            ? {
+                label: tn('repair.damage.remove'),
+                onPress: form.askRemove,
+                testID: `${testID}.remove`,
+              }
+            : undefined
+      }
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       stale={stale}
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <Text style={repairStyles.muted}>{form.explain}</Text>
+      <Text style={repairStyles.muted}>{tn('repair.damage.explain')}</Text>
       <View style={repairStyles.gap}>
         <TextInput
           label={tn('repair.damage.what')}

@@ -9,7 +9,11 @@ import type { TicketDetailRow } from './queries.js';
 import { useRepairRuntime } from './runtime.js';
 import { sameDamage, shopDamage, type ShopDamage } from './shop-damage.js';
 
-export function useShopDamage(ticket: Pick<TicketDetailRow, 'id' | 'events'>, onDone: () => void) {
+export function useShopDamage(
+  ticket: Pick<TicketDetailRow, 'id' | 'events'>,
+  /** Told what was recorded, for the servisan's page to say. */
+  onDone: (said: string) => void,
+) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   // What stood when the step opened: a colleague's word syncing in does not change the form.
@@ -19,15 +23,14 @@ export function useShopDamage(ticket: Pick<TicketDetailRow, 'id' | 'events'>, on
   });
   const [what, setWhat] = useState(was?.what ?? '');
   const [cost, setCost] = useState(was?.cost ?? null);
-  // Emptied, what was recorded goes away.
+  const [removing, setRemoving] = useState(false);
   const damage = what.trim() === '' ? null : { what: what.trim(), cost };
-  const changed = !sameDamage(damage, was);
-  const submit = (): void => {
-    if (!changed) return;
+  const changed = damage !== null && !sameDamage(damage, was);
+  const record = (next: ShopDamage | null, said: string): void => {
     void runner
-      .run(() => runtime.run('setShopDamage', { ticketId: ticket.id, damage }))
+      .run(() => runtime.run('setShopDamage', { ticketId: ticket.id, damage: next }))
       .then((result) => {
-        if (result !== undefined) onDone();
+        if (result !== undefined) onDone(said);
       });
   };
   return {
@@ -36,15 +39,20 @@ export function useShopDamage(ticket: Pick<TicketDetailRow, 'id' | 'events'>, on
     setWhat,
     cost,
     setCost,
-    /** Who reads it and, once something is recorded, how to take it away. */
-    explain: [
-      tn('repair.damage.explain'),
-      ...(was === null ? [] : [tn('repair.damage.emptyRemoves')]),
-    ].join(' '),
     changed,
-    /** Something typed that leaving would lose, a cost with no description among it. */
-    dirty: changed || cost !== (was?.cost ?? null),
-    hint: changed ? null : tn(was === null ? 'repair.damage.hintWhat' : 'repair.damage.hintSame'),
-    submit,
+    /** Something typed that leaving would lose. */
+    dirty: what !== (was?.what ?? '') || cost !== (was?.cost ?? null),
+    hint: changed
+      ? null
+      : tn(damage === null ? 'repair.damage.hintWhat' : 'repair.damage.hintSame'),
+    submit: () => {
+      if (changed) record(damage, tn('repair.done.shopDamage'));
+    },
+    /** Something is recorded, so it can be taken away, which is asked once more. */
+    recorded: was !== null,
+    removing,
+    askRemove: () => setRemoving(true),
+    keep: () => setRemoving(false),
+    remove: () => record(null, tn('repair.done.shopDamageRemoved')),
   };
 }

@@ -1036,7 +1036,7 @@ export function TicketPane({
           )}
           {risks === null ? null : (
             <Fact
-              label={tn('repair.risks.agreed')}
+              label={tn('repair.risks.title')}
               value={
                 <>
                   <span className="whitespace-pre-line">{risksLines(risks)}</span>
@@ -1743,7 +1743,13 @@ export function TicketPane({
           <ReleaseDeviceDialog
             {...common}
             waited={limitDays === null ? null : uncollectedDays(row, limitDays, now())}
-            onDone={() => finishStep('repair.release.done')}
+            onDone={() =>
+              finishStep(
+                limitDays === null || uncollectedDays(row, limitDays, now()) === null
+                  ? 'repair.done.givenToShop'
+                  : 'repair.release.done',
+              )
+            }
           />
         );
       case 'changeReadyBy':

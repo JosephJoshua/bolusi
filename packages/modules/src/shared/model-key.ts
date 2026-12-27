@@ -107,6 +107,28 @@ export function phoneKey(brand: string, name: string): string {
     : key;
 }
 
+interface Phone {
+  readonly brand: string;
+  readonly model: string;
+}
+
+/**
+ * Whether a part listed for one phone fits another as staff wrote it: "Samsung A14" is the Galaxy
+ * A14. A part listed by model alone goes by the model.
+ */
+export function fitsPhone(listed: Phone, phone: Phone): boolean {
+  return phoneKey(listed.brand || phone.brand, listed.model) === phoneKey(phone.brand, phone.model);
+}
+
+/** What every stored key (`storedModelKey`) of a phone holds, to narrow a read by; null for none. */
+export function modelKeyPart(phone: Phone): string | null {
+  const words = phoneWords(phone.brand, phone.model)
+    .slice(1)
+    .map((word) => word.replace(/plus$/, ''))
+    .filter((word) => word !== '' && !/^[45]g$/.test(word));
+  return words.filter((word) => /\d/.test(word)).at(-1) ?? words.at(-1) ?? null;
+}
+
 /** A name without the "4G" at its end; the name itself when it ends in anything else. */
 export function without4g(name: string): string {
   return name.replace(/\s+4g\s*$/i, '');

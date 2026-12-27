@@ -32,16 +32,23 @@ test('something the shop broke is written down, and the owner reads it in Perlu 
   await tap(page, 'repair.shopDamage.primary');
   const damage = page.getByTestId('repair.ticket.shopDamage');
   await expect(damage).toContainText('Kabel layar putus');
-  await expect(page.getByText(/Biaya untuk toko Rp.150\.000/).first()).toBeVisible();
+  await expect(page.getByText(/Kerugian toko Rp.150\.000/).first()).toBeVisible();
   await damage.scrollIntoViewIfNeeded();
   await shoot(page, 'damage-shown');
   await tap(page, 'repair.ticket.action.shopDamage');
   await shoot(page, 'damage-again');
-  await tap(page, 'repair.shopDamage.back');
+  await tap(page, 'repair.shopDamage.remove');
+  await shoot(page, 'damage-remove');
+  await tap(page, 'repair.shopDamage.keep');
+  await fill(page, 'repair.shopDamage.cost', '5000');
+  await tap(page, 'repair.shopDamage.primary');
   await tap(page, 'repair.ticket.back');
   await tap(page, 'shell-tabs.attention');
-  await readKind(page, 'shopDamage', 'Rusak oleh toko');
-  await expect(page.getByTestId('attention.shopDamage.t-2')).toContainText('Kabel layar putus');
+  await readKind(page, 'shopDamage', 'Kerusakan oleh toko');
+  // Made smaller before the owner looked: it still says what it was.
+  await expect(page.getByTestId('attention.shopDamage.t-2')).toContainText(
+    'Sebelumnya: Kabel layar putus saat dibuka · Kerugian toko Rp\u00a0150.000',
+  );
   await shoot(page, 'damage-attention');
 });
 
@@ -68,16 +75,26 @@ test('a customer gives a dead phone to the shop, and a part of it goes into stoc
   await shoot(page, 'parts-none');
   await tap(page, 'repair.ticket.fromPhone.take');
   await expect(page.getByTestId('inventory.takeFromPhone.primary')).toBeDisabled();
-  await shoot(page, 'parts-search');
-  await fill(page, 'inventory.takeFromPhone.search', 'baterai');
+  // Nothing in Barang is listed for this phone, and the step says what to do.
+  await expect(page.getByText(/Belum ada sparepart untuk Realme C55/)).toBeVisible();
+  await shoot(page, 'parts-none-fit');
+  await tap(page, 'inventory.takeFromPhone.back');
+  await tap(page, 'repair.ticket.back');
+  // One nobody collected, let go of as before.
+  await fill(page, 'repair.board.search', 'K7Q-0006');
+  await tap(page, 'repair.board.row.t-7');
+  await tap(page, 'repair.ticket.action.release');
+  await fill(page, 'repair.release.reason', 'Tidak bisa dihubungi');
+  await tap(page, 'repair.release.photo.press');
+  await tap(page, 'repair.release.primary');
+  await tap(page, 'repair.ticket.fromPhone.take');
   await page
     .getByTestId(/^inventory\.takeFromPhone\.choice\./)
-    .filter({ hasText: 'Baterai' })
     .first()
     .click();
   await shoot(page, 'parts-picked');
   await tap(page, 'inventory.takeFromPhone.primary');
-  await expect(page.getByTestId('repair.ticket.fromPhone')).toContainText('Baterai');
+  await expect(page.getByTestId('repair.ticket.fromPhone')).toContainText('Oppo A57');
   await page.getByTestId('repair.ticket.fromPhone').scrollIntoViewIfNeeded();
   await shoot(page, 'parts-shown');
 });

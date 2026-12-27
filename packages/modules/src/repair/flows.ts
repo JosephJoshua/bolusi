@@ -925,9 +925,9 @@ export function ticketActions(
   // the record.
   if (can.intake && stepAllowed('correct', ticket)) actions.push('correctDetails');
   if (can.intake && stepAllowed('readyBy', ticket)) actions.push('changeReadyBy');
+  if ((can.intake || can.work) && stepAllowed('note', ticket)) actions.push('logCall', 'addNote');
   if ((can.intake || can.work) && stepAllowed('risks', ticket)) actions.push('agreeRisks');
   if ((can.intake || can.work) && stepAllowed('shopDamage', ticket)) actions.push('shopDamage');
-  if ((can.intake || can.work) && stepAllowed('note', ticket)) actions.push('logCall', 'addNote');
   // The counter, who cannot cancel, asks an owner to (an approval request).
   if ((can.cancel || can.intake) && stepAllowed('cancel', ticket)) actions.push('cancel');
   if (
@@ -1255,21 +1255,29 @@ export function ticketMoneyActions(
 
 /**
  * Whether taking a part for this servisan is a correction rather than work: once the phone went
- * home, an owner putting the record right finds it under "Lainnya", not beside the parts.
+ * home or became the shop's, an owner putting the record right finds it under "Lainnya", not beside the parts.
  */
 export function takePartIsCorrection(ticket: Pick<TicketSummaryRow, 'location'>): boolean {
-  return ticket.location === 'returned';
+  return ticket.location !== 'in_store';
 }
 
 /**
  * Whether this user may change what is being repaired now. Mirrors the op's rule: the counter or a
- * technician, while the servisan is open (the warranty taken home must not change).
+ * technician, while the servisan is open (the warranty taken home must not change), and not while the
+ * customer picks from a few prices for the repairs as they stand.
  */
 export function canSetRepairTypes(
-  ticket: Pick<TicketDetailRow, 'location' | 'outAt' | 'outcome' | 'claimOfTicketId'>,
+  ticket: Pick<
+    TicketDetailRow,
+    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'quoteLines'
+  >,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): boolean {
-  return (can.intake || can.work) && stepAllowed('repairTypes', ticket);
+  return (
+    (can.intake || can.work) &&
+    stepAllowed('repairTypes', ticket) &&
+    !choiceWaits(ticket.quoteLines)
+  );
 }
 
 /** Whether this user may put right why a finished claim's phone came back. Mirrors the op's rule. */
@@ -1578,7 +1586,10 @@ export function claimReasonStale(
 
 /** Why an open repair type step can no longer finish. */
 export function repairTypesStale(
-  ticket: Pick<TicketDetailRow, 'location' | 'outAt' | 'outcome' | 'claimOfTicketId'>,
+  ticket: Pick<
+    TicketDetailRow,
+    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'quoteLines'
+  >,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): StaleStep | null {
   if (canSetRepairTypes(ticket, can)) return null;

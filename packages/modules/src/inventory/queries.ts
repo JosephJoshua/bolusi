@@ -18,7 +18,6 @@ import { ticketsWaitingForParts } from '../repair/awaited-part.js';
 import { bookingsNeedingParts, type WaitingBooking } from '../repair/booking-part.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import type { RepairDatabase } from '../repair/schema.js';
-import { compactModel, modelLookupKeys } from '../shared/model-key.js';
 import {
   MAX_FIELD_LABEL,
   parseFields,
@@ -28,6 +27,7 @@ import {
   type FieldValues,
 } from './categories.js';
 import { userNames } from '../shared/user-names.js';
+import { fittingPartIds } from './fitting-parts.js';
 import type { OPNAME_USE_KIND } from './constants.js';
 import {
   INVENTORY_PERMISSION,
@@ -1796,36 +1796,15 @@ export const itemsFittingInput = z
 
 /**
  * The spareparts on the list that fit one phone model, for the take step to offer first: a servisan for
- * an Oppo A57 shows the A57 parts before anyone types. Matched on the compacted spelling, so
- * "OPPO A-57" finds parts picked as "Oppo A57"; a part listed by model alone matches on the model.
+ * an Oppo A57 shows the A57 parts before anyone types (fitting-parts.ts).
  */
 export async function itemsFittingHandler(
   input: z.output<typeof itemsFittingInput>,
   qctx: Qctx,
 ): Promise<QueryPage<ItemRow>> {
-  const keys = [compactModel(input.brand, input.model), compactModel(input.model)].filter(
-    (key) => key !== '',
-  );
-  if (keys.length === 0) return { rows: [], nextCursor: null };
-  const fits = await qctx.db
-    .selectFrom('inventoryItemFits')
-    .select(['itemId', 'brand', 'model'])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('modelKey', 'in', [
-      ...modelLookupKeys(input.brand, input.model),
-      ...modelLookupKeys(input.model),
-    ])
-    .execute();
-  // The stored key takes an S10+ for the S10; the names do not.
-  const ids = [
-    ...new Set(
-      fits
-        .filter((fit) => keys.includes(compactModel(fit.brand, fit.model)))
-        .map((fit) => fit.itemId),
-    ),
-  ];
+  const ids = await fittingPartIds(qctx.db, qctx.tenantId, input);
   if (ids.length === 0) return { rows: [], nextCursor: null };
-  const rows = await onlyParts(partsWithStock(qctx, ids))
+  const rows = await partsWithStock(qctx, ids)
     .where('p.archived', '=', 0)
     .orderBy(sql`lower(p.name)`)
     .limit(input.limit)

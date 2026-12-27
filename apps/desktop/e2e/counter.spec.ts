@@ -955,6 +955,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await input('repair.desk.price.change.amount').fill('');
   await dialog.getByTestId('repair.desk.price.change.offer').click();
   await expect(input('repair.desk.offerPrices.original.amount')).toHaveValue('450.000');
+  await page.waitForTimeout(400);
   await shoot(page, { path: 'e2e/artifacts/choices-offer.png' });
   await input('repair.desk.offerPrices.oem.amount').fill('');
   await input('repair.desk.offerPrices.kw.amount').fill('250000');
@@ -965,11 +966,12 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await shoot(page, { path: 'e2e/artifacts/choices-waiting.png' });
   // No other price joins them before the pick.
   await expect(page.getByRole('button', { name: 'Ubah harga' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Pilih harga' }).first().click();
+  await page.getByRole('button', { name: 'Catat pilihan pelanggan' }).first().click();
   const pick = page.getByTestId('repair.desk.pickPrice');
   // Refusing them all is asked once more.
   await page.getByTestId('repair.desk.pickPrice.none').click();
-  await expect(pick).toContainText('Tolak semua pilihan ini?');
+  await expect(pick).toContainText('Tolak semua harga?');
+  await page.waitForTimeout(400);
   await shoot(page, { path: 'e2e/artifacts/choices-refuse.png' });
   await page.getByTestId('repair.desk.pickPrice.keep').click();
   await pick.getByText('Ganti layar (KW)').click();

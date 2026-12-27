@@ -1136,25 +1136,62 @@ export function ShopDamageDialog({
     <>
       <StepDialog
         title={tn('repair.damage.title')}
-        description={form.explain}
+        description={tn('repair.damage.explain')}
         runner={form.runner}
         stale={stale}
         onRequestClose={leave.requestClose}
         size="sm"
         testId="repair.desk.shopDamage"
-        note={form.hint}
+        note={
+          form.removing
+            ? {
+                id: 'repair.desk.shopDamage.question',
+                text: tn('repair.damage.removeAsk'),
+                tone: 'question',
+              }
+            : form.hint
+        }
         footer={
-          <>
-            <CancelButton onClick={leave.requestClose} />
-            <Button
-              label={t('core.action.save')}
-              variant="primary"
-              onClick={form.submit}
-              busy={form.runner.busy}
-              disabled={!form.changed || stale !== null}
-              data-testid="repair.desk.shopDamage.submit"
-            />
-          </>
+          form.removing ? (
+            <>
+              <Button
+                label={t('core.action.back')}
+                onClick={form.keep}
+                disabled={form.runner.busy}
+                data-testid="repair.desk.shopDamage.keep"
+              />
+              <Button
+                label={tn('repair.damage.removeYes')}
+                variant="danger"
+                onClick={form.remove}
+                aria-describedby="repair.desk.shopDamage.question"
+                busy={form.runner.busy}
+                disabled={stale !== null}
+                data-testid="repair.desk.shopDamage.removeYes"
+              />
+            </>
+          ) : (
+            <>
+              {form.recorded ? (
+                <Button
+                  label={tn('repair.damage.remove')}
+                  variant="dangerText"
+                  onClick={form.askRemove}
+                  disabled={form.runner.busy || stale !== null}
+                  data-testid="repair.desk.shopDamage.remove"
+                />
+              ) : null}
+              <CancelButton onClick={leave.requestClose} />
+              <Button
+                label={t('core.action.save')}
+                variant="primary"
+                onClick={form.submit}
+                busy={form.runner.busy}
+                disabled={!form.changed || stale !== null}
+                data-testid="repair.desk.shopDamage.submit"
+              />
+            </>
+          )
         }
       >
         <div className="flex flex-col gap-4">
@@ -1313,11 +1350,12 @@ export function ReleaseDeviceDialog({
         onRequestClose={leave.requestClose}
         size="sm"
         testId="repair.desk.release"
+        note={release.missing}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />
             <Button
-              label={tn('repair.action.release')}
+              label={tn(givenUp ? 'repair.release.givenAction' : 'repair.action.release')}
               variant="danger"
               onClick={submit}
               busy={runner.busy}
@@ -2767,7 +2805,7 @@ export function PickPriceDialog({
   const form = useDecideChoice({ ticketId, choices, total }, onDone);
   return (
     <StepDialog
-      title={tn('repair.price.choicesPick')}
+      title={tn(form.refusing ? 'repair.price.choicesDeclineAsk' : 'repair.price.choicesPick')}
       runner={form.runner}
       stale={stale}
       onRequestClose={onClose}
@@ -2776,7 +2814,7 @@ export function PickPriceDialog({
         form.refusing
           ? {
               id: 'repair.desk.pickPrice.question',
-              text: tn('repair.price.choicesDeclineAsk'),
+              text: tn('repair.price.choicesDeclineMeans'),
               tone: 'question',
             }
           : form.hint
@@ -2820,19 +2858,23 @@ export function PickPriceDialog({
         )
       }
     >
-      <ChoiceList
-        label={tn('repair.price.choicesPick')}
-        options={form.options.map((option) => ({
-          value: option.id,
-          label: option.label,
-          amount: option.amount,
-        }))}
-        value={form.pickedId}
-        onChange={form.pick}
-        testId="repair.desk.pickPrice.choice"
-      />
-      {form.totalLine === null ? null : (
-        <p className="tabular mt-4 font-semibold text-text">{form.totalLine}</p>
+      {form.refusing ? null : (
+        <>
+          <ChoiceList
+            label={tn('repair.price.choicesPick')}
+            options={form.options.map((option) => ({
+              value: option.id,
+              label: option.label,
+              amount: option.amount,
+            }))}
+            value={form.pickedId}
+            onChange={form.pick}
+            testId="repair.desk.pickPrice.choice"
+          />
+          {form.totalLine === null ? null : (
+            <p className="tabular mt-4 font-semibold text-text">{form.totalLine}</p>
+          )}
+        </>
       )}
     </StepDialog>
   );

@@ -1504,11 +1504,14 @@ export function ConditionFields({
               data-testid="repair.desk.intake.addRisks"
             />
           ) : (
-            <AgreedRisksFields
-              value={draft.agreedRisks}
-              onChange={(agreedRisks) => update({ agreedRisks })}
-              testId="repair.desk.intake.risks"
-            />
+            <div>
+              <p className="mb-2 text-small font-semibold text-text">{tn('repair.risks.title')}</p>
+              <AgreedRisksFields
+                value={draft.agreedRisks}
+                onChange={(agreedRisks) => update({ agreedRisks })}
+                testId="repair.desk.intake.risks"
+              />
+            </div>
           )}
         </>
       )}

@@ -78,7 +78,8 @@ stateDiagram-v2
 
 `handedOver` is `location = returned`; the outcome stays `repaired` or
 `cancelled`. **Lepas HP** (`location = released`) is final: an owner lets go
-of a finished phone that waited the store's not-collected days. Nothing is
+of a finished phone that waited the store's not-collected days, or sooner when its
+customer gives it to the shop and signs. Parts may then be taken out of it into stock. Nothing is
 charged and a DP stays with the store; no step follows it. **HP hilang**
 (`location = lost`) is final the same way, for a phone truly gone (stolen,
 handed to the wrong person), from any status while it is in the store; it keeps

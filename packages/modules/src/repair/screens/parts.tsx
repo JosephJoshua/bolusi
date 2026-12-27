@@ -209,16 +209,19 @@ export function DeviceSpecs({
 export function Field({
   label,
   value,
+  below = false,
   testID,
 }: {
   readonly label: string;
   readonly value: string;
+  /** The value goes under its label: several lines read as a list. */
+  readonly below?: boolean | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   return (
-    <View style={styles.field}>
+    <View style={below ? styles.fieldBelow : styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <Text style={styles.fieldValue} testID={testID}>
+      <Text style={below ? styles.fieldLines : styles.fieldValue} testID={testID}>
         {value}
       </Text>
     </View>
@@ -414,6 +417,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   field: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.xs },
+  fieldBelow: { marginTop: space.xs },
+  fieldLines: { ...type.bodySm, color: color.text },
   fieldLabel: { ...type.bodySm, color: color.textMuted, marginRight: space.md },
   fieldValue: { ...type.bodySm, color: color.text, flexShrink: 1, textAlign: 'right' },
 });

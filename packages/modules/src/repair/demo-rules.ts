@@ -146,7 +146,7 @@ export function judgeCorrection(
 }
 
 /** No other price until the customer picked one of those offered (`requireNoChoiceWaiting`). */
-function judgeNoChoice(ticket: TicketDetailRow): void {
+export function judgeNoChoice(ticket: TicketDetailRow): void {
   if (choiceWaits(ticket.quoteLines)) throw refuse('choicesWaiting');
 }
 

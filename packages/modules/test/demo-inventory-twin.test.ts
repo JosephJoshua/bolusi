@@ -816,6 +816,7 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     fromPhone(u, { phone: { id: u.use['id'], label: 'LAIN-0001' } }),
   ),
   'a Jasa out of it': onGivenPhone((u) => fromPhone(u, { itemId: u.service })),
+  'a part for another phone out of it': onGivenPhone((u) => fromPhone(u, { itemId: u.black })),
   'a part off the list out of it': onGivenPhone((u) => fromPhone(u, { itemId: u.archived })),
   'a part out of a phone still being worked on': onUse(fromPhone),
   'parts taken for a cancelled servisan by an owner': onUse(

@@ -19,7 +19,7 @@ import {
   type DomainError,
   type OpRule,
 } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
+import type { MediaRef, SignedOperation } from '@bolusi/schemas';
 
 import { approvedInput, approvedPermit } from '../approvals/permits.js';
 import { INVENTORY_ITEM_ENTITY } from '../inventory/constants.js';
@@ -937,6 +937,8 @@ export interface QuoteLineState {
   readonly amount: number;
   readonly typedAmount: number | null;
   readonly status: QuoteLineStatus;
+  /** The offer of a few prices it belongs to. */
+  readonly choiceId: string | null;
 }
 
 async function findLine(
@@ -946,7 +948,7 @@ async function findLine(
 ): Promise<QuoteLineState | undefined> {
   const row = await db
     .selectFrom('repairQuoteLines')
-    .select(['id', 'kind', 'description', 'amount', 'typedAmount', 'status'])
+    .select(['id', 'kind', 'description', 'amount', 'typedAmount', 'status', 'choiceId'])
     .where('id', '=', lineId)
     .where('ticketId', '=', op.entityId)
     .where('storeId', '=', storeOf(op))
@@ -1413,6 +1415,8 @@ export const ticketRepairTypesChangedRule: Rule = async (op, { db, holdsPermissi
       message: `user ${op.userId} neither takes in nor works on phones`,
     });
   }
+  // The prices waiting are for the repairs as they stand.
+  await requireNoChoiceWaiting(db, op, ticket, op.type);
   const { repairTypes } = payloadOf<{ repairTypes: RecordedRepairType[] }>(op);
   const row = await db
     .selectFrom('repairTickets')
@@ -2467,6 +2471,18 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
       `quote line ${line.lineId} is a ${proposal!.kind}`,
     );
   }
+  // A technician's price may be settled at another; one the customer picked is the price offered.
+  if (
+    proposal!.choiceId !== null &&
+    (proposal!.amount !== line.amount || proposal!.description !== line.description)
+  ) {
+    throw invalidTransition(
+      ticket,
+      op.type,
+      'priceChangeDifferent',
+      `quote line ${line.lineId} was offered at ${String(proposal!.amount)}`,
+    );
+  }
 };
 
 /** What a correction must stand on, at the counter and before an owner is asked for it. */
@@ -2619,6 +2635,13 @@ export const deviceReleasedRule: Rule = async (op, ctx) => {
     },
     op.type,
   );
+  const { photo, signature } = payloadOf<{ photo: MediaRef; signature?: MediaRef | null }>(op);
+  if (signature?.mediaId === photo.mediaId) {
+    throw refuse('customerAgreementMismatch', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'signature', issue: 'is the photo of the phone' },
+    });
+  }
 };
 
 /**

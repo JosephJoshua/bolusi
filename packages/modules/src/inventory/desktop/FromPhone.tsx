@@ -8,7 +8,7 @@ import { usePartsFromPhone, useTakeFromPhone } from '../from-phone.js';
 import { ti } from '../i18n.js';
 import type { DonorPhone } from '../queries.js';
 import { discardCopy } from './dialogs.js';
-import { PartSearchList } from './UsedParts.js';
+import { PartOption } from './UsedParts.js';
 
 interface Device {
   readonly brand: string;
@@ -92,12 +92,16 @@ function TakeFromPhoneDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const { search, picked, pick, pickCode, take, runner } = useTakeFromPhone(phone, device, onDone);
+  const { query, retry, none, picked, pick, take, runner } = useTakeFromPhone(
+    phone,
+    device,
+    onDone,
+  );
   const testId = 'inventory.desk.takeFromPhone';
   return (
     <TaskDialog
       title={ti('inventory.fromPhone.takeTitle')}
-      description={ti('inventory.fromPhone.hint')}
+      description={none === null ? ti('inventory.fromPhone.hint') : undefined}
       runner={runner}
       dirty={picked !== null}
       discard={discardCopy()}
@@ -105,27 +109,30 @@ function TakeFromPhoneDialog({
       submitLabel={ti('inventory.fromPhone.takeAction')}
       onSubmit={take}
       submitDisabled={picked === null}
-      hint={picked === null ? ti('inventory.use.pickFirst') : null}
+      hint={picked === null && none === null ? ti('inventory.use.pickFirst') : null}
       size="md"
       testId={testId}
     >
-      <PartSearchList
-        search={search}
-        device={device}
-        pickedId={picked?.id ?? null}
-        onPick={pick}
-        onCode={(code) => void pickCode(code)}
-        testId={testId}
-      />
-      {/* Named here too: a new search can leave the picked part out of the list. */}
-      {picked === null ? null : (
-        <p
-          className="border-t border-border pt-4 text-body font-semibold text-text"
-          data-testid={`${testId}.picked`}
-        >
-          {picked.name}
-        </p>
-      )}
+      <QueryPanel query={query} onRetry={retry}>
+        {(rows) =>
+          none !== null ? (
+            <p className="text-body text-text">{none}</p>
+          ) : (
+            <ul role="radiogroup" aria-label={ti('inventory.fromPhone.takeTitle')}>
+              {rows.map((row) => (
+                <PartOption
+                  key={row.id}
+                  row={row}
+                  note={null}
+                  selected={picked?.id === row.id}
+                  onPick={() => pick(row)}
+                  testId={`${testId}.choice.${row.id}`}
+                />
+              ))}
+            </ul>
+          )
+        }
+      </QueryPanel>
     </TaskDialog>
   );
 }

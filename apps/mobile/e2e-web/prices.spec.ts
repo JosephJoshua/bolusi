@@ -263,10 +263,10 @@ test('three prices named by hand, all refused', async ({ page }) => {
   await tap(page, 'repair.ticket.action.decidePrice');
   await shoot(page, 'choices-three');
   await tap(page, 'repair.pickPrice.none');
-  await expect(page.getByTestId('repair.pickPrice')).toContainText('Tolak semua pilihan ini?');
+  await expect(page.getByTestId('repair.pickPrice')).toContainText('Tolak semua harga?');
   await shoot(page, 'choices-refuse');
   await tap(page, 'repair.pickPrice.primary');
-  await expect(page.getByText('Semua pilihan harga ditolak.')).toBeVisible();
+  await expect(page.getByText(/Semua harga ditolak\./)).toBeVisible();
   await expect(page.getByTestId('repair.ticket.total')).toHaveText('Rp 0');
   await shoot(page, 'choices-refused');
 });

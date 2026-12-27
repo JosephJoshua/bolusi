@@ -96,7 +96,7 @@ const CONSIGNED_PAYOUT = 12_000;
 
 const RELEASED_AT = 1_726_000_000_000 + 46 * 86_400_000;
 /** Lepas HP and what follows it: the journey's last ops, judged on that day. */
-const RELEASED_OPS = 2;
+const RELEASED_OPS = 4;
 
 /** Recorded in the command of the change just before it, though the two are no unit. */
 const WITH_PREVIOUS: ReadonlySet<string> = new Set([
@@ -241,6 +241,7 @@ function journey(world: ChainWorld): OpSpec[] {
   const customer = id(1);
   const ticket = id(2);
   const cancelledTicket = id(3);
+  const usedBattery = id(0x9fb);
   const lostTicket = id(0x2e0);
   const claimTicket = id(0x2e4);
   const hopelessTicket = id(0x2e6);
@@ -3594,14 +3595,31 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 2,
       payload: { reason: 'Tidak diambil', photo: photo(16), signature: null },
     },
-    // A battery out of it into stock, now that the phone is the shop's.
+    // A battery listed for that phone out of it into stock, now that the phone is the shop's.
+    {
+      type: 'inventory.item_added',
+      entityType: 'inventory_item',
+      entityId: usedBattery,
+      storeId: null,
+      timestamp: RELEASED_AT + 1,
+      payload: {
+        name: 'Baterai A14 bekas',
+        nameAuto: false,
+        code: null,
+        barcode: null,
+        categoryId: null,
+        values: {},
+        tags: [],
+        fits: [{ brand: 'Samsung', model: 'Galaxy A14' }],
+      },
+    },
     {
       type: 'inventory.stock_received',
       entityType: 'inventory_movement',
       entityId: id(0x9fa),
-      timestamp: RELEASED_AT + 1,
+      timestamp: RELEASED_AT + 2,
       payload: {
-        itemId: part,
+        itemId: usedBattery,
         qty: 1,
         source: {
           kind: 'donor_phone',
@@ -3609,6 +3627,14 @@ function journey(world: ChainWorld): OpSpec[] {
           label: formatTicketNumber(world.deviceId, 2),
         },
       },
+    },
+    // As the server's own follow-up prices it, which this journey does not run.
+    {
+      type: 'inventory.stock_costed',
+      entityType: 'inventory_cost',
+      entityId: id(0x9fa),
+      timestamp: RELEASED_AT + 3,
+      payload: { itemId: usedBattery, unitCost: 0 },
     },
   ];
 }

@@ -83,9 +83,9 @@
     "readyByChanged": "Estimasi selesai diubah",
     "noteAdded": "Catatan",
     "customerCalled": "Pelanggan ditelepon",
-    "risksAgreed": "Persetujuan pelanggan",
+    "risksAgreed": "Risiko dan izin data",
     "otherPhoneSet": "Nomor lain diubah",
-    "shopDamageSet": "Rusak oleh toko"
+    "shopDamageSet": "Kerusakan oleh toko"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -114,7 +114,7 @@
     "pickChoice": "Gunakan harga ini",
     "declineChoices": "Tolak semua",
     "declineChoicesYes": "Ya, tolak semua",
-    "decideChoice": "Pilih harga",
+    "decideChoice": "Catat pilihan pelanggan",
     "agreeRisks": "Catat risiko dan izin data",
     "assignShort": "Pilih",
     "reassignShort": "Ganti",
@@ -137,7 +137,7 @@
     "addNote": "Tulis catatan",
     "logCall": "Catat telepon",
     "giveToShop": "HP diberikan ke toko",
-    "shopDamage": "Catat rusak oleh toko"
+    "shopDamage": "Catat kerusakan oleh toko"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -508,9 +508,11 @@
     "choicesTitle": "Pilihan harga",
     "choicesHint": "Isi 2 atau 3 harga. Pelanggan pilih satu.",
     "choicesHintAll": "Isi 2 atau 3 harga total, sudah termasuk {others}.",
-    "choicesDeclineAsk": "Tolak semua pilihan ini?",
-    "choiceName": "Pilihan {number}",
-    "choicesPick": "Pelanggan pilih yang mana?"
+    "choicesDeclineAsk": "Tolak semua harga?",
+    "choiceName": "Nama pilihan {number}",
+    "choicesPick": "Pelanggan pilih yang mana?",
+    "choicesDeclineMeans": "Pelanggan menolak semua pilihan ini. Servisan tetap terbuka.",
+    "choiceAmount": "Harga pilihan {number}"
   },
   "problem": {
     "complaint": "Keluhan belum diisi.",
@@ -629,13 +631,15 @@
     "priceCorrected": "Harga diperbaiki.",
     "choicesOffered": "Pilihan harga disimpan. Tanya pelanggan pilih yang mana.",
     "choicePicked": "Harga servisan: {amount}.",
-    "choicesDeclined": "Semua pilihan harga ditolak.",
-    "risksAgreed": "Persetujuan pelanggan disimpan.",
+    "choicesDeclined": "Semua harga ditolak. Tawarkan harga lain atau batalkan servisan.",
+    "risksAgreed": "Risiko dan izin data disimpan.",
     "readyByChanged": "Estimasi selesai: {date}.",
     "readyByUnknown": "Estimasi selesai: belum pasti.",
     "noteAdded": "Catatan disimpan.",
     "callLogged": "Telepon dicatat.",
-    "shopDamage": "Kerusakan disimpan."
+    "shopDamage": "Kerusakan disimpan.",
+    "shopDamageRemoved": "Catatan kerusakan dihapus.",
+    "givenToShop": "HP jadi milik toko."
   },
   "passcode": {
     "show": "Tampilkan",
@@ -2166,8 +2170,9 @@
     "photo": "Foto HP",
     "photoNeeded": "Ambil foto HP dulu.",
     "done": "HP dilepas.",
-    "givenExplain": "Pelanggan memberikan HP ini ke toko dan tanda tangan. HP tidak bisa diambil lagi dan uang yang masuk jadi milik toko.",
-    "givenReason": "Pelanggan memberikan HP ke toko"
+    "givenExplain": "Pelanggan memberikan HP ini ke toko. HP tidak bisa diambil lagi, dan uang yang sudah dibayar tidak dikembalikan.",
+    "givenReason": "Pelanggan memberikan HP ke toko",
+    "givenAction": "Jadikan milik toko"
   },
   "late": {
     "title": "Servisan terlambat",
@@ -3535,13 +3540,13 @@
     "agreed": "Disetujui pelanggan",
     "slipRisks": "Risiko",
     "slipData": "Data",
-    "hintEmpty": "Pilih minimal satu dulu.",
+    "hintEmpty": "Tandai risiko atau jawab soal data dulu.",
     "hintSame": "Ubah dulu yang disetujui.",
     "item": {
       "dead": "HP bisa mati total",
       "screen": "Layar bisa pecah",
-      "water": "HP tidak tahan air lagi",
-      "biometrics": "Sidik jari atau Face ID bisa mati"
+      "water": "HP bisa tidak tahan air lagi",
+      "biometrics": "Sidik jari atau Face ID bisa tidak berfungsi"
     }
   },
   "call": {
@@ -3554,16 +3559,19 @@
     "phone": "Nomor yang ditelepon"
   },
   "damage": {
-    "title": "Rusak oleh toko",
+    "title": "Kerusakan oleh toko",
     "what": "Apa yang rusak?",
     "whatHint": "Contoh: kabel layar putus saat HP dibuka",
-    "cost": "Biaya untuk toko (opsional)",
-    "explain": "Pemilik akan melihat catatan ini. Pelanggan tidak.",
-    "emptyRemoves": "Kosongkan untuk menghapus catatan ini.",
+    "cost": "Kerugian toko (opsional)",
+    "explain": "Pemilik akan melihat catatan ini. Pelanggan tidak. Kerugian hanya dicatat, tidak masuk Kas.",
     "hintWhat": "Tulis apa yang rusak.",
     "hintSame": "Belum ada yang diubah.",
-    "costIs": "Biaya untuk toko {amount}",
-    "costUnknown": "Biaya belum diisi",
-    "takenAway": "Catatan sudah dihapus"
+    "costIs": "Kerugian toko {amount}",
+    "costUnknown": "Kerugian belum diisi",
+    "takenAway": "Catatan sudah dihapus",
+    "remove": "Hapus catatan",
+    "removeAsk": "Hapus catatan kerusakan ini?",
+    "removeYes": "Ya, hapus",
+    "saidFirst": "Sebelumnya: {was}. Diubah {name}"
   }
 }

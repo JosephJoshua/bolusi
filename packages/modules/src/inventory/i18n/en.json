@@ -130,7 +130,8 @@
     "categoryHasOptions": "Items in this category keep stock per option, so its stock field can’t be removed or changed.",
     "damageDecided": "The sending store’s owner already decided who pays.",
     "damageByOwner": "The sending store’s owner decided this, so it can’t be voided here.",
-    "rusakToGudang": "Broken items can only go to a Gudang."
+    "rusakToGudang": "Broken items can only go to a Gudang.",
+    "partNotForPhone": "This part is not listed for this phone. Pick one that fits."
   },
   "list": {
     "moreViews": "More lists",
@@ -1571,8 +1572,10 @@
     "take": "Take",
     "takeTitle": "Take a part from the phone",
     "takeAction": "Add to stock",
-    "hint": "A part that still works goes into the store’s stock. Pick an item for used parts so it does not mix with new ones.",
+    "hint": "Pick a part that still works. If there is a used item, pick that one so it does not mix with the new ones.",
     "none": "Nothing taken yet.",
-    "done": "Part added to stock."
+    "done": "Part added to stock.",
+    "noneFit": "Items has no part for {model} yet. Add it in Items first, with the phones it fits.",
+    "allTaken": "Every part for this phone was already taken."
   }
 }

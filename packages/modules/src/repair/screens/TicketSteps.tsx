@@ -1212,7 +1212,7 @@ export function ReleaseDeviceStep({
       title={tn(givenUp ? 'repair.action.giveToShop' : 'repair.release.title')}
       dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
-      primaryLabel={tn('repair.action.release')}
+      primaryLabel={tn(givenUp ? 'repair.release.givenAction' : 'repair.action.release')}
       primaryVariant="destructive"
       onPrimary={submit}
       primaryDisabled={!complete}
@@ -2489,7 +2489,7 @@ export function OfferPricesStep({
       {form.loading
         ? null
         : form.fields.map((field, index) => (
-            <View key={field.key} style={index === 0 ? null : repairStyles.gap}>
+            <View key={field.key} style={index === 0 ? null : styles.offerPair}>
               {field.label !== null ? null : (
                 <View style={styles.offerName}>
                   <TextInput
@@ -2502,7 +2502,7 @@ export function OfferPricesStep({
                 </View>
               )}
               <TextInput
-                label={field.label ?? tn('repair.price.amount')}
+                label={field.label ?? tn('repair.price.choiceAmount', { number: index + 1 })}
                 prefix={tn('repair.desk.currency')}
                 value={field.amount === null ? '' : groupedRupiah(String(field.amount))}
                 onChangeText={(text) => {
@@ -2540,10 +2540,10 @@ export function PickPriceStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tn('repair.price.choicesPick')}
+      title={tn(form.refusing ? 'repair.price.choicesDeclineAsk' : 'repair.price.choicesPick')}
       dirty={false}
       onBack={onCancel}
-      question={form.refusing ? tn('repair.price.choicesDeclineAsk') : undefined}
+      question={form.refusing ? tn('repair.price.choicesDeclineMeans') : undefined}
       primaryLabel={tn(
         form.refusing ? 'repair.action.declineChoicesYes' : 'repair.action.pickChoice',
       )}
@@ -2566,7 +2566,7 @@ export function PickPriceStep({
       testID={testID}
     >
       <Rows style={bleedMargins(bleed)}>
-        {form.options.map((option) => (
+        {(form.refusing ? [] : form.options).map((option) => (
           <ListRow
             key={option.id}
             primaryText={option.label}
@@ -2578,7 +2578,7 @@ export function PickPriceStep({
           />
         ))}
       </Rows>
-      {form.totalLine === null ? null : (
+      {form.refusing || form.totalLine === null ? null : (
         <Text style={styles.newTotal} testID={`${testID}.newTotal`}>
           {form.totalLine}
         </Text>
@@ -2590,7 +2590,8 @@ export function PickPriceStep({
 const styles = StyleSheet.create({
   offerTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
   offerAmount: { ...type.heading, ...numeric, color: color.text },
-  offerName: { marginBottom: space.sm },
+  offerName: { marginBottom: space.md },
+  offerPair: { marginTop: space.xl },
   claimReason: { marginBottom: space.lg },
   method: { gap: space.md },
   // The text, not the hit box, lines up with the field above.

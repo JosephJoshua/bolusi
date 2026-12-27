@@ -84,21 +84,29 @@ for (const [width, height] of [
     await become('Andi Pratama');
     await openTicket('K7Q-0012', 'Yohanis Wenda');
     await page.getByTestId('repair.desk.ticket.more').click();
-    await page.getByRole('menuitem', { name: 'Catat rusak oleh toko' }).click();
+    await page.getByRole('menuitem', { name: 'Catat kerusakan oleh toko' }).click();
     const form = page.getByTestId('repair.desk.shopDamage');
     await expect(page.getByTestId('repair.desk.shopDamage.submit')).toBeDisabled();
     await check(`damage-empty-${size}`);
     await form.getByLabel('Apa yang rusak?').fill('Kabel layar putus saat dibuka');
-    await form.getByLabel('Biaya untuk toko (opsional)').fill('150000');
+    await form.getByLabel('Kerugian toko (opsional)').fill('150000');
     await check(`damage-filled-${size}`);
     await page.getByTestId('repair.desk.shopDamage.submit').click();
     const damage = page.getByTestId('repair.desk.ticket.shopDamage');
     await expect(damage).toContainText('Kabel layar putus');
     await damage.scrollIntoViewIfNeeded();
     await check(`damage-shown-${size}`);
+    // Taking it away is asked once more.
+    await page.getByTestId('repair.desk.ticket.action.shopDamage').click();
+    await page.getByTestId('repair.desk.shopDamage.remove').click();
+    await check(`damage-remove-${size}`);
+    await page.getByTestId('repair.desk.shopDamage.keep').click();
+    // Made smaller before the owner looked: Perlu dicek still says what it was.
+    await form.getByLabel('Kerugian toko (opsional)').fill('5000');
+    await page.getByTestId('repair.desk.shopDamage.submit').click();
     await page.getByTestId('nav.attention').click();
-    await page.getByText('Rusak oleh toko').first().click();
-    await expect(page.getByText('Kabel layar putus').first()).toBeVisible();
+    await page.getByText('Kerusakan oleh toko').first().click();
+    await expect(page.getByText(/Sebelumnya: Kabel layar putus/).first()).toBeVisible();
     await check(`damage-attention-${size}`);
 
     await become('Yosua Wonda');
@@ -127,16 +135,27 @@ for (const [width, height] of [
     await parts.scrollIntoViewIfNeeded();
     await check(`parts-none-${size}`);
     await page.getByTestId('repair.desk.ticket.fromPhone.take').click();
+    // Nothing in Barang is listed for this phone, and the dialog says what to do.
     const take = page.getByTestId('inventory.desk.takeFromPhone');
-    await take.getByRole('searchbox').or(take.getByRole('textbox')).first().fill('baterai');
+    await expect(take).toContainText('Belum ada sparepart untuk Realme C55');
+    await check(`parts-none-fit-${size}`);
+    await page.keyboard.press('Escape');
+    // One nobody collected, let go of as before.
+    await openTicket('K7Q-0006', 'Markus Yikwa');
+    await page.getByTestId('repair.desk.ticket.action.release').click();
+    await page.getByTestId('repair.desk.release.reason').fill('Tidak bisa dihubungi');
+    await page.getByTestId('repair.desk.release.photo').click();
+    await camera.getByTestId('desktop.camera.shoot').click();
+    await camera.getByTestId('desktop.camera.use').click();
+    await page.getByTestId('repair.desk.release.submit').click();
+    await page.getByTestId('repair.desk.ticket.fromPhone.take').click();
     await take
       .getByTestId(/^inventory\.desk\.takeFromPhone\.choice\./)
-      .filter({ hasText: 'Baterai' })
       .first()
       .click();
     await check(`parts-picked-${size}`);
     await page.getByTestId('inventory.desk.takeFromPhone.submit').click();
-    await expect(parts).toContainText('Baterai');
+    await expect(parts).toContainText('Oppo A57');
     await parts.scrollIntoViewIfNeeded();
     await check(`parts-shown-${size}`);
   });

@@ -32,8 +32,15 @@ async function refusal(p: Promise<unknown>): Promise<string> {
   return refusalKeyOf(err) ?? err.code;
 }
 
-async function addItem(h: RepairHarness, name: string, stock: number): Promise<string> {
-  const { itemId } = (await h.runInventory('addItem', { name, code: null }, h.ownerId)) as {
+const A14 = [{ brand: 'Samsung', model: 'Galaxy A14' }];
+
+async function addItem(
+  h: RepairHarness,
+  name: string,
+  stock: number,
+  fits: readonly { readonly brand: string; readonly model: string }[] = A14,
+): Promise<string> {
+  const { itemId } = (await h.runInventory('addItem', { name, code: null, fits }, h.ownerId)) as {
     itemId: string;
   };
   if (stock > 0) {
@@ -60,6 +67,16 @@ const give = (h: RepairHarness, ticketId: string, userId = h.storeOwnerId) =>
   );
 
 describe('a customer gives their phone to the shop', () => {
+  test('the photo of the phone is no signature', async () => {
+    const h = await harness(6709);
+    const { ticketId } = await calledOff(h);
+    const photo = h.photo(61);
+    const asked = { ticketId, reason: 'Diberikan ke toko', photo, signature: photo };
+    expect(await refusal(h.run('releaseDevice', asked, h.storeOwnerId))).toBe(
+      'repair.refusal.customerAgreementMismatch',
+    );
+  });
+
   test('an owner takes it at once when the customer signs, never without', async () => {
     const h = await harness(6701);
     const { ticketId } = await calledOff(h);
@@ -169,5 +186,36 @@ describe('a part out of a dead phone', () => {
     const cost = (await h.queryInventory('itemCost', { itemId: lcd }, h.ownerId)).rows[0];
     expect(cost).toMatchObject({ average: 150_000, unpriced: 0 });
     expect(await serverStockCost(h.db, scope, movementId)).toBeNull();
+  });
+
+  test('only a part listed for that phone comes in, so nothing comes from nowhere', async () => {
+    const h = await harness(6707);
+    const other = await addItem(h, 'LCD iPhone 11', 0, [{ brand: 'Apple', model: 'iPhone 11' }]);
+    const unlisted = await addItem(h, 'Charger', 0, []);
+    const { ticketId, phone } = await calledOff(h);
+    await give(h, ticketId);
+    for (const itemId of [other, unlisted]) {
+      expect(await refusal(h.runInventory('takeFromPhone', { itemId, phone }, h.cashierId))).toBe(
+        'inventory.refusal.partNotForPhone',
+      );
+    }
+  });
+
+  test('counted stock with no price yet can still be given one after it', async () => {
+    const h = await harness(6708);
+    const lcd = await addItem(h, 'LCD A14', 5);
+    const { ticketId, phone } = await calledOff(h);
+    await give(h, ticketId);
+    const { movementId } = (await h.runInventory(
+      'takeFromPhone',
+      { itemId: lcd, phone },
+      h.cashierId,
+    )) as { movementId: string };
+    await h.runInventory('priceStock', { movementId, unitCost: 0 }, h.ownerId);
+    const average = async () =>
+      (await h.queryInventory('itemCost', { itemId: lcd }, h.ownerId)).rows[0].average;
+    expect(await average()).toBeNull();
+    await h.runInventory('setOpeningCost', { itemId: lcd, unitCost: 300_000 }, h.ownerId);
+    expect(await average()).toBe(250_000);
   });
 });

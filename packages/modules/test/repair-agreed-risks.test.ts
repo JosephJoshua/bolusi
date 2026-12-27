@@ -93,7 +93,7 @@ describe('what the customer agrees to', () => {
     expect(risksText(agreed)).toBe(SAID);
     expect(risksMeta({ ...agreed, by: 'Siti' })).toMatch(/^Siti · /);
     const event = row.events.find(({ kind }) => kind === REPAIR_OP.risksAgreed)!;
-    expect(historyEntry(event)).toMatchObject({ title: 'Persetujuan pelanggan', detail: SAID });
+    expect(historyEntry(event)).toMatchObject({ title: 'Risiko dan izin data', detail: SAID });
     const slip = slipText(row);
     expect(slip).toContain('Disetujui pelanggan');
     expect(slip).toContain('Data jangan dihapus');

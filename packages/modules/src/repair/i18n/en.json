@@ -83,9 +83,9 @@
     "readyByChanged": "Ready date changed",
     "noteAdded": "Note",
     "customerCalled": "Customer called",
-    "risksAgreed": "Customer’s agreement",
+    "risksAgreed": "Risks and data",
     "otherPhoneSet": "Other number changed",
-    "shopDamageSet": "Broken by the store"
+    "shopDamageSet": "Shop damage"
   },
   "action": {
     "assign": "Assign technician",
@@ -114,7 +114,7 @@
     "pickChoice": "Use this price",
     "declineChoices": "Decline all",
     "declineChoicesYes": "Yes, decline all",
-    "decideChoice": "Pick a price",
+    "decideChoice": "Record the customer’s pick",
     "agreeRisks": "Record risks and data permission",
     "assignShort": "Choose",
     "reassignShort": "Change",
@@ -137,7 +137,7 @@
     "addNote": "Write a note",
     "logCall": "Record a call",
     "giveToShop": "Customer gives us the phone",
-    "shopDamage": "Record what we broke"
+    "shopDamage": "Note shop damage"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -508,9 +508,11 @@
     "choicesTitle": "Price choices",
     "choicesHint": "Fill in 2 or 3 prices. The customer picks one.",
     "choicesHintAll": "Fill in 2 or 3 total prices, {others} included.",
-    "choicesDeclineAsk": "Decline all of these choices?",
-    "choiceName": "Choice {number}",
-    "choicesPick": "Which one does the customer pick?"
+    "choicesDeclineAsk": "Turn down every price?",
+    "choiceName": "Name of choice {number}",
+    "choicesPick": "Which one does the customer pick?",
+    "choicesDeclineMeans": "The customer wants none of these. The repair stays open.",
+    "choiceAmount": "Price of choice {number}"
   },
   "problem": {
     "complaint": "Enter the complaint.",
@@ -629,13 +631,15 @@
     "priceCorrected": "Price fixed.",
     "choicesOffered": "Price choices saved. Ask the customer which one they pick.",
     "choicePicked": "Servisan price: {amount}.",
-    "choicesDeclined": "All price choices declined.",
-    "risksAgreed": "The customer’s agreement is saved.",
+    "choicesDeclined": "Every price was turned down. Offer another price or cancel the repair.",
+    "risksAgreed": "Risks and data saved.",
     "readyByChanged": "Ready: {date}.",
     "readyByUnknown": "Ready: not sure yet.",
     "noteAdded": "Note saved.",
     "callLogged": "Call recorded.",
-    "shopDamage": "Damage saved."
+    "shopDamage": "Damage saved.",
+    "shopDamageRemoved": "Damage note removed.",
+    "givenToShop": "The phone is now the shop’s."
   },
   "passcode": {
     "show": "Show",
@@ -2166,8 +2170,9 @@
     "photo": "Phone photo",
     "photoNeeded": "Take a photo of the phone first.",
     "done": "Phone released.",
-    "givenExplain": "The customer gives this phone to the store and signs for it. It cannot be handed over again and anything already paid stays with the store.",
-    "givenReason": "The customer gave the phone to the store"
+    "givenExplain": "The customer gives this phone to the shop. It cannot be collected again, and money already paid is not returned.",
+    "givenReason": "The customer gave the phone to the store",
+    "givenAction": "Make it the shop’s"
   },
   "late": {
     "title": "Late work",
@@ -3535,13 +3540,13 @@
     "agreed": "Agreed by the customer",
     "slipRisks": "Risks",
     "slipData": "Data",
-    "hintEmpty": "Choose at least one first.",
+    "hintEmpty": "Tick a risk or answer about the data first.",
     "hintSame": "Change something first.",
     "item": {
       "dead": "The phone may stop working",
       "screen": "The screen may crack",
-      "water": "The phone is no longer water resistant",
-      "biometrics": "Fingerprint or Face ID may stop working"
+      "water": "The phone may no longer be water resistant",
+      "biometrics": "Fingerprint or Face ID may stop working"
     }
   },
   "call": {
@@ -3554,16 +3559,19 @@
     "phone": "Number called"
   },
   "damage": {
-    "title": "Broken by the store",
+    "title": "Shop damage",
     "what": "What broke?",
     "whatHint": "For example: screen cable tore while opening the phone",
-    "cost": "Cost to the store (optional)",
-    "explain": "The owner will see this note. The customer will not.",
-    "emptyRemoves": "Clear this to remove the note.",
+    "cost": "Loss to the shop (optional)",
+    "explain": "The owner will see this note. The customer will not. The loss is only noted, not booked in Cash.",
     "hintWhat": "Write what broke.",
     "hintSame": "Nothing changed yet.",
-    "costIs": "Cost to the store {amount}",
-    "costUnknown": "Cost not filled in",
-    "takenAway": "The note was removed"
+    "costIs": "Loss to the shop {amount}",
+    "costUnknown": "Loss not filled in",
+    "takenAway": "The note was removed",
+    "remove": "Remove note",
+    "removeAsk": "Remove this damage note?",
+    "removeYes": "Yes, remove",
+    "saidFirst": "Before: {was}. Changed by {name}"
   }
 }

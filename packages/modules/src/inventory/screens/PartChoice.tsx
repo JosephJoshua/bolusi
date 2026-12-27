@@ -4,11 +4,13 @@
  * so they read and line up the same, edge to edge with dividers between them.
  */
 import {
+  Icon,
   Text,
   ValueText,
   bleedPadding,
   color,
   numeric,
+  size,
   space,
   touch,
   type,
@@ -76,6 +78,11 @@ export function PartChoice({
         <Text style={[styles.count, row.onHand < 0 ? styles.out : null]}>{stock}</Text>
         {rusak === null ? null : <Text style={styles.count}>{rusak}</Text>}
       </View>
+      {selected === undefined ? null : (
+        <View style={selected ? null : styles.unpicked}>
+          <Icon name="check" size={size.iconInline} color={color.primary} />
+        </View>
+      )}
     </CoachedPressable>
   );
 }
@@ -95,4 +102,6 @@ const styles = StyleSheet.create({
   counts: { alignItems: 'flex-end' },
   count: { ...type.bodySm, color: color.textMuted, ...numeric },
   out: { color: color.danger },
+  // Keeps its place, so a row does not move when it is picked.
+  unpicked: { opacity: 0 },
 });

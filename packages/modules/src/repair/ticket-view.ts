@@ -90,6 +90,8 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
       return { kind: 'run', command: 'claimTicket' };
     case 'markRepaired':
       return { kind: 'step', step: { kind: 'after' } };
+    case 'giveToShop':
+      return { kind: 'step', step: { kind: 'release' } };
     case 'handover':
     case 'waitForParts':
     case 'markUnrepairable':
@@ -98,8 +100,6 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
     case 'cancel':
     case 'undoHandover':
     case 'changeCancelFee':
-    case 'giveToShop':
-      return { kind: 'step', step: { kind: 'release' } };
     case 'release':
     case 'markLost':
     case 'reopenCancelled':
@@ -160,7 +160,7 @@ export function asksRepairTypes(
   next: TicketStep['kind'],
   ticket: Pick<
     TicketDetailRow,
-    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'repairTypes'
+    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'repairTypes' | 'quoteLines'
   >,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): AfterRepairTypes | null {

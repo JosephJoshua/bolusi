@@ -575,7 +575,13 @@ export function TicketDetail({
           waited={limitDays === null ? null : uncollectedDays(ticket, limitDays, now())}
           onDone={() => {
             closeStep();
-            setDone(tn('repair.release.done'));
+            setDone(
+              tn(
+                limitDays === null || uncollectedDays(ticket, limitDays, now()) === null
+                  ? 'repair.done.givenToShop'
+                  : 'repair.release.done',
+              ),
+            );
           }}
         />
       );
@@ -625,9 +631,9 @@ export function TicketDetail({
         <ShopDamageStep
           {...stepProps}
           ticket={ticket}
-          onDone={() => {
+          onDone={(said) => {
             closeStep();
-            setDone(tn('repair.done.shopDamage'));
+            setDone(said);
           }}
         />
       );
@@ -1713,13 +1719,13 @@ export function TicketDetail({
                       testID={`${testID}.shopDamage`}
                       wide
                     >
-                      <Text style={repairStyles.body}>{damageCostText(damage)}</Text>
+                      <Text style={styles.damageCost}>{damageCostText(damage)}</Text>
                       <Text style={repairStyles.muted}>{damageMeta(damage)}</Text>
                     </Fact>
                   )}
                   {risks === null ? null : (
                     <Fact
-                      label={tn('repair.risks.agreed')}
+                      label={tn('repair.risks.title')}
                       value={risksLines(risks)}
                       action={contextual('agreeRisks')}
                       testID={`${testID}.risks`}
@@ -2359,6 +2365,7 @@ export function TicketDetail({
 const SHEET_BLEED = { left: space.lg, right: space.lg };
 
 const styles = StyleSheet.create({
+  damageCost: { ...type.bodySm, color: color.text },
   notes: { gap: space.md },
   outsideOwed: { ...type.bodySm, color: color.warning, fontWeight: '600' },
   untold: { marginBottom: space.md },

@@ -657,6 +657,11 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await choices(w),
     change(w)
   ),
+  'the repairs changed while a price is still to be picked': async (w) => (
+    await toCheck(w),
+    await choices(w),
+    types(w)
+  ),
   'a price proposed while one is still to be picked': async (w) => (
     await toCheck(w),
     await choices(w),

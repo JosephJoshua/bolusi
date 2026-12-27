@@ -42,7 +42,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useAlikeFacts } from '../alike-customers.js';
-import { hasRisks, NO_RISKS, risksText } from '../agreed-risks.js';
+import { hasRisks, NO_RISKS, risksLines } from '../agreed-risks.js';
 import { CHECKLIST_STATES } from '../constants.js';
 import { imeiInput } from '../contact.js';
 import { useImeiScan } from '../imei-scan.js';
@@ -1550,8 +1550,9 @@ export function ReviewStep({
           )}
           {draft.agreedRisks === null || !hasRisks(draft.agreedRisks) ? null : (
             <Field
-              label={tn('repair.risks.agreed')}
-              value={risksText(draft.agreedRisks)}
+              label={tn('repair.risks.title')}
+              value={risksLines(draft.agreedRisks)}
+              below
               testID={`${testID}.risks`}
             />
           )}

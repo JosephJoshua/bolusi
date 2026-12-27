@@ -1,5 +1,5 @@
 /** Parts taken out of a dead phone the shop may keep: what came out of it, and taking one. */
-import { color, Rows, space, Text, TextButton, type } from '@bolusi/ui';
+import { bleedMargins, color, Rows, space, Text, TextButton, type, useBleed } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import {
@@ -12,7 +12,7 @@ import { usePartsFromPhone, useTakeFromPhone } from '../from-phone.js';
 import { ti } from '../i18n.js';
 import type { DonorPhone } from '../queries.js';
 
-import { PartSearchList } from './UsedParts.js';
+import { PartChoice } from './PartChoice.js';
 
 export function PartsFromPhoneSection({
   phone,
@@ -76,7 +76,12 @@ export function TakeFromPhoneStep({
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { search, picked, pick, pickCode, take, runner } = useTakeFromPhone(phone, device, onDone);
+  const { query, retry, none, picked, pick, take, runner } = useTakeFromPhone(
+    phone,
+    device,
+    onDone,
+  );
+  const bleed = useBleed();
   return (
     <FlowScreen
       chrome={chrome}
@@ -86,25 +91,35 @@ export function TakeFromPhoneStep({
       primaryLabel={ti('inventory.fromPhone.takeAction')}
       onPrimary={take}
       primaryDisabled={picked === null}
-      primaryHint={ti('inventory.use.pickFirst')}
+      primaryHint={none === null ? ti('inventory.use.pickFirst') : undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={[styles.muted, styles.hint]}>{ti('inventory.fromPhone.hint')}</Text>
-      <PartSearchList
-        search={search}
-        device={device}
-        pickedId={picked?.id ?? null}
-        onPick={pick}
-        onScanned={async (code) => {
-          search.setText(code);
-          await pickCode(code);
-        }}
-        onBack={onCancel}
-        testID={testID}
-      />
+      {none === null ? (
+        <Text style={[styles.muted, styles.hint]}>{ti('inventory.fromPhone.hint')}</Text>
+      ) : null}
+      <QueryView query={query} onBack={onCancel} onRetry={retry} testID={testID}>
+        {(rows) =>
+          none !== null ? (
+            <Text style={styles.none}>{none}</Text>
+          ) : (
+            <Rows style={bleedMargins(bleed)}>
+              {rows.map((row) => (
+                <PartChoice
+                  key={row.id}
+                  row={row}
+                  note={null}
+                  selected={picked?.id === row.id}
+                  onPress={() => pick(row)}
+                  testID={`${testID}.choice.${row.id}`}
+                />
+              ))}
+            </Rows>
+          )
+        }
+      </QueryView>
     </FlowScreen>
   );
 }
@@ -114,4 +129,5 @@ const styles = StyleSheet.create({
   name: { ...type.bodySm, fontWeight: '600', color: color.text },
   muted: { ...type.bodySm, color: color.textMuted },
   hint: { marginBottom: space.md },
+  none: { ...type.body, color: color.text },
 });

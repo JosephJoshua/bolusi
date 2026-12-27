@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react';
 
 import { normalizeText } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
+import { damageText } from './shop-damage.js';
 import { STORE_UTC_OFFSET_MS, storeDayBounds } from '@bolusi/schemas';
 import {
   formatDay,
@@ -1435,7 +1436,12 @@ function unrepairableRow(flag: UnrepairableFlag, readAt: number): FlaggedRow {
 
 /** A phone the shop damaged while repairing it: what broke, its cost, the servisan, who and when. */
 function shopDamageRow(flag: ShopDamageFlag, readAt: number): FlaggedRow {
-  const { conflictId, ticket, damage, by, at } = flag;
+  const { conflictId, ticket, damage, said, changedBy, by, at } = flag;
+  const unknown = damage !== null && damage.cost === null;
+  const changed =
+    said === null
+      ? null
+      : tn('repair.damage.saidFirst', { was: damageText(said), name: changedBy ?? '' }).trim();
   return {
     conflictId,
     entityId: ticket.id,
@@ -1444,13 +1450,13 @@ function shopDamageRow(flag: ShopDamageFlag, readAt: number): FlaggedRow {
       .filter((part) => part !== '')
       .join(' · '),
     at,
-    stake: damage?.cost ?? null,
+    stake: damage?.cost ?? said?.cost ?? null,
     ticketId: ticket.id,
     line: {
       what: damage === null ? tn('repair.damage.takenAway') : damage.what,
       value: damage === null || damage.cost === null ? null : formatMoney(damage.cost),
       on: ticketLine(ticket),
-      note: damage !== null && damage.cost === null ? tn('repair.damage.costUnknown') : null,
+      note: changed ?? (unknown ? tn('repair.damage.costUnknown') : null),
       meta: metaLine(by, at, readAt),
       tone: 'text',
     },

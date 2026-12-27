@@ -242,6 +242,7 @@ import {
   judgeJoin,
   judgeClaimReason,
   judgeChoices,
+  judgeNoChoice,
   judgeCorrection,
   judgePrice,
   judgeRename,
@@ -3144,7 +3145,7 @@ export function demoRepairRuntime(
       if (sameDamage(damage, was)) throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
       const done = update(t.id, REPAIR_OP.shopDamageSet, {}, { shopDamage: damage });
       // The server flags it for the owner, one flag a servisan.
-      if (was === null) {
+      if (!conflicts.waits(REPAIR_CONFLICT_KEY.shopDamage, t.id)) {
         conflicts.raise({
           entryId: t.id,
           opAId: find(t.id).events.at(-1)!.id,
@@ -3350,6 +3351,7 @@ export function demoRepairRuntime(
     setRepairTypes: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('repairTypes', t);
+      judgeNoChoice(t);
       const repairTypes = recordedTypes(input['repairTypes'], input['grades'], t.repairTypes);
       return update(t.id, 'repair.ticket_repair_types_changed', { repairTypes }, { repairTypes });
     },
@@ -4159,7 +4161,7 @@ export function demoRepairRuntime(
     donorPhone: (ticketId) => {
       const t = find(ticketId);
       demoStep('salvage', t);
-      return t.ticketNumber;
+      return { label: t.ticketNumber, brand: t.deviceBrand, model: t.deviceModel };
     },
     subscribe: (listener) => {
       listeners.add(listener);

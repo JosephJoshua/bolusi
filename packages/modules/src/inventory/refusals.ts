@@ -25,6 +25,8 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'moreThanTaken',
   'wrongUse',
   'wrongSource',
+  // Out of a dead phone, only a sparepart listed for that phone (rules.ts stockReceivedRule).
+  'partNotForPhone',
   // Buy prices (rules.ts stockCostedRule).
   'notReceived',
   'costNotYours',

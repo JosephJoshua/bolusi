@@ -89,6 +89,24 @@ const grades = (ticket: { repairTypes: { item: string; grade: { item: string } |
   Object.fromEntries(ticket.repairTypes.map((type) => [type.item, type.grade?.item ?? null]));
 
 describe('two or three prices to pick from', () => {
+  test('the repairs stay as offered until the pick, and the pick is at the price offered', async () => {
+    const { h, ticketId } = await unpriced(9120);
+    await offer(h, ticketId);
+    const types = { ticketId, repairTypes: ['battery'], grades: { battery: 'original' } };
+    await refused(h.run('setRepairTypes', types, h.technicianId), 'choicesWaiting');
+    const lineId = (await lines(h, ticketId))['Ganti layar (Original)'].id;
+    await refused(
+      h.run(
+        'applyProposal',
+        { ticketId, lineId, amount: 450_000, customerAgreed: true },
+        h.cashierId,
+      ),
+      'priceChangeDifferent',
+    );
+    await pick(h, ticketId, 'Ganti layar (KW)');
+    await h.run('setRepairTypes', types, h.technicianId);
+  });
+
   test('none counts until one is picked, and the pick settles price, grade and the others', async () => {
     const { h, ticketId } = await unpriced(9101);
     await offer(h, ticketId);

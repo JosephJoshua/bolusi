@@ -52,6 +52,7 @@ import type {
 import { systemStockCost } from './system-cost.js';
 import { costOfPieces } from './cost.js';
 import { STOCK_SINKS, TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
+import { fittingPartIds } from './fitting-parts.js';
 import { ownershipRefusal, type OwnershipMove } from './ownership-machine.js';
 
 type Rule = OpRule<InventoryDatabase>;
@@ -673,7 +674,7 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
         details: { field: 'place', issue: 'nothing broken comes from it' },
       });
     }
-    const { label } = await sources[payload.source.kind].check({
+    const { label, fits } = await sources[payload.source.kind].check({
       op,
       bySystem: ctx.bySystem === true,
       sourceId: payload.source.id,
@@ -687,6 +688,15 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
       throw refuse('wrongSource', {
         code: 'VALIDATION_FAILED',
         details: { field: 'source.label', issue: `expected ${label}` },
+      });
+    }
+    if (
+      fits !== undefined &&
+      !(await fittingPartIds(ctx.db, op.tenantId, fits)).includes(payload.itemId)
+    ) {
+      throw refuse('partNotForPhone', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'itemId', issue: `not listed for ${fits.brand} ${fits.model}` },
       });
     }
     const already = await ctx.db
@@ -904,7 +914,8 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
     }
     return;
   }
-  // A price on a receipt an owner voided is no longer what the stock cost (cost.ts foldCost).
+  // A price on a receipt an owner voided is no longer what the stock cost (cost.ts foldCost), and a
+  // part out of a dead phone never said what the others did.
   const priced = await db
     .selectFrom('inventoryCosts as c')
     .leftJoin('inventoryMovements as m', (join) =>
@@ -914,6 +925,7 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
     .where('c.tenantId', '=', op.tenantId)
     .where('c.storeId', '=', op.storeId ?? '')
     .where('c.itemId', '=', payload.itemId)
+    .where((eb) => eb.or([eb('m.useKind', 'is', null), eb('m.useKind', '!=', 'donor_phone')]))
     .where((eb) =>
       eb.not(
         eb.exists(

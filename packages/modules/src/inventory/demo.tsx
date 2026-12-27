@@ -34,7 +34,7 @@ import {
   type RusakCause,
   type StockPlace,
 } from './constants.js';
-import { compactModel } from '../shared/model-key.js';
+import { fitsPhone } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
 import { costFar, type OddCostRow } from './odd-cost.js';
 import {
@@ -129,7 +129,11 @@ export interface DemoInventoryOptions {
     action: PartUseCheck['action'],
   ) => string;
   /** The demo's say over a dead phone, as repair's rule: throws unless the shop may keep it. */
-  readonly donorPhone: (ticketId: string) => string;
+  readonly donorPhone: (ticketId: string) => {
+    readonly label: string;
+    readonly brand: string;
+    readonly model: string;
+  };
   readonly subscribe: (listener: () => void) => () => void;
   readonly notify: () => void;
   /** Takes the sell prices an import names, as the sales module keeps them. */
@@ -1156,20 +1160,29 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   /** A first count of an item just added or imported: nothing was here. */
   const countIn = (itemId: string, counted: number): string =>
     record(findStocked(itemId).id, 'counted', counted, { counted, note: null });
-  /** Whether a part has a cost here other than this count's, its arrival not voided. */
+  /** A sparepart listed for one phone model (fitting-parts.ts). */
+  const fitsDevice = (
+    item: DemoItem,
+    phone: { readonly brand: string; readonly model: string },
+  ): boolean => isPart(item) && item.models.some((listed) => fitsPhone(listed, phone));
+  /**
+   * Whether a part has a cost here other than this count's, its arrival not voided. One out of a dead
+   * phone never said what the others did.
+   */
   const costedElsewhere = (itemId: string, movementId: string): boolean =>
     movements.some(
       (m) =>
         m.itemId === itemId &&
         m.id !== movementId &&
         costs.has(m.id) &&
+        m.useKind !== 'donor_phone' &&
         !movements.some(
           (one) => one.kind === 'reversed' && one.itemId === itemId && one.useId === m.useId,
         ),
     );
-  /** Parts moved for a servisan, not the parts taken out of its phone (`donor_phone`). */
+  /** Parts moved for a servisan or a sale, not the parts taken out of a phone (`donor_phone`). */
   const ofUse = <M extends { readonly useKind: string | null }>(rows: readonly M[]) =>
-    rows.filter((m) => m.useKind === 'repair_ticket');
+    rows.filter((m) => m.useKind !== 'donor_phone');
   const usedOn = (useId: string) => ofUse(movements).filter((m) => m.useId === useId);
   const outOn = (itemId: string, useId: string): number =>
     -usedOn(useId)
@@ -1528,13 +1541,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       return page([detail]);
     },
     itemsFitting: (input) => {
-      const key = compactModel(String(input['brand'] ?? ''), String(input['model']));
-      const modelKey = compactModel(String(input['model']));
+      const phone = { brand: String(input['brand'] ?? ''), model: String(input['model']) };
       const fitting = items
-        .filter((p) => !p.archived && isPart(p))
-        .filter((p) =>
-          p.models.some((m) => [key, modelKey].includes(compactModel(m.brand, m.model))),
-        )
+        .filter((p) => !p.archived && fitsDevice(p, phone))
         .map(row)
         .sort(byName);
       return page(fitting);
@@ -1995,8 +2004,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const phone = input['phone'] as { id: string; label: string };
       const refusal = ownershipRefusal(item.consignedBy ?? null, { step: 'buy' });
       if (refusal !== null) throw INVENTORY_REFUSALS.refuse(refusal, { code: 'VALIDATION_FAILED' });
-      if (donorPhone(phone.id) !== phone.label) {
+      const donor = donorPhone(phone.id);
+      if (donor.label !== phone.label) {
         throw INVENTORY_REFUSALS.refuse('wrongSource', { code: 'VALIDATION_FAILED' });
+      }
+      if (!fitsDevice(item, donor)) {
+        throw INVENTORY_REFUSALS.refuse('partNotForPhone', { code: 'VALIDATION_FAILED' });
       }
       if (fromPhone(phone.id).some((m) => m.itemId === item.id)) {
         throw INVENTORY_REFUSALS.refuse('alreadyRecorded', { code: 'VALIDATION_FAILED' });

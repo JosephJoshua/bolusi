@@ -1,8 +1,8 @@
 // Parts taken out of a dead phone (owner decision 2026-12-27, "All 13"). The stock rules ask this on
 // the device and on the server: a part comes into stock from a phone only when the shop may keep that
 // phone. That is a servisan of this store let go with Lepas HP, after the store's days or signed over
-// by its customer, never one whose phone still belongs to somebody. One of each part, once (inventory
-// refuses a second of the same part). It cost the shop nothing, so the server prices it at 0.
+// by its customer, never one whose phone still belongs to somebody. One of each part listed for that
+// phone, once (inventory refuses the rest), so an old phone brings in nothing that was never in it. It cost the shop nothing, so the server prices it at 0.
 import type { Kysely } from 'kysely';
 
 import type { StockSourceTarget } from '../inventory/stock-source.js';
@@ -18,7 +18,7 @@ export const donorPhoneSource: StockSourceTarget = {
   async check({ op, sourceId, qty, db }) {
     const ticket = await (db as Kysely<RepairDatabase>)
       .selectFrom('repairTickets')
-      .select(['ticketNumber', 'location'])
+      .select(['ticketNumber', 'location', 'deviceBrand', 'deviceModel'])
       .where('id', '=', sourceId)
       .where('tenantId', '=', op.tenantId)
       .where('storeId', '=', op.storeId ?? '')
@@ -42,6 +42,9 @@ export const donorPhoneSource: StockSourceTarget = {
         details: { field: 'qty', issue: 'one of each part from a phone' },
       });
     }
-    return { label: ticket.ticketNumber };
+    return {
+      label: ticket.ticketNumber,
+      fits: { brand: ticket.deviceBrand, model: ticket.deviceModel },
+    };
   },
 };
