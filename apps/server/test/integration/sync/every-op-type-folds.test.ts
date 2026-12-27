@@ -2373,6 +2373,21 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { userId: ASKER, kind: 'sakit', fromDay: '2026-12-14', days: 2, note: null },
     },
     {
+      type: 'pay.leave_recorded',
+      entityType: 'pay_leave',
+      entityId: id(0xa7f3),
+      schemaVersion: 2,
+      payload: {
+        userId: ASKER,
+        kind: 'izin',
+        fromDay: '2026-12-20',
+        days: 1,
+        note: null,
+        fromMinutes: 480,
+        toMinutes: 600,
+      },
+    },
+    {
       type: 'pay.leave_voided',
       entityType: 'pay_leave',
       entityId: id(0xa7d),
@@ -2543,6 +2558,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'pay.extra_recorded',
       entityType: 'pay_extra',
       entityId: id(0x7e1),
+      schemaVersion: 2,
       payload: {
         kind: 'bonus',
         userId: ASKER,
@@ -2551,6 +2567,7 @@ function journey(world: ChainWorld): OpSpec[] {
         holiday: null,
         holidayDay: null,
         note: 'Rajin',
+        pph21: null,
       },
     },
     {

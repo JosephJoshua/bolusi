@@ -143,6 +143,11 @@ export interface OperationRegistry {
   /** Whether an op type keeps the device's own clock (`OperationDeclaration.ownClock`). */
   ownClockFor(type: string): boolean;
   /**
+   * Whether an op type is its author's decision (`OperationDeclaration.decision`), or its permission
+   * is one: on a shared device it takes their approval PIN.
+   */
+  decisionFor(type: string): boolean;
+  /**
    * Whether a permission only lets its holder write what a store visit never writes: it authors
    * ops or runs commands, none of them `anyStore`, and is no op type's read permission. A visit
    * offers none of its actions, so a visiting owner sees the store read-only and decides only what
@@ -237,6 +242,7 @@ export function registerModules<DB>(
   const units = new Map<string, OperationUnit>();
   const anyStore = new Map<string, true | 'closed'>();
   const ownClock = new Set<string>();
+  const decisions = new Set<string>();
   for (const module of modules) {
     for (const [type, declaration] of Object.entries(module.operations)) {
       schemaVersions.set(type, declaration.schemaVersion);
@@ -252,6 +258,13 @@ export function registerModules<DB>(
       if (declaration.unit !== undefined) units.set(type, declaration.unit);
       if (declaration.anyStore !== undefined) anyStore.set(type, declaration.anyStore);
       if (declaration.ownClock === true) ownClock.add(type);
+      if (
+        declaration.decision === true ||
+        (declaration.permission !== null &&
+          permissions.get(declaration.permission)?.decision === true)
+      ) {
+        decisions.add(type);
+      }
     }
   }
 
@@ -310,6 +323,7 @@ export function registerModules<DB>(
     unitFor: (type) => units.get(type),
     anyStoreFor: (type, closed) => anyStore.get(type) === true || (closed && anyStore.has(type)),
     ownClockFor: (type) => ownClock.has(type),
+    decisionFor: (type) => decisions.has(type),
     homeStoreOnly: (permissionId, closed) =>
       writes.has(permissionId) &&
       !(closed ? closedWrites : visitWrites).has(permissionId) &&

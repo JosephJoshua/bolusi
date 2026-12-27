@@ -295,6 +295,7 @@ describe('batch progress is reported only for committed batches', () => {
         newestOpAt: 1_726_000_004_000,
         serverTime: 1_726_000_500_000,
         hasMore: false,
+        paidElsewhereChanged: false,
       },
     ]);
   });

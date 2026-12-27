@@ -114,3 +114,17 @@ it('a field being typed in keeps a scan', async () => {
   // The search would open only once the code has been looked up.
   await expect(screen.findByTestId('everywhere.field', {}, { timeout: 1_000 })).rejects.toThrow();
 });
+
+it('a number typed after "/" stays in the search the key went to', async () => {
+  await open([], 'repair.desk.board.newIntake');
+  const search = byTestId('repair.desk.board.search');
+  let at = 90_000;
+  for (const key of ['/', ...'6941059648209', 'Enter']) {
+    const target = document.activeElement ?? document.body;
+    const event = createEvent.keyDown(target, { key });
+    Object.defineProperty(event, 'timeStamp', { value: (at += 8) });
+    fireEvent(target, event);
+    if (key === '/') expect(document.activeElement).toBe(search);
+  }
+  await expect(screen.findByTestId('everywhere.field', {}, { timeout: 1_000 })).rejects.toThrow();
+});

@@ -216,6 +216,135 @@ describe("a visit's pull reads the other store", () => {
     expect(body.devices).toBeUndefined();
   });
 
+  test('what its people were paid at the other stores comes to whoever reads its pay, each way', async () => {
+    const w = await world();
+    const { tenantId, storeA, storeB, owner } = w;
+    const staff = w.counterB.world.userId;
+    await h.db
+      .insertInto('userStores')
+      .values({ userId: staff, storeId: storeA, tenantId })
+      .execute();
+    const at = h.clock.now() - 1_000;
+    const term = { tenantId, userId: staff, setBy: owner, setAt: BigInt(at) };
+    const ids = [1, 2, 3, 4, 5].map((n) => `0191e000-0000-7000-8000-0000000d000${String(n)}`);
+    await h.db
+      .insertInto('payTerms')
+      .values([
+        { ...term, id: ids[0]!, storeId: storeA, salary: 2_000_000, commissionPercent: null },
+        { ...term, id: ids[1]!, storeId: storeB, salary: 1_500_000, commissionPercent: null },
+      ])
+      .execute();
+    await h.db
+      .insertInto('payThrTerms')
+      .values({ ...term, id: ids[2]!, storeId: storeA, holiday: 'natal', startDay: '2024-01-08' })
+      .execute();
+    await h.db
+      .insertInto('payTaxTerms')
+      .values({ ...term, id: ids[3]!, storeId: storeB, ptkp: 'K/1' })
+      .execute();
+    const month = new Date(at).toISOString().slice(0, 7);
+    await h.db
+      .insertInto('payPayouts')
+      .values({
+        id: ids[4]!,
+        tenantId,
+        storeId: storeB,
+        userId: staff,
+        month,
+        salary: 1_500_000,
+        commission: 0,
+        deduction: 0,
+        repaymentId: null,
+        paid: 1_400_000,
+        account: 'cash',
+        note: null,
+        createdBy: owner,
+        createdAt: BigInt(at),
+        bpjs: 60_000,
+        bpjsStore: 100_000,
+        pph21: 40_000,
+        taxGross: 1_560_000,
+        taxPension: 45_000,
+        bonus: 0,
+        extrasJson: '[]',
+      })
+      .execute();
+    // The owner's own phone at A holds A's pay, and is told what B paid.
+    const phone = await ownerPhone(w);
+    const pulled = async (body: object) =>
+      (await (await h.pull(phone.auth, body as never)).json()) as PullResponse;
+    const all = { cursor: 0, devicesDirectoryVersion: 0 };
+    expect((await pulled({ ...all, limit: 1 })).paidElsewhere).toBeUndefined();
+    expect((await pulled(all)).paidElsewhere).toEqual({
+      [staff]: {
+        salary: 1_500_000,
+        ptkp: [{ ptkp: 'K/1', setAt: at }],
+        bpjs: [],
+        thr: [],
+        paid: [
+          { month, pay: true, wage: 1_500_000, gross: 1_560_000, pension: 45_000, held: 40_000 },
+        ],
+        thrDays: [],
+      },
+    });
+    // Visiting B, it is told A's part instead.
+    const signedIn = await session(w.counterA, owner);
+    const visit = (await (
+      await visitPull(w.counterA, signedIn.token, storeB)
+    ).json()) as PullResponse;
+    expect(visit.paidElsewhere).toEqual({
+      [staff]: {
+        salary: 2_000_000,
+        ptkp: [],
+        bpjs: [],
+        thr: [{ holiday: 'natal', startDay: '2024-01-08', setAt: at }],
+        paid: [],
+        thrDays: [],
+      },
+    });
+  });
+
+  test('a device that does not read pay is told nothing of it', async () => {
+    const w = await world();
+    const staff = await h.seedDeviceIn(w.tenantId, w.storeA, 9508);
+    const roleId = '0191e000-0000-7000-8000-0000000d0010';
+    await h.db
+      .insertInto('roles')
+      .values({
+        id: roleId,
+        tenantId: w.tenantId,
+        name: 'Teknisi',
+        scopeType: 'store',
+        isSystemDefault: false,
+        createdAt: 1n,
+      })
+      .execute();
+    await h.db
+      .insertInto('rolePermissions')
+      .values({ roleId, permissionId: 'pay.own', tenantId: w.tenantId })
+      .execute();
+    await h.db.deleteFrom('userRoles').where('userId', '=', staff.world.userId).execute();
+    await h.db
+      .insertInto('userRoles')
+      .values({
+        tenantId: w.tenantId,
+        userId: staff.world.userId,
+        roleId,
+        storeId: w.storeA,
+      })
+      .execute();
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: staff.world.userId })
+      .where('id', '=', staff.world.deviceId)
+      .execute();
+    const body = (await (
+      await h.pull(staff.auth, { cursor: 0, devicesDirectoryVersion: 0 } as never)
+    ).json()) as PullResponse;
+    expect(body.readSet).not.toContain('pay.read');
+    expect(body).not.toHaveProperty('paidElsewhere');
+  });
+
   test('who works there, by name and role, never with their PIN, and only on the first page', async () => {
     const w = await world();
     await setPin(w.tenantId, w.counterB.world.userId);

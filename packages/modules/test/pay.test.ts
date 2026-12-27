@@ -732,6 +732,39 @@ describe('PPh 21', () => {
     });
   });
 
+  test('who left stays payable for the last months they worked, a month nobody here may be', async () => {
+    const h = await harness(9174);
+    h.advance(Date.UTC(2025, 10, 28) - h.now());
+    const userId = h.technicianId;
+    await h.pay('setTerms', { userId, salary: 3_000_000, commissionPercent: null }, h.ownerId);
+    await h.money('moveCash', { kind: 'float', amount: 9_000_000, reason: 'Modal' }, h.ownerId);
+    h.advance(120 * 86_400_000);
+    const at = h.now();
+    const pay = (month: string) =>
+      h.pay(
+        'payMonth',
+        { userId, month, salary: 3_000_000, deduction: 0, account: 'cash', note: null, at },
+        h.ownerId,
+      );
+    await expectRefused(pay('2025-11'), 'VALIDATION_FAILED');
+    const away = [{ from: at - 115 * 86_400_000, to: null }];
+    const board = async () =>
+      (
+        await h.payQuery(
+          'payPeople',
+          { userIds: [userId], at, away: { [userId]: away } },
+          h.ownerId,
+        )
+      ).rows[0] as unknown as { people: { salaryOwed: boolean }[] };
+    expect((await board()).people[0]!.salaryOwed).toBe(true);
+    h.deactivate(userId);
+    await expectRefused(pay('2024-10'), 'VALIDATION_FAILED');
+    await pay('2025-11');
+    expect((await board()).people[0]!.salaryOwed).toBe(true);
+    await pay('2025-12');
+    expect((await board()).people[0]!.salaryOwed).toBe(false);
+  });
+
   test('a leaver’s months settle the year once, whichever is paid first', async () => {
     const settled = async (seed: number, months: readonly string[]) => {
       const h = await harness(seed);

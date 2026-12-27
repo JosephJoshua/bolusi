@@ -438,8 +438,21 @@ test('attendance: who left is counted up to that day, and who joined another sto
   expect(await month()).toBe(1);
   await elsewhere(NOV30);
   expect(await month()).toBe(1);
-  // At both stores on the 29th: this one cannot say they were missing, as on Absensi.
+  // At both stores on the 29th: missing when they came in at neither, as on Absensi.
   await elsewhere(NOV30 - 2 * DAY);
+  expect(await month()).toBe(1);
+  await h.idb.db
+    .insertInto('payAttendance')
+    .values({
+      id: uuidv7(),
+      tenantId: shop.tenantId,
+      storeId: shop.storeB,
+      userId: staff[1]!,
+      kind: 'in',
+      at: String(Date.parse('2026-11-29T08:00:00+09:00')),
+      photoJson: '{}',
+    })
+    .execute();
   expect(await month()).toBe(0);
   await h.idb.db.deleteFrom('userStores').where('storeId', '=', shop.storeB).execute();
 

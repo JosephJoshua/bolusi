@@ -25,7 +25,7 @@ import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
-import { ATTENDANCE_KINDS, startTimeText, type AttendanceKind } from '../attendance.js';
+import { ATTENDANCE_KINDS, type AttendanceKind } from '../attendance.js';
 import {
   CORRECTION_DAYS,
   MAX_CORRECTION_NOTE,
@@ -44,7 +44,10 @@ import {
   type PersonSchedule,
   type StartMode,
   type Weekday,
+  startPlaceholder,
+  storeStartText,
 } from '../schedule-form.js';
+import type { StoreStarts } from '../schedule.js';
 
 interface StepProps {
   readonly chrome: ScreenChrome;
@@ -277,7 +280,7 @@ const MODE_LABEL = {
 export function ScheduleStep({
   chrome,
   picked,
-  storeStart,
+  storeStarts,
   onCancel,
   onDone,
   onRegisterDiscardGuard,
@@ -285,7 +288,7 @@ export function ScheduleStep({
 }: StepProps & {
   readonly picked: PersonSchedule;
   /** The store's start time, in minutes after midnight; null when none is set. */
-  readonly storeStart: number | null;
+  readonly storeStarts: StoreStarts;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const form = useScheduleForm(picked, onDone);
@@ -345,13 +348,13 @@ export function ScheduleStep({
         ) : (
           <Text style={[styles.caption, styles.field]} testID={`${testID}.storeStart`}>
             {[
-              storeStartText(storeStart),
+              storeStartText(storeStarts),
               ...(form.mode === 'perDay' ? [tpay('pay.schedule.perDayHint')] : []),
             ].join(' ')}
           </Text>
         )}
         {form.mode === 'perDay'
-          ? form.days.map(({ day, time, setTime }) => (
+          ? form.days.map(({ day, index, time, setTime }) => (
               <View key={day} style={styles.dayRow}>
                 <Text style={styles.dayName}>{weekdayText(day)}</Text>
                 <View style={styles.dayTime}>
@@ -360,7 +363,7 @@ export function ScheduleStep({
                     labelHidden
                     value={time}
                     onChangeText={setTime}
-                    placeholder={storeStart === null ? undefined : startTimeText(storeStart)}
+                    placeholder={startPlaceholder(storeStarts, index)}
                     keyboardType="numbers-and-punctuation"
                     maxLength={5}
                     testID={`${testID}.time.${day}`}
@@ -372,12 +375,6 @@ export function ScheduleStep({
       </View>
     </FlowScreen>
   );
-}
-
-function storeStartText(storeStart: number | null): string {
-  return storeStart === null
-    ? tpay('pay.schedule.noStoreStart')
-    : tpay('pay.schedule.storeStart', { time: startTimeText(storeStart) });
 }
 
 const styles = StyleSheet.create({

@@ -98,6 +98,27 @@ export function openForHour(hours: StoreHours, at: number): boolean {
   return at >= start + open.open * MINUTE_MS && at + HOUR_MS <= start + open.close * MINUTE_MS;
 }
 
+/** The week in force at a store day's end; undefined before the store ever set one. */
+function weekOn(weeks: readonly StoreWeekSet[], day: string): StoreWeek | undefined {
+  const { end } = storeDayBounds(Date.parse(`${day}T00:00:00Z`));
+  return weeks.filter((one) => one.from < end).at(-1)?.week;
+}
+
+/** How many minutes later than usual each weekday opens (less than 0: earlier); null for a closed one. */
+export function openingShifts(week: StoreWeek): readonly (number | null)[] {
+  const opens = week.flatMap((day) => (day === null ? [] : [day.open]));
+  const times = (open: number): number => opens.filter((one) => one === open).length;
+  // The time most days open at, the earliest of those as common.
+  const [usual = 0] = [...opens].sort((a, b) => times(b) - times(a) || a - b);
+  return week.map((day) => (day === null ? null : day.open - usual));
+}
+
+/** `openingShifts` of one store day, by the week in force at its end; 0 while none was set. */
+export function openingShiftOn({ weeks }: Pick<StoreHoursRecord, 'weeks'>, day: string): number {
+  const week = weekOn(weeks, day);
+  return week === undefined ? 0 : (openingShifts(week)[weekdayIndex(day)] ?? 0);
+}
+
 /**
  * Whether the store was closed on a store day, by the week in force at that day's end, so new hours
  * never change what a day before them was.
@@ -107,9 +128,7 @@ export function wasClosed(
   day: string,
 ): boolean {
   if (closedOn(closures, day)) return true;
-  const { end } = storeDayBounds(Date.parse(`${day}T00:00:00Z`));
-  const set = weeks.filter((one) => one.from < end).at(-1);
-  return set !== undefined && set.week[weekdayIndex(day)] === null;
+  return weekOn(weeks, day)?.[weekdayIndex(day)] === null;
 }
 
 /**

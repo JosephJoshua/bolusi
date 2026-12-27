@@ -50,6 +50,8 @@ export interface OpRegistry {
    * declarations like `scopeOf`, so a new op type is checked the moment it is declared.
    */
   permissionOf(type: string): string | null | undefined;
+  /** Whether the op TYPE is its author's decision (core `OperationDeclaration.decision`). */
+  isDecision(type: string): boolean;
   /**
    * The record kind an op of this type writes (`OperationDeclaration.entityType`), `undefined` when
    * no module declares the type. A pushed op naming another kind is refused: appliers and conflict

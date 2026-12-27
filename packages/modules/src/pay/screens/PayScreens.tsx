@@ -134,6 +134,7 @@ export function PersonPay({
     name,
     former,
     setsTerms,
+    setsThr,
     waiting,
     refused,
     offersKasbon,
@@ -186,7 +187,7 @@ export function PersonPay({
           },
         ]
       : []),
-    ...(statement !== null && setsTerms && statement.thrTerms !== null
+    ...(statement !== null && setsThr && statement.thrTerms !== null
       ? [
           {
             key: 'thrTerms',
@@ -387,7 +388,7 @@ export function PersonPay({
             {statement === null || !showsExtras(statement, can) ? null : (
               <ExtrasSection
                 statement={statement}
-                onSet={setsTerms ? () => onThrTerms(null) : undefined}
+                onSet={setsThr ? () => onThrTerms(null) : undefined}
                 onThr={
                   can.manage && thrPayable(statement.thrDue, now())
                     ? () => onThr(statement.thrDue!, statement)

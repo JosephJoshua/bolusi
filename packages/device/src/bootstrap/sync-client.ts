@@ -30,6 +30,7 @@ import {
   drainPendingVerifiers,
   mediaRefsInPayload,
   OP_SYNC_STATUS_TABLE,
+  PAID_ELSEWHERE_TABLE,
   readSyncState,
   SyncLoop,
   type CopyProgress,
@@ -127,6 +128,8 @@ export interface SyncClientDeps {
   readonly surface?: SyncSurfacePort;
   readonly pushBatchSize?: number;
   readonly pullLimit?: number;
+  /** What the store's people were paid at the other stores changed (core paid-elsewhere.ts). */
+  readonly onPaidElsewhere?: () => void;
   /** After a push changed ops' sync status (see `SyncLoopOptions.onPushed`). */
   readonly onPushed?: () => void;
   /** See `SyncLoopOptions.onRequeued`. */
@@ -278,6 +281,7 @@ class SyncClientImpl implements SyncClient {
       onPullBatch: (batch) => {
         // Work is stamped with the server's time from here on (ports/clock.ts `workClock`).
         workClock.anchor(batch.serverTime);
+        if (batch.paidElsewhereChanged) deps.onPaidElsewhere?.();
         void this.noteFirstSyncBatch(batch);
       },
       ...(deps.copy === undefined
@@ -753,6 +757,7 @@ export function createSyncClientForApp(
     },
     // The owner took it in after all (work of someone who has since left): it counts again, and
     // its photos not yet sent, released at the refusal, go back on the upload queue.
+    onPaidElsewhere: () => app.invalidation.emit(new Set([PAID_ELSEWHERE_TABLE])),
     refoldReinstated: async (op) => {
       await app.engine.refoldEntityOf(op);
       const refs = mediaRefsInPayload(op.payload);

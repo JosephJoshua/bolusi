@@ -218,6 +218,8 @@ export const testUnitOf: OpRegistry['unitOf'] = (type) => serverOpRegistry.unitO
 /** A test registry's `placesOf`: the production places. */
 export const testPlacesOf: OpRegistry['placesOf'] = (type) => serverOpRegistry.placesOf(type);
 /** A test registry's `anyStore`: the production answer. */
+export const testIsDecision: OpRegistry['isDecision'] = (type) => serverOpRegistry.isDecision(type);
+
 export const testAnyStore: OpRegistry['anyStore'] = (type, closed) =>
   serverOpRegistry.anyStore(type, closed);
 
@@ -229,6 +231,7 @@ export const testRegistry: OpRegistry = {
   scopeOf: testScopeOf((type) => type in SCHEMAS),
   // The production rule per type (a test-only type declares none).
   checkRule: testCheckRule,
+  isDecision: testIsDecision,
   permissionOf: testPermissionOf((type) => type in SCHEMAS),
   entityTypeOf: testEntityTypeOf((type) => type in SCHEMAS),
   otherStoreOf: testOtherStoreOf,

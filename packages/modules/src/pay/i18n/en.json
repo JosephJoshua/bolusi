@@ -264,9 +264,11 @@
     "doneFor": "{month} pay for {name} is paid.",
     "bpjs": "BPJS held back",
     "bpjsStore": "The store bears {amount}, paid to BPJS yourself.",
+    "bpjsElsewhere": "Another store already paid part of this month’s BPJS.",
     "pph21": "PPh 21 held back",
     "pph21Refund": "PPh 21 overpaid, paid back",
     "pph21Ter": "Effective rate {rate}% of {amount}.",
+    "pph21TerAll": "Effective rate {rate}% of the pay at every store, {amount}.",
     "pph21Year": "Counted for the year, less what was held back.",
     "pph21Settled": "PPh 21 (counted for the year)",
     "bonus": "Bonus"
@@ -524,6 +526,9 @@
     "tallyLate": "Late {count} times, {duration}",
     "tallyAbsent": "Missing {count} days",
     "tallyLeave": "{kind} {count} days",
+    "elsewhere": "Came in at {store}",
+    "elsewhereLeave": "{kind}, recorded at {store}",
+    "tallyPart": "Some hours off {count} times",
     "absent": "Missing",
     "filterAway": "Away",
     "emptyAway": "Nobody was away this month.",
@@ -535,6 +540,7 @@
     "title": "Clock-in rules",
     "start": "Start time",
     "startPlaceholder": "For example: 08:00",
+    "startOthers": "Days with other opening hours move with them: {days}.",
     "spot": "Store location",
     "spotPlaceholder": "Paste a point from Google Maps",
     "useHere": "Use this device’s location",
@@ -565,6 +571,7 @@
     "personSearch": "Search by name",
     "kindLabel": "Kind",
     "from": "From",
+    "onDay": "Day",
     "today": "Today",
     "yesterday": "Yesterday",
     "otherDay": "Another day",
@@ -590,6 +597,14 @@
     "fewer": "Fewer days",
     "more": "More days",
     "badDays": "Enter 1 to 31 days.",
+    "span": "How long",
+    "spanOf": { "days": "A day or more", "hours": "Some hours" },
+    "fromTime": "From",
+    "toTime": "Until",
+    "toPlaceholder": "e.g. 10.00",
+    "hours": "Hours",
+    "badHours": "The end must be after the start.",
+    "missingHours": "Enter the start and end time.",
     "daysUnit": "days"
   },
   "schedule": {
@@ -672,6 +687,8 @@
     "forHoliday": "Holiday",
     "basisFull": "One month’s salary",
     "basisPart": "{months} of 12 months worked",
+    "basisAll": "salary at every store",
+    "lastDay": "last day {day}",
     "dueBy": "Due by {date}.",
     "late": "Late. It was due {date}.",
     "next": "Next THR: {holiday}",
@@ -681,6 +698,9 @@
     "payAmount": "THR to pay",
     "note": "Why the amount changed",
     "taxHint": "PPh 21 is held back from the next salary.",
+    "taxNow": "This year’s pay is all paid, so PPh 21 is held back now.",
+    "taxDone": "No PPh 21 is held back from this money.",
+    "received": "Money handed over",
     "missingAmount": "Enter the amount.",
     "missingNote": "Write why the amount changed.",
     "doneFor": "THR for {name} is paid.",
@@ -692,15 +712,14 @@
     "missingStart": "Choose the first day of work.",
     "done": "THR details for {name} saved.",
     "byRule": "THR by the rule",
-    "setShort": "Set up",
-    "yearSettled": "This year’s PPh 21 does not count this THR. To count it, cancel December’s pay first."
+    "setShort": "Set up"
   },
   "bonus": {
     "give": "Give a bonus",
     "title": "Bonus for {name}",
     "amount": "Bonus amount",
     "reason": "Reason",
-    "when": "Paid",
+    "when": "When to pay",
     "now": "Now",
     "withPay": "With the salary",
     "saveLater": "Add to the salary",
@@ -711,7 +730,6 @@
     "doneLater": "Bonus for {name} is added to the {month} salary.",
     "given": "Bonus: {reason}",
     "waiting": "Not paid yet, goes with the salary",
-    "paidWith": "With the {month} salary",
-    "yearSettled": "This year’s PPh 21 does not count this bonus. To count it, cancel December’s pay first."
+    "paidWith": "With the {month} salary"
   }
 }

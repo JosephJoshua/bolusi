@@ -81,6 +81,8 @@ export function useScanner(scanner: Scanner): void {
       if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.repeat) {
         return;
       }
+      // A shortcut may have moved the cursor into a field halfway: from there on it is typing.
+      if (fallback && typingInField(event.target)) return;
       if (event.key === 'Enter') {
         // Entered by a scanner or by hand, the next key begins another code.
         searched = { text: '', at: 0 };

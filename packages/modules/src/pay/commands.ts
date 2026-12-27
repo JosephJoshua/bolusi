@@ -56,10 +56,11 @@ import {
   type TaxMethod,
 } from './pph21.js';
 import { NO_MONTH_PAY } from './bpjs-records.js';
-import { zGivenAccount, zPayAccount, zPayOutAccount } from './operations.js';
+import { zGivenAccount, zHeldTax, zPayAccount, zPayOutAccount } from './operations.js';
 import {
   zAttendanceKind,
   zGraceMinutes,
+  leaveHoursFit,
   zLeaveDays,
   zLeaveKind,
   zSpot,
@@ -234,8 +235,12 @@ export const recordLeaveInput = z
     fromDay: zStoreDay,
     days: zLeaveDays,
     note: zOptionalText(MAX_PAY_NOTE),
+    /** An izin of part of a day: from which time until which. */
+    fromMinutes: zStartMinutes.nullable().default(null),
+    toMinutes: zStartMinutes.nullable().default(null),
   })
-  .strict();
+  .strict()
+  .refine(leaveHoursFit, 'hours only for an izin of one day');
 
 /** Someone's cuti, izin, sakit or libur from a day, for a number of days. */
 export function recordLeaveHandler(
@@ -256,6 +261,8 @@ export function recordLeaveHandler(
       fromDay: input.fromDay,
       days: input.days,
       note: input.note,
+      fromMinutes: input.fromMinutes,
+      toMinutes: input.toMinutes,
     },
   });
   return { ops: [op], result: { leaveId } };
@@ -613,6 +620,8 @@ export const payMonthInput = z
     at: z.number().int(),
     /** Someone who left, paid their last month: PPh 21 settles their year. */
     leaving: z.boolean().default(false),
+    /** How the form worked out PPh 21; left out, by the month and whether they left. */
+    taxMethod: z.enum(['ter', 'year']).optional(),
   })
   .strict();
 
@@ -694,7 +703,7 @@ export async function payMonthHandler(
     deduction: input.deduction,
     kasbon,
     bpjs: pay?.bpjs ?? NO_BPJS,
-    tax: { ...statement.tax, method: taxMethodOf(input.month, input.leaving) },
+    tax: { ...statement.tax, method: input.taxMethod ?? taxMethodOf(input.month, input.leaving) },
     extras: statement.extras,
   });
   if (figures.paid > 0) await requireCashInDrawer(ctx, input.account, figures.paid);
@@ -818,10 +827,12 @@ async function giveExtra(
     readonly holiday: string | null;
     readonly holidayDay: string | null;
     readonly note: string | null;
+    readonly pph21: number | null;
   },
 ): Promise<CommandHandlerResult<{ extraId: string }>> {
-  const { amount, account } = payload;
-  if (account !== null) await requireCashInDrawer(ctx, account, amount);
+  const { account } = payload;
+  const amount = payload.amount - (payload.pph21 ?? 0);
+  if (account !== null && amount > 0) await requireCashInDrawer(ctx, account, amount);
   const extraId = ctx.newId();
   const ops = [
     ctx.op({
@@ -831,7 +842,9 @@ async function giveExtra(
       payload: { ...payload },
     }),
   ];
-  if (account !== null) ops.push(moneyOp(ctx, MONEY_OP.salaryPaid, extraId, { amount, account }));
+  if (account !== null && amount > 0) {
+    ops.push(moneyOp(ctx, MONEY_OP.salaryPaid, extraId, { amount, account }));
+  }
   return { ops, result: { extraId } };
 }
 
@@ -844,6 +857,8 @@ export const payThrInput = z
     /** The day of the holiday it is for. */
     holidayDay: zStoreDay,
     note: zOptionalText(MAX_PAY_NOTE),
+    /** What was held back (pph21.ts `handedOverTax`); null leaves it to a month's pay. */
+    pph21: zHeldTax.nullable().default(null),
   })
   .strict();
 
@@ -858,11 +873,13 @@ export const giveBonusInput = z
     /** Null: with the next month's pay. */
     account: zPayOutAccount.nullable(),
     reason: zReason,
+    /** What was held back (pph21.ts `handedOverTax`); null leaves it to a month's pay. */
+    pph21: zHeldTax.nullable().default(null),
   })
   .strict();
 
 export function giveBonusHandler(
-  { userId, amount, account, reason }: z.output<typeof giveBonusInput>,
+  { userId, amount, account, reason, pph21 }: z.output<typeof giveBonusInput>,
   ctx: CommandContext,
 ) {
   return giveExtra(ctx, {
@@ -873,13 +890,14 @@ export function giveBonusHandler(
     holiday: null,
     holidayDay: null,
     note: reason,
+    pph21,
   });
 }
 
 export const voidExtraInput = z
   .object({
     extraId: z.string().min(1),
-    /** Whether it was handed over: a bonus waiting for a month's pay moved no money. */
+    /** Whether money was handed over: a bonus waiting for a month's pay moved none. */
     handed: z.boolean(),
     reason: zReason,
   })

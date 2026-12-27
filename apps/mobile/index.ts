@@ -47,7 +47,10 @@ import { sendWaitingChats } from '@bolusi/device/bootstrap/chat-background';
 import { createChatCache, type KeptChatCache } from '@bolusi/device/bootstrap/chat-cache';
 import { createChatTransport } from '@bolusi/device/bootstrap/chat-transport';
 import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verifier-transport';
-import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
+import {
+  createFetchElsewhereDays,
+  createFetchOwnPay,
+} from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchAssistant,
@@ -687,6 +690,12 @@ function createRepair(
     scanCode,
     // QRIS through Xendit: online-only server calls as the signed-in person, on the device bearer.
     qris: createFetchQris({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // Which days this store's people were at another one, for its Absensi.
+    elsewhereDays: createFetchElsewhereDays({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

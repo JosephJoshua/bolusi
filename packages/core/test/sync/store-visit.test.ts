@@ -10,7 +10,13 @@ import { CamelCasePlugin, Kysely, sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createClientDialect, runClientMigrations, type ClientDatabase } from '@bolusi/db-client';
-import type { PullRequest, PullResponse, SignedOperation, VisitPerson } from '@bolusi/schemas';
+import type {
+  PaidElsewhere,
+  PullRequest,
+  PullResponse,
+  SignedOperation,
+  VisitPerson,
+} from '@bolusi/schemas';
 import { openFileDriver } from '@bolusi/sqlite-test-driver';
 import { noblePort } from '@bolusi/test-support';
 
@@ -34,8 +40,10 @@ import {
   loadDirectorySnapshot,
   PersonStore,
   ProjectionRegistry,
+  readPaidElsewhere,
   readPeopleNames,
   readVisitedPeople,
+  replacePaidElsewhere,
   signedCoreJcsOf,
   TENANT_ID_META_KEY,
   type ProjectionEngine,
@@ -220,6 +228,46 @@ describe('a store visit reads the store visited in place of the device’s own',
     await pulled(note(other, 3, home));
     expect(await titles('notes')).toEqual(['visited']);
     expect(await titles('main.notes')).toEqual(['home']);
+  });
+});
+
+const paid = (salary: number): PaidElsewhere => ({
+  salary,
+  ptkp: [],
+  bpjs: [],
+  thr: [],
+  paid: [],
+  thrDays: [],
+});
+
+describe('what people were paid at the other stores', () => {
+  it('is the visit’s while it lasts, and the device’s own again after', async () => {
+    await replacePaidElsewhere(db, 'main', { [userId]: paid(1) });
+    const store = await visit();
+    // Nothing yet, never the device's own: it is about another store.
+    expect(await readPaidElsewhere(db, userId)).toBeNull();
+    await store.pull(port({ ...page([]), paidElsewhere: { [userId]: paid(2) } }));
+    expect(await readPaidElsewhere(db, userId)).toEqual(paid(2));
+    // The device's own pull meanwhile keeps to its own.
+    expect(await replacePaidElsewhere(db, 'main', { [userId]: paid(3) })).toBe(true);
+    expect(await replacePaidElsewhere(db, 'main', { [userId]: paid(3) })).toBe(false);
+    expect(await readPaidElsewhere(db, userId)).toEqual(paid(2));
+    await store.close();
+    expect(await readPaidElsewhere(db, userId)).toEqual(paid(3));
+  });
+
+  it('is an owner’s on a shared device only once their own pull brings it', async () => {
+    await replacePaidElsewhere(db, 'main', { [userId]: paid(1) });
+    const store = await PersonStore.open(
+      { db, transaction, crypto: noblePort, clock, projections, operations: scope, invalidation },
+      [NOTES_READ],
+    );
+    await store.pull(port(page([])));
+    expect(await readPaidElsewhere(db, userId)).toEqual(paid(1));
+    await store.pull(port({ ...page([]), paidElsewhere: {} }));
+    expect(await readPaidElsewhere(db, userId)).toBeNull();
+    await store.close();
+    expect(await readPaidElsewhere(db, userId)).toEqual(paid(1));
   });
 });
 

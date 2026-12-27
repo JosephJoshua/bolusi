@@ -834,6 +834,25 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/pay/own?at=0'),
   },
+  'GET /v1/pay/elsewhere-days': {
+    // Read as the acting person, who must keep the Absensi of the store asked about.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/pay/elsewhere-days?month=2026-12&storeId=${ctx.tenantBStoreId}`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: `/v1/pay/elsewhere-days?month=2026-12&storeId=${ctx.tenantAStore2Id}`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      (ctx) => `/v1/pay/elsewhere-days?month=2026-12&storeId=${ctx.tenantBStoreId}`,
+    ),
+  },
   'POST /v1/chat/sync': {
     // Chat is read and written as the acting person; another business's person is not one of
     // this device's, so nothing of either business's talk is reached.

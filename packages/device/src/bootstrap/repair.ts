@@ -24,7 +24,7 @@ import {
   SALES_SALE_ENTITY,
   type OrderReader,
 } from '@bolusi/modules/sales';
-import type { OwnPayResult } from '@bolusi/modules/pay';
+import type { ElsewhereDays, OwnPayResult } from '@bolusi/modules/pay';
 import {
   type CustomerRepliesReader,
   REPAIR_CUSTOMER_ENTITY,
@@ -130,6 +130,10 @@ export function createSessionRepairRuntime(deps: {
   readonly qris?: ((userId: string) => QrisPort) | undefined;
   /** "Gaji saya" from the server for a user (`pay-transport.ts`); absent ⇒ it is not offered. */
   readonly ownPay?: ((userId: string) => (at: number) => Promise<OwnPayResult>) | undefined;
+  /** What other stores' Absensi has of a store's people (`pay-transport.ts`); absent ⇒ not asked. */
+  readonly elsewhereDays?:
+    | ((userId: string, storeId: string) => (month: string) => Promise<ElsewhereDays | null>)
+    | undefined;
   /** The server's nota reader for a user (`ai-transport.ts`); absent ⇒ receiving reads no nota. */
   readonly readNota?:
     ((userId: string) => (mediaId: string) => Promise<NotaReadOutcome>) | undefined;
@@ -282,6 +286,10 @@ export function createSessionRepairRuntime(deps: {
     checkHandoverPhoto: deps.checkHandoverPhoto?.(identity.userId),
     readOrder: deps.readOrder?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),
+    elsewhereDays:
+      identity.storeId === null
+        ? undefined
+        : deps.elsewhereDays?.(identity.userId, identity.storeId),
     statusSite: deps.statusSite ?? null,
     visiting: visit !== undefined,
     scanCode: deps.scanCode,

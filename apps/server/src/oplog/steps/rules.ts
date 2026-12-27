@@ -19,7 +19,8 @@ import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { allowanceWithDirectory, evaluateWithDirectory } from '../../auth/permissions.js';
-import { departuresOf, type Departure } from '../../identity/departures.js';
+import { departuresOf, whereaboutsAt, type Departure } from '../../identity/departures.js';
+import { paidElsewhere, paidElsewhereSince } from '../../identity/paid-elsewhere.js';
 import { booksOpenFrom } from '../../reports/months.js';
 import type { DeviceRecord, OpRegistry, Standing } from '../types.js';
 import { isDecisionPermission } from './decision.js';
@@ -259,10 +260,16 @@ export async function checkRules(
           permissionId,
         }).allowed;
       },
-      goneSince: async (userId, at) => {
-        if (storeId === null) return false;
-        const last = (await departuresOf(db, userId, storeId)).at(-1);
-        return last !== undefined && last.returnedAt === null && last.leftAt < at;
+      whereabouts: async (userId) =>
+        storeId === null ? {} : ((await whereaboutsAt(db, storeId, [userId])).get(userId) ?? {}),
+      paidElsewhere: async (userId) =>
+        storeId === null
+          ? null
+          : ((await paidElsewhere(db, storeId, [userId], receivedAt))[userId] ?? null),
+      paidElsewhereUnheard: async (userId) => {
+        if (storeId === null || device.directoryHeardAt === undefined) return false;
+        const knew = await knewWhenMade(db, op, storeId, device.directoryHeardAt);
+        return knew !== null && (await paidElsewhereSince(db, storeId, userId, knew));
       },
       sha256: (data) => crypto.sha256(data),
       // The roles the user holds at this store by the server's directory; none for someone who

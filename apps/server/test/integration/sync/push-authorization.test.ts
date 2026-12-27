@@ -734,6 +734,32 @@ describe('a decision on a shared device needs its author’s PIN, checked by the
     expect(result.results[0]).toMatchObject({ status: 'accepted' });
   });
 
+  // `pay.attendance` is everyday work, but a clock nobody saw is its author's decision.
+  test('a forgotten clock added at the counter takes the PIN too', async () => {
+    const { world, builder } = await setupWorld(3607);
+    await grantDefaultRole(world, world.userId, 'store_owner', world.storeId, 3607);
+    const cashier = testId(3617);
+    await seedUser(db, world.tenantId, cashier);
+    await grantDefaultRole(world, cashier, 'cashier', world.storeId, 3627);
+    const add = (at: number) =>
+      builder.append({
+        type: 'pay.clock_corrected',
+        entityType: 'pay_clock_correction',
+        entityId: testId(3637 + at),
+        payload: { userId: cashier, kind: 'in', at: 1_726_000_000_000 - at, note: 'Lupa absen' },
+      });
+
+    const unproven = await pushWith(world, [add(1)], []);
+    expect(unproven.results[0]).toMatchObject({
+      status: 'rejected',
+      reason: 'platform.refusal.decisionNeedsPin',
+    });
+
+    const proof = await sessionFor(world, world.userId, { afterSeq: 1n });
+    const proven = await pushWith(world, [add(2)], [proof]);
+    expect(proven.results[0]).toMatchObject({ status: 'accepted' });
+  });
+
   test('no other session proves the owner: a cashier’s, another device’s, an expired or an ended one, or their own sign-in', async () => {
     const { world, builder } = await setupWorld(3603);
     await grantDefaultRole(world, world.userId, 'store_owner', world.storeId, 3603);

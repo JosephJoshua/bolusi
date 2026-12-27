@@ -208,6 +208,12 @@ export interface OperationDeclaration<DB> {
    */
   readonly ownClock?: true;
   /**
+   * A decision of its author's, though their permission also covers everyday work: recorded on a
+   * shared device it takes their approval PIN, as an op of a `decision` permission does. Approving a
+   * request that records one takes it too, as the two stand or fall together.
+   */
+  readonly decision?: true;
+  /**
    * The permission the op's author must hold, in the emitting device's store, for the server to
    * accept a pushed op of this type. A device checks it locally before writing; the server checks
    * it again against its own directory, so a tampered client cannot record what its user may not

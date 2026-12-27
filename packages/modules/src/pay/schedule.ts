@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { storeDayBounds, storeDayOf } from '@bolusi/schemas';
 
+import { openingShiftOn, openingShifts, type StoreHoursRecord } from '../repair/store-hours.js';
 import { LATE_GRACE_MINUTES, zStartMinutes, type StartTime } from './attendance.js';
 
 /** Monday first, as a week is read here. */
@@ -68,24 +69,58 @@ export function isDayOff(schedules: readonly ScheduleSet[], userId: string, day:
   return set?.week[weekdayIndex(day)] === 'off';
 }
 
+/** The store's start time on a day that opens `shift` minutes later than usual, within that day. */
+function shifted(startMinutes: number, shift: number): number {
+  return Math.min(Math.max(startMinutes + shift, 0), 24 * 60 - 1);
+}
+
+/** The store's start time, and as it is on each weekday, Monday first. */
+export interface StoreStarts {
+  readonly usual: number | null;
+  readonly days: readonly (number | null)[];
+}
+
+/**
+ * When the store starts on each weekday from now on: its start time, moved with its opening hours
+ * on a day it opens later or earlier than usual ("Jam buka toko"). Null while no start time is set,
+ * and on a weekday it is closed.
+ */
+export function storeStarts(
+  startMinutes: number | null,
+  { weeks }: Pick<StoreHoursRecord, 'weeks'>,
+): StoreStarts {
+  const week = weeks.at(-1)?.week;
+  const shifts = week === undefined ? WEEKDAYS.map(() => 0) : openingShifts(week);
+  return {
+    usual: startMinutes,
+    days: shifts.map((shift) =>
+      startMinutes === null || shift === null ? null : shifted(startMinutes, shift),
+    ),
+  };
+}
+
 /**
  * When someone was to start on the store day of `at`, by what was set by then: their own time, or
- * the store's. Null when neither is set, and on their day off: whoever helps out that day is not
+ * the store's, which moves with that day's opening hours (`storeStarts`). Null when neither is set, and on their day off: whoever helps out that day is not
  * late. The grace is the store's.
  */
 export function startFor(
   starts: readonly StartSet[],
   schedules: readonly ScheduleSet[],
+  hours: Pick<StoreHoursRecord, 'weeks'>,
   userId: string,
   at: number,
 ): StartTime | null {
+  const day = storeDayOf(at);
   const own = inForce(
     schedules.filter((set) => set.userId === userId),
     at,
-  )?.week[weekdayIndex(storeDayOf(at))];
+  )?.week[weekdayIndex(day)];
   if (own === 'off') return null;
   const store = inForce(starts, at);
-  const startMinutes = own ?? store?.startMinutes ?? null;
+  const ofStore = store?.startMinutes ?? null;
+  const startMinutes =
+    own ?? (ofStore === null ? null : shifted(ofStore, openingShiftOn(hours, day)));
   return startMinutes === null
     ? null
     : { startMinutes, graceMinutes: store?.graceMinutes ?? LATE_GRACE_MINUTES };
