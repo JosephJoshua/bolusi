@@ -84,7 +84,15 @@ export function useStaffChatSelection({
     setFull(false);
     setTicked(NONE);
   }, []);
-  return { active: chosen.size > 0, chosen, full, start, toggle, leave };
+  // One deleted meanwhile leaves room again.
+  return {
+    active: chosen.size > 0,
+    chosen,
+    full: full && chosen.size >= most,
+    start,
+    toggle,
+    leave,
+  };
 }
 
 /** Why the day asked for did not open. */

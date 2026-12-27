@@ -74,6 +74,15 @@ describe('a sent file on this PC', () => {
     }
   });
 
+  it('takes no name Windows keeps for a device', () => {
+    expect(['CON.pdf', 'aux.txt', 'Lpt1.csv', 'Contoh.pdf'].map(sentFileName)).toEqual([
+      '_CON.pdf',
+      '_aux.txt',
+      '_Lpt1.csv',
+      'Contoh.pdf',
+    ]);
+  });
+
   it('is marked on Windows as from the internet, opened or saved', async () => {
     const mark = '[ZoneTransfer]\r\nZoneId=3\r\n';
     const { sent, openPath, at } = files({ windows: true });

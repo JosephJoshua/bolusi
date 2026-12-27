@@ -123,18 +123,23 @@ function Choosing({
       open.current = false;
     };
   }, []);
-  const { ready: reading, kept } = shareProgress(share, port);
+  const progress = shareProgress(share, port);
+  const { ready: reading, kept } = progress;
   useEffect(() => {
     let live = true;
     void reading.then((read) => {
       if (!live) return;
       setReady(read);
-      setWords(read.text);
+      setWords(progress.words ?? read.text);
     });
     return () => {
       live = false;
     };
-  }, [reading]);
+  }, [progress, reading]);
+  const write = (text: string): void => {
+    progress.words = text;
+    setWords(text);
+  };
 
   const send = (conversationIds: readonly string[]): void => {
     if (ready === null || sending) return;
@@ -146,6 +151,7 @@ function Choosing({
       words,
       conversationIds,
       kept,
+      full: port.full,
       goesOn: () => open.current,
     }).then((outcome) => {
       if (outcome === null) return;
@@ -165,9 +171,14 @@ function Choosing({
   const picker = useStaffChatPicker({
     named: false,
     room: CHAT_FORWARD_MAX,
+    begun: progress.chosen,
     onDone: (_, conversationIds) => send(conversationIds),
   });
   const { chosen } = picker;
+  // A lock takes this screen down; after the PIN it comes back as it was.
+  useEffect(() => {
+    progress.chosen = chosen;
+  }, [chosen, progress]);
   const conversations = conversationsOf(state);
   const pieces = ready?.pieces ?? [];
   const summary = summaryOf(pieces);
@@ -199,7 +210,7 @@ function Choosing({
             )}
             <ChatComposer
               value={words}
-              onChangeText={setWords}
+              onChangeText={write}
               placeholder={t('auth.chat.shareIn.words')}
               accessibilityLabel={t('auth.chat.shareIn.words')}
               maxLength={CHAT_BODY_MAX}

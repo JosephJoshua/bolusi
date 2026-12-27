@@ -51,6 +51,7 @@ function deps(fs: FakeFs, freeBytes = 10_000_000_000): ImportDeps<never> {
     transaction: (fn) => db.transaction(() => fn()),
     identity: IDENTITY,
     files: fs.port,
+    scratch: fs.scratch,
     moveToDocuments: (uri, id, ext) => fs.moveToDocuments(uri, id, ext),
     location: { getBestFix: () => null },
     clock: { now: () => 5 },

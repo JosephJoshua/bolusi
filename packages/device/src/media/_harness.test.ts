@@ -15,7 +15,7 @@
 // would make every suite that uses it green for the wrong reason.
 import { createHash } from 'node:crypto';
 
-import type { MediaFilePort, TimerPort } from '@bolusi/core';
+import type { MediaFilePort, ScratchFilePort, TimerPort } from '@bolusi/core';
 import { describe, expect, test } from 'vitest';
 
 import type { CompressedImage, ImageCompressorPort, ResizeTarget } from './compression.js';
@@ -63,15 +63,35 @@ export class FakeFs {
   // file arrives as a REJECTION rather than a synchronous throw. A fake that threw synchronously
   // would let a caller's `try` catch something production would deliver to `.catch` instead.
   readonly port: MediaFilePort = {
-    readChunk: async (path, offset, length) => this.read(path).subarray(offset, offset + length),
-    hashFile: async (path) => sha256Hex(this.read(path)),
-    sizeOf: async (path) => this.read(path).byteLength,
+    readChunk: async (path, offset, length) => this.kept(path).subarray(offset, offset + length),
+    hashFile: async (path) => sha256Hex(this.kept(path)),
+    sizeOf: async (path) => this.kept(path).byteLength,
     exists: (path) => Promise.resolve(this.files.has(path)),
     deleteFile: (path) => {
       this.files.delete(path);
       return Promise.resolve();
     },
   };
+
+  readonly scratch: ScratchFilePort = {
+    read: async (path, offset, length) => this.plain(path).subarray(offset, offset + length),
+    size: async (path) => this.plain(path).byteLength,
+  };
+
+  /** As on a device: the pipeline's port opens only what was sealed as it was kept. */
+  private kept(path: string): Uint8Array {
+    const bytes = this.read(path);
+    if (this.isPlain(path)) throw new Error(`aes-gcm: invalid tag (${path} is not sealed)`);
+    return bytes;
+  }
+  private plain(path: string): Uint8Array {
+    const bytes = this.read(path);
+    if (!this.isPlain(path)) throw new Error(`${path} is sealed`);
+    return bytes;
+  }
+  private isPlain(path: string): boolean {
+    return path.startsWith('/cache/') && !path.startsWith('/cache/media/');
+  }
 
   /** Stands in for `moveCaptureToDocumentDir` — same contract: awaited, returns the NEW path. */
   moveToDocuments = (cacheUri: string, mediaId: string, extension: string): Promise<string> => {

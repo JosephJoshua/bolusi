@@ -2242,6 +2242,7 @@
       "removed": "{name} removed {person}",
       "left": "{name} left the group",
       "madeAdmin": "{name} made {person} an admin",
+      "leftAdmin": "{name} is no longer an admin",
       "unmadeAdmin": "{name} removed {person} as admin",
       "pinned": "{name} pinned a message"
     },
@@ -2293,6 +2294,8 @@
       "closedPlain": "You are no longer in one of your chats.",
       "closedDraft": "Not sent: “{text}”.",
       "closedFiles": "{what} had not been sent and has been deleted.",
+      "stillAdmin": "You are still an admin of “{title}”.",
+      "lastAdmin": "A group needs at least one admin.",
       "top": "Not kept at the top: “{title}”. {count} chats at most."
     },
     "waitingNote": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection",
@@ -2554,7 +2557,7 @@
       "tooLarge": "The document is too large. At most 16 MB.",
       "notKept": "The document could not be added. Try again.",
       "notAllowed": "This kind of file cannot be sent. Choose PDF, Excel, Word, PowerPoint (pptx), CSV or text.",
-      "notWhole": "This file is damaged, has a password or holds macros, so it cannot be sent."
+      "notWhole": "This file cannot be sent. It is empty, damaged, has a password or holds a program."
     },
     "all": {
       "open": "All conversations",
@@ -2693,6 +2696,7 @@
       "open": "Open",
       "save": "Save",
       "share": "Share",
+      "noRoom": "This phone is almost out of storage. Delete some photos or videos first, then try again.",
       "savedGallery": "Saved in the gallery.",
       "savedDownloads": "Saved in Downloads.",
       "savedPlace": "File saved.",

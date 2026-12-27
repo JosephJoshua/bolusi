@@ -2580,6 +2580,7 @@ const source = {
           removed: '{name} mengeluarkan {person}',
           left: '{name} keluar dari grup',
           madeAdmin: '{name} menjadikan {person} admin',
+          leftAdmin: '{name} tidak lagi menjadi admin',
           unmadeAdmin: '{name} mencabut {person} sebagai admin',
           pinned: '{name} menyematkan pesan',
         },
@@ -2628,6 +2629,8 @@ const source = {
           closedPlain: 'Anda sudah bukan anggota salah satu chat.',
           closedDraft: 'Belum terkirim: “{text}”.',
           closedFiles: '{what} yang belum terkirim sudah dihapus.',
+          stillAdmin: 'Anda masih menjadi admin di “{title}”.',
+          lastAdmin: 'Grup harus punya minimal satu admin.',
           top: 'Gagal menaruh “{title}” di atas. Paling banyak {count} chat.',
         },
         waitingNote: '{count} pesan menunggu internet',
@@ -2881,7 +2884,7 @@ const source = {
           notAllowed:
             'Jenis file ini tidak bisa dikirim. Pilih PDF, Excel, Word, PowerPoint (pptx), CSV, atau teks.',
           notWhole:
-            'File ini rusak, menggunakan kata sandi, atau berisi makro, jadi tidak bisa dikirim.',
+            'File ini tidak bisa dikirim. File ini kosong, rusak, menggunakan kata sandi, atau berisi program.',
         },
         all: {
           open: 'Semua percakapan',
@@ -3017,6 +3020,7 @@ const source = {
           open: 'Buka',
           save: 'Simpan',
           share: 'Bagikan',
+          noRoom: 'Penyimpanan HP hampir habis. Hapus foto atau video di HP dulu, lalu coba lagi.',
           savedGallery: 'Disimpan di galeri.',
           savedDownloads: 'Disimpan di Unduhan.',
           savedPlace: 'File disimpan.',
@@ -6048,6 +6052,7 @@ export const resources = {
             removed: '{name} removed {person}',
             left: '{name} left the group',
             madeAdmin: '{name} made {person} an admin',
+            leftAdmin: '{name} is no longer an admin',
             unmadeAdmin: '{name} removed {person} as admin',
             pinned: '{name} pinned a message',
           },
@@ -6096,6 +6101,8 @@ export const resources = {
             closedPlain: 'You are no longer in one of your chats.',
             closedDraft: 'Not sent: “{text}”.',
             closedFiles: '{what} had not been sent and has been deleted.',
+            stillAdmin: 'You are still an admin of “{title}”.',
+            lastAdmin: 'A group needs at least one admin.',
             top: 'Not kept at the top: “{title}”. {count} chats at most.',
           },
           waitingNote:
@@ -6341,7 +6348,8 @@ export const resources = {
             notKept: 'The document could not be added. Try again.',
             notAllowed:
               'This kind of file cannot be sent. Choose PDF, Excel, Word, PowerPoint (pptx), CSV or text.',
-            notWhole: 'This file is damaged, has a password or holds macros, so it cannot be sent.',
+            notWhole:
+              'This file cannot be sent. It is empty, damaged, has a password or holds a program.',
           },
           all: {
             open: 'All conversations',
@@ -6477,6 +6485,8 @@ export const resources = {
             open: 'Open',
             save: 'Save',
             share: 'Share',
+            noRoom:
+              'This phone is almost out of storage. Delete some photos or videos first, then try again.',
             savedGallery: 'Saved in the gallery.',
             savedDownloads: 'Saved in Downloads.',
             savedPlace: 'File saved.',

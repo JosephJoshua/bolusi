@@ -117,6 +117,7 @@ async function counterDevice() {
       fetchImpl: overWire as typeof fetch,
     }),
     files: port,
+    scratch: { read: port.readChunk, size: port.sizeOf },
     compressor: { compress: () => Promise.reject(new Error('not used')) },
     crypto: noblePort,
     clock: { now: () => h.clock.now() },

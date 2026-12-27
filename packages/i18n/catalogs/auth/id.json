@@ -2242,6 +2242,7 @@
       "removed": "{name} mengeluarkan {person}",
       "left": "{name} keluar dari grup",
       "madeAdmin": "{name} menjadikan {person} admin",
+      "leftAdmin": "{name} tidak lagi menjadi admin",
       "unmadeAdmin": "{name} mencabut {person} sebagai admin",
       "pinned": "{name} menyematkan pesan"
     },
@@ -2293,6 +2294,8 @@
       "closedPlain": "Anda sudah bukan anggota salah satu chat.",
       "closedDraft": "Belum terkirim: “{text}”.",
       "closedFiles": "{what} yang belum terkirim sudah dihapus.",
+      "stillAdmin": "Anda masih menjadi admin di “{title}”.",
+      "lastAdmin": "Grup harus punya minimal satu admin.",
       "top": "Gagal menaruh “{title}” di atas. Paling banyak {count} chat."
     },
     "waitingNote": "{count} pesan menunggu internet",
@@ -2554,7 +2557,7 @@
       "tooLarge": "Dokumen terlalu besar. Maksimal 16 MB.",
       "notKept": "Dokumen gagal ditambahkan. Coba lagi.",
       "notAllowed": "Jenis file ini tidak bisa dikirim. Pilih PDF, Excel, Word, PowerPoint (pptx), CSV, atau teks.",
-      "notWhole": "File ini rusak, menggunakan kata sandi, atau berisi makro, jadi tidak bisa dikirim."
+      "notWhole": "File ini tidak bisa dikirim. File ini kosong, rusak, menggunakan kata sandi, atau berisi program."
     },
     "all": {
       "open": "Semua percakapan",
@@ -2693,6 +2696,7 @@
       "open": "Buka",
       "save": "Simpan",
       "share": "Bagikan",
+      "noRoom": "Penyimpanan HP hampir habis. Hapus foto atau video di HP dulu, lalu coba lagi.",
       "savedGallery": "Disimpan di galeri.",
       "savedDownloads": "Disimpan di Unduhan.",
       "savedPlace": "File disimpan.",

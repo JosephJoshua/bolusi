@@ -56,6 +56,7 @@ export const expoImageCompressor: ImageCompressorPort = {
 export type MediaClientForAppConfig = Omit<
   MediaClientDeps,
   | 'files'
+  | 'scratch'
   | 'compressor'
   | 'freeSpaceBytes'
   | 'moveToDocuments'
@@ -96,6 +97,7 @@ export function createMediaClientForApp(config: MediaClientForAppConfig): MediaC
   return createMediaClient({
     ...rest,
     files: parts.port,
+    scratch: parts.scratch,
     compressor: expoImageCompressor,
     freeSpaceBytes: availableDiskSpaceBytes,
     moveToDocuments: parts.moveToDocuments,

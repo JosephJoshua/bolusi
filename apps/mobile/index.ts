@@ -102,7 +102,11 @@ import {
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
 import { createVoiceTuning, hushable, type VoiceRecorder } from '@bolusi/modules/screen-kit';
-import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
+import {
+  clearHeldVoice,
+  createNativeVoiceDeck,
+  useNativeVoiceRecorder,
+} from './src/media/native-voice.js';
 import { lessonVoice } from './src/practice/lesson-recordings.js';
 import { expoGallery, expoPersonPhotoPicker } from './src/media/native-gallery.js';
 import { pickQuestionFile, pickSpreadsheet } from './src/media/native-documents.js';
@@ -837,7 +841,8 @@ Notifications.setNotificationHandler({
       shouldShowBanner: shown && !own,
       shouldShowList: shown,
       shouldPlaySound: shown && !own,
-      shouldSetBadge: Platform.OS === 'ios',
+      // Read as it came, its number is out of date.
+      shouldSetBadge: Platform.OS === 'ios' && !ticksInFront(content.data),
     });
   },
 });
@@ -877,6 +882,7 @@ let rootProps: RootProps | null = null;
 const VOICE_RATE_KEY = 'voiceRate';
 
 function buildRootProps(): RootProps {
+  clearHeldVoice();
   const voiceDeck = hushable(createNativeVoiceDeck());
   const useVoiceRecorder = (): VoiceRecorder | undefined => {
     const recorder = useNativeVoiceRecorder();

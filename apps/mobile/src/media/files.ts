@@ -21,10 +21,12 @@ import {
   EncryptingMediaFile,
   hexToBytes,
   MediaFileCipher,
+  scratchFiles,
   type MediaFilePort,
   type RawMediaFileIo,
   type RawReadHandle,
   type RawWriteHandle,
+  type ScratchFilePort,
   type Sha256Factory,
 } from '@bolusi/core';
 import { MEDIA_EXTENSION, VIDEO_MIMES } from '@bolusi/schemas';
@@ -134,6 +136,7 @@ export interface RemoteCacheEntry {
 
 export interface EncryptingMediaFileParts {
   readonly port: MediaFilePort;
+  readonly scratch: ScratchFilePort;
   readonly writeToCache: (bytes: Uint8Array, mediaId: string, extension: string) => string;
   readonly moveToDocuments: (
     cacheUri: string,
@@ -195,6 +198,7 @@ export function createEncryptingMediaFileParts(
 
   return {
     port,
+    scratch: scratchFiles(rawMediaFileIo),
 
     /**
      * Write a signature PNG into the PLAINTEXT capture scratch (06 §2.3) — plaintext only until the

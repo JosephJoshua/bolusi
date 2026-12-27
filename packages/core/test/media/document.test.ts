@@ -8,6 +8,7 @@ import {
   zipOf,
 } from '@bolusi/test-support';
 import { documentMimeOf, documentName, type DocumentMime } from '@bolusi/schemas';
+import { deflateSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
 
 import { isDocumentContent } from '../../src/index.js';
@@ -54,6 +55,91 @@ describe('isDocumentContent', () => {
       isDocumentContent(oleOf(['Workbook', '_VBA_PROJECT_CUR']), 'application/vnd.ms-excel'),
     ).toBe(false);
     expect(isDocumentContent(oleOf(['WordDocument', 'Macros']), 'application/msword')).toBe(false);
+  });
+
+  describe('an Office file as it is packed', () => {
+    const packed = (parts: Readonly<Record<string, string>>): Uint8Array =>
+      zipOf(parts, deflateSync);
+    const types = OFFICE_PARTS.docx['[Content_Types].xml'];
+    const typed = (list: string): boolean =>
+      isDocumentContent(packed({ ...OFFICE_PARTS.docx, '[Content_Types].xml': list }), DOCX);
+    const letters = (bytes: Uint8Array): string =>
+      Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+
+    test('is taken, and refused where its list names a program under another name', () => {
+      expect(typed(types)).toBe(true);
+      expect(typed(types.replace('document.main', 'document.macroEnabled.main'))).toBe(false);
+      // The same in letters this check would not read: written wide, or by their numbers.
+      expect(typed(types.replace('document.main', 'document.macro&#69;nabled.main'))).toBe(false);
+      expect(typed(`\u00ff\u00fe${[...types].map((char) => `${char}\u0000`).join('')}`)).toBe(
+        false,
+      );
+    });
+
+    test('is refused with two lists, or one that unpacks without end', () => {
+      expect(
+        isDocumentContent(
+          packed({ ...OFFICE_PARTS.docx, '[content_types].xml': '<Types/>' }),
+          DOCX,
+        ),
+      ).toBe(false);
+      expect(typed(`${types}${' '.repeat(5 * 1024 * 1024)}`)).toBe(false);
+    });
+
+    test('may hold an equation, never a file set in as an object', () => {
+      const holds = (name: string, object: string): boolean =>
+        isDocumentContent(packed({ ...OFFICE_PARTS.docx, [name]: object }), DOCX);
+      const object = 'word/embeddings/oleObject1.bin';
+      expect(holds(object, letters(oleOf(['Equation Native'])))).toBe(true);
+      expect(holds(object, letters(oleOf(['\u0001Ole10Native'])))).toBe(false);
+      expect(holds(object, 'MZ')).toBe(false);
+      expect(holds('word/evil.exe', 'x')).toBe(false);
+      // Office finds a part by what refers to it, so another name changes nothing.
+      for (const name of ['word/embeddings/oleObject1.dat', 'word/media/image1.png']) {
+        expect(holds(name, letters(oleOf(['\u0001Ole10Native']))), name).toBe(false);
+        expect(holds(name, 'MZ\u0090'), name).toBe(false);
+      }
+    });
+
+    test('may hold a sheet, old or new, never one with a program in it', () => {
+      const holds = (object: Uint8Array): boolean =>
+        isDocumentContent(
+          packed({ ...OFFICE_PARTS.docx, 'word/embeddings/oleObject1.bin': letters(object) }),
+          DOCX,
+        );
+      const { xlsx } = OFFICE_PARTS;
+      const bad = letters(oleOf(['\u0001Ole10Native']));
+      expect(holds(oleOf(['Workbook']))).toBe(true);
+      expect(holds(oleOf(['Workbook', '_VBA_PROJECT_CUR']))).toBe(false);
+      expect(holds(oleOf([['Workbook', xlsBook(['sheet', 'macro'])]]))).toBe(false);
+      expect(holds(packed(xlsx))).toBe(true);
+      expect(holds(packed({ ...xlsx, 'xl/embeddings/oleObject1.bin': bad }))).toBe(false);
+      expect(holds(oleOf([['Package', packed(xlsx)]]))).toBe(true);
+      expect(
+        holds(oleOf([['Package', packed({ ...xlsx, 'xl/embeddings/oleObject1.bin': bad })]])),
+      ).toBe(false);
+      expect(holds(packed({ 'program.txt': 'x' }))).toBe(false);
+      expect(
+        isDocumentContent(oleOf(['WordDocument', '\u0001Ole10Native']), 'application/msword'),
+      ).toBe(false);
+    });
+  });
+
+  test('takes a "Unicode" text of Windows Notepad, whatever letters it holds', () => {
+    const wide = (words: string, big = false): Uint8Array =>
+      Uint8Array.from(
+        [...`\ufeff${words}`].flatMap((char) => {
+          const pair = [char.charCodeAt(0) & 0xff, char.charCodeAt(0) >> 8];
+          return big ? pair.reverse() : pair;
+        }),
+      );
+    for (const big of [false, true]) {
+      expect(isDocumentContent(wide('Harga \u2014 \u201cbaru\u201d\r\n', big), 'text/plain')).toBe(
+        true,
+      );
+      expect(isDocumentContent(wide('<html>', big), 'text/plain')).toBe(false);
+      expect(isDocumentContent(wide('a\u0000b', big), 'text/plain')).toBe(false);
+    }
   });
 
   describe('an old Excel file', () => {
@@ -155,13 +241,8 @@ describe('isDocumentContent', () => {
       Array.from({ length: 19_990 }, (_, i) => [`${String(i)}${'macro'.repeat(100)}`, '']),
     );
     const zip = zipOf({ ...OFFICE_PARTS.xlsx, ...parts });
-    let unpacked = 0;
     const start = performance.now();
-    const taken = isDocumentContent(zip, XLSX, () => {
-      unpacked += 1;
-      return null;
-    });
-    expect([taken, unpacked]).toEqual([true, 0]);
+    expect(isDocumentContent(zip, XLSX)).toBe(true);
     expect(performance.now() - start).toBeLessThan(15_000);
   }, 60_000);
 

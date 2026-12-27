@@ -544,6 +544,15 @@ test('a long conversation opens on its newest page and older pages come when ask
   expect(await chat.loadOlder(ROOM)).toBe('none');
 });
 
+test('on the way to a message far back, the biggest page is asked for', async () => {
+  const s = server();
+  for (let i = 1; i <= CHAT_OPENING_PAGE + 150; i += 1) s.say(`pesan ${i}`);
+  const chat = device(s);
+  await chat.start();
+  expect(await chat.loadOlder(ROOM, true)).toBe('loaded');
+  expect(bodies(chat)[0]).toBe('pesan 1');
+});
+
 test('a conversation the person is no longer in disappears with its messages', async () => {
   const s = server();
   s.say('rahasia');

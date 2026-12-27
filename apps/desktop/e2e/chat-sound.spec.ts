@@ -68,6 +68,7 @@ for (const [width, height] of [
     page = await app.firstWindow();
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
+    await toBoard(page);
     // The windows of one PC share what the page keeps: the run before turned the sound off.
     await page.evaluate(() => window.localStorage.clear());
     await page.reload();

@@ -11,6 +11,7 @@ import { Linking, Platform } from 'react-native';
 import { clipLengthMs } from '@bolusi/device/media/video-length';
 
 import { photoOf } from '../media/native-gallery.js';
+import { phoneFull } from '../media/phone-room.js';
 import type { PhoneShareIn } from './keeper.js';
 import {
   isFileAddress,
@@ -140,15 +141,13 @@ async function take(): Promise<SharedIn | null> {
     const name = Platform.OS === 'ios' ? lastPart(uri) : (about?.name ?? null);
     const mime = about?.mime ?? said;
     // An iPhone's clip is written anew, smaller, before its size is judged.
-    const own =
-      Platform.OS === 'ios' && mime?.startsWith('video/') === true
-        ? Number.MAX_SAFE_INTEGER
-        : sharedMostBytes(name, mime);
-    const most = Platform.OS === 'ios' ? own : Math.min(own, room);
+    const anew = Platform.OS === 'ios' && mime?.startsWith('video/') === true;
+    const own = anew ? Number.MAX_SAFE_INTEGER : sharedMostBytes(name, mime);
+    const most = anew ? own : Math.min(own, room);
     try {
       const copy = new File(dir, String(at));
       if ((await copyIn(uri, copy, most)) === 'copied') {
-        room -= copy.size;
+        if (!anew) room -= copy.size;
         pieces.push({ uri: copy.uri, name, mime });
       } else {
         const together = most < own;
@@ -211,6 +210,7 @@ export const expoShareIn: PhoneShareIn = {
       link.remove();
     };
   },
+  full: phoneFull,
   sizeOf: (uri) => Promise.resolve(new File(uri).size),
   lengthOf: (uri) => {
     const file = new File(uri);

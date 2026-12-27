@@ -11,11 +11,14 @@ import type { DocumentMime, MediaMime } from '@bolusi/schemas';
 import type { ChatFilePlatform } from './chat-files.js';
 import { pickChatDocument } from './native-documents.js';
 import { pickSavedVideo } from './native-gallery.js';
+import { phoneFull } from './phone-room.js';
 import { personLeft, whoIsHere, type SentFilesPlatform } from './sent-files.js';
 
 /** The native module's name on both platforms (`modules/sent-files`). */
 interface SentFilesModule {
   open(uri: string, mime: string): Promise<'opened' | 'noApp'>;
+  /** Takes away the viewer or the sheet still up (iPhone, where they lie over the lock). */
+  close?(): Promise<void>;
   save(
     uri: string,
     name: string,
@@ -84,16 +87,23 @@ async function copyOf({ uri, name }: Given, stayed: () => boolean): Promise<stri
   return null;
 }
 
+/** Ends the wait for the share sheet that is up. */
+let letGo = (): void => undefined;
+
 async function share(file: Given, stayed = whoIsHere()): Promise<StaffChatHanded> {
   if (!(await Sharing.isAvailableAsync())) return 'failed';
   const copy = await copyOf(file, stayed);
   if (copy === null) return 'cancelled';
-  await Sharing.shareAsync(copy, {
+  const shared = Sharing.shareAsync(copy, {
     mimeType: file.mime,
     UTI: UTI[file.mime],
     dialogTitle: file.name,
+  }).then(() => 'shared' as const);
+  // A sheet taken away by the lock may never answer, and the buttons wait for one.
+  const left = new Promise<'cancelled'>((done) => {
+    letGo = () => done('cancelled');
   });
-  return 'shared';
+  return Promise.race([shared, left]);
 }
 
 const hand: SentFilesPlatform = {
@@ -120,6 +130,15 @@ const hand: SentFilesPlatform = {
   share: (file) => share(file),
 };
 
+/** What fails on a full phone fails again however often it is tried: that is said instead. */
+const told =
+  (step: (file: Given) => Promise<StaffChatHanded>) =>
+  (file: Given): Promise<StaffChatHanded> =>
+    step(file).catch((error: unknown) => {
+      if (phoneFull()) return 'noRoom';
+      throw error;
+    });
+
 export const expoChatFiles: ChatFilePlatform = {
   pickDocument: pickChatDocument,
   pickVideo: pickSavedVideo,
@@ -127,9 +146,11 @@ export const expoChatFiles: ChatFilePlatform = {
     const file = new File(uri);
     if (file.exists) file.delete();
   },
-  hand,
+  hand: { open: told(hand.open), save: told(hand.save), share: told(hand.share) },
   forget: () => {
     personLeft();
+    letGo();
+    void sentFiles?.close?.().catch(() => undefined);
     clearSentFiles();
   },
 };

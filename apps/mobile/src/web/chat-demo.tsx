@@ -365,6 +365,7 @@ const DEMO_SHARED: Partial<Record<ChatDemoState, SharedIn>> = {
   },
 };
 const DEMO_SHARE_PORT: ShareReader = {
+  full: () => false,
   sizeOf: (uri) => (uri === 'demo:slow' ? new Promise(() => undefined) : Promise.resolve(84_000)),
   lengthOf: (uri) => Promise.resolve(uri === 'demo:long' ? 192_000 : 24_000),
   playable: (uri) => Promise.resolve(uri),

@@ -100,6 +100,8 @@ test('a person sets their own photo, colleagues see it, and only they or an owne
   expect((await call(bosA, 'DELETE', path)).status).toBe(200);
   expect((await call(ani, 'GET', path)).status).toBe(404);
 
+  // The clock stands still by itself, and the log is read in order of time.
+  h.clock.advance(1000);
   await set(budi, jpeg(256, 256));
   expect((await call(owner, 'DELETE', path)).status).toBe(200);
   await set(budi, jpeg(256, 256));

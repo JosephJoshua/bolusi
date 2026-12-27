@@ -21,6 +21,7 @@ import {
 } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 import { useMemo } from 'react';
+import { Platform } from 'react-native';
 
 const OPTIONS: RecordingOptions = {
   extension: '.m4a',
@@ -42,6 +43,11 @@ const OPTIONS: RecordingOptions = {
 /** Metering is in decibels; a quiet room is near -60, a voice near the phone near -10. */
 const QUIET_DB = -60;
 
+/** One that lay there when the app was closed is nobody's any more: gone as the app starts. */
+export function clearHeldVoice(): void {
+  removeFile(heldFile().uri);
+}
+
 function removeFile(uri: string | null): void {
   if (uri === null) return;
   try {
@@ -54,6 +60,9 @@ function removeFile(uri: string | null): void {
 export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
   const recorder = useAudioRecorder(OPTIONS);
   return useMemo((): VoiceRecorder => {
+    // Between `start` and `stop` or `cancel`, also while a phone call has it paused.
+    let open = false;
+    let recorded = 0;
     const release = (): void => {
       void setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
     };
@@ -65,6 +74,8 @@ export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
           await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
           await recorder.prepareToRecordAsync();
           recorder.record();
+          recorded = 0;
+          open = true;
           return 'recording';
         } catch {
           release();
@@ -72,9 +83,13 @@ export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
         }
       },
       stop: async () => {
-        if (!recorder.isRecording) return null;
-        await recorder.stop();
-        release();
+        if (!open) return null;
+        open = false;
+        try {
+          await recorder.stop();
+        } finally {
+          release();
+        }
         const uri = recorder.uri;
         if (uri === null) return null;
         try {
@@ -84,7 +99,8 @@ export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
         }
       },
       cancel: () => {
-        if (!recorder.isRecording) return;
+        if (!open) return;
+        open = false;
         void recorder
           .stop()
           .then(() => removeFile(recorder.uri))
@@ -95,6 +111,14 @@ export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
         if (!recorder.isRecording) return 0;
         const db = recorder.getStatus().metering;
         return db === undefined ? 0 : Math.min(1, Math.max(0, (db - QUIET_DB) / -QUIET_DB));
+      },
+      recordedMs: () => {
+        // On an iPhone a call can stop the sound without `expo-audio` hearing of it, and its own
+        // count then goes on; the system's stands still, or falls to nothing once stopped.
+        const now =
+          Platform.OS === 'ios' ? recorder.currentTime * 1000 : recorder.getStatus().durationMillis;
+        recorded = Math.max(recorded, now);
+        return recorded;
       },
     };
   }, [recorder]);
