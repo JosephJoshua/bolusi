@@ -110,6 +110,7 @@ export interface RepairHarness {
         | 'receivedAt'
         | 'bySystem'
         | 'storeKind'
+        | 'storeClosed'
         | 'deviceSyncedAt'
         | 'unheard'
         | 'pulled'
@@ -314,6 +315,8 @@ export async function openRepairHarness(
     readonly managerAlso?: readonly string[];
     /** The device's own store, when it is only visiting the harness's (a store visit). */
     readonly homeStoreId?: string;
+    /** The store visited has closed. */
+    readonly visitClosed?: boolean;
     /** Where the device is; nowhere known when left out. */
     readonly location?: Location;
   } = {},
@@ -552,6 +555,7 @@ export async function openRepairHarness(
     // The device's live search cache, fed by this engine's applies (local and pulled).
     search: new SearchIndexCache(engine.invalidation),
     ...(options.homeStoreId === undefined ? {} : { homeStoreId: options.homeStoreId }),
+    ...(options.visitClosed === undefined ? {} : { visitClosed: options.visitClosed }),
     ...(options.decisionProven === undefined ? {} : { decisionProven: options.decisionProven }),
     ...(options.askDecision === undefined ? {} : { askDecision: () => options.askDecision! }),
     ...(options.readHere === undefined
@@ -637,6 +641,7 @@ export async function openRepairHarness(
         rolesOf: () => Promise.resolve([]),
         paidElsewhere: () => Promise.resolve(null),
         storeKind: () => Promise.resolve(null),
+        storeClosed: () => Promise.resolve(false),
         ...extra,
       }),
     tenantId,

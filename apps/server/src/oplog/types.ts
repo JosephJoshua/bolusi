@@ -69,7 +69,7 @@ export interface OpRegistry {
    */
   placesOf(type: string): readonly StoreKind[] | undefined;
   /** Whether an op of this type may be written from another store's device (`OperationDeclaration.anyStore`). */
-  anyStore(type: string): boolean;
+  anyStore(type: string, closed: boolean): boolean;
   /** The unit ops of this type are accepted in (`OperationDeclaration.unit`), if any. */
   unitOf(type: string): OperationUnit | undefined;
   /**

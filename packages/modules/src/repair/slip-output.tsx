@@ -16,7 +16,7 @@ import {
   type PrintImage,
 } from '@bolusi/core';
 
-import type { SlipKind } from './constants.js';
+import type { SlipKind, SlipPage } from './constants.js';
 import { printableSlips } from './flows.js';
 import { paperLabel, paperSettingsFor, readDevicePaper, type PaperChoice } from './paper.js';
 import { logoRef, slipDocument, slipSignature, storeHeader, testPageDocument } from './print.js';
@@ -97,8 +97,9 @@ function unloggedKey(ticketId: string, slip: SlipKind): string {
 export async function logSlipPrinted(
   runtime: RepairRuntime,
   ticketId: string,
-  slip: SlipKind,
+  slip: SlipPage,
 ): Promise<'done'> {
+  if (slip === 'travel') return 'done';
   try {
     await runtime.run('recordSlipPrinted', { ticketId, slip });
   } catch (error) {
@@ -130,7 +131,7 @@ export async function outputSlip(
   runtime: RepairRuntime,
   printing: RepairPrinting,
   ticket: TicketDetailRow,
-  slip: SlipKind,
+  slip: SlipPage,
   /** What this kind of device can print on; the slip goes on the one its settings name. */
   papers: readonly PaperChoice[],
   how: 'print' | 'share',

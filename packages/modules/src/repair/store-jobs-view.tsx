@@ -14,6 +14,8 @@ import type { StoreJobRow } from './store-jobs.js';
 export interface ShopName {
   readonly id: string;
   readonly name: string;
+  /** It has closed, and takes no more phones. */
+  readonly closed?: boolean | undefined;
 }
 
 /** The business's other shops, which take servisan; empty until read, or where none is known. */

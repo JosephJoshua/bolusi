@@ -9,6 +9,7 @@ import {
 } from '@desktop/core/api.js';
 import { browserName } from '@desktop/renderer/auth/browser-name.js';
 import { pickQuestionFile } from '@desktop/renderer/assistant/QuestionFiles.js';
+import { useBrowserInstall } from '@desktop/renderer/browser-install.js';
 import { useBrowserAlerts } from '@desktop/renderer/browser-push.js';
 import { chatSoundOn, setChatSoundOn } from '@desktop/renderer/chat-sound.js';
 import { forgetOpenedFiles } from '@desktop/renderer/chat/files.js';
@@ -28,6 +29,7 @@ import { useWindowVoiceRecorder, WINDOW_VOICE_DECK } from '@desktop/renderer/win
 import { PLATFORM_PERMISSION, type HeldPhone } from '@bolusi/core';
 import type { EnrollmentController } from '@bolusi/device/bootstrap/enrollment';
 import type { PinOutcome } from '@bolusi/device/bootstrap/session';
+import { placeKeeping } from '@bolusi/device/state/kept-place';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
 import type { LoginResult } from '@bolusi/device/models/enrollment/model';
 import type { DeviceInfo } from '@bolusi/device/models/settings/model';
@@ -94,6 +96,9 @@ const NOT_REGISTERED: DeviceInfo = {
   platform: 'web',
   deviceId: '',
 };
+
+/** Where the person was, for when this page is loaded again. */
+const KEPT_PLACE = placeKeeping(window.sessionStorage);
 
 const quietly = (asked: Promise<unknown>): void => void asked.catch(() => undefined);
 
@@ -282,6 +287,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
     [client],
   );
 
+  const install = useBrowserInstall();
   const [soundOn, setSoundOn] = useState(chatSoundOn);
   const { request } = state;
   const name = browserName(navigator.userAgent, (browser, system) =>
@@ -300,6 +306,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
         alerts === undefined || alerts.status === 'checking' || alerts.status === 'unavailable'
           ? undefined
           : { ...alerts, status: alerts.status },
+      install,
       chatSound: {
         on: soundOn,
         set: (on) => {
@@ -308,7 +315,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
         },
       },
     }),
-    [client, request, userId, alerts, soundOn, name],
+    [client, request, userId, alerts, install, soundOn, name],
   );
 
   const syncNow = (): void => quietly(client.call('sync.requestManual'));
@@ -382,6 +389,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
     pickQuestionFile,
     onSelectLocale: (chosen) => quietly(client.call('device.setLocale', chosen)),
     locale: getLocale(),
+    placeKept: KEPT_PLACE,
     deviceInfo: state.deviceInfo ?? NOT_REGISTERED,
     enrollment,
     // A tapped notification waits for its person and their places.

@@ -22,7 +22,12 @@ export function StoreMenu({ stores }: { readonly stores: StoreSwitch }): React.J
       items={list.map((store) => ({
         key: store.id,
         label: store.name,
-        detail: store.id === stores.home.id ? t('core.stores.here') : undefined,
+        detail:
+          store.id === stores.home.id
+            ? t('core.stores.here')
+            : store.closed === true
+              ? t('core.stores.closed')
+              : undefined,
         icon: store.id === stores.current.id ? Check : Store,
         disabled: stores.opening !== null,
         onSelect: () => stores.choose(store),
@@ -62,7 +67,10 @@ export function StoreBanner({
       <Banner
         tone="info"
         icon={Store}
-        message={t('core.stores.visiting', { store: stores.current.name })}
+        message={t(
+          stores.current.closed === true ? 'core.stores.visitingClosed' : 'core.stores.visiting',
+          { store: stores.current.name },
+        )}
         action={
           <Button
             label={t('core.stores.back')}

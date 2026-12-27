@@ -80,6 +80,20 @@ function requireOtherStore(state: TransferState, field: string, storeId: string)
  * Each part is this business's and, unless what moves is broken, had not left the list as the op's
  * device knew (`takenOffList`): a part no longer sold may still lie in Rusak.
  */
+/** The other store still works: goods sent to one that closed would never be counted in. */
+export async function requireOpenStore(
+  ctx: Pick<Parameters<Rule>[1], 'storeClosed' | 'receivedAt'>,
+  op: SignedOperation,
+  storeId: string,
+  field: 'toStoreId' | 'fromStoreId',
+): Promise<void> {
+  if (!(await ctx.storeClosed(storeId, ctx.receivedAt ?? op.timestamp))) return;
+  throw refuse('storeClosed', {
+    code: 'VALIDATION_FAILED',
+    details: { field, issue: 'has closed' },
+  });
+}
+
 export async function requireParts(
   ctx: Pick<Parameters<Rule>[1], 'db' | 'unheard'>,
   op: SignedOperation,
@@ -129,6 +143,7 @@ export const transferSentRule: Rule = async (op, ctx) => {
       details: { field: 'toStoreId', issue: 'the sending store' },
     });
   }
+  await requireOpenStore(ctx, op, payload.toStoreId, 'toStoreId');
   // Broken parts only go back to a Gudang, which claims them from the supplier or writes them off.
   if (payload.place === 'rusak' && (await ctx.storeKind(payload.toStoreId)) === 'store') {
     throw refuse('rusakToGudang', {

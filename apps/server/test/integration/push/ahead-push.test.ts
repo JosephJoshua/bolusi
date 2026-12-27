@@ -2,6 +2,7 @@
 // whoever may read the forecast of every store is told when the money is expected to run short; one
 // shortage is told once. Real PG16 (RLS via appForTenant), FakePushPort (no real Expo).
 import { AHEAD_PERMISSIONS } from '@bolusi/modules/repair';
+import { PAY_APPROVAL_KIND, PAY_PERMISSION } from '@bolusi/modules/pay';
 import { ALL_BOOKS_PERMISSIONS } from '../../../src/reports/tax.js';
 import { storeTime } from '@bolusi/schemas';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
@@ -217,4 +218,82 @@ test('PPh final not recorded as paid is told five days before it is due and on t
     })
     .execute();
   expect(await morning(1, 10)).toEqual([]);
+});
+
+test('whoever did not clock out yesterday is asked once the morning after', async () => {
+  const clocked = async (
+    device: DeviceContext,
+    kind: 'in' | 'out',
+    at: number,
+    seed: string,
+  ): Promise<void> => {
+    const { tenantId, userId } = device;
+    await h.db
+      .insertInto('payAttendance')
+      .values({
+        id: detUuid(`clock:${seed}`),
+        tenantId,
+        storeId: device.storeId!,
+        userId,
+        kind,
+        at: String(at),
+        photoJson: '{}',
+      })
+      .execute();
+  };
+  const forgot = await h.seedDevice('co-forgot');
+  const { tenantId, storeId } = forgot;
+  const at = { tenantId, storeId };
+  const went = await h.seedDeviceInTenant('co-went', at);
+  const late = await h.seedDeviceInTenant('co-late', at);
+  const sent = await h.seedDeviceInTenant('co-sent', at);
+  const owner = await h.seedDeviceInTenant('co-owner', at);
+  const told = await phoneOf(forgot);
+  for (const device of [went, late, sent, owner]) await phoneOf(device);
+  for (const { userId } of [forgot, went, late, sent]) {
+    await h.grantPermissions({ ...at, userId }, [PAY_PERMISSION.clock]);
+  }
+  await h.grantPermissions({ ...at, userId: owner.userId }, [
+    PAY_PERMISSION.clock,
+    PAY_PERMISSION.manage,
+  ]);
+  const morning = storeTime(2026, 12, 9, 9);
+  for (const device of [forgot, went, late, sent, owner]) {
+    await clocked(device, 'in', morning, `in:${device.userId}`);
+  }
+  await clocked(went, 'out', storeTime(2026, 12, 9, 18), 'out:went');
+  // Past midnight is still that day.
+  await clocked(late, 'out', storeTime(2026, 12, 10, 0, 30), 'out:late');
+  // Left open two days before: that day's own morning asked about it.
+  await clocked(went, 'in', storeTime(2026, 12, 8, 9), 'in:before');
+  await h.db
+    .insertInto('approvalRequests')
+    .values({
+      id: detUuid('co-ask'),
+      tenantId,
+      storeId: storeId!,
+      kind: PAY_APPROVAL_KIND.clockCorrection,
+      status: 'waiting',
+      requestedBy: sent.userId,
+      requestedAt: String(MORNING - 3_600_000),
+      inputJson: JSON.stringify({ kind: 'out', at: storeTime(2026, 12, 9, 18) }),
+      amount: 0,
+      basis: '',
+      reason: 'Lupa',
+      targetId: sent.userId,
+      targetType: 'user',
+    })
+    .execute();
+
+  clock = MORNING;
+  await sweep(tenantId);
+  expect(port.allSent.map((one) => one.to)).toEqual([told]);
+  const { push } = port.allSent[0]!;
+  expect(push.data).toEqual({ category: 'work', route: 'clock', params: { storeId } });
+  expect(validateComposedPush(push).success).toBe(true);
+  for (const later of [3_600_000, DAY]) {
+    clock = MORNING + later;
+    await sweep(tenantId);
+  }
+  expect(port.allSent).toHaveLength(1);
 });

@@ -1,7 +1,7 @@
 // "Perangkat": this phone first and never blockable here, a block only after the confirmation that
 // names the last sync, the list re-read from the server after it, and a refusal said in words.
 import { StaffAdminError } from '@bolusi/core';
-import type { DeviceList, DeviceRow } from '@bolusi/device/models/devices/model';
+import type { DeviceList, DeviceRow, StillHere } from '@bolusi/device/models/devices/model';
 import { t } from '@bolusi/i18n';
 import { act } from 'react';
 import { describe, expect, test, vi } from 'vitest';
@@ -23,6 +23,8 @@ function row(overrides: Partial<DeviceRow> & { id: string }): DeviceRow {
     whose: 'Perangkat toko',
     when: 'Disinkronkan 5 menit lalu',
     isThis: false,
+    mayMove: false,
+    fullName: overrides.name ?? overrides.id,
     blocked: false,
     lastSyncAt: Date.UTC(2026, 10, 25, 9, 0),
     ...overrides,
@@ -35,6 +37,9 @@ const LIST: DeviceList = {
     row({ id: 'd-this', name: 'HP Kasir', isThis: true }),
     row({ id: 'd-ani', name: 'HP Ani' }),
   ],
+  elsewhere: [
+    { storeId: 's-2', storeName: 'Toko Abepura', rows: [row({ id: 'd-abe', name: 'HP Kasir' })] },
+  ],
   blocked: [row({ id: 'd-old', name: 'HP Lama', blocked: true, detail: 'Perangkat toko' })],
 };
 
@@ -42,10 +47,17 @@ async function mount(
   load: () => Promise<DeviceList>,
   onBlock: (deviceId: string) => Promise<void> = () => Promise.resolve(),
   onDecide: (requestId: string, approve: boolean) => Promise<void> = () => Promise.resolve(),
+  onMove: () => Promise<StillHere> = () => Promise.resolve({ unsent: 0, refused: 0 }),
 ) {
   const onClose = vi.fn();
   const screen = render(
-    <DevicesScreen load={load} onBlock={onBlock} onDecide={onDecide} onClose={onClose} />,
+    <DevicesScreen
+      load={load}
+      onBlock={onBlock}
+      onDecide={onDecide}
+      onMove={onMove}
+      onClose={onClose}
+    />,
   );
   await flush();
   return { screen, onClose, press: (testID: string) => fire(screen.get(testID), 'onPress') };
@@ -119,11 +131,42 @@ describe('DevicesScreen', () => {
       Promise.resolve({
         waiting: [],
         active: [row({ id: 'd-this', isThis: true })],
+        elsewhere: [],
         blocked: [],
       }),
     );
     expect(textsIn(screen.get('devices-alone'))).toEqual([t('auth.devices.empty')]);
   });
+
+  test('another store’s devices stand under its name and are blocked from here', async () => {
+    const onBlock = vi.fn(() => Promise.resolve());
+    const { screen, press } = await mount(() => Promise.resolve(LIST), onBlock);
+    expect(textsIn(screen.get('devices-store-s-2'))).toEqual(['Toko Abepura']);
+    press('devices-block-d-abe');
+    fire(screen.get('devices-confirm.confirm'), 'onPress');
+    await flush();
+    expect(onBlock).toHaveBeenCalledWith('d-abe');
+  });
+
+  test('this phone moves after a confirmation, and stays while work is unsent', async () => {
+    const list = { ...LIST, active: [row({ id: 'd-this', isThis: true, mayMove: true })] };
+    const onMove = vi.fn(() => Promise.resolve({ unsent: 3, refused: 1 }));
+    const { screen, press } = await mount(
+      () => Promise.resolve(list),
+      undefined,
+      undefined,
+      onMove,
+    );
+    press('devices-move');
+    expect(onMove).not.toHaveBeenCalled();
+    fire(screen.get('devices-move-confirm.confirm'), 'onPress');
+    await flush();
+    expect(onMove).toHaveBeenCalledOnce();
+    expect(textsIn(screen.get('devices-notice'))).toContain(
+      t('auth.devices.moveUnsent', { count: 3 }),
+    );
+  });
+
   test('a browser someone asked for is approved after the owner confirms', async () => {
     const waiting = {
       ...LIST,

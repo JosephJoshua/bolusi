@@ -43,6 +43,10 @@ test('the app opens again after a reload with no internet', async ({ browser }) 
     .click();
   await expect(page.getByRole('heading', { name: 'Stok', level: 1 })).toBeVisible();
   await shot(page, 'offline-1-reopened');
+  // Loaded again, it opens where this person was, not on their first page.
+  await page.reload();
+  await unlock(page, /Pemilik/, running.lane.credentials.pin);
+  await expect(page.getByRole('heading', { name: 'Stok', level: 1 })).toBeVisible();
 });
 
 test('the internet coming back or dropping while it is open shows at once', async () => {
@@ -54,6 +58,37 @@ test('the internet coming back or dropping while it is open shows at once', asyn
   await expect(status).toHaveAttribute('data-state', 'offline', { timeout: 5_000 });
   await context.setOffline(false);
   await expect(status).toHaveAttribute('data-state', 'synced', { timeout: 30_000 });
+});
+
+test('it installs as an app from Pengaturan, when the browser can', async () => {
+  const manifest = await page.evaluate(async () => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!;
+    const file = (await (await fetch(link.href)).json()) as {
+      icons: { src: string }[];
+      start_url: string;
+    };
+    const icons = await Promise.all(
+      file.icons.map(async ({ src }) => (await fetch(new URL(src, link.href))).ok),
+    );
+    return { start: file.start_url, icons };
+  });
+  expect(manifest).toEqual({ start: '/app/', icons: [true, true, true] });
+  await page.getByTestId('nav.settings').click();
+  await page.getByRole('button', { name: 'Browser ini' }).click();
+  await expect(page.getByTestId('desktop.settings.computer')).toBeVisible();
+  await page.evaluate(() => {
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: () => {
+        (window as { __installs?: number }).__installs = 1;
+        return Promise.resolve();
+      },
+    });
+    window.dispatchEvent(event);
+  });
+  await shot(page, 'offline-1-install');
+  await page.getByTestId('desktop.settings.install.action').click();
+  await expect(page.getByTestId('desktop.settings.install')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { __installs?: number }).__installs)).toBe(1);
 });
 
 test('a second tab says the first has it, and opens once that one is closed', async () => {

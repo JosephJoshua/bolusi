@@ -461,6 +461,7 @@ describe('the PC over the offline core', () => {
         { id: 'r-1', name: 'Chrome di Windows', detail: 'Diminta oleh Rina', userName: 'Rina' },
       ],
       active: [],
+      elsewhere: [],
       blocked: [],
     });
     renderApp();
@@ -475,7 +476,7 @@ describe('the PC over the offline core', () => {
     core = new FakeCore(
       ready({ session: session({ ...signedIn(OWNER, ALL), canBlockDevices: false }) }),
     );
-    core.answers['devices.list'] = () => ({ waiting: [], active: [], blocked: [] });
+    core.answers['devices.list'] = () => ({ waiting: [], active: [], elsewhere: [], blocked: [] });
     renderApp();
     await screen.findByTestId('repair.desk.attention');
     expect(core.methods()).not.toContain('devices.list');
@@ -670,6 +671,22 @@ describe('the PC over the offline core', () => {
       pointerType: 'mouse',
     });
     fireEvent.click(await screen.findByText('Kunci layar'));
+    await screen.findByTestId('desktop.settings.discard');
+    expect(core.methods()).not.toContain('session.lock');
+  });
+
+  it('Ctrl+L locks at once, and asks about unsaved changes first', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await screen.findByTestId('desktop.shell');
+    fireEvent.keyDown(window, { key: 'l', ctrlKey: true });
+    await waitFor(() => expect(core.methods()).toContain('session.lock'));
+    cleanup();
+
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await typeCancelFee();
+    fireEvent.keyDown(window, { key: 'l', ctrlKey: true });
     await screen.findByTestId('desktop.settings.discard');
     expect(core.methods()).not.toContain('session.lock');
   });

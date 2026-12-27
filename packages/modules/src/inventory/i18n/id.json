@@ -73,6 +73,7 @@
     "transferMismatch": "Data kiriman tidak sesuai.",
     "transferCancelled": "Kiriman ini sudah dibatalkan toko pengirim.",
     "sameStore": "Pilih toko lain sebagai tujuan.",
+    "storeClosed": "Toko itu sudah ditutup. Pilih toko lain.",
     "wrongStore": "Pengaturan ini hanya untuk toko ini.",
     "notOnTransfer": "Barang ini tidak ada di kiriman.",
     "moreThanSent": "Jumlah melebihi yang dikirim.",
@@ -787,6 +788,19 @@
       "pick": "Belum ada barang di Rusak.",
       "cancel": "Semua barang kembali ke Rusak di toko ini.",
       "parts": "{count} barang rusak"
+    },
+    "paper": {
+      "print": "Cetak daftar barang",
+      "printed": "Daftar barang dicetak.",
+      "job": "Daftar kiriman {number}",
+      "title": "DAFTAR KIRIMAN",
+      "sent": "Dikirim {date}",
+      "to": "Untuk",
+      "rusak": "Barang rusak.",
+      "arrived": "Sampai",
+      "total": "Jumlah barang",
+      "sentBy": "Pengirim",
+      "receivedBy": "Penerima"
     }
   },
   "pick": {

@@ -1234,6 +1234,18 @@ describe('a Gudang’s arrival', () => {
   });
 });
 
+test('a store that has closed is sent nothing and asked for nothing', async () => {
+  const { a } = await sent(7399);
+  const op = await lastOp(a, 'inventory.transfer_sent');
+  await expectRefused(
+    a.checkRule({ ...op, entityId: '0198f400-0000-7000-8000-0000000000aa' }, undefined, {
+      storeClosed: () => Promise.resolve(true),
+    }),
+    'VALIDATION_FAILED',
+    'inventory.refusal.storeClosed',
+  );
+});
+
 describe('tracking', () => {
   test('the sender notes how it travels; the receiving store sees it, and it is late after its day', async () => {
     const { a, b, sync, transferId } = await sent(7391);

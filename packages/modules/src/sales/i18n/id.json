@@ -844,7 +844,19 @@
     "dueLine": "{what}: {amount}, jatuh tempo {date}",
     "total": "Total: {amount}",
     "payTo": "Transfer ke {account}",
-    "thanks": "Terima kasih."
+    "thanks": "Terima kasih.",
+    "paper": {
+      "job": "Tagihan {name}",
+      "title": "Tagihan",
+      "what": "Nomor nota",
+      "since": "Tanggal",
+      "due": "Jatuh tempo",
+      "left": "Belum dibayar",
+      "total": "Total",
+      "print": "Cetak tagihan",
+      "done": "Tagihan dicetak.",
+      "failed": "Tagihan gagal dicetak. Coba lagi."
+    }
   },
   "approval": {
     "customer": "Pelanggan: {name}",
@@ -947,7 +959,8 @@
     "sale": "Penjualan {number} · {amount}",
     "saleNamed": "Penjualan {number} · {name} · {amount}",
     "deposit": "Titipan pelanggan",
-    "depositNamed": "Titipan {name}"
+    "depositNamed": "Titipan {name}",
+    "cantTake": "Selesaikan dulu keranjang yang sedang dibayar, lalu tekan Isi lagi."
   },
   "quote": {
     "short": "Stok tinggal {stock}, kurang {missing}",

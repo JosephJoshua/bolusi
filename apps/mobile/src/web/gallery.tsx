@@ -87,6 +87,9 @@ import {
   demoMessaging,
   demoBetweenStores,
   demoKonterBon,
+  demoLateDevice,
+  demoRefused,
+  demoRefusedRows,
   demoSharedBank,
   demoNewStore,
   demoNewHere,
@@ -100,6 +103,7 @@ import {
   newStoreStaff,
   LimitsDemo,
   RolesDemo,
+  IdleLockDemo,
   StoresDemo,
   STAFF_ACTOR,
   STAFF_DEMO,
@@ -464,6 +468,7 @@ function AppMode({
           ),
           konterBon: demoKonterBon(typeof window === 'undefined' ? '' : window.location.search),
           sharedBank: demoSharedBank(typeof window === 'undefined' ? '' : window.location.search),
+          lateDevice: demoLateDevice(typeof window === 'undefined' ? '' : window.location.search),
           labelSheets: true,
           newStore: demoNewStore(typeof window === 'undefined' ? '' : window.location.search),
           newHere: demoNewHere(typeof window === 'undefined' ? '' : window.location.search),
@@ -585,7 +590,9 @@ function AppMode({
       onPushRouteTaken={() => setPushRoute(null)}
       devices={devices}
       locked={false}
-      sync={demoSyncInput()}
+      sync={demoSyncInput(
+        demoRefused(window.location.search) ? { rejected: demoRefusedRows(HARNESS_NOW) } : {},
+      )}
       onSyncNow={noop}
       onRetryMedia={noop}
       onRetryUsers={noop}
@@ -1424,6 +1431,22 @@ export const ENTRIES: readonly HarnessEntry[] = [
     render: () => (
       <ApproxFrame screen="stores" state={state}>
         <StoresDemo {...props} />
+      </ApproxFrame>
+    ),
+  })),
+
+  // Kunci layar otomatis (main owner): a tap saves; offline refuses.
+  ...(
+    [
+      ['ready', {}],
+      ['offline', { offline: true }],
+    ] as const
+  ).map(([state, props]) => ({
+    screen: 'idle-lock',
+    state,
+    render: () => (
+      <ApproxFrame screen="idle-lock" state={state}>
+        <IdleLockDemo {...props} />
       </ApproxFrame>
     ),
   })),

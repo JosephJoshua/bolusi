@@ -9,6 +9,8 @@ import { useLive } from './charts.js';
 export interface VisitStore {
   readonly id: string;
   readonly name: string;
+  /** It has closed: only what is still owed there can be settled (owner, 2026-12-27). */
+  readonly closed?: boolean | undefined;
 }
 
 /** What the app gives the screens: the device's own store, the one open, and how to move. */

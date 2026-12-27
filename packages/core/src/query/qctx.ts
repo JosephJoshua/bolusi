@@ -138,6 +138,8 @@ export interface QueryContext<DB> {
   limitOf(permissionId: string): number | null;
   /** The roles the caller holds in this store (authz `rolesHeld`), for rows limited to roles. */
   rolesHeld(): readonly string[];
+  /** The store being read has closed, seen on a store visit: nothing goes through its drawers. */
+  readonly storeClosed?: boolean;
   /** As a rule's (module/op-rules.ts): what the business's other stores set and paid someone. */
   paidElsewhere(userId: string): Promise<PaidElsewhere | null>;
   /**

@@ -424,6 +424,7 @@ export function ItemsHome({
             showRequest={showRequest}
             askStock={askStock}
             place={place}
+            printer={printer}
             onRegisterPlaceStep={registerTransfersStep}
             onRegisterDiscardGuard={registerTransfersGuard}
           />

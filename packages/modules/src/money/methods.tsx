@@ -148,7 +148,11 @@ export function usePaymentMethodForm(
   const [picked, setPicked] = useState<readonly string[]>(account?.storeIds ?? []);
   const [everyStore, setEveryStore] = useState((account?.storeIds.length ?? 0) === 0);
   const [tried, setTried] = useState(false);
-  const stores = useMoneyStores();
+  const every = useMoneyStores();
+  // A store that has closed stays only on a method already made for it.
+  const stores = every.filter(
+    (store) => store.closed !== true || account?.storeIds.includes(store.id) === true,
+  );
   // One store has nothing to pick between.
   const picksStores = central && access.central && stores.length > 1;
   const storeIds = everyStore ? [] : [...picked].sort();

@@ -3,6 +3,7 @@ import { defineRefusals } from '@bolusi/core';
 /** Every reason a stock change is refused, each with copy at `inventory.refusal.<reason>`. */
 export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'alreadyRecorded',
+  'storeClosed',
   'categoryInvalid',
   'categoryNotFound',
   // Products with options (rules.ts requireSoundOption).

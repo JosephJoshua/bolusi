@@ -18,7 +18,7 @@ import {
   type TableChecks,
   type FilterOption,
 } from '@bolusi/ui-web';
-import { FileDown, FilterX, SearchX } from 'lucide-react';
+import { FileDown, FilterX, Printer, SearchX } from 'lucide-react';
 import {
   useEffect,
   useLayoutEffect,
@@ -188,6 +188,9 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
    * through. Null only for a list that is not a record of the business (a picker, a worklist).
    */
   readonly download: ListDownload | null;
+  /** A paper of what the list shows, offered beside the download. */
+  readonly print?:
+    { readonly label: string; readonly busy: boolean; readonly start: () => void } | undefined;
   /**
    * A choice of the list's own (not a facet "Hapus semua filter" clears) leaves rows out, so the
    * file says it holds only part of the list.
@@ -235,6 +238,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
   paged = true,
   filtered,
   download,
+  print,
   narrowed = false,
   onResetFilters,
   selectedId,
@@ -302,6 +306,16 @@ export function TableFrame<T, V extends TableView<unknown>>({
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {print === undefined ? null : (
+            <ToolbarAction
+              label={print.label}
+              icon={Printer}
+              busy={print.busy}
+              onClick={print.start}
+              iconOnly={tools.iconOnly}
+              testId={`${testId}.print`}
+            />
+          )}
           {downloader === null ? null : (
             <ToolbarAction
               label={downloader.label}

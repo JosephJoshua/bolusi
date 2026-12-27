@@ -53,6 +53,14 @@ export function normalizeStatusCode(typed: string): string | null {
   return normalizeLinkCode(typed, STATUS_PATH_PREFIX);
 }
 
+/**
+ * The code in a slip's link, as its QR code scans; null for anything else, a bare code included: 12
+ * digits typed in a search are a phone number.
+ */
+export function statusCodeInLink(text: string): string | null {
+  return text.toLowerCase().includes(STATUS_PATH_PREFIX) ? normalizeStatusCode(text) : null;
+}
+
 /** The code in three groups of four, for reading aloud or typing from paper: `K7M2-Q9XA-4BRS`. */
 export const displayStatusCode = displayLinkCode;
 

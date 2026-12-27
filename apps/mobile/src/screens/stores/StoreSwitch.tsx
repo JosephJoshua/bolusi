@@ -78,7 +78,9 @@ export function StoreSwitchSheet({
                   ? t('core.stores.opening')
                   : store.id === visits.home.id
                     ? t('core.stores.here')
-                    : undefined
+                    : store.closed === true
+                      ? t('core.stores.closed')
+                      : undefined
               }
               selected={store.id === stores.current.id}
               onPress={stores.opening === null ? () => stores.choose(store) : undefined}
@@ -102,7 +104,10 @@ export function VisitBanner({
     <Banner
       variant="info"
       icon="store"
-      message={t('core.stores.visiting', { store: visits.visiting.name })}
+      message={t(
+        visits.visiting.closed === true ? 'core.stores.visitingClosed' : 'core.stores.visiting',
+        { store: visits.visiting.name },
+      )}
       actionLabel={t('core.stores.back')}
       onAction={() => void visits.leave()}
       testID="stores.visiting"

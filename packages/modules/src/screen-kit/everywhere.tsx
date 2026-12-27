@@ -23,6 +23,20 @@ export interface SearchSource {
   readonly key: string;
   readonly title: string;
   readonly find: (text: string) => Promise<readonly SearchHit[]>;
+  /** The one record a scanned code names whole, null for a near one: `find` forgives typos. */
+  readonly byCode?: ((code: string) => Promise<SearchHit | null>) | undefined;
+}
+
+/** What a scanned code names among the sources; null when that is nothing, or more than one. */
+export async function hitByCode(
+  sources: readonly SearchSource[],
+  code: string,
+): Promise<SearchHit | null> {
+  const found = await Promise.all(
+    sources.map((source) => source.byCode?.(code).catch(() => null) ?? null),
+  );
+  const hits = found.filter((hit) => hit !== null);
+  return hits.length === 1 ? hits[0]! : null;
 }
 
 /**

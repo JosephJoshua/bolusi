@@ -14,7 +14,7 @@ import {
 import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { DiscardGuard, PlaceStep } from '../../../screen-kit/index.js';
+import type { DiscardGuard, DocumentPrinter, PlaceStep } from '../../../screen-kit/index.js';
 import { useListFilterStep, useListNarrowing } from '../../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
@@ -73,6 +73,8 @@ type View =
 export interface TransfersSurfaceProps {
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
+  /** Null where this device cannot print. */
+  readonly printer: DocumentPrinter | null;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   /** Another place asks for one Kiriman (an item's stock history). */
@@ -103,6 +105,7 @@ function shownTransfer(view: View): string | null {
 export function TransfersSurface({
   chrome,
   place,
+  printer,
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
   showTransfer,
@@ -310,6 +313,7 @@ export function TransfersSurface({
         onSettle={(transfer) => setView({ kind: 'settle', transfer })}
         onVoidArrival={(transfer, arrival) => setView({ kind: 'voidArrival', transfer, arrival })}
         onTrack={(transfer) => setView({ kind: 'tracking', transfer })}
+        printer={printer}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />

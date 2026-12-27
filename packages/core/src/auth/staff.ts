@@ -11,6 +11,8 @@
  * rules again (apps/server routes/users.ts): these only decide what to offer.
  */
 import type {
+  CloseStoreRes,
+  StoreClosingRes,
   AuditPage,
   AuditQuery,
   HeldWorkDecided,
@@ -183,7 +185,7 @@ export async function readOwnedStores<DB>(
  * 2026-12-09): every store of the business for a tenant-wide owner, else each store where they hold
  * an owner role. Owners only: the device's directory carries a person's owner grants at every store
  * (and only those), so their decisions there are judged here as the server judges them. In the
- * business's order; never the device's own store.
+ * business's order, closed ones last; never the device's own store.
  */
 export async function readVisitableStores<DB>(
   db: Kysely<DB>,
@@ -191,7 +193,11 @@ export async function readVisitableStores<DB>(
 ): Promise<readonly StoreName[]> {
   const owns = await readOwnedStores(db, userId);
   const [home, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
-  return stores.filter((store) => store.id !== home && owns(store.id));
+  const others = stores.filter((store) => store.id !== home && owns(store.id));
+  return [
+    ...others.filter((store) => store.closed !== true),
+    ...others.filter((store) => store.closed === true),
+  ];
 }
 
 /** Every store of the business, as this device last heard from the server, and which one it is at. */
@@ -573,10 +579,14 @@ export interface RegisteredDevice {
   /** The name its owner gave it; null for a device registered before names existed. */
   readonly name: string | null;
   readonly storeId: string | null;
+  readonly storeName: string | null;
   readonly blocked: boolean;
   readonly blockedAt: number | null;
   /** The person it was set up for (their own phone), or null for a device the store shares. */
   readonly personalUserId: string | null;
+  readonly personalUserName: string | null;
+  /** The device in hand, which whoever asks may take to another store. */
+  readonly mayMove: boolean;
   readonly lastSyncAt: number | null;
   readonly lastSeenAt: number | null;
 }
@@ -600,6 +610,8 @@ export interface StaffAdminPort {
   listDevices(input: { readonly actingUserId: string }): Promise<readonly RegisteredDevice[]>;
   /** Block a device for good: it can no longer sync, and erases itself when it next connects. */
   blockDevice(input: { readonly actingUserId: string; readonly deviceId: string }): Promise<void>;
+  /** End the registration of the device this runs on, to register it at another store. */
+  leaveStore(input: { readonly actingUserId: string }): Promise<void>;
   /** Someone's web sign-in (the web app): their account name, or null when they have none. */
   webLogin(input: {
     readonly actingUserId: string;
@@ -679,6 +691,21 @@ export interface StaffAdminPort {
     readonly storeId: string;
     readonly name: string;
   }): Promise<void>;
+  /** What is still at a store, before it closes (the main owner). */
+  storeClosing(input: {
+    readonly actingUserId: string;
+    readonly storeId: string;
+  }): Promise<StoreClosingRes>;
+  /** Close a store, or with `remove` take away one never used: refused while something is left. */
+  closeStore(input: {
+    readonly actingUserId: string;
+    readonly storeId: string;
+    readonly remove: boolean;
+  }): Promise<CloseStoreRes>;
+  /** Open a closed store again. */
+  reopenStore(input: { readonly actingUserId: string; readonly storeId: string }): Promise<void>;
+  /** Set how long a store's devices wait unused before they ask for a PIN again (the main owner). */
+  setIdleLock(input: { readonly actingUserId: string; readonly seconds: number }): Promise<void>;
   /** Delete a made role nobody holds. */
   deleteRole(input: { readonly actingUserId: string; readonly roleId: string }): Promise<void>;
   /**

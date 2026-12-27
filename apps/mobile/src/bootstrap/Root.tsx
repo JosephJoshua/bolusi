@@ -301,7 +301,7 @@ export interface RootProps {
       readonly scanCode: ScanCode | undefined;
     },
     /** Another store the person has open (a store visit): the surface acts there. */
-    visitStoreId?: string,
+    visited?: VisitStore,
   ) => RepairRuntime;
   /**
    * RN `AppState`, injected — the idle ticker's foreground/resume signal (api/02-auth §6.4).
@@ -1419,7 +1419,7 @@ export function Root({
               playVideo: videoAvailable ? video.playVideo : undefined,
               scanCode: scan.scanCode,
             },
-            store.id,
+            store,
           ),
         });
         return outcome;
@@ -1759,6 +1759,7 @@ export function Root({
                 canSetLimits: sessionSnapshot.canSetLimits,
                 load: () => session.listStaff(),
                 loadStores: () => session.listStores(),
+                loadIdleLock: () => session.idleLockSetting(),
                 context: () => session.staffContext(),
                 refreshDirectory: async () => {
                   await syncRef.current?.refreshDirectory();
@@ -1800,6 +1801,11 @@ export function Root({
                 port: decidingStaffAdmin ?? staffAdmin,
                 session,
                 thisDeviceId: app.deviceId,
+                leaving: {
+                  db: app.db,
+                  syncNow: pullSync,
+                  restart: () => onDeviceBlocked?.(),
+                },
                 now: () => systemClock.now(),
               })
         }

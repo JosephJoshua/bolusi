@@ -13,6 +13,7 @@ import {
   listedLines,
   sameLines,
   withListedLines,
+  withMarks,
   type ListedLine,
   type PickedRepair,
 } from './listed-quote.js';
@@ -84,12 +85,12 @@ export function useListedQuote(
     // Until both lists are read the lines stay as they are, so a slow read never drops a line.
     if (rows === null || !optionsRead) return;
     setDraft((current) => {
-      const unlisted = current.unlisted.filter((key) => quote.listed.has(key));
+      const { lines: marked, unlisted } = withMarks(current.lines, current.unlisted, quote.listed);
       const wanted = [...quote.listed.values()].filter((line) => !unlisted.includes(line.key));
-      const lines = withListedLines(current.lines, wanted);
+      const lines = withListedLines(marked, wanted);
       return sameLines(lines, current.lines) && unlisted.length === current.unlisted.length
         ? current
-        : { ...current, lines, unlisted };
+        : { ...current, lines, unlisted: [...unlisted] };
     });
   }, [rows, quote, setDraft, optionsRead]);
 

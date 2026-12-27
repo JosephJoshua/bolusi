@@ -22,6 +22,7 @@
 // "frozen at capture" means), and the only UPDATE below assigns `attached_to_operation_id` and
 // `local_path`, both on the rule's legitimate-to-change list. The rule was read, not assumed —
 // its `rawSqlViolation` inspects the SET list of raw-`sql` templates, which is what these are.
+import type { ClientDatabase } from '@bolusi/db-client';
 import { sql, type Kysely } from 'kysely';
 
 import { encryptColumnValue, type PrunableItem } from '@bolusi/core';
@@ -156,6 +157,34 @@ export async function selectPrunable<DB>(db: Kysely<DB>): Promise<readonly Pruna
     capturedAt: Number(row.capturedAt),
     uploadedAt: row.uploadedAt === null ? null : Number(row.uploadedAt),
   }));
+}
+
+/**
+ * The signed text of every refused op its maker has not dealt with. A capture named there may still be
+ * needed: "Isi lagi" fills the form in again with it.
+ */
+export async function openRefusalTexts<DB>(db: Kysely<DB>): Promise<readonly string[]> {
+  const rows = await (db as unknown as Kysely<ClientDatabase>)
+    .selectFrom('operations')
+    .select('signedCoreJcs')
+    .where('syncStatus', '=', sql.lit('rejected'))
+    .where('rejectionHandledAt', 'is', null)
+    .execute();
+  return rows.map(({ signedCoreJcs }) => signedCoreJcs);
+}
+
+/** Those of `mediaIds` this device still has a record of, its file here or on the server. */
+export async function knownMedia<DB>(
+  db: Kysely<DB>,
+  mediaIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (mediaIds.length === 0) return new Set();
+  const rows = await (db as unknown as Kysely<ClientDatabase>)
+    .selectFrom('mediaItems')
+    .select('id')
+    .where('id', 'in', [...mediaIds])
+    .execute();
+  return new Set(rows.flatMap(({ id }) => (id === null ? [] : [id])));
 }
 
 /**

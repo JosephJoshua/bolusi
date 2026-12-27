@@ -32,11 +32,23 @@ export function storeKindHint(kind: StoreKind): string {
   return t(KIND_HINT[kind]);
 }
 
-/** Shops first, then the Gudangs, each by name; the device's own store is marked, not moved. */
+/** What a store's line says beside its name: its kind, that it has closed, that this device is there. */
+export function storeLine(store: StoreName, homeStoreId: string | null): string {
+  return [
+    storeKindLabel(storeKindOf(store)),
+    ...(store.closed === true ? [t('auth.stores.closed')] : []),
+    ...(store.id === homeStoreId ? [t('auth.stores.here')] : []),
+  ].join(' · ');
+}
+
+/** Shops first, then the Gudangs, each by name, closed ones last; the device's own store is marked, not moved. */
 export function storesInOrder(business: BusinessStores): readonly StoreName[] {
   const rank = (store: StoreName): number => STORE_KINDS.indexOf(storeKindOf(store));
   return [...business.stores].sort(
-    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'id'),
+    (a, b) =>
+      Number(a.closed === true) - Number(b.closed === true) ||
+      rank(a) - rank(b) ||
+      a.name.localeCompare(b.name, 'id'),
   );
 }
 

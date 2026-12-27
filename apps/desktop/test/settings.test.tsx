@@ -218,6 +218,8 @@ describe('Settings on the PC', () => {
     whose: 'Perangkat toko',
     when: 'Disinkronkan 5 menit lalu',
     isThis: false,
+    mayMove: false,
+    fullName: name,
     blocked: false,
     lastSyncAt: Date.UTC(2026, 10, 25, 1, 0),
     ...more,
@@ -232,6 +234,7 @@ describe('Settings on the PC', () => {
         row('d-pc', 'PC Kasir', { isThis: true }),
         ...(blocked ? [] : [row('d-hp', 'HP Ani')]),
       ],
+      elsewhere: [],
       blocked: blocked ? [row('d-hp', 'HP Ani', { blocked: true })] : [],
     });
     core.answers['devices.block'] = () => {
@@ -254,11 +257,33 @@ describe('Settings on the PC', () => {
     expect(screen.queryByTestId('desktop.settings.devices.block.d-hp')).toBeNull();
   });
 
+  it('moves this PC to another store only after a confirmation, and not while work is unsent', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['devices.list'] = (): DeviceList => ({
+      waiting: [],
+      active: [row('d-pc', 'PC Kasir', { isThis: true, mayMove: true })],
+      elsewhere: [{ storeId: 's-2', storeName: 'Toko Abepura', rows: [row('d-abe', 'PC Kasir')] }],
+      blocked: [],
+    });
+    core.answers['devices.move'] = () => ({ unsent: 2, refused: 0 });
+    renderApp();
+    await openSettings('devices');
+    await screen.findByText('Toko Abepura');
+    expect(byTestId('desktop.settings.devices.block.d-abe')).toBeTruthy();
+    fireEvent.click(byTestId('desktop.settings.devices.move'));
+    const confirm = await screen.findByTestId('desktop.settings.devices.moveConfirm');
+    expect(callsTo('devices.move')).toEqual([]);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Hapus dan pindahkan' }));
+    await screen.findByText(/2 catatan atau foto belum terkirim/);
+    expect(callsTo('devices.move')).toEqual([[OWNER.id]]);
+  });
+
   it('says a device may be blocked already when the answer never came', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     core.answers['devices.list'] = () => ({
       waiting: [],
       active: [row('d-hp', 'HP Ani')],
+      elsewhere: [],
       blocked: [],
     });
     core.answers['devices.block'] = () => Promise.reject(new StaffAdminError('offline'));

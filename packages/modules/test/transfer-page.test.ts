@@ -10,6 +10,7 @@ import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import type { TransferArrivalRow, TransferDetailRow } from '../src/inventory/transfers/queries.js';
 import type { ShippingPriceRow } from '../src/inventory/transfers/shipping-price-queries.js';
 import { transferActions, type TransferLineState } from '../src/inventory/transfers/state.js';
+import { packingListDocument } from '../src/inventory/transfers/packing-list.js';
 import { transferPage, type TransferMove } from '../src/inventory/transfers/transfer-page.js';
 import type { RecordPage } from '../src/screen-kit/record-page.js';
 
@@ -109,7 +110,15 @@ const pageOf = (
   of: TransferDetailRow,
   over: Partial<Parameters<typeof transferPage>[1]> = {},
 ): RecordPage<TransferMove> =>
-  transferPage(of, { who: owner, stores, now: TODAY, prices: null, setsPrices: false, ...over });
+  transferPage(of, {
+    who: owner,
+    stores,
+    now: TODAY,
+    prices: null,
+    setsPrices: false,
+    prints: false,
+    ...over,
+  });
 const priced = (of: TransferDetailRow, rows: readonly ShippingPriceRow[], setsPrices = true) =>
   pageOf(of, {
     prices: { query: { status: 'ready', data: rows }, onRetry: () => undefined },
@@ -308,3 +317,33 @@ function blocksOf(of: Parameters<typeof pageOf>[0]): readonly string[] {
     block.kind === 'details' ? block.details.map((detail) => detail.value) : [],
   );
 }
+
+const header = { name: 'Bolusi Gudang', lines: [], logo: null };
+
+test('the packing list is printed by the sender, on a device that prints, until something arrived', () => {
+  const offered = (of: TransferDetailRow, prints = true) =>
+    pageOf(of, { prints }).secondary?.move.kind;
+  expect(offered(row('out', 'sent'))).toBe('packingList');
+  expect(offered(row('out', 'sent'), false)).toBeUndefined();
+  expect(offered(row('in', 'sent'))).toBeUndefined();
+  expect(offered(row('out', 'partial'))).toBeUndefined();
+  expect(offered(row('out', 'cancelled'))).toBeUndefined();
+});
+
+test('the packing list names the goods, how many and where to, with room to count and no price', () => {
+  const sent = row('out', 'sent', {
+    note: 'Awas pecah',
+    carrier: 'JNE',
+    boxes: 2,
+    expectedOn: TODAY,
+  });
+  const doc = packingListDocument(sent, 'Toko Jayapura', header);
+  const text = JSON.stringify(doc);
+  for (const said of ['Toko Jayapura', 'Awas pecah', 'JNE', 'LCD Redmi 9']) {
+    expect(text).toContain(said);
+  }
+  expect(text).toContain('20/07/2026');
+  expect(text).not.toContain('Rp');
+  const table = doc.blocks.find((block) => block.kind === 'table');
+  expect(table?.columns.at(-1)).toMatchObject({ label: 'Sampai', size: 'write' });
+});

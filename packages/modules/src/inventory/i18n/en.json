@@ -73,6 +73,7 @@
     "transferMismatch": "The shipment details do not match.",
     "transferCancelled": "The sending store has cancelled this shipment.",
     "sameStore": "Choose another store to send to.",
+    "storeClosed": "That store has closed. Pick another store.",
     "wrongStore": "This setting is for this store only.",
     "notOnTransfer": "This item is not on the shipment.",
     "moreThanSent": "That is more than was sent.",
@@ -787,6 +788,19 @@
       "pick": "Nothing in Rusak yet.",
       "cancel": "Every item goes back into Rusak here.",
       "parts": "{count} broken items"
+    },
+    "paper": {
+      "print": "Print packing list",
+      "printed": "Packing list printed.",
+      "job": "Packing list {number}",
+      "title": "PACKING LIST",
+      "sent": "Sent {date}",
+      "to": "To",
+      "rusak": "Broken goods.",
+      "arrived": "Arrived",
+      "total": "Items",
+      "sentBy": "Sender",
+      "receivedBy": "Receiver"
     }
   },
   "pick": {

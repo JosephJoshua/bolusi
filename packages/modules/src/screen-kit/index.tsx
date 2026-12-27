@@ -20,6 +20,7 @@ export { RecordOpenerProvider, useRecordPress, type NamedRecordRef } from './rec
 export { opensRecord, PERSON_RECORD_KIND, type RecordOpener } from './record-opener.js';
 export {
   EVERYWHERE_MIN,
+  hitByCode,
   useEverywhereSearch,
   type EverywhereState,
   type SearchGroup,
@@ -95,6 +96,7 @@ export {
   type KeptScroll,
 } from './left-as.js';
 export { useTick } from './tick.js';
+export { usePagePrint, type PagePrint } from './page-print.js';
 export type { DocumentPrinter, PrintResult, ReceiptPrinter, ReceiptStore } from './print.js';
 export {
   refusedMessage,
@@ -392,3 +394,4 @@ export { UnreadFields } from './unread-fields.js';
 export type { DraftStanding } from './draft.js';
 export { draftEndSaid, type DraftEnd } from './draft.js';
 export { DraftDropContext, useDraftEnds, type DraftDrop, type DraftEnds } from './draft-drop.js';
+export { useRefill } from './refill.js';

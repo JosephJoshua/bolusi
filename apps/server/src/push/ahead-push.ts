@@ -5,7 +5,8 @@
 // The push says no day and no amount. Without enough records to estimate, nothing is told.
 //
 // The same morning's look tells whoever keeps every store's books that last month's PPh final is not
-// recorded as paid: five days before it is due, and on the day itself.
+// recorded as paid: five days before it is due, and on the day itself. It also asks whoever did not
+// clock out yesterday when they went home (not-clocked-out.ts).
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { daysFrom } from '@bolusi/modules/money';
 import { monthBefore, pphDueOn } from '@bolusi/schemas';
@@ -14,7 +15,13 @@ import type { AuthDirectory } from '../auth/directory.js';
 import { countAhead } from '../reports/ahead.js';
 import { taxPayments } from '../reports/tax.js';
 
-import { sendShortageAhead, sendTaxDue, type PushDeliveryDeps } from './fanout.js';
+import {
+  sendNotClockedOut,
+  sendShortageAhead,
+  sendTaxDue,
+  type PushDeliveryDeps,
+} from './fanout.js';
+import { notClockedOut, type NotClockedOut } from './not-clocked-out.js';
 import { runoutDueDay } from './runout-push.js';
 
 /** How often the server looks whether the morning's look is due. */
@@ -50,6 +57,8 @@ export function isSameShortage(before: SeenShortage | null, now: SeenShortage): 
 interface Morning {
   readonly short: boolean;
   readonly taxDue: 'soon' | 'today' | null;
+  /** Who did not clock out yesterday, by store. */
+  readonly notClockedOut: readonly NotClockedOut[];
 }
 
 /** Whether last month's PPh final is still to pay, on the mornings that is told. */
@@ -88,6 +97,7 @@ async function lookAt(
   if (stores.length === 0) return null;
   const storeIds = stores.map((store) => store.id);
   return {
+    notClockedOut: await notClockedOut(db, { tenantId, storeIds, now }),
     taxDue: await taxDue(db, storeIds, day),
     short: await newlyShort(db, { tenantId, storeIds, day, now }, claimed),
   };
@@ -128,6 +138,9 @@ export async function sendDueMornings(deps: AheadPushDeps): Promise<void> {
       if (morning?.short === true) await sendShortageAhead(deps.pushDelivery, { tenantId });
       if (morning != null && morning.taxDue !== null) {
         await sendTaxDue(deps.pushDelivery, { tenantId, due: morning.taxDue });
+      }
+      for (const { storeId, userIds } of morning?.notClockedOut ?? []) {
+        await sendNotClockedOut(deps.pushDelivery, { tenantId, storeId, userIds });
       }
     } catch (error) {
       console.error('morning push failed', { tenantId, day, error });

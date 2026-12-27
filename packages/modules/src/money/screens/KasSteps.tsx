@@ -197,6 +197,7 @@ export function CountCashStep({
     recount,
     drawerLine,
     overtaken,
+    late,
   } = useCashCount(onDone, now);
   const leave = useStepLeave(dirty, { chrome, onDone, onCancel, onRegisterDiscardGuard }, testID);
   const cards = cardsWaiting(useCardMachines());
@@ -232,6 +233,11 @@ export function CountCashStep({
       {overtaken === null ? null : (
         <View style={styles.cartsLeft}>
           <Banner variant="info" message={overtaken} testID={`${testID}.overtaken`} />
+        </View>
+      )}
+      {late === null ? null : (
+        <View style={styles.cartsLeft}>
+          <Banner variant="warning" message={late} testID={`${testID}.late`} />
         </View>
       )}
       {cartsLeft > 0 ? (
@@ -818,6 +824,7 @@ export function ReceiveDebtStep({
           partial
           accounts={receipt.accounts}
           deposit={receipt.deposit}
+          cash={receipt.takesCash}
           onChange={receipt.setLines}
           newKey={receipt.newKey}
           qris={qris}

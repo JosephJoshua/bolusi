@@ -21,6 +21,7 @@ import {
 } from '@bolusi/core';
 import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
 import { proofKindsFor, type ProofKind } from '@bolusi/device/models/approval-pin/model';
+import type { CloseStoreRes, StoreClosingRes } from '@bolusi/schemas';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
 import type {
@@ -48,7 +49,7 @@ import type {
   TranscribeOutcome,
 } from '@bolusi/device/bootstrap/ai-transport';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
-import type { DeviceList } from '@bolusi/device/models/devices/model';
+import type { DeviceList, StillHere } from '@bolusi/device/models/devices/model';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { useEffect, useMemo, useRef } from 'react';
 import {
@@ -460,6 +461,15 @@ export function useSettingsAccess(
           onAddStore: (name, kind) =>
             decide<{ readonly storeId: string }>('staff.addStore', name, kind),
           onRenameStore: (storeId, name) => decide<void>('staff.renameStore', storeId, name),
+          storeClosing: {
+            read: (storeId) => decide<StoreClosingRes>('staff.storeClosing', storeId),
+            close: (storeId, remove) => decide<CloseStoreRes>('staff.closeStore', storeId, remove),
+            reopen: (storeId) => decide<void>('staff.reopenStore', storeId),
+          },
+          idleLock: {
+            read: () => call<number>('staff.idleLock'),
+            set: (seconds) => decide<void>('staff.setIdleLock', seconds),
+          },
           beforeLeaving: (memberId) =>
             call<Awaited<ReturnType<StaffControls['beforeLeaving']>>>(
               'staff.beforeLeaving',
@@ -511,6 +521,7 @@ export function useSettingsAccess(
             load: () => call<DeviceList>('devices.list'),
             block: (deviceId) => decide<void>('devices.block', deviceId),
             decide: (requestId, approve) => decide<void>('devices.decide', requestId, approve),
+            move: () => decide<StillHere>('devices.move'),
           }
         : undefined,
       aiLimits: canSetLimits

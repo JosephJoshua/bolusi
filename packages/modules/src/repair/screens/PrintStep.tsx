@@ -7,8 +7,8 @@ import { ConfirmSheet, SegmentedControl, color, space, type, Text } from '@bolus
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import type { SlipKind } from '../constants.js';
-import { printableSlips } from '../flows.js';
+import type { SlipPage } from '../constants.js';
+import { printableSlips, timesPrinted } from '../flows.js';
 import { tn, type RepairKey } from '../i18n.js';
 import { PHONE_PAPERS, paperLabel, useDevicePaper } from '../paper.js';
 import { slipDocument } from '../print.js';
@@ -25,9 +25,10 @@ import {
   type RepairPrinting,
 } from '../runtime.js';
 
-const SLIP_KEY: Readonly<Record<SlipKind, RepairKey>> = {
+const SLIP_KEY: Readonly<Record<SlipPage, RepairKey>> = {
   intake: 'repair.print.intake',
   handover: 'repair.print.handover',
+  travel: 'repair.print.travel',
 };
 
 const DONE_KEY = { print: 'repair.done.printed', share: 'repair.done.shared' } as const;
@@ -54,7 +55,7 @@ export function PrintStep({
   const runner = useActionRunner();
   const slips = printableSlips(ticket);
   // Once the phone is ready, the bill is what the counter is likeliest to print.
-  const [slip, setSlip] = useState<SlipKind>(slips[slips.length - 1]!);
+  const [slip, setSlip] = useState<SlipPage>(slips[slips.length - 1]!);
   const { paper } = useDevicePaper(printing, PHONE_PAPERS);
   // The print dialog or share sheet could not say whether the slip went out: ask before logging it,
   // so a cancelled first one does not make the real first slip read "Cetak ulang".
@@ -87,7 +88,7 @@ export function PrintStep({
       });
   };
 
-  const printed = ticket.slipPrints[slip];
+  const printed = timesPrinted(ticket, slip);
   // What the paper will say, drawn small: the counter checks the servisan and the slip before printing.
   const settings = usePrintSettings();
   const storeName = usePrintStoreName();

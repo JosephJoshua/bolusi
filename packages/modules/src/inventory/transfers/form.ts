@@ -39,6 +39,8 @@ export interface StoreChoice {
   readonly name: string;
   /** A shop when left out. */
   readonly kind?: StoreKind | undefined;
+  /** Closed: named on what it once sent, never sent to again. */
+  readonly closed?: boolean | undefined;
 }
 
 /** What a send says once it left. */
@@ -47,7 +49,9 @@ export const sentNotice = (draft: Pick<SendDraft, 'place'>): InventoryKey =>
 
 /** A store's Gudang: where broken parts can go back to (transfers/rules.ts `rusakToGudang`). */
 export const gudangsOf = (stores: readonly StoreChoice[]): readonly StoreChoice[] =>
-  stores.filter((store) => store.kind !== undefined && store.kind !== 'store');
+  stores.filter(
+    (store) => store.kind !== undefined && store.kind !== 'store' && store.closed !== true,
+  );
 
 /** The stock a Kiriman moves, as its sentences name it: "stok" or "Rusak". */
 export const placeWord = (place: StockPlace): string => ti(`inventory.transfer.place.${place}`);
@@ -145,7 +149,8 @@ export function sendRusakDraft(
 export const sendStores = (
   draft: SendDraft,
   stores: readonly StoreChoice[],
-): readonly StoreChoice[] => (draft.place === 'rusak' ? gudangsOf(stores) : stores);
+): readonly StoreChoice[] =>
+  draft.place === 'rusak' ? gudangsOf(stores) : stores.filter((store) => store.closed !== true);
 
 /** A picked part joins the draft at 1, or adds one more when it is already on it. */
 export function addSendLine(

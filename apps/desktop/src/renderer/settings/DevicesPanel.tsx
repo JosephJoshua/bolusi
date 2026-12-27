@@ -1,5 +1,6 @@
 // "Perangkat" (owner decision 2026-11-25), the phone's page on the PC: the store's phones and PCs with
-// when each last synced, and blocking a lost one. A blocked device erases its data the next time it
+// when each last synced, and blocking a lost one, of any store the person may see. This PC can be taken to another store: it
+// is erased and set up there. A blocked device erases its data the next time it
 // reaches the server, so the confirmation names its last sync. Online only; the phone's list model
 // decides the rows and their words, and this PC cannot block itself from here.
 import { useDoneNote } from '@bolusi/modules/screen-kit';
@@ -11,6 +12,7 @@ import {
   type DeviceList,
   type DeviceRow,
   type WaitingRow,
+  stillHereMessage,
 } from '@bolusi/device/models/devices/model';
 import { t } from '@bolusi/i18n';
 import { Banner, Button, ConfirmDialog, SettingsPanel, Skeleton, StatePanel } from '@bolusi/ui-web';
@@ -29,17 +31,24 @@ export function DevicesPanel({
 }): React.JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [confirming, setConfirming] = useState<DeviceRow | null>(null);
+  const [moving, setMoving] = useState(false);
   const [deciding, setDeciding] = useState<{
     readonly row: WaitingRow;
     readonly approve: boolean;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{
-    readonly tone: 'success' | 'warning' | 'danger';
+    readonly tone: 'info' | 'success' | 'warning' | 'danger';
     readonly text: string;
   } | null>(null);
   const { note: done, say } = useDoneNote();
   const shown = notice ?? (done === null ? null : { tone: 'success' as const, text: done });
+  // The list is long and the row acted on may be far down it: what came of it comes into view.
+  const top = useRef<HTMLDivElement>(null);
+  const said = shown?.text;
+  useEffect(() => {
+    if (said !== undefined) top.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [said]);
   const latest = useRef(controls);
   latest.current = controls;
 
@@ -62,7 +71,7 @@ export function DevicesPanel({
       async () => {
         await reload();
         setBusy(false);
-        say(t('auth.devices.blocked', { name: row.name }));
+        say(t('auth.devices.blocked', { name: row.fullName }));
       },
       (error: unknown) => {
         const reason = staffAdminFailure(error);
@@ -70,6 +79,29 @@ export function DevicesPanel({
         setNotice({
           tone: reason === 'offline' ? 'warning' : 'danger',
           text: devicesFailureMessage(reason, 'block'),
+        });
+      },
+    );
+  };
+
+  /** Once it left, the PC erases itself and restarts into setup, so nothing is said then. */
+  const move = (): void => {
+    setMoving(false);
+    setBusy(true);
+    setNotice({ tone: 'info', text: t('auth.devices.moving') });
+    void latest.current.move().then(
+      (left) => {
+        const message = stillHereMessage(left);
+        if (message === null) return;
+        setBusy(false);
+        setNotice({ tone: 'warning', text: message });
+      },
+      (error: unknown) => {
+        const reason = staffAdminFailure(error);
+        setBusy(false);
+        setNotice({
+          tone: reason === 'offline' ? 'warning' : 'danger',
+          text: devicesFailureMessage(reason, 'move'),
         });
       },
     );
@@ -103,15 +135,17 @@ export function DevicesPanel({
       testId="desktop.settings.devices"
     >
       {shown === null ? null : (
-        <Banner
-          tone={shown.tone}
-          message={shown.text}
-          onDismiss={() => {
-            setNotice(null);
-            say(null);
-          }}
-          dismissLabel={t('core.action.close')}
-        />
+        <div ref={top}>
+          <Banner
+            tone={shown.tone}
+            message={shown.text}
+            onDismiss={() => {
+              setNotice(null);
+              say(null);
+            }}
+            dismissLabel={t('core.action.close')}
+          />
+        </div>
       )}
       {loaded.kind === 'loading' ? (
         <div className="flex flex-col gap-2" aria-busy>
@@ -164,6 +198,10 @@ export function DevicesPanel({
               setNotice(null);
               setConfirming(row);
             }}
+            onMove={() => {
+              setNotice(null);
+              setMoving(true);
+            }}
           />
           {loaded.list.active.every((row) => row.isThis) ? (
             <StatePanel
@@ -172,6 +210,20 @@ export function DevicesPanel({
               testId="desktop.settings.devices.alone"
             />
           ) : null}
+          {loaded.list.elsewhere.map((store) => (
+            <section key={store.storeId} className="flex flex-col gap-2">
+              <h3 className="text-body font-semibold text-text">{store.storeName}</h3>
+              <DeviceRows
+                rows={store.rows}
+                label={store.storeName}
+                busy={busy}
+                onBlock={(row) => {
+                  setNotice(null);
+                  setConfirming(row);
+                }}
+              />
+            </section>
+          ))}
           {loaded.list.blocked.length === 0 ? null : (
             <section className="flex flex-col gap-2">
               <h3 className="text-body font-semibold text-text">
@@ -189,7 +241,9 @@ export function DevicesPanel({
       )}
       <ConfirmDialog
         open={confirming !== null}
-        title={confirming === null ? '' : t('auth.devices.blockTitle', { name: confirming.name })}
+        title={
+          confirming === null ? '' : t('auth.devices.blockTitle', { name: confirming.fullName })
+        }
         message={confirming === null ? '' : blockConsequence(confirming)}
         confirmLabel={t('auth.devices.blockConfirm')}
         cancelLabel={t('core.action.back')}
@@ -200,6 +254,18 @@ export function DevicesPanel({
         }}
         onCancel={() => setConfirming(null)}
         testId="desktop.settings.devices.confirm"
+      />
+      <ConfirmDialog
+        open={moving}
+        title={t('auth.devices.moveTitle')}
+        message={t('auth.devices.moveBody')}
+        confirmLabel={t('auth.devices.moveConfirm')}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={move}
+        onCancel={() => setMoving(false)}
+        testId="desktop.settings.devices.moveConfirm"
       />
       <ConfirmDialog
         open={deciding !== null}
@@ -240,12 +306,15 @@ function DeviceRows({
   label,
   busy,
   onBlock,
+  onMove,
 }: {
   readonly rows: readonly DeviceRow[];
   readonly label: string;
   readonly busy: boolean;
   /** Absent for the blocked list: there is nothing more to do with them. */
   readonly onBlock: ((row: DeviceRow) => void) | undefined;
+  /** Take this PC to another store. */
+  readonly onMove?: (() => void) | undefined;
 }): React.JSX.Element {
   return (
     <ul
@@ -267,6 +336,19 @@ function DeviceRows({
                 <p className="break-words text-small text-text-muted">{row.detail}</p>
               </div>
             </div>
+            {row.mayMove && onMove !== undefined ? (
+              <div className="ml-auto flex shrink-0 items-center">
+                <Button
+                  label={t('auth.devices.move')}
+                  variant="text"
+                  size="sm"
+                  disabled={busy}
+                  aria-label={t('auth.devices.moveLabel')}
+                  onClick={onMove}
+                  data-testid="desktop.settings.devices.move"
+                />
+              </div>
+            ) : null}
             {onBlock === undefined || row.isThis ? null : (
               <div className="ml-auto flex shrink-0 items-center">
                 <Button
@@ -274,7 +356,7 @@ function DeviceRows({
                   variant="dangerText"
                   size="sm"
                   disabled={busy}
-                  aria-label={t('auth.devices.blockLabel', { name: row.name })}
+                  aria-label={t('auth.devices.blockLabel', { name: row.fullName })}
                   onClick={() => onBlock(row)}
                   data-testid={`desktop.settings.devices.block.${row.id}`}
                 />

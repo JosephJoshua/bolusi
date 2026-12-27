@@ -8,6 +8,7 @@ import {
   type DesktopBridge,
 } from '@desktop/main/bridge.js';
 
+import { browserInstall } from './install.js';
 import { browserPush } from './push.js';
 
 import {
@@ -92,8 +93,9 @@ function keepAppFiles(): void {
 export function installWebBridge(): void {
   keepAppFiles();
   const push: BrowserPushBridge | undefined = browserPush();
-  const bridge: Pick<DesktopBridge, 'core' | 'browserPush'> = {
+  const bridge: Pick<DesktopBridge, 'core' | 'browserPush' | 'browserInstall'> = {
     core: { connect },
+    browserInstall: browserInstall(),
     ...(push === undefined ? {} : { browserPush: push }),
   };
   (window as { bolusi?: Partial<DesktopBridge> }).bolusi = bridge;

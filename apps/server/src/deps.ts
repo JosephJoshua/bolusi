@@ -182,8 +182,9 @@ function deriveOpRegistry(registry: ModuleRegistry<DB>): OpRegistry {
       return byType.get(type)?.otherStore?.(payload) ?? null;
     },
 
-    anyStore(type) {
-      return byType.get(type)?.anyStore === true;
+    anyStore(type, closed) {
+      const where = byType.get(type)?.anyStore;
+      return where === true || (closed && where === 'closed');
     },
 
     unitOf(type) {

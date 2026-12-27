@@ -220,7 +220,8 @@ export const testPlacesOf: OpRegistry['placesOf'] = (type) => serverOpRegistry.p
 /** A test registry's `anyStore`: the production answer. */
 export const testIsDecision: OpRegistry['isDecision'] = (type) => serverOpRegistry.isDecision(type);
 
-export const testAnyStore: OpRegistry['anyStore'] = (type) => serverOpRegistry.anyStore(type);
+export const testAnyStore: OpRegistry['anyStore'] = (type, closed) =>
+  serverOpRegistry.anyStore(type, closed);
 
 /** A test registry's `checkRule`: the production rules, so a type production knows is judged as in production. */
 export const testCheckRule: OpRegistry['checkRule'] = (op, ctx) =>

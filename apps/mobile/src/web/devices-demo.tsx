@@ -17,6 +17,9 @@ function device(
 ): RegisteredDevice {
   return {
     storeId: 's-1',
+    storeName: 'Toko Waisai',
+    personalUserName: null,
+    mayMove: overrides.id === 'd-this',
     blocked: false,
     blockedAt: null,
     personalUserId: null,
@@ -37,6 +40,22 @@ export const DEVICES_DEMO: readonly RegisteredDevice[] = [
   }),
   device({ id: 'd-tech', name: 'HP Teknisi Belakang', lastSyncAt: NOW - 2 * 24 * 60 * MIN }),
   device({ id: 'd-new', name: 'Oppo A58 Gudang', lastSyncAt: null }),
+  device({
+    id: 'd-abe-pc',
+    name: 'Komputer Kasir',
+    storeId: 's-2',
+    storeName: 'Toko Abepura',
+    lastSyncAt: NOW - 60 * MIN,
+  }),
+  device({
+    id: 'd-abe-maria',
+    name: 'Oppo A58',
+    storeId: 's-2',
+    storeName: 'Toko Abepura',
+    personalUserId: 'u-maria',
+    personalUserName: 'Maria Wanggai',
+    lastSyncAt: NOW - 26 * 60 * MIN,
+  }),
   device({
     id: 'd-lost',
     name: 'HP Kasir Lama',
@@ -81,6 +100,8 @@ export function createDemoDeviceControls({
       server = server.map((d) => (d.id === deviceId ? { ...d, blocked: true, blockedAt: NOW } : d));
       return Promise.resolve();
     },
+    // As a phone that still holds work the server has not had.
+    move: () => Promise.resolve({ unsent: 2, refused: 0 }),
     decide: (requestId: string) => {
       requests = requests.filter((request) => request.id !== requestId);
       return Promise.resolve();
@@ -101,6 +122,7 @@ export function DevicesDemo({
       load={controls.load}
       onBlock={controls.block}
       onDecide={controls.decide}
+      onMove={controls.move}
       onClose={() => undefined}
     />
   );

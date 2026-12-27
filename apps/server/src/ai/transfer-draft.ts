@@ -18,6 +18,7 @@ export async function otherStores(db: TenantDb, storeId: string): Promise<readon
     .selectFrom('stores')
     .select(['id', 'name'])
     .where('id', '!=', storeId)
+    .where('closedAt', 'is', null)
     .orderBy('name')
     .execute();
 }

@@ -136,6 +136,7 @@ export function createAuthRouter(deps: ServerDeps) {
                 .innerJoin('stores', 'stores.id', 'userStores.storeId')
                 .select(['stores.id as id', 'stores.name as name'])
                 .where('userStores.userId', '=', cred.userId)
+                .where('stores.closedAt', 'is', null)
                 .orderBy('stores.id')
                 .execute()
             ).filter((store) => enrollable.storeIds.includes(store.id));
@@ -146,6 +147,7 @@ export function createAuthRouter(deps: ServerDeps) {
                 .innerJoin('stores', 'stores.id', 'userStores.storeId')
                 .select(['stores.id as id', 'stores.name as name'])
                 .where('userStores.userId', '=', cred.userId)
+                .where('stores.closedAt', 'is', null)
                 .orderBy('stores.id')
                 .execute()
             ).filter((store) => !enrollable.storeIds.includes(store.id));
@@ -375,7 +377,7 @@ export function createAuthRouter(deps: ServerDeps) {
                 t,
                 c.req.header('Authorization')?.replace(/^Bearer /i, ''),
               );
-              await refuseOpenDeviceRequests(db, acting.userId, acting.userId, t);
+              await refuseOpenDeviceRequests(db, { userId: acting.userId }, acting.userId, t);
               await appendAudit(db, acting.tenantId, {
                 actorUserId: acting.userId,
                 action: 'password.changed',

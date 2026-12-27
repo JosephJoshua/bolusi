@@ -88,6 +88,7 @@ import {
   createFetchPriceListReader,
   createFetchOftenFaulty,
   createFetchSpendCheck,
+  createFetchLateDevices,
   createFetchStatementElsewhere,
   createFetchStockElsewhere,
   createFetchReceiptReader,
@@ -517,6 +518,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     personSession,
     ...fetchOptions,
   });
+  const lateDevicesFor = createFetchLateDevices({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const statementElsewhereFor = createFetchStatementElsewhere({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -838,7 +845,7 @@ export function createCoreHost(deps: CoreHostDeps) {
     booted: Bootstrapped,
     enroll: AppEnrollment,
     identity: CommandIdentity,
-    visitStoreId?: string,
+    visited?: VisitStore,
   ): RepairRuntime {
     // The window owns the camera, the signature pad and the print dialog; their results come back
     // through `media.*` and the window's own printing, so these seams are never called here.
@@ -868,6 +875,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
+      lateDevices: lateDevicesFor,
       statementElsewhere: statementElsewhereFor,
       oftenFaulty: oftenFaultyFor,
       checkSpend: spendCheckFor,
@@ -879,7 +887,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       checkHandoverPhoto: handoverPhotoCheckFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
-      ...(visitStoreId === undefined ? {} : { visitStoreId }),
+      ...(visited === undefined ? {} : { visit: visited }),
     });
   }
 
@@ -962,6 +970,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       canSetLimits: current.snapshot().canSetLimits,
       load: () => current.listStaff(),
       loadStores: () => current.listStores(),
+      loadIdleLock: () => current.idleLockSetting(),
       context: () => current.staffContext(),
       refreshDirectory: async () => {
         await sync?.refreshDirectory();
@@ -978,6 +987,15 @@ export function createCoreHost(deps: CoreHostDeps) {
       port: staffAdmin,
       session: current,
       thisDeviceId: deviceId,
+      // A personal browser signs out instead.
+      leaving:
+        platform.personal === null && app !== null && sync !== null
+          ? {
+              db: app.db,
+              syncNow: () => sync?.syncNow() ?? Promise.resolve('NOT_READY'),
+              restart: () => deps.onBlocked?.(),
+            }
+          : undefined,
       onOwnName: async (name) => {
         const booted = app;
         if (booted === null || !(await keepServerDeviceName(booted, name))) return;
@@ -1705,7 +1723,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       visit = {
         userId,
         store,
-        runtime: buildRepair(booted, enroll, home.identity, storeId),
+        runtime: buildRepair(booted, enroll, home.identity, store),
       };
       emit();
       return outcome;
@@ -1808,6 +1826,15 @@ export function createCoreHost(deps: CoreHostDeps) {
       staffFor(userId).onAddStore(name, kind),
     'staff.renameStore': (userId: string, storeId: string, name: string) =>
       staffFor(userId).onRenameStore(storeId, name),
+    'staff.storeClosing': (userId: string, storeId: string) =>
+      staffFor(userId).storeClosing.read(storeId),
+    'staff.closeStore': (userId: string, storeId: string, remove: boolean) =>
+      staffFor(userId).storeClosing.close(storeId, remove),
+    'staff.reopenStore': (userId: string, storeId: string) =>
+      staffFor(userId).storeClosing.reopen(storeId),
+    'staff.idleLock': (userId: string) => staffFor(userId).idleLock.read(),
+    'staff.setIdleLock': (userId: string, seconds: number) =>
+      staffFor(userId).idleLock.set(seconds),
     'staff.beforeLeaving': (userId: string, memberId: string) =>
       staffFor(userId).beforeLeaving(memberId),
     'staff.webLogin': (userId: string, memberId: string) =>
@@ -1830,6 +1857,7 @@ export function createCoreHost(deps: CoreHostDeps) {
     'devices.block': (userId: string, deviceId: string) => devicesFor(userId).block(deviceId),
     'devices.decide': (userId: string, requestId: string, approve: boolean) =>
       devicesFor(userId).decide(requestId, approve),
+    'devices.move': (userId: string) => devicesFor(userId).move(),
 
     // ── Batas biaya AI (online only; the server's month and limits, as the signed-in owner) ───
     'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),
@@ -2092,6 +2120,8 @@ export function createCoreHost(deps: CoreHostDeps) {
     },
     'money.checkSpend': (userId: string, asked: AheadSpendReq) =>
       repairFor(userId).money.checkSpend?.(asked) ?? Promise.resolve(null),
+    'money.lateDevices': (userId: string) =>
+      repairFor(userId).money.lateDevices?.() ?? Promise.resolve({ kind: 'unavailable' as const }),
     'money.statementElsewhere': (userId: string, ask: StatementElsewhereReq) =>
       repairFor(userId).money.statementElsewhere?.(ask) ??
       Promise.resolve({ kind: 'unavailable' as const }),
@@ -2248,6 +2278,8 @@ export function createCoreHost(deps: CoreHostDeps) {
       return ask === undefined ? Promise.resolve({ kind: 'unavailable' }) : ask();
     },
     // What a servisan's customer wrote back on WhatsApp, from the server.
+    'repair.refused': (userId: string, opId: string) =>
+      repairFor(userId).refused?.(opId) ?? Promise.resolve(null),
     'repair.customerReplies': (userId: string, ticketId: string) => {
       const read = repairFor(userId).customerReplies;
       return read === undefined ? Promise.resolve(null) : read(ticketId);

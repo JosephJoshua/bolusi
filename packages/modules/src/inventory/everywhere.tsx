@@ -102,6 +102,10 @@ export function inventorySearchSources(runtime: InventoryRuntime): readonly Sear
       title: ti('inventory.everywhere.items'),
       find: async (text) =>
         (await runtime.query('listItems', { text, limit: 5 })).rows.map(itemHit),
+      byCode: async (code) => {
+        const { rows } = await runtime.query('findByCode', { code });
+        return rows.length === 1 ? itemHit(rows[0]!) : null;
+      },
     },
   ];
 }

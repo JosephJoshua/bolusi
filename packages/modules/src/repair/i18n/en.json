@@ -751,7 +751,8 @@
     "handoverTitle": "REPAIR SLIP",
     "job": {
       "intake": "Repair receipt {number}",
-      "handover": "Repair slip {number}"
+      "handover": "Repair slip {number}",
+      "travel": "Travel slip {number}"
     },
     "received": "Received {date}",
     "readyBy": "Ready by {date}",
@@ -769,7 +770,10 @@
       "status": "Status",
       "cancelReason": "Cancel reason",
       "claimOf": "Claim on",
-      "unrepairableReason": "Reason"
+      "unrepairableReason": "Reason",
+      "to": "To",
+      "toPhone": "Their phone number",
+      "work": "Repair"
     },
     "section": {
       "complaint": "Complaint",
@@ -790,11 +794,14 @@
     "sign": {
       "customer": "Customer",
       "customerPickup": "Received by",
-      "staff": "Store staff"
+      "staff": "Store staff",
+      "sender": "Sender",
+      "receiver": "Receiver"
     },
     "copy": {
       "store": "Store copy",
-      "customer": "Customer copy"
+      "customer": "Customer copy",
+      "receiver": "For the receiver"
     },
     "terms": {
       "intake": "This receipt must be presented to collect the phone.\nThe cost is an estimate. Any additional cost will be confirmed first.\nThe store is not liable for any loss of data.\n{uncollected}",
@@ -805,7 +812,9 @@
     "refundVia": "Refunded by {method}",
     "refundCash": "Refunded in cash",
     "refundDeposit": "Returned to the deposit",
-    "link": "Track your repair"
+    "link": "Track your repair",
+    "travelTitle": "TRAVEL SLIP",
+    "sent": "Sent {date}"
   },
   "print": {
     "askTitle": "Did the slip print?",
@@ -846,7 +855,8 @@
     "paperHeight": "Height (mm)",
     "paperContinuous": "Continuous paper",
     "paperContinuousHint": "Punched strips on both sides, for a dot-matrix printer.",
-    "paperRange": "Width {minWidth}–{maxWidth} mm, height {minHeight}–{maxHeight} mm."
+    "paperRange": "Width {minWidth}–{maxWidth} mm, height {minHeight}–{maxHeight} mm.",
+    "travel": "Travel slip"
   },
   "downPayment": {
     "recordTitle": "Record down payment",
@@ -1063,6 +1073,7 @@
     "outsideJobNotFound": "This outside repair was not found. Open the ticket again.",
     "outsidePriceTheirs": "This price follows the bill of the store that repaired it, so it cannot be changed here.",
     "storeNotAShop": "That store takes no repairs. Pick another store.",
+    "storeClosed": "That store has closed. Pick another store.",
     "storeJobNotFound": "This phone from another store was not found. Sync, then try again.",
     "storeJobTakenBack": "The sending store already took this phone back.",
     "storeJobPrice": "The price sent to the other store is not what this repair billed. Open the repair again.",

@@ -65,7 +65,10 @@ for (const [width, height] of [
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
     await toBoard(page);
-    await page.evaluate(() => window.localStorage.clear());
+    await page.evaluate(() => {
+      window.localStorage.clear();
+      window.localStorage.setItem('bolusi.demo.attention', 'latedevice=1');
+    });
     await page.reload();
     await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
@@ -87,6 +90,9 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas.count').click();
     await expect(page.getByTestId('money.desk.count')).toContainText(
       'Masih ada 2 keranjang aktif di Jual pada perangkat ini.',
+    );
+    await expect(page.getByTestId('money.desk.count')).toContainText(
+      'Penjualan di HP Kasir Depan mungkin belum masuk.',
     );
     await check(`count-${size}`);
   });

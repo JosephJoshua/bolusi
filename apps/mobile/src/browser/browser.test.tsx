@@ -25,6 +25,7 @@ const browser = (over: Partial<BrowserHost> = {}): BrowserHost => ({
   leave: () => Promise.resolve('signedOut'),
   signOut: () => Promise.resolve('signedOut'),
   alerts: undefined,
+  install: { status: 'none', install: vi.fn() },
   chatSound: { on: true, set: vi.fn() },
   ...over,
 });

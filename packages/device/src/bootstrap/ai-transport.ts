@@ -7,7 +7,12 @@
 // server has it, or while there is no connection, the answer is `notYet` and the screen asks again.
 import type { NotaReadOutcome, OftenFaultyOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modules/inventory';
-import type { ReceiptReadOutcome, SpendCheck, StatementServerRead } from '@bolusi/modules/money';
+import type {
+  ReceiptReadOutcome,
+  SpendCheck,
+  LateDevicesRead,
+  StatementServerRead,
+} from '@bolusi/modules/money';
 import type { HandoverPhotoAnswer, PriceListReadOutcome } from '@bolusi/modules/repair';
 import type { KtpReadOutcome, OrderReader } from '@bolusi/modules/sales';
 import type { AskFailure, AssistantFailure, TranscribeOutcome } from '../models/assistant/model.js';
@@ -33,6 +38,7 @@ import {
   ReportRes,
   OftenFaultyRes,
   StatementElsewhereRes,
+  LateDevicesRes,
   StockElsewhereRes,
   type OverviewRecordsReq,
   type OverviewReq,
@@ -753,6 +759,21 @@ export function createFetchStatementElsewhere(
     if (!response.ok) return { kind: 'unavailable' };
     const parsed = StatementElsewhereRes.safeParse(await response.json().catch(() => null));
     return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+  };
+}
+
+/** Which other devices of this store may still hold cash sales, read live as the person. */
+export function createFetchLateDevices(
+  config: AiTransportConfig,
+): (actingUserId: string) => LateDevicesRead {
+  return (actingUserId) => async () => {
+    const response = await personCall(config, actingUserId, '/cash/late-devices', {
+      method: 'GET',
+    });
+    if (response === 'offline') return { kind: 'offline' };
+    if (typeof response === 'string' || !response.ok) return { kind: 'unavailable' };
+    const parsed = LateDevicesRes.safeParse(await response.json().catch(() => null));
+    return parsed.success ? { kind: 'listed', names: parsed.data.names } : { kind: 'unavailable' };
   };
 }
 

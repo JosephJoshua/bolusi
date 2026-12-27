@@ -60,6 +60,7 @@ import {
   otherRefundsOf,
   paymentAwaitsOwner,
   type PaymentAwaiting,
+  drawerSince,
   drawerTotal,
   documentBalance,
   drawerOpenTo,
@@ -870,6 +871,45 @@ export const drawerCashedOutQuery = {
   },
 } as const;
 
+/** A drawer's cash between the start of a day and a count: what the count's figure is made of. */
+export interface DrawerUntilCount {
+  /** In the drawer as the day began. */
+  readonly before: number;
+  readonly cashIn: number;
+  readonly cashOut: number;
+}
+
+/**
+ * How the figure of a count came about since `from`, for the page that sums the day up: `before` and
+ * `cashIn` less `cashOut` is what the count should have found (rules.ts `countsExpected`). A payment
+ * cancelled after the count is in both, as it was in the drawer. No row for a reader who counts
+ * blind.
+ */
+export const drawerUntilCountQuery = {
+  name: 'drawerUntilCount',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({ countId: zUuid, from: zMsEpoch }).strict(),
+  handler: async (
+    input: { readonly countId: string; readonly from: number },
+    qctx: Qctx,
+  ): Promise<QueryPage<DrawerUntilCount>> => {
+    if (!readsDrawer(qctx)) return { rows: [], nextCursor: null };
+    const count = await qctx.db
+      .selectFrom('moneyEntries')
+      .select(['id', 'drawer', 'createdAt'])
+      .where('id', '=', input.countId)
+      .where('storeId', '=', storeOf(qctx))
+      .where('kind', '=', 'cash_counted')
+      .executeTakeFirst();
+    if (count === undefined) return { rows: [], nextCursor: null };
+    const parts = await drawerSince(qctx.db, storeOf(qctx), count.drawer ?? CASH_ACCOUNT, {
+      from: input.from,
+      count: { id: count.id, createdAt: Number(count.createdAt) },
+    });
+    return { rows: [parts], nextCursor: null };
+  },
+} as const;
+
 export interface StoreStartRow {
   /** When a customer first paid this store; null before its first sale or servisan was paid. */
   readonly firstPaidAt: number | null;
@@ -964,7 +1004,7 @@ export interface DrawerRow {
   /** The roles it is limited to; empty for every role. */
   readonly roleIds: readonly string[];
   readonly active: boolean;
-  /** Whether the caller may use it (`drawerOpenTo`). */
+  /** Whether the caller may use it (`drawerOpenTo`); nobody once the store has closed. */
   readonly usable: boolean;
   /** The most one cash-out takes without a store owner: the owner's amount, or the default. */
   readonly cashOutLimit: number;
@@ -999,7 +1039,7 @@ export async function drawersHandler(
       main: ref === CASH_ACCOUNT,
       roleIds,
       active: row === undefined || Number(row.active) === 1,
-      usable: drawerOpenTo(roleIds, held, manages),
+      usable: qctx.storeClosed !== true && drawerOpenTo(roleIds, held, manages),
       cashOutLimit: cashOutLimitOf(row),
       cashOutLimitSet: row?.cashOutLimit != null,
     };

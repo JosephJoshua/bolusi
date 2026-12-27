@@ -92,6 +92,8 @@ export const MONEY_REFUSALS = defineRefusals(
   'money',
   [
     'alreadyRecorded',
+    'drawerStoreClosed',
+    'depositStoreClosed',
     'documentNotFound',
     'notChargeable',
     'chargeMismatch',
@@ -620,6 +622,38 @@ export async function countsExpected(
     }
     return total - after;
   });
+}
+
+/**
+ * What {@link countsExpected} finds for `count`, in the parts it is made of since `from`: what the
+ * drawer held then, and what came in and went out until the count.
+ */
+export async function drawerSince(
+  db: Db,
+  storeId: string,
+  drawer: string,
+  { from, count }: { readonly from: number; readonly count: CountMoment },
+): Promise<{ readonly before: number; readonly cashIn: number; readonly cashOut: number }> {
+  const [[before = 0, expected = 0], lines] = await Promise.all([
+    countsExpected(db, storeId, drawer, [{ id: '', createdAt: from }, count]),
+    db
+      .selectFrom('moneyLines as l')
+      .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
+      // A cancelled cash move is dated with the move, so the two make one line of nothing.
+      .select(['e.id', 'l.at', sql<string | number>`SUM(l.debit - l.credit)`.as('net')])
+      .where('l.storeId', '=', storeId)
+      .where('l.account', '=', drawer)
+      .where('l.at', '>=', from)
+      .where('l.at', '<', count.createdAt)
+      // A correction stands at the count it settles: it is what the parts do not explain.
+      .where('e.kind', '!=', 'cash_adjusted')
+      .groupBy(['e.id', 'l.at'])
+      .execute(),
+  ]);
+  const cashIn = lines.reduce((sum, line) => sum + Math.max(0, Number(line.net)), 0);
+  const out = before + cashIn - expected;
+  // A drawer corrected upwards between two counts of the day came in.
+  return out < 0 ? { before, cashIn: cashIn - out, cashOut: 0 } : { before, cashIn, cashOut: out };
 }
 
 /** The drawer's counts, by time then id. */
@@ -1260,11 +1294,39 @@ function isDrawerKind(kind: MoneyAccountKind | 'cash'): boolean {
 
 export type DrawerCtx = Pick<
   Parameters<Rule>[1],
-  'db' | 'holdsPermission' | 'rolesOf' | 'unheard' | 'stands'
+  'db' | 'holdsPermission' | 'rolesOf' | 'storeClosed' | 'unheard' | 'stands'
 >;
+
+/** A store closes with its drawers empty, and nobody is there to open one again. */
+async function requireOpenDrawer(
+  ctx: Pick<DrawerCtx, 'storeClosed'>,
+  op: SignedOperation,
+  drawer: string,
+): Promise<void> {
+  if (await ctx.storeClosed(storeOf(op), op.timestamp)) {
+    throw refuse('drawerStoreClosed', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'drawer', issue: 'the store has closed', account: drawer },
+    });
+  }
+}
+
+/** A store closes with every Titipan given back, and could not give back one it held again. */
+async function requireDepositsOpen(
+  ctx: Pick<DrawerCtx, 'storeClosed'>,
+  op: SignedOperation,
+): Promise<void> {
+  if (await ctx.storeClosed(storeOf(op), op.timestamp)) {
+    throw refuse('depositStoreClosed', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'document', issue: 'the store has closed' },
+    });
+  }
+}
 
 /** The op's author may use this drawer (`drawerOpenTo`), by the judging side's directory. */
 export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, drawer: string) {
+  await requireOpenDrawer(ctx, op, drawer);
   const roleIds = await drawerRoles(ctx.db, storeOf(op), drawer);
   if (roleIds.length === 0) return;
   const manages = await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts, {
@@ -2489,6 +2551,7 @@ export function createMoneyRules(
         provider?: string;
         depositOf?: string;
       }>(op);
+    if (document.kind === DEPOSIT_DOCUMENT_KIND) await requireDepositsOpen(ctx, op);
     // Only the server records what a provider confirmed (qris/service.ts), signed by the tenant's
     // system device and never through these rules: a device naming a provider claims a check the
     // owner would then skip.
@@ -2600,6 +2663,7 @@ export function createMoneyRules(
     if (entry.voidedBy !== null) {
       throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
     }
+    if (entry.account === SYSTEM_ACCOUNT.customerDeposits) await requireDepositsOpen(ctx, op);
     if (entry.documentKind !== null && entry.documentId !== null) {
       const document = { kind: entry.documentKind, id: entry.documentId };
       const all = await givenBackAndPaidIn(db, storeOf(op), document, undefined);
@@ -3439,7 +3503,8 @@ export function createMoneyRules(
    */
   const payoutVoidedRule =
     (kind: PayoutKind, book: PayoutBook = 'shared'): Rule =>
-    async (op, { db }) => {
+    async (op, ctx) => {
+      const { db } = ctx;
       const entry = await db
         .selectFrom(book === 'owner' ? 'moneyOwnerEntries' : 'moneyEntries')
         .select(['kind', 'account', 'voidedBy', 'createdAt'])
@@ -3465,6 +3530,7 @@ export function createMoneyRules(
         });
       }
       if (await isDrawerAccount(db, op, account)) {
+        await requireOpenDrawer(ctx, op, account);
         await requireNoLaterSettledCount(db, op, account, Number(entry.createdAt));
       }
     };
