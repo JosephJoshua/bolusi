@@ -73,6 +73,8 @@
   },
   "withdraw": {
     "title": "Withdraw this request?",
+    "titlePayment": "Withdraw the request to cancel?",
+    "messagePayment": "The payment of {amount} stays recorded.",
     "titleAmount": "Withdraw the request for {amount}?",
     "titleKasbon": "Withdraw the advance request for {amount}?",
     "message": "The request is cancelled and the owner need not decide it.",
@@ -86,6 +88,7 @@
     "approved": "Approved and recorded.",
     "rejected": "Request rejected.",
     "withdrawn": "Request withdrawn.",
+    "withdrawnPayment": "Request withdrawn. The payment of {amount} stays recorded.",
     "withdrawnAmount": "Request for {amount} withdrawn.",
     "withdrawnKasbon": "Advance request for {amount} withdrawn."
   }

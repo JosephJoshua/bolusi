@@ -15,6 +15,7 @@
 // (07-i18n §9: the server never negotiates locale). Locale resolution from a projection row lives in
 // `resolveLocale` below so the fanout can pass what it read.
 import { DEFAULT_LOCALE, isLocale, type Locale, type TranslationKey } from '@bolusi/i18n';
+import { REACHED_WORDS, type Reached, type ReachedKind } from '@bolusi/modules/reached';
 import { pushChannelId } from '@bolusi/schemas';
 import { z } from 'zod';
 
@@ -29,6 +30,7 @@ export const PUSH_CATEGORIES = [
   'approval',
   'part',
   'price',
+  'work',
   'order',
   'booking',
   'reorder',
@@ -88,6 +90,32 @@ export type PricePushData = {
   readonly route: 'servisan';
   readonly params: { readonly ticketId: string; readonly storeId: string };
 };
+
+/**
+ * Work reached the recipient (modules `reached.ts`): opens the servisan, the list of phones other
+ * stores sent here, the Kiriman or the Permintaan. Its id, never whose phone or which goods.
+ */
+export type WorkPushData =
+  | {
+      readonly category: 'work';
+      readonly route: 'servisan';
+      readonly params: { readonly ticketId: string; readonly storeId: string };
+    }
+  | {
+      readonly category: 'work';
+      readonly route: 'phones';
+      readonly params: { readonly storeId: string };
+    }
+  | {
+      readonly category: 'work';
+      readonly route: 'transfers';
+      readonly params: { readonly transferId: string; readonly storeId: string };
+    }
+  | {
+      readonly category: 'work';
+      readonly route: 'stockRequests';
+      readonly params: { readonly requestId: string; readonly storeId: string };
+    };
 
 /**
  * A reseller ordered from their link, or agreed to the store's penawaran: opens it in Pesanan. Its
@@ -210,6 +238,12 @@ export type ComposedPush =
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.price';
+    }
+  | {
+      readonly data: WorkPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.work';
     }
   | {
       readonly data: OrderPushData;
@@ -336,6 +370,29 @@ const zPriceData = z.strictObject({
   params: z.strictObject({ ticketId: z.uuid(), storeId: z.uuid() }),
 });
 
+const zWorkData = z.discriminatedUnion('route', [
+  z.strictObject({
+    category: z.literal('work'),
+    route: z.literal('servisan'),
+    params: z.strictObject({ ticketId: z.uuid(), storeId: z.uuid() }),
+  }),
+  z.strictObject({
+    category: z.literal('work'),
+    route: z.literal('phones'),
+    params: z.strictObject({ storeId: z.uuid() }),
+  }),
+  z.strictObject({
+    category: z.literal('work'),
+    route: z.literal('transfers'),
+    params: z.strictObject({ transferId: z.uuid(), storeId: z.uuid() }),
+  }),
+  z.strictObject({
+    category: z.literal('work'),
+    route: z.literal('stockRequests'),
+    params: z.strictObject({ requestId: z.uuid(), storeId: z.uuid() }),
+  }),
+]);
+
 const zOrderData = z.strictObject({
   category: z.literal('order'),
   route: z.literal('quotes'),
@@ -428,6 +485,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.price'),
+  }),
+  z.strictObject({
+    __kind: z.literal('work'),
+    data: zWorkData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.work'),
   }),
   z.strictObject({
     __kind: z.literal('order'),
@@ -618,6 +682,36 @@ export function composePrice(ticketId: string, storeId: string, locale: Locale):
     body: pushString(locale, 'push.price.body'),
     channelId: pushChannelId('price'),
   };
+}
+
+/** `work` — visible; what reached the recipient, deep link to its record. */
+export function composeReached(
+  { kind, id, storeId }: Pick<Reached, 'kind' | 'id' | 'storeId'>,
+  locale: Locale,
+): ComposedPush {
+  const { title, body } = REACHED_WORDS[kind];
+  return {
+    data: reachedPlace(kind, id, storeId),
+    title: pushString(locale, title),
+    body: pushString(locale, body),
+    channelId: pushChannelId('work'),
+  };
+}
+
+function reachedPlace(kind: ReachedKind, id: string, storeId: string): WorkPushData {
+  switch (kind) {
+    case 'assigned':
+    case 'finished':
+    case 'unrepairable':
+      return { category: 'work', route: 'servisan', params: { ticketId: id, storeId } };
+    case 'phoneSent':
+      return { category: 'work', route: 'phones', params: { storeId } };
+    case 'goodsSent':
+      return { category: 'work', route: 'transfers', params: { transferId: id, storeId } };
+    case 'goodsAsked':
+    case 'goodsDeclined':
+      return { category: 'work', route: 'stockRequests', params: { requestId: id, storeId } };
+  }
 }
 
 /**

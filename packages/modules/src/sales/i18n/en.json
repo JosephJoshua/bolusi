@@ -523,6 +523,8 @@
       "returned": "Returned"
     },
     "detail": {
+      "paymentCancelWaiting": "Cancelling the {method} payment of {amount} is waiting for approval.",
+      "paymentCancelAnswer": "Cancelling the {method} payment of {amount} is waiting for your answer in To check.",
       "title": "Sale {number}",
       "items": "Items",
       "payments": "Payments",
@@ -965,6 +967,7 @@
     "printFailed": "The quote did not print. Try again.",
     "send": "Send by WA",
     "new": "New sale",
+    "usual": "At the usual prices. Quote {number} is closed once the sale is saved.",
     "holdsUntil": "Quoted prices hold until {date}.",
     "overQuoted": "The quoted price is for {count} {name}. The rest are at today’s price.",
     "lapsed": "The quote has run out. Prices are back to normal.",

@@ -69,6 +69,7 @@ const NEEDS: Readonly<Record<FlagKey, readonly string[]>> = {
   [PAY_CONFLICT_KEY.commissionOverpaid]: paidOut,
   [SALES_CONFLICT_KEY.returnArrivedLate]: [SALES_PERMISSION.read],
   [SALES_CONFLICT_KEY.claimArrivedLate]: [SALES_PERMISSION.read],
+  [SALES_CONFLICT_KEY.quoteSoldTwice]: [SALES_PERMISSION.read],
   [REPAIR_CONFLICT_KEY.belowList]: servisan,
   [REPAIR_CONFLICT_KEY.noRepairType]: servisan,
   [REPAIR_CONFLICT_KEY.cancelFeeLow]: servisan,

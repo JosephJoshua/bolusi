@@ -601,7 +601,7 @@ async function level<W extends TwinStore>(w: W): Promise<W> {
   return levelled(w);
 }
 
-/** Reads that answer the same whatever is done in the store; `storeJobs` and `takenStoreJobs` are another store’s doing. */
+/** Reads that answer the same whatever is done in the store; `storeJobs` and `takenStoreJobs` are another store’s doing, and `workReached` is for Windows, which a practice never tells. */
 const UNMOVED = [
   'searchDeviceModels',
   'findDeviceModel',
@@ -609,6 +609,7 @@ const UNMOVED = [
   'nextTicketCounter',
   'storeJobs',
   'takenStoreJobs',
+  'workReached',
 ];
 
 let real: Readonly<Record<string, Shown>>;

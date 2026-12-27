@@ -134,6 +134,41 @@ async function sellForCash(): Promise<void> {
   await screen.findByTestId(`${CART}.done`);
 }
 
+describe('a payment of a sale waiting to be cancelled', () => {
+  it('is said on the sale, where whoever asked takes it back', async () => {
+    await openJual();
+    await add(CHARGER);
+    await sellForCash();
+    fireEvent.click(navButton('Kas'));
+    const history = await screen.findByTestId('money.desk.kas.tabs.history');
+    fireEvent.mouseDown(history, { button: 0 });
+    fireEvent.click(history);
+    const records = await screen.findByTestId('money.desk.history.table');
+    // The newest record is the payment just taken.
+    await waitFor(() => expect(within(records).getAllByRole('row').length).toBeGreaterThan(1));
+    fireEvent.click(within(records).getAllByRole('row')[1]!);
+    fireEvent.click(await within(records).findByLabelText(/^Batalkan pembayaran/));
+    fireEvent.change(await screen.findByTestId('money.desk.void.reason'), {
+      target: { value: 'Salah metode' },
+    });
+    press('money.desk.void.submit');
+    await waitFor(() => expect(screen.queryByTestId('money.desk.void')).toBeNull());
+
+    await openPlace('Jual');
+    fireEvent.click(navButton('Riwayat penjualan'));
+    const table = await screen.findByTestId('sales.desk.history.table');
+    fireEvent.click(await within(table).findByText(/Charger Robot/));
+    const asked = `${SALE}.paymentCancel.0`;
+    expect((await screen.findByTestId(asked)).textContent).toMatch(
+      /Pembatalan pembayaran Tunai Rp\s[\d.]+ menunggu persetujuan\./,
+    );
+    press(`${asked}.withdraw`);
+    const confirm = await screen.findByTestId(`${SALE}.paymentCancel.withdrawConfirm`);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Tarik permintaan' }));
+    await waitFor(() => expect(screen.queryByTestId(asked)).toBeNull());
+  });
+});
+
 describe('Jual: one cart leaves nothing for the next', () => {
   it('taking the last item off drops its discount, its open box and the payment, not the buyer', async () => {
     await openJual('Andi Pratama');
@@ -655,8 +690,13 @@ describe('Jual: a cart from a penawaran with a DP', () => {
     const total = Number(text(`${CART}.total`).replace(/\D/g, ''));
     expect(Number(text(`${CART}.due`).replace(/\D/g, ''))).toBe(total - 50_000);
     press(`${CART}.quoteDetach`);
-    await waitFor(() => expect(screen.queryByTestId(`${CART}.quote`)).toBeNull());
+    await waitFor(() =>
+      expect(at(`${CART}.quote`).textContent).toMatch(/harga biasa.*selesai setelah penjualan/),
+    );
+    expect(screen.queryByTestId(`${CART}.quoteDetach`)).toBeNull();
     expect(text(`${CART}.fromDeposit`)).toBe('Titipan−Rp50.000');
+    // Sold at the usual prices, the penawaran is done with too.
+    await sellWithQuote();
   });
 
   it('is sold with its quote also after its last day', async () => {
@@ -665,6 +705,11 @@ describe('Jual: a cart from a penawaran with a DP', () => {
     later.push(vi.spyOn(Date, 'now').mockImplementation(() => now() + 40 * 86_400_000));
     await toCart();
     expect(at(`${CART}.quote`).textContent).toContain('kedaluwarsa');
+    await sellWithQuote();
+  });
+
+  /** Pays the rest in cash, and finds the quote under Terjual. */
+  async function sellWithQuote(): Promise<void> {
     fireEvent.click(within(at(`${CART}.pay.line1.methods`)).getByRole('radio', { name: 'Tunai' }));
     await waitFor(() => expect(at(`${CART}.save`)).toHaveProperty('disabled', false));
     press(`${CART}.save`);
@@ -674,7 +719,7 @@ describe('Jual: a cart from a penawaran with a DP', () => {
       within(await screen.findByTestId(`${QUOTE}.filter`)).getByRole('radio', { name: /^Terjual/ }),
     );
     await waitFor(() => expect(at(`${QUOTE}.table`).textContent).toContain('Benny Kambu'));
-  });
+  }
 });
 
 describe('Jual: pieces of a Paket swapped for the same product', () => {

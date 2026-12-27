@@ -80,8 +80,7 @@ import type { OutsideJob } from './outside-jobs.js';
 import { openStoreJob, storeJobHere, type StoreJobHere, type StoreJobOut } from './store-jobs.js';
 import type { RepairDatabase } from './schema.js';
 import { customerSearchSource, ticketSearchSource } from './search.js';
-import { bonDueAt } from '../sales/bon-due.js';
-import { repairsOwed, termsOfCustomers } from '../sales/queries.js';
+import { repairsOwed } from '../sales/queries.js';
 import { deviceCode } from './ticket-number.js';
 import { DEFAULT_REMINDER_SETTINGS, type ReminderSettings } from './reminders.js';
 
@@ -1294,17 +1293,15 @@ async function ticketMoney(
 }
 
 /**
- * When what is still owed on a servisan falls due, as Pelanggan reads it: by the customer's bon days,
- * from the day it last went home, if they had a bon limit then.
+ * When what is still owed on a servisan falls due, as Pelanggan reads it: by the bon days
+ * of the category its customer bought at when it last went home, if they had a bon limit then.
  */
 async function bonDue(qctx: Qctx, { id, customerId }: TicketSummaryRow): Promise<number | null> {
   const sales = qctx as unknown as Parameters<typeof repairsOwed>[0];
   const owed = (await repairsOwed(sales, qctx.storeId ?? '', [customerId])).find(
     (row) => row.ticketId === id,
   );
-  if (owed === undefined || !owed.bon) return null;
-  const [terms] = await termsOfCustomers(sales, [customerId]);
-  return terms === undefined ? null : bonDueAt(owed.since, terms.bonDays);
+  return owed?.bon === true ? owed.dueOn : null;
 }
 
 export async function getTicketHandler(

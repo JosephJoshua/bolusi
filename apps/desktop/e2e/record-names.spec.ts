@@ -122,6 +122,7 @@ for (const [width, height] of [
     // Perlu dicek opens the record a line is about, and "Tagih bon pelanggan" those who owe.
     for (const [kind, list, shot] of [
       [/Masuk lewat batas waktu/, 'arrivedLates', 'attention-sale'],
+      [/Penawaran terjual dua kali/, 'quoteSoldTwices', 'attention-quote-twice'],
       [/Kiriman batal diterima/, 'arrivalVoideds', 'attention-kiriman'],
     ] as const) {
       await openPlace(page, 'Beranda');

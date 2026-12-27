@@ -1123,7 +1123,7 @@ function CustomerBody({
               />
             ) : null}
             {owedRows.map((debt) => {
-              const line = owedLine(debt, row, now);
+              const line = owedLine(debt, now);
               return (
                 <AmountRow
                   key={debt.documentId}

@@ -80,6 +80,7 @@ export function paidCartOf(row: LostCartRow): PaidCart {
       bon: null,
       exchange: null,
       quoteId: row.quoteId,
+      usualPrices: false,
       total: row.total,
       rungAt: null,
       removed: [],
