@@ -1079,10 +1079,12 @@ function LeaveDialog({
         <p className="mt-2 text-small text-text-muted">{tpay('pay.leave.noPay')}</p>
       </div>
       <div className="flex flex-col gap-4">
-        <div role="group" aria-label={tpay('pay.leave.from')}>
-          <p className="mb-2 text-small font-semibold text-text">{tpay('pay.leave.from')}</p>
+        <div role="group" aria-label={tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}>
+          <p className="mb-2 text-small font-semibold text-text">
+            {tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}
+          </p>
           <Segmented
-            label={tpay('pay.leave.from')}
+            label={tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}
             options={LEAVE_STARTS.map((from) => ({
               value: from,
               label: tpay(

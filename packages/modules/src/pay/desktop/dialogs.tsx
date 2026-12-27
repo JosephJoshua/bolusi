@@ -977,6 +977,7 @@ function HandedTaxNote({
     <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
       <AmountLine label={line.label} value={line.amount} testId={`${testId}.pph21`} />
       <AmountLine
+        strong
         label={tpay('pay.thr.received')}
         value={formatMoney(handed.paid)}
         testId={`${testId}.paid`}

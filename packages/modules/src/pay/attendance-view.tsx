@@ -617,7 +617,8 @@ export function useAttendance(now: () => number) {
                   ? person.late > 0
                   : shownFilter === 'away'
                     ? person.absent ||
-                      person.leave !== null ||
+                      // Whoever came in around an izin of some hours was not away that day.
+                      (person.leave !== null && person.leave.hours === null) ||
                       (person.elsewhere?.leave ?? null) !== null
                     : person.open.length > 0,
               ),

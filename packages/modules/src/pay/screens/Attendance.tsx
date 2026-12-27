@@ -1173,7 +1173,9 @@ function LeaveStep({
         />
       </View>
       <View style={styles.group}>
-        <Text style={styles.fieldLabel}>{tpay('pay.leave.from')}</Text>
+        <Text style={styles.fieldLabel}>
+          {tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}
+        </Text>
         <SegmentedControl
           options={LEAVE_STARTS.map((from) => ({
             value: from,

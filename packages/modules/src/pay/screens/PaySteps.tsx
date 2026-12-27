@@ -9,6 +9,7 @@ import {
   CheckGrid,
   color,
   ConfirmSheet,
+  radius,
   SegmentedControl,
   space,
   SwitchRow,
@@ -1048,11 +1049,12 @@ function HandedTaxNote({
   const line = handedTaxLine(handed);
   if (line === null) return <Text style={styles.hint}>{tpay('pay.thr.taxDone')}</Text>;
   return (
-    <View style={styles.sum}>
+    <View style={styles.taxed}>
       <Line label={line.label} value={line.amount} testID={`${testID}.pph21`} />
       <Line
         label={tpay('pay.thr.received')}
         value={formatMoney(handed.paid)}
+        strong
         testID={`${testID}.paid`}
       />
       <Text style={styles.hint}>{tpay('pay.thr.taxNow')}</Text>
@@ -1283,6 +1285,13 @@ const styles = StyleSheet.create({
     borderTopColor: color.border,
   },
   sum: { gap: space.sm },
+  taxed: {
+    gap: space.sm,
+    marginTop: space.md,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.surfaceAlt,
+  },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.border },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.xs },
