@@ -11,6 +11,8 @@
 //   two owners settling the same parts offline, the later one is refused. Out means parts that
 //   really left stock for it (`inventory.stock_returned`), so a return recorded without them
 //   brings nothing back and credits nothing.
+// - A return recorded by mistake is cancelled whole, with why, by whoever settles returns, while
+//   the supplier answered none of it. All its parts come back in the same way refused ones do.
 // - Parts are settled as credited only by whoever records the store's bills: credit is money. The
 //   credit note follows in the same save under the settlement's id.
 // - A credit note names a supplier, and a standing bill of theirs when it lowers one. For a return
@@ -178,6 +180,34 @@ export const returnSentRule: Rule = async (op, { db, holdsPermission }) => {
   });
 };
 
+/** Refuses cancelling a return twice, or one a supplier answered any of: the goods were there. */
+export function requireUnanswered(
+  returnId: string,
+  lines: readonly Pick<ReturnState['lines'][number], 'open' | 'sent' | 'cancelled'>[],
+): void {
+  if (lines.every((line) => line.open === line.sent)) return;
+  throw refuse(lines.some((line) => line.cancelled > 0) ? 'returnCancelled' : 'returnAnswered', {
+    code: 'INVALID_TRANSITION',
+    details: { entityType: PURCHASING_RETURN_ENTITY, entityId: returnId },
+  });
+}
+
+/** A return is cancelled whole, with why. */
+function requireWholeReturn(state: ReturnState, payload: ReturnSettled): void {
+  requireUnanswered(state.id, state.lines);
+  const qty = new Map(payload.lines.map((line) => [line.itemId, line.qty]));
+  if (
+    payload.note === null ||
+    payload.lines.length !== state.lines.length ||
+    state.lines.some((line) => qty.get(line.itemId) !== line.sent)
+  ) {
+    throw refuse('cancelIncomplete', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'lines', issue: 'cancelled whole and with a reason' },
+    });
+  }
+}
+
 /** The op's answer, if an owner already undid it. */
 function undoneAnswer(db: Db, op: SignedOperation) {
   return db
@@ -199,6 +229,7 @@ export const returnSettledRule: Rule = async (op, { db, holdsPermission }) => {
   }
   const payload = payloadOf<ReturnSettled>(op);
   const state = await requireReturn(db, op, payload.returnId);
+  if (payload.outcome === 'cancelled') requireWholeReturn(state, payload);
   requireReturnStep(state, 'settle');
   const left = await leftFor(db, op, payload.returnId);
   for (const line of payload.lines) {
@@ -309,7 +340,7 @@ export function requireStandingAnswer(
   settlementId: string,
   answer: { readonly outcome: string } | undefined,
   undone: boolean,
-): asserts answer is { readonly outcome: Exclude<ReturnOutcome, 'credited'> } {
+): asserts answer is { readonly outcome: Exclude<ReturnOutcome, 'credited' | 'cancelled'> } {
   if (undone) {
     throw refuse('answerUndone', {
       code: 'VALIDATION_FAILED',
@@ -320,6 +351,12 @@ export function requireStandingAnswer(
     throw refuse('answerNotFound', {
       code: 'ENTITY_NOT_FOUND',
       details: { entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY, entityId: settlementId },
+    });
+  }
+  if (answer.outcome === 'cancelled') {
+    throw refuse('returnCancelled', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'outcome', issue: 'the return was cancelled' },
     });
   }
   if (answer.outcome === 'credited') {

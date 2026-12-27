@@ -661,6 +661,28 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     const { settlementId } = await settle(w, { returnId });
     return twice(() => undo(w, returnId, settlementId));
   },
+  'a return cancelled': async (w) => {
+    const { returnId } = await sendBack(w);
+    return w.purchasing('owner').run('cancelReturn', { returnId, ...VOID });
+  },
+  'a return cancelled by a manager': async (w) => {
+    const { returnId } = await sendBack(w);
+    return w.purchasing('manager').run('cancelReturn', { returnId, ...VOID });
+  },
+  'a return cancelled twice': async (w) => {
+    const { returnId } = await sendBack(w);
+    return twice(() => w.purchasing('owner').run('cancelReturn', { returnId, ...VOID }));
+  },
+  'a return cancelled once answered': async (w) => {
+    const { returnId } = await sendBack(w);
+    await settle(w, { returnId });
+    return w.purchasing('owner').run('cancelReturn', { returnId, ...VOID });
+  },
+  'a cancelled return undone': async (w) => {
+    const { returnId } = await sendBack(w);
+    const { settlementId } = await w.purchasing('owner').run('cancelReturn', { returnId, ...VOID });
+    return undo(w, returnId, settlementId);
+  },
   'an answer undone that is not there': async (w) => undo(w, (await sendBack(w)).returnId, NOBODY),
   'a credit undone as an answer': async (w) => {
     const { returnId } = await sendBack(w);

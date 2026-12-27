@@ -54,6 +54,9 @@ export function PaperChoice({
           testID={`${testID}.test`}
         />
       )}
+      {printing?.throughBrowser === true ? (
+        <Text style={repairStyles.muted}>{tn('repair.printer.hintBrowser')}</Text>
+      ) : null}
       <ActionErrorBanner
         errorCode={runner.errorCode}
         onDismiss={runner.clearError}

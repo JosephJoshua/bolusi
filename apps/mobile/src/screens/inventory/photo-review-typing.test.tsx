@@ -50,6 +50,7 @@ test('opname: "12" typed in a marked row is saved as 12, and the next row closes
     counted: null,
     countedRusak: null,
     recount: false,
+    awaits: { stock: null, rusak: null },
     createdAt: 0,
   }));
   const reading = {

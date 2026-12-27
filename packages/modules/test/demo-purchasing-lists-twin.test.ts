@@ -317,6 +317,15 @@ const STEPS: Steps<TwinStore> = {
       settlementId: s['one refused'].settlementId,
       ...VOID,
     }),
+  'sent by mistake': (w, s) =>
+    owner(w).run('sendReturn', {
+      supplierId: s['supplier'].supplierId,
+      orderId: null,
+      reason: 'Salah barang',
+      lines: [{ itemId: s['screen'].itemId, qty: 1, place: 'stock' }],
+    }),
+  'cancelled again': (w, s) =>
+    owner(w).run('cancelReturn', { returnId: s['sent by mistake'].returnId, ...VOID }),
   'given back': (w, s) =>
     owner(w).run('receiveSupplierRefund', {
       supplierId: s['other supplier'].supplierId,

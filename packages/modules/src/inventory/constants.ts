@@ -403,6 +403,8 @@ export const OUTSIDE_STOCK_SOURCE_KINDS = [
   'purchase_receipt',
   'return_replacement',
   'return_refused',
+  /** Every piece of a return recorded by mistake, which never went to the supplier. */
+  'return_cancelled',
   /** Titip jual pieces a supplier left at the store (purchasing consignment/). */
   'consignment_receipt',
 ] as const;
@@ -426,7 +428,7 @@ export type StockSourceKind = (typeof STOCK_SOURCE_KINDS)[number];
 
 /**
  * Sources whose record is written in the same save as its parts coming into stock: a delivery, a
- * Kiriman arrival, a Kiriman cancelled. Record and movements stand only together (core
+ * Kiriman arrival, a Kiriman cancelled, a supplier's answer to a return or its cancel. Record and movements stand only together (core
  * op-units.ts), and the record only with every one of its lines in stock (rules.ts inStockUnit).
  */
 export const RECORDED_WITH_STOCK_SOURCE_KINDS = [
@@ -434,6 +436,9 @@ export const RECORDED_WITH_STOCK_SOURCE_KINDS = [
   'transfer_arrival',
   'transfer_cancel',
   'consignment_receipt',
+  'return_replacement',
+  'return_refused',
+  'return_cancelled',
 ] as const satisfies readonly StockSourceKind[];
 export type RecordedWithStockSourceKind = (typeof RECORDED_WITH_STOCK_SOURCE_KINDS)[number];
 
@@ -459,11 +464,13 @@ export const RESTOCK_SOURCE_KINDS: readonly StockSourceKind[] = [
   'transfer_settlement',
   'return_replacement',
   'return_refused',
+  'return_cancelled',
 ];
 
-/** Sources that can bring broken parts into Rusak: a supplier's refusal, and Kiriman. */
+/** Sources that can bring broken parts into Rusak: a supplier's refusal, a return cancelled, and Kiriman. */
 export const RUSAK_SOURCE_KINDS: readonly StockSourceKind[] = [
   'return_refused',
+  'return_cancelled',
   'transfer_arrival',
   'transfer_cancel',
   'transfer_settlement',
@@ -496,6 +503,7 @@ export const STOCK_OWNERSHIP = {
   purchase_receipt: 'buy',
   return_replacement: 'returnToSupplier',
   return_refused: 'returnToSupplier',
+  return_cancelled: 'returnToSupplier',
   consignment_receipt: 'consignIn',
   transfer_arrival: null,
   transfer_cancel: null,
@@ -663,6 +671,7 @@ export const MOVEMENT_RECORD = {
   /** What a supplier answered to a return, by the answer's own id. */
   returnReplaced: 'return_replacement',
   returnRefused: 'return_refused',
+  returnCancelled: 'return_cancelled',
   /** A sold piece swapped under warranty, by the claim's own id. */
   warranty: 'warranty',
   opname: OPNAME_USE_KIND,
@@ -674,6 +683,7 @@ export const MOVEMENT_RECORD = {
   readonly supplierReturn: OutsideStockSinkKind;
   readonly returnReplaced: OutsideStockSourceKind;
   readonly returnRefused: OutsideStockSourceKind;
+  readonly returnCancelled: OutsideStockSourceKind;
   readonly warranty: OutsideStockSinkKind;
   readonly opname: typeof OPNAME_USE_KIND;
 };
@@ -697,6 +707,7 @@ export function movementRecord(movement: {
     case MOVEMENT_RECORD.supplierReturn:
     case MOVEMENT_RECORD.returnReplaced:
     case MOVEMENT_RECORD.returnRefused:
+    case MOVEMENT_RECORD.returnCancelled:
     case MOVEMENT_RECORD.warranty:
     case MOVEMENT_RECORD.opname:
       return { kind: useKind, id: useId };

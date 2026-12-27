@@ -35,6 +35,7 @@ const part = (itemId: string, name: string): Lines[number] =>
     counted: null,
     countedRusak: null,
     recount: false,
+    awaits: { stock: null, rusak: null },
     createdAt: 0,
   }) as unknown as Lines[number];
 const read = (...rows: (readonly [string, number, boolean])[]): ReadCountSheetRes => ({

@@ -11,13 +11,20 @@ const OFF_KEY = 'bolusi.chat.soundOff';
 /** Beside what the person is doing in the app, it stays in the background. */
 const QUIET = 0.35;
 
-function isOn(): boolean {
+export function chatSoundOn(): boolean {
   return window.localStorage.getItem(OFF_KEY) !== '1';
+}
+
+/** Turned on, it plays once, to be heard. */
+export function setChatSoundOn(on: boolean): void {
+  if (on) window.localStorage.removeItem(OFF_KEY);
+  else window.localStorage.setItem(OFF_KEY, '1');
+  if (on) playChatSound(false);
 }
 
 /** `quiet` while the app is in front, on another place than Chat. */
 export function playChatSound(quiet: boolean): void {
-  if (!isOn()) return;
+  if (!chatSoundOn()) return;
   const sound = new Audio(ting);
   sound.volume = quiet ? QUIET : 1;
   // A browser nobody has clicked in yet refuses it; the notification still shows.
@@ -40,21 +47,19 @@ export function takeChatSound(): () => void {
  * anything yet (no click in it), does not.
  */
 export function minesChatSound(): boolean {
-  return taken > 0 && (!isOn() || navigator.userActivation?.hasBeenActive !== false);
+  return taken > 0 && (!chatSoundOn() || navigator.userActivation?.hasBeenActive !== false);
 }
 
 export function ChatSoundSwitch(): React.JSX.Element {
-  const [on, setOn] = useState(isOn);
+  const [on, setOn] = useState(chatSoundOn);
   return (
     <Card className="w-full text-left" testId="desktop.settings.chatSound">
       <Switch
         label={t('core.settings.chatSound')}
         checked={on}
         onChange={(next) => {
-          if (next) window.localStorage.removeItem(OFF_KEY);
-          else window.localStorage.setItem(OFF_KEY, '1');
+          setChatSoundOn(next);
           setOn(next);
-          if (next) playChatSound(false);
         }}
         testId="desktop.settings.chatSound.switch"
       />

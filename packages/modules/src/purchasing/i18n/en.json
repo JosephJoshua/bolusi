@@ -72,6 +72,9 @@
     "notOnReturn": "This item is not on this return.",
     "moreThanOut": "That is more than is still with the supplier.",
     "returnSettled": "Every part on this return is already settled.",
+    "returnAnswered": "The supplier already answered this return, so it cannot be cancelled.",
+    "cancelIncomplete": "Cancel the whole return and give a reason.",
+    "returnCancelled": "This return was already cancelled.",
     "creditNotAllowed": "Only whoever records supplier bills can credit returned items.",
     "creditMissing": "This credit note does not match a credited settlement of this return.",
     "aboveCredit": "That is more than this supplier’s credit.",
@@ -558,12 +561,15 @@
     "emptyAll": "No returns to suppliers yet.",
     "stage": {
       "open": "With supplier",
-      "settled": "Settled"
+      "settled": "Settled",
+      "cancelled": "Cancelled"
     },
     "parts": "{count} pcs",
     "progress": "{open} of {sent} still with the supplier",
     "sent": "Sent {date}",
+    "recorded": "Recorded {date}",
     "reasonLine": "Reason: {reason}",
+    "cancelReasonLine": "Why cancelled: {reason}",
     "lines": "Items",
     "lineSent": "{qty} pcs, taken from {place}",
     "line": {
@@ -581,7 +587,8 @@
       "replaced": "Replaced",
       "refused": "Refused",
       "credited": "Credited",
-      "unbilled": "Not billed"
+      "unbilled": "Not billed",
+      "cancelled": "Cancelled"
     },
     "history": "Outcomes",
     "historyTitle": "{outcome}: {count} pcs",
@@ -593,7 +600,8 @@
       "sent": "Return sent. Stock is lowered.",
       "settled": "Outcome recorded.",
       "creditVoided": "Credit voided.",
-      "undone": "Return result undone."
+      "undone": "Return result undone.",
+      "cancelled": "Return cancelled. The items are back in the store’s records."
     },
     "form": {
       "title": "New return",
@@ -654,7 +662,10 @@
     "undoRefused": "The items leave the store and the return waits for the supplier’s answer again.",
     "undoBlocked": "These items already left, or a count since found fewer, so this return result cannot be undone. Correct the stock if its count is wrong.",
     "undone": "{outcome}, undone",
-    "undoUnbilled": "The return waits for the supplier again."
+    "undoUnbilled": "The return waits for the supplier again.",
+    "cancel": "Cancel return",
+    "cancelHint": "Only for a return recorded by mistake whose goods are still in the store.",
+    "cancelShipping": "Shipping already paid stays in Kas."
   },
   "receiptVoid": {
     "pick": "Pick the delivery to void",

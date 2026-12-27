@@ -2,7 +2,7 @@
  * ReviewList — the opname's review on the phone: each part's count beside what the store should
  * have, the difference, and what it is worth for whoever may see costs. Parts typed from a paper
  * sheet that moved while it was out are flagged, and a part's Rusak pieces have a line of their own. While the opname is open, a tap picks counted parts
- * to send back for a recount by someone else.
+ * to send back for a recount.
  */
 import { formatNumber, formatSignedMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
@@ -259,13 +259,21 @@ const ReviewRow = memo(function ReviewRow({
             <Text style={styles.meta}>{` · ${details.join(' · ')}`}</Text>
           )}
         </Text>
-        {line.recountPending || line.movedWhileCounted !== 0 ? (
+        {line.recountPending || line.sameCounter || line.movedWhileCounted !== 0 ? (
           <View style={styles.chips}>
             {line.recountPending ? (
               <Chip
                 label={ti('inventory.opname.review.recountPending')}
                 icon="retry"
                 tone="warning"
+              />
+            ) : null}
+            {line.sameCounter ? (
+              <Chip
+                label={ti('inventory.opname.review.sameCounter')}
+                icon="customer"
+                tone="warning"
+                testID={`${testID}.sameCounter`}
               />
             ) : null}
             {line.movedWhileCounted === 0 ? null : (

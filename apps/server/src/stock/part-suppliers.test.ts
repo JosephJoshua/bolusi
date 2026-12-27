@@ -8,7 +8,10 @@ const SOURCES = {
     ['r2', 'maju'],
     ['wrong', 'maju'],
   ]),
-  transferOf: new Map([['arrival', 'kiriman']]),
+  transferOf: new Map([
+    ['arrival', 'kiriman'],
+    ['cancelled', 'returned'],
+  ]),
   voided: new Set(['wrong']),
 };
 
@@ -122,6 +125,17 @@ test('broken pieces sent back to a Gudang keep their supplier there', () => {
       { ...move('received', 0, 'arrival', 'b'), rusak: 1 },
       { ...move('moved', 1, null, 'b'), rusak: -1 },
       move('taken', -1, 't1', 'b'),
+    ),
+  ).toStrictEqual(['jaya', 'jaya']);
+});
+
+test('pieces back from a cancelled return keep the supplier they came from', () => {
+  expect(
+    suppliers(
+      move('received', 2, 'r1'),
+      move('returned', -2, 'returned'),
+      move('received', 2, 'cancelled'),
+      move('taken', -1, 't1'),
     ),
   ).toStrictEqual(['jaya', 'jaya']);
 });

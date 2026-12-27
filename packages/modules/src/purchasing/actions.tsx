@@ -13,7 +13,7 @@ import { billGap, billInput, dueOnOf, draftUnitCost, type BillDraft } from './bi
 import { linePieces } from './bills/landed.js';
 import type { BillDetailRow, BillRow } from './bills/queries.js';
 import { MAX_WARRANTY_DAYS } from './claims/claimable.js';
-import { PURCHASING_PERMISSION, buysParts, opensBills, type ReturnOutcome } from './constants.js';
+import { PURCHASING_PERMISSION, buysParts, opensBills, type ReturnAnswer } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import {
   draftOf,
@@ -35,6 +35,7 @@ import {
 } from './queries.js';
 import {
   OUTCOME_LABEL,
+  cancelReturnText,
   returnInput,
   returnProblem,
   settleReturnInput,
@@ -314,16 +315,14 @@ export function useVoidSupplierCredit(
   };
 }
 
-/** Undoes a supplier's answer entered wrong, with why: its parts leave the store and are out again. */
-export function useUndoReturnAnswer(
-  row: ReturnDetailRow,
-  answer: ReturnSettlementRow,
-  onDone: () => void,
-): {
+/** A step that takes back something on a return, with why. */
+export interface UndoReturnForm {
   readonly runner: ActionRunner;
   readonly reason: string;
   readonly setReason: (reason: string) => void;
-  /** Which answer, on one line: "Diganti: 2 pcs". */
+  /** What the step is called, and its button: "Batalkan hasil retur". */
+  readonly action: string;
+  /** What it takes back, on one line: "Diganti: 2 pcs". */
   readonly title: string;
   /** Its parts, as the history names them. */
   readonly summary: string;
@@ -332,36 +331,69 @@ export function useUndoReturnAnswer(
   readonly consequence: string;
   readonly ready: boolean;
   readonly save: () => void;
-} {
+}
+
+/** What to take back on a return: one answer entered wrong, or the whole return. */
+export type ReturnUndo =
+  | { readonly kind: 'undoAnswer'; readonly answer: ReturnSettlementRow }
+  | { readonly kind: 'cancel'; readonly shippingPaid: boolean };
+
+/**
+ * Undoes a supplier's answer entered wrong (its parts leave the store and are out again), or cancels
+ * a return recorded by mistake (its parts are back where they were kept). Both say why.
+ */
+export function useUndoReturn(
+  row: ReturnDetailRow,
+  undo: ReturnUndo,
+  onDone: () => void,
+): UndoReturnForm {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
-  const blocked = !answer.reversible;
+  const answer = undo.kind === 'undoAnswer' ? undo.answer : null;
+  const blocked = answer !== null && !answer.reversible;
   return {
     runner,
     reason,
     setReason,
-    title: tp('purchasing.return.historyTitle', {
-      outcome: tp(OUTCOME_LABEL[answer.outcome]),
-      count: answer.lines.reduce((sum, line) => sum + line.qty, 0),
-    }),
-    summary: receiptItemsLine(answer),
-    blocked,
-    consequence: tp(
-      blocked
-        ? 'purchasing.return.undoBlocked'
-        : answer.outcome === 'replaced'
-          ? 'purchasing.return.undoReplaced'
-          : answer.outcome === 'unbilled'
-            ? 'purchasing.return.undoUnbilled'
-            : 'purchasing.return.undoRefused',
+    action: tp(answer === null ? 'purchasing.return.cancel' : 'purchasing.return.undo'),
+    title:
+      answer === null
+        ? tp('purchasing.return.parts', { count: row.sent })
+        : tp('purchasing.return.historyTitle', {
+            outcome: tp(OUTCOME_LABEL[answer.outcome]),
+            count: answer.lines.reduce((sum, line) => sum + line.qty, 0),
+          }),
+    summary: receiptItemsLine(
+      answer ?? { lines: row.lines.map((line) => ({ ...line, qty: line.sent })) },
     ),
+    blocked,
+    consequence:
+      undo.kind === 'cancel'
+        ? cancelReturnText(row, undo.shippingPaid)
+        : tp(
+            blocked
+              ? 'purchasing.return.undoBlocked'
+              : undo.answer.outcome === 'replaced'
+                ? 'purchasing.return.undoReplaced'
+                : undo.answer.outcome === 'unbilled'
+                  ? 'purchasing.return.undoUnbilled'
+                  : 'purchasing.return.undoRefused',
+          ),
     ready: !blocked && reason.trim() !== '',
     save: () => {
       void runner
-        .run(() =>
-          runtime.run('undoReturnAnswer', { returnId: row.id, settlementId: answer.id, reason }),
-        )
+        .run(async () => {
+          if (answer === null) await runtime.run('cancelReturn', { returnId: row.id, reason });
+          else {
+            await runtime.run('undoReturnAnswer', {
+              returnId: row.id,
+              settlementId: answer.id,
+              reason,
+            });
+          }
+          return true;
+        })
         .then((result) => {
           if (result !== undefined) onDone();
         });
@@ -637,7 +669,7 @@ export interface SettleReturnForm {
   readonly set: (change: Partial<SettleReturnDraft>) => void;
   readonly setCount: (itemId: string, qty: number) => void;
   /** The answers offered (return-form.ts `returnOutcomes`). */
-  readonly outcomes: readonly ReturnOutcome[];
+  readonly outcomes: readonly ReturnAnswer[];
   /** The supplier's bills still owed, which a credit can lower; empty until read. */
   readonly bills: readonly BillRow[];
   readonly problem: SettleReturnProblem | null;

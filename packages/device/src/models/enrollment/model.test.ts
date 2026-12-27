@@ -183,6 +183,8 @@ describe('the 403 leg — the account is fine, it just may not enroll (permissio
     expect(requested.requesting).toBe(true);
     expect(requested.login?.stores).toEqual(LOGIN.stores.slice(0, 1));
     expect(requested.selectedStoreId).toBe('store-1');
+    // An owner who signs in after them registers it instead of asking.
+    expect(afterLogin(requested, LOGIN, { mayRequest: true }).requesting).toBe(false);
     // A phone or counter PC does not ask: the same login is refused there.
     expect(afterLogin(typed, asking).failure).toEqual({ kind: 'notPermitted' });
     // Nothing to ask for: refused in a browser too.

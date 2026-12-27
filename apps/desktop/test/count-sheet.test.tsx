@@ -42,7 +42,6 @@ const line = (itemId: string, counted: number | null = null): Line => ({
   undecided: 0,
   awaits: { stock: null, rusak: null },
   recountFrom: null,
-  sentBackFrom: null,
 });
 
 function show() {

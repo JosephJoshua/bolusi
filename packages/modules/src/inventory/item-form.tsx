@@ -2,11 +2,14 @@
 // category and fill in the category's fields; the name builds itself from them by the category's
 // format, so a long list entered by many people reads one way (owner decision, 2026-10-28). A name
 // can still be typed for an odd item, and an item can go without a category. Adding asks how many
-// are on the shelf now, and "Tambah lagi" keeps the category, fields and phones for the next item.
+// are on the shelf now and, of whoever sets prices, what it sells for; and "Tambah lagi" keeps the category, fields and phones for the next item.
 // In a category with a stocked field ("stok per pilihan") adding picks several of its values at once:
 // each becomes an option of one product with its own count. "Tambah pilihan" adds more to a product.
-import { useRef, useState } from 'react';
+import { amountDigits } from '@bolusi/i18n';
+import { useState } from 'react';
 
+import { priceEditors, priceOf, priceProblem } from '../sales/item-prices.js';
+import { useOptionalSalesRuntime } from '../sales/runtime.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import {
@@ -99,6 +102,17 @@ export interface ItemForm {
   readonly stock: number;
   readonly setStock: (stock: number) => void;
   readonly canCount: boolean;
+  /**
+   * What the new item sells for (Umum's price), asked of whoever sets prices, so it does not reach
+   * Jual without one; null when it is not asked.
+   */
+  readonly price: {
+    /** As typed, digits only; empty: no price yet. */
+    readonly digits: string;
+    readonly set: (digits: string) => void;
+    /** Why the typed amount is no price; it is never saved. */
+    readonly problem: string | null;
+  } | null;
   /** Something changed since the form (re)started. */
   readonly dirty: boolean;
   /** Saving was tried, so a missing name says so. */
@@ -154,6 +168,7 @@ export function useItemForm({
   categoryId: startCategory = null,
   name: startName = '',
   arriving = false,
+  pricedNext = false,
 }: {
   /** The item being edited; absent to add one. */
   readonly part?: ItemDetailRow | undefined;
@@ -165,6 +180,8 @@ export function useItemForm({
   readonly name?: string | undefined;
   /** Added while it is being received: the delivery counts it in, so its stock is not asked too. */
   readonly arriving?: boolean | undefined;
+  /** Its prices are the next step (Jual), so none is asked here. */
+  readonly pricedNext?: boolean | undefined;
 }): ItemForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
@@ -195,10 +212,32 @@ export function useItemForm({
   const [base, setBase] = useState<ItemDraft>(draft);
   const [stock, setStock] = useState(0);
   const [optionStock, setOptionStocks] = useState<Readonly<Record<string, number>>>({});
+  const [price, setPrice] = useState('');
   const [tried, setTried] = useState(false);
-  const addedRef = useRef<{ readonly itemId: string; readonly saved: string } | null>(null);
   const set = (patch: Partial<ItemDraft>): void =>
     setDraft((current) => ({ ...current, ...patch }));
+
+  // The main owner prices the business's list, a store owner this store. An option joining a product
+  // sells at the product's price.
+  const sales = useOptionalSalesRuntime();
+  const priceList =
+    adding && optionOf === null && !pricedNext && sales !== null
+      ? (priceEditors(sales)[0] ?? null)
+      : null;
+  const umum = useInventoryQuery<string | null>(
+    async () =>
+      priceList === null || sales === null
+        ? null
+        : ((await sales.query('priceCategories', {})).rows.find((row) => row.isUmum)?.id ?? null),
+    `itemFormUmum:${String(priceList)}`,
+  );
+  const umumId = umum.status === 'ready' ? umum.data : null;
+  const wrongPrice = umumId === null ? null : priceProblem(price);
+  const amount = priceOf(price);
+  const prices =
+    priceList === null || umumId === null || amount === null
+      ? {}
+      : { prices: [{ categoryId: umumId, price: amount }], priceList };
 
   // An archived category stays listed only for an item already in it.
   const categoryList = useInventoryQuery<readonly CategoryRow[]>(
@@ -317,7 +356,7 @@ export function useItemForm({
     `itemFormNames:${newNames.map(valueKey).join('\u0000')}`,
   );
   const sameName = (nameUsers.status === 'ready' ? nameUsers.data : []).find(
-    (row) => row.id !== part?.id && row.id !== addedRef.current?.itemId,
+    (row) => row.id !== part?.id,
   );
 
   // Asked once for a name: the same one saved again is meant.
@@ -329,12 +368,12 @@ export function useItemForm({
       .query('sameItems', { names: newNames, barcodes: [] })
       .then((page) => page.rows)
       .catch(() => []);
-    return users.some((row) => row.id !== part?.id && row.id !== addedRef.current?.itemId);
+    return users.some((row) => row.id !== part?.id);
   };
 
   const save: ItemForm['save'] = async (another) => {
     setTried(true);
-    if (nameMissing || optionsMissing) return undefined;
+    if (nameMissing || optionsMissing || wrongPrice !== null) return undefined;
     if (!keepsName && askedNames !== nameKeys && (await nameTaken())) {
       setAskedNames(nameKeys);
       return undefined;
@@ -359,6 +398,7 @@ export function useItemForm({
               values: Object.fromEntries(Object.entries(values).map(([id, v]) => [id, [...v]])),
               joinItemId: optionOf?.id ?? null,
               options: options.map((option) => ({ value: option.value, counted: option.stock })),
+              ...prices,
             })
           ).itemIds,
       );
@@ -369,6 +409,7 @@ export function useItemForm({
         setDraft(next);
         setBase(next);
         setOptionStocks({});
+        setPrice('');
         setTried(false);
         setAskedNames(null);
       }
@@ -379,33 +420,23 @@ export function useItemForm({
         await runtime.run('editItem', { itemId: part.id, archived: part.archived, ...details });
         return { itemId: part.id };
       }
-      // Kept, so a retry after the count failed saves the count, not a second copy of the item;
-      // details changed before the retry go on as an edit.
-      const saved = JSON.stringify(details);
-      if (addedRef.current === null) {
-        const { itemId } = await runtime.run('addItem', details);
-        addedRef.current = { itemId, saved };
-      } else if (addedRef.current.saved !== saved) {
-        await runtime.run('editItem', {
-          itemId: addedRef.current.itemId,
-          archived: false,
-          ...details,
-        });
-        addedRef.current = { itemId: addedRef.current.itemId, saved };
-      }
-      const { itemId } = addedRef.current;
-      if (stock > 0) await runtime.run('countStock', { counts: [{ itemId, counted: stock }] });
-      return { itemId };
+      // The item, its count and its price are one save: none stands without the others.
+      const { prices: sells = [], priceList: on } = prices;
+      const { itemIds } = await runtime.run('addItems', {
+        items: [{ ...details, counted: canCount ? stock : 0, prices: sells }],
+        ...(on === undefined ? {} : { priceList: on }),
+      });
+      return { itemId: itemIds[0]! };
     });
     if (result === undefined) return undefined;
     if (another) {
       // Items often come in a run (one phone's LCD, battery, connector; one LCD in three
       // qualities): the category, fields and phones stay, and the next one changes what differs.
-      addedRef.current = null;
       const next: ItemDraft = { ...draft, name: '', code: '', barcode: '' };
       setDraft(next);
       setBase(next);
       setStock(0);
+      setPrice('');
       setTried(false);
       setAskedNames(null);
     }
@@ -431,9 +462,18 @@ export function useItemForm({
     stock,
     setStock,
     canCount,
+    price:
+      umumId === null
+        ? null
+        : {
+            digits: price,
+            set: (typed) => setPrice(amountDigits(typed)),
+            problem: wrongPrice,
+          },
     dirty:
       JSON.stringify(draft) !== JSON.stringify(base) ||
       stock !== 0 ||
+      price !== '' ||
       Object.values(optionStock).some((n) => n !== 0),
     tried,
     categories,

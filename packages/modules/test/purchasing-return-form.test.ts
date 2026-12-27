@@ -82,6 +82,7 @@ const row: ReturnDetailRow = {
   sentAt: 0,
   sent: 3,
   open: 2,
+  cancelled: false,
   sentBy: 'u-1',
   sentByName: 'Yosef',
   undone: [],
@@ -95,6 +96,7 @@ const row: ReturnDetailRow = {
       refused: 0,
       credited: 0,
       unbilled: 0,
+      cancelled: 0,
       open: 1,
     },
     {
@@ -106,6 +108,7 @@ const row: ReturnDetailRow = {
       refused: 0,
       credited: 0,
       unbilled: 0,
+      cancelled: 0,
       open: 1,
     },
   ],

@@ -19,11 +19,7 @@ import {
   type RepairPrinting,
   type RepairRuntime,
 } from '@bolusi/modules/repair/desktop';
-import {
-  capturedThumbnailRef,
-  type CapturedMedia,
-  type CaptureRequest,
-} from '@bolusi/modules/screen-kit';
+import { capturedThumbnailRef, type CapturedMedia } from '@bolusi/modules/screen-kit';
 import { KTP_IMAGE_MAX_BYTES } from '@bolusi/schemas';
 
 import type {
@@ -42,6 +38,7 @@ import {
   playableVideo,
   smallPicture,
   type PcCapture,
+  type PcPhoto,
 } from './capture.js';
 import { desktopPrinting, labelPrinting } from './print.js';
 
@@ -51,6 +48,12 @@ const newId = createUuidV7Generator({
   now: () => Date.now(),
   randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
 });
+
+/** What the window takes with its own devices; the core keeps and signs it. */
+export type RuntimeCapture = Pick<
+  RepairRuntime,
+  'capturePhoto' | 'captureSignature' | 'recordVideo' | 'playVideo' | 'scanCode'
+>;
 
 class CaptureRefused extends Error {
   constructor(
@@ -68,6 +71,43 @@ function captured(outcome: CoreCaptureOutcome): CapturedMedia {
   return { mediaRef: outcome.mediaRef };
 }
 
+/** Keeps a picture as this person's, compressed by the phone's rule. */
+export async function keepPicture(
+  client: CoreClient,
+  userId: string,
+  photo: PcPhoto,
+): Promise<CapturedMedia> {
+  return captured(await client.call('media.importImage', userId, await compressPhoto(photo)));
+}
+
+/** The PC's webcam, pad, recorder and player. */
+export function windowCapture(
+  client: CoreClient,
+  userId: string,
+  capture: PcCapture,
+): RuntimeCapture {
+  return {
+    capturePhoto: (request) =>
+      capture.photo(request, (photo) => keepPicture(client, userId, photo)),
+    captureSignature: (request) =>
+      capture.signature(request, async (signature) =>
+        captured(
+          await client.call('media.captureSignature', userId, signature.strokes, signature.pad),
+        ),
+      ),
+    recordVideo: (request) =>
+      capture.video(request, async (video) => {
+        const outcome = await client.call<CoreVideoOutcome>('media.importVideo', userId, video);
+        if (outcome.kind !== 'captured') throw new CaptureRefused(outcome.kind);
+        return { videoRef: outcome.videoRef, durationMs: video.durationMs };
+      }),
+    playVideo: (ref, request) =>
+      capture.play(request, async () =>
+        playableVideo(await client.call<CoreVideoLoad>('media.loadVideo', userId, ref)),
+      ),
+  };
+}
+
 export function createCoreRepairRuntime(deps: {
   readonly client: CoreClient;
   readonly session: Pick<SessionView, 'permissions' | 'colleaguePermissions' | 'limits'>;
@@ -75,7 +115,7 @@ export function createCoreRepairRuntime(deps: {
   readonly storeName: string;
   /** Another store open for a visit. */
   readonly visiting: boolean;
-  readonly capture: PcCapture;
+  readonly capture: RuntimeCapture;
   readonly statusSite: string;
   /**
    * Asks for the approval PIN when a decision was refused for want of one, and resolves whether a
@@ -126,7 +166,8 @@ export function createCoreRepairRuntime(deps: {
     ? (asked) => call('money.checkSpend', asked)
     : undefined;
   // The parts list and each servisan's parts: the same person, permissions and change feed. Its
-  // "fits" picker searches the phone catalog the intake uses. No camera scan: a USB scanner types.
+  // "fits" picker searches the phone catalog the intake uses. A PC has no camera scan: its USB
+  // scanner types.
   const inventory: InventoryRuntime = {
     userId,
     query: ((name: string, input: unknown) =>
@@ -148,6 +189,7 @@ export function createCoreRepairRuntime(deps: {
     otherStores: () => call('inventory.otherStores'),
     storeKind: () => call('inventory.storeKind'),
     labelPrinter: labelPrinting(),
+    ...(capture.scanCode === undefined ? {} : { scanCode: capture.scanCode }),
   };
 
   // Orders to suppliers: the same person, permissions and change feed; the order message is signed
@@ -176,8 +218,7 @@ export function createCoreRepairRuntime(deps: {
   // A picture from this PC's files, or pasted or dropped into the page.
   const keepPhoto = async (picture: Blob): Promise<CapturedMedia> => {
     const bytes = new Uint8Array(await picture.arrayBuffer());
-    const photo = await compressPhoto({ bytes, mime: picture.type });
-    return captured(await call('media.importImage', photo));
+    return keepPicture(client, userId, { bytes, mime: picture.type });
   };
 
   // Gaji: the same person, permissions and change feed; the staff it is for are read in the core.
@@ -326,33 +367,16 @@ export function createCoreRepairRuntime(deps: {
     },
     loadModelPhoto: (photo) => call('repair.loadModelPhoto', photo),
     statusSite: deps.statusSite,
-    capturePhoto: (request?: CaptureRequest) =>
-      capture.photo(request, async (photo) =>
-        captured(await call('media.importImage', await compressPhoto(photo))),
-      ),
+    ...capture,
     // A picture from this PC's files, such as the store's logo.
     async pickPhoto() {
       const photo = await pickPhotoFile();
       if (photo === null) return null;
-      return captured(await call('media.importImage', await compressPhoto(photo)));
+      return keepPicture(client, userId, photo);
     },
     pickPhotos: async () => (await pickPhotoFiles()).map((file) => () => keepPhoto(file)),
     keepPhoto,
-    captureSignature: (request?: CaptureRequest) =>
-      capture.signature(request, async (signature) =>
-        captured(await call('media.captureSignature', signature.strokes, signature.pad)),
-      ),
-    recordVideo: (request) =>
-      capture.video(request, async (video) => {
-        const outcome = await call<CoreVideoOutcome>('media.importVideo', video);
-        if (outcome.kind !== 'captured') throw new CaptureRefused(outcome.kind);
-        return { videoRef: outcome.videoRef, durationMs: video.durationMs };
-      }),
     videoKept: (ref) => call<boolean>('media.hasLocal', ref.mediaId),
-    playVideo: (ref, request) =>
-      capture.play(request, async () =>
-        playableVideo(await call<CoreVideoLoad>('media.loadVideo', ref)),
-      ),
     printing,
     saveFile: saveAsDownload,
     diagnostics: consoleDiagnostics,

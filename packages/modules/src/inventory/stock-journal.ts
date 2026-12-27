@@ -133,6 +133,7 @@ function otherSide(movement: CostMovement): StockAccount {
       return 'between';
     case 'supplier_return':
     case 'return_refused':
+    case 'return_cancelled':
     case 'return_replacement':
       return 'returns';
     default:

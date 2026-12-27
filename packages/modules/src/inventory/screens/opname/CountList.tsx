@@ -32,7 +32,7 @@ import type { OpnameRow, OpnameSheetLine, OpnameSheetPrintRow } from '../../opna
 import {
   countedByText,
   SHEET_FILTERS,
-  countBlocked,
+  ownRecount,
   lineByCode,
   linesPrinted,
   sheetEntries,
@@ -172,8 +172,8 @@ export function CountList({
         <CountRow
           line={entry.line}
           number={numbers?.get(entry.line.itemId) ?? null}
-          editable={editable && !countBlocked(entry.line, userId)}
-          blocked={countBlocked(entry.line, userId)}
+          editable={editable}
+          own={ownRecount(entry.line, userId)}
           onCount={count}
           testID={`${testID}.line.${entry.line.itemId}`}
         />
@@ -186,7 +186,7 @@ export function CountList({
     const code = await runtime.scanCode?.();
     if (code === null || code === undefined || code.trim() === '') return;
     const line = lineByCode(lines, code);
-    if (line !== null && !countBlocked(line, userId)) {
+    if (line !== null) {
       setUnknownCode(null);
       onCount(line, shown, true, numbers);
       return;
@@ -295,8 +295,8 @@ interface CountRowProps {
   /** Its row number on the paper sheet being typed in; null while counting directly. */
   readonly number: number | null;
   readonly editable: boolean;
-  /** Their count was sent back: someone else counts it. */
-  readonly blocked: boolean;
+  /** Their own count was sent back: someone else should count it. */
+  readonly own: boolean;
   readonly onCount: (line: OpnameSheetLine) => void;
   readonly testID: string;
 }
@@ -305,7 +305,7 @@ const CountRow = memo(function CountRow({
   line,
   number,
   editable,
-  blocked,
+  own,
   onCount,
   testID,
 }: CountRowProps): React.JSX.Element {
@@ -331,14 +331,10 @@ const CountRow = memo(function CountRow({
             {undecidedText(line.undecided)}
           </Text>
         )}
-        {line.recount || blocked ? (
+        {line.recount ? (
           <View style={styles.chips}>
-            {line.recount ? (
-              <Chip label={ti('inventory.opname.sheet.recount')} icon="retry" tone="warning" />
-            ) : null}
-            {blocked ? (
-              <Text style={styles.meta}>{ti('inventory.opname.sheet.notYou')}</Text>
-            ) : null}
+            <Chip label={ti('inventory.opname.sheet.recount')} icon="retry" tone="warning" />
+            {own ? <Text style={styles.meta}>{ti('inventory.opname.sheet.own')}</Text> : null}
           </View>
         ) : null}
       </View>
