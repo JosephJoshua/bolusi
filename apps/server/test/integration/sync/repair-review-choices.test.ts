@@ -558,7 +558,7 @@ test('commission stays with whoever first finished a repair someone else reopene
       id: id(0x40),
       tenantId: s.pc.tenantId,
       storeId: s.pc.storeId,
-      commissionPercent: 40,
+      commissionTenths: 400,
       setBy: s.pc.userId,
       setAt: BigInt(T0),
     })

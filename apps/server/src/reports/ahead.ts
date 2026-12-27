@@ -186,7 +186,7 @@ async function pastDays(db: TenantDb, { storeIds, now }: Scope): Promise<PastDay
  */
 async function recordsFrom(db: TenantDb, storeIds: readonly string[]): Promise<string | null> {
   const row = await db
-    .selectFrom(ledgerLines(db))
+    .selectFrom(ledgerLines())
     .select(sql<string | null>`MIN(at)`.as('at'))
     .where('storeId', 'in', [...storeIds])
     .where(({ not, exists, or, selectFrom }) =>

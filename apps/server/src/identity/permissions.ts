@@ -22,7 +22,12 @@ import {
   type PermissionEntry,
   type PermissionRegistry,
 } from '@bolusi/core';
-import { ALL_MODULES, PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules';
+import {
+  ALL_MODULES,
+  PRESET_LIMITED_ROLES,
+  PRESET_ROLE_ABILITIES,
+  permissionsFor,
+} from '@bolusi/modules';
 
 /**
  * The assembled v0 permission registry — the ONE vocabulary (02 §3/§11), from the module manifests.
@@ -93,6 +98,11 @@ export const DEFAULT_ROLES: readonly DefaultRoleDef[] = [
   { key: 'staff', scopeType: 'store', permissionIds: STAFF_PERMS },
   { key: 'cashier', scopeType: 'store', permissionIds: CASHIER_PERMS },
   { key: 'technician', scopeType: 'store', permissionIds: TECHNICIAN_PERMS },
-  { key: 'manager', scopeType: 'store', permissionIds: MANAGER_PERMS, limited: true },
+  {
+    key: 'manager',
+    scopeType: 'store',
+    permissionIds: MANAGER_PERMS,
+    limited: PRESET_LIMITED_ROLES.includes('manager'),
+  },
   { key: 'accountant', scopeType: 'store', permissionIds: ACCOUNTANT_PERMS },
 ];

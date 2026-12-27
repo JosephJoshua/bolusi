@@ -129,7 +129,7 @@ describe('audit lines', () => {
         changes: [
           { field: 'sellPrice', of: 'Grosir', before: 95_000, after: 90_000 },
           { field: 'sellPrice', of: null, before: null, after: 120_000 },
-          { field: 'commissionPercent', of: null, before: 5, after: null },
+          { field: 'commissionPercent', of: null, before: '7.5', after: null },
           { field: 'stockCount', of: null, before: 4, after: 3 },
         ],
       }),
@@ -137,7 +137,7 @@ describe('audit lines', () => {
     expect(changes.map((change) => [change.label, change.before, change.after])).toEqual([
       ['Harga jual · Grosir', 'Rp\u00a095.000', 'Rp\u00a090.000'],
       ['Harga jual', 'Harga Umum', 'Rp\u00a0120.000'],
-      ['Komisi', '5%', 'Ikut toko'],
+      ['Komisi', '7,5%', 'Ikut toko'],
       ['Stok', '4', '3'],
     ]);
     // A count compares the record with what was there, and says how far off it was.

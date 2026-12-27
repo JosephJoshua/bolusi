@@ -720,6 +720,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       canRenameDevice: snapshot.canRenameDevice,
       canBlockDevices: snapshot.canBlockDevices,
       tenantAdmin: snapshot.tenantAdmin,
+      personal: platform.personal !== null,
       makesDecisions: snapshot.makesDecisions,
       stores: storesView(),
       rightsRead: repairRuntime !== null,
@@ -1728,6 +1729,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     },
     async 'session.setFirstPin'(userId: string, pin: string) {
       await requireSession().setFirstPin(userId, pin);
+      emit();
+    },
+    // Their own browser only, which the server checks as well.
+    async 'session.replaceForgottenPin'(userId: string, password: string, newPin: string) {
+      if (platform.personal === null) throw new StaffAdminError('denied');
+      await requireSession().replaceForgottenPin(staffAdmin, { userId, password, newPin });
       emit();
     },
     // Every call below names the person its screen was built for, as repair calls do.

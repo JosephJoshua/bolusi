@@ -131,7 +131,7 @@ async function employee(shop: Shop, salary: number): Promise<string> {
       storeId: shop.storeA,
       userId,
       salary: String(salary),
-      commissionPercent: null,
+      commissionTenths: null,
       setAt: String(NOW - 90 * DAY),
       setBy: shop.p.ownerUserId,
     })

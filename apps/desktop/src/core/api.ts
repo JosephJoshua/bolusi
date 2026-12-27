@@ -41,6 +41,8 @@ export interface SessionView {
   /** May block a lost device of this store (`auth.device_revoke`): Settings › Perangkat. */
   readonly canBlockDevices: boolean;
   readonly tenantAdmin: boolean;
+  /** Someone's own browser, where a main owner may replace a forgotten PIN. */
+  readonly personal: boolean;
   /** Makes owner's or manager's decisions here, so has an approval PIN to set (Settings › Akun). */
   readonly makesDecisions: boolean;
   /**

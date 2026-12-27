@@ -297,6 +297,35 @@ describe('before and after for synced changes', () => {
       { field: 'commissionPercent', of: null, before: null, after: 5 },
     ]);
   });
+
+  test('pay entered from before PPh 21 reads its amounts, each year against its own', async () => {
+    const { pc, tenantId, ownerId, owner, notes } = await storeWithNotes(9607);
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: ownerId })
+      .where('id', '=', pc.world.deviceId)
+      .execute();
+    const kasir = await staffOf(tenantId);
+    const opening = (year: string, gross: number) =>
+      pc.builder.append({
+        type: 'pay.tax_opening_set',
+        entityType: 'pay_employee',
+        entityId: kasir,
+        payload: { year, months: 3, gross, pension: 0, held: 1_000 },
+      });
+    const year = new Date(notes[0]!.timestamp).getUTCFullYear();
+    const ops = [
+      opening(String(year), 9_000_000),
+      opening(String(year - 1), 5_000_000),
+      opening(String(year), 9_500_000),
+    ];
+    const pushed = await push(pc, ops);
+    expect(pushed.results.map((r) => r.status)).toEqual(['accepted', 'accepted', 'accepted']);
+    const { body } = await read(owner, { entityId: kasir, areas: 'pay' });
+    expect(body.entries.find((e) => e.id === ops[2]!.id)?.changes).toEqual([
+      { field: 'taxOpeningGross', of: null, before: 9_000_000, after: 9_500_000 },
+    ]);
+  });
 });
 
 describe('a person’s own history', () => {

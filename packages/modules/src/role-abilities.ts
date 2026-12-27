@@ -253,6 +253,9 @@ export const PRESET_ROLE_ABILITIES = {
   staff: ['notes'],
 } as const satisfies Record<string, readonly RoleAbilityId[]>;
 
+/** The preset roles that decide within an owner's limits. */
+export const PRESET_LIMITED_ROLES: readonly string[] = ['manager'];
+
 /**
  * The switches an owner's limit covers (a permission with a `limit` kind behind them): a role
  * holding one is unlimited unless it is a limited role, so the editor offers that choice with them.

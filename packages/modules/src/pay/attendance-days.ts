@@ -1,6 +1,6 @@
 // Who was at a store each day, worked out from its clocks and leave ("Absen"): the days as Absensi
 // lists them and each person's month. The screens and Tanya AI (server) read the same. NODE-SAFE.
-import { formatTime } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatTime } from '@bolusi/i18n';
 import {
   STORE_UTC_OFFSET_MS,
   addStoreDays,
@@ -9,7 +9,13 @@ import {
   type StaffAway,
 } from '@bolusi/schemas';
 
-import { LEAVE_KINDS, lateMinutes, type LeaveKind } from './attendance.js';
+import {
+  LEAVE_KINDS,
+  lateMinutes,
+  startTimeText,
+  type LeaveHours,
+  type LeaveKind,
+} from './attendance.js';
 import type { FarClock } from './attendance-flags.js';
 import type { AttendanceRead, ClockRow, LeaveRow } from './attendance-queries.js';
 import { tpay } from './i18n.js';
@@ -458,6 +464,48 @@ export function lateTallies(days: readonly AttendanceDay[]): readonly LateTally[
   );
 }
 
+/** The minutes between each coming in and going home of one day; a clock in left open counts none. */
+export function workedMinutes(clocks: readonly ClockRow[]): number {
+  let from: number | null = null;
+  let worked = 0;
+  for (const { kind, at } of clocks) {
+    if (kind === 'in') from ??= at;
+    else if (from !== null) {
+      worked += at - from;
+      from = null;
+    }
+  }
+  return Math.floor(worked / 60_000);
+}
+
+/** One person's hours in a month. */
+export interface WorkTally {
+  readonly userId: string;
+  readonly name: string;
+  /** The days they clocked here. */
+  readonly days: number;
+  readonly minutes: number;
+  /** Days they forgot to clock out, whose last hours are not in it. */
+  readonly unclosed: number;
+}
+
+/** Everyone who clocked in these days, by name. */
+export function workTallies(days: readonly AttendanceDay[]): readonly WorkTally[] {
+  const tallies = new Map<string, WorkTally>();
+  for (const person of days.flatMap((day) => day.people)) {
+    if (person.clocks.length === 0) continue;
+    const { userId, name } = person;
+    const tally = tallies.get(userId) ?? { userId, name, days: 0, minutes: 0, unclosed: 0 };
+    tallies.set(userId, {
+      ...tally,
+      days: tally.days + 1,
+      minutes: tally.minutes + workedMinutes(person.clocks),
+      unclosed: tally.unclosed + (person.unclosed ? 1 : 0),
+    });
+  }
+  return [...tallies.values()].sort((a, b) => a.name.localeCompare(b.name, 'id'));
+}
+
 // ── in words ───────────────────────────────────────────────────────────────────────────────────
 
 /** "Masuk 08.05 · Pulang 17.02", or what there is of it. */
@@ -481,6 +529,14 @@ export function durationText(minutes: number): string {
   return rest === 0
     ? tpay('pay.attendance.hours', { hours })
     : tpay('pay.attendance.hoursMinutes', { hours, minutes: rest });
+}
+
+/** "22 hari", and "2 hari lupa absen pulang" for the days whose hours are not whole. */
+export function workNotes({ days, unclosed }: WorkTally): readonly string[] {
+  return [
+    tpay('pay.leave.daysCount', { count: days }),
+    ...(unclosed > 0 ? [tpay('pay.attendance.hoursUnclosed', { count: unclosed })] : []),
+  ];
 }
 
 /** "Terlambat 25 menit". */
@@ -530,4 +586,23 @@ export function elsewhereText({ store, leave }: ElsewhereDay): string {
 /** "Sakit". */
 export function leaveKindText(kind: LeaveKind): string {
   return tpay(`pay.leave.kind.${kind}`);
+}
+
+/** "14/12/2026", or "14/12/2026 sampai 16/12/2026" for more than one day. */
+export function leaveDaysText(leave: { readonly fromDay: string; readonly toDay: string }): string {
+  const at = (day: string): number => Date.parse(`${day}T12:00:00Z`) - STORE_UTC_OFFSET_MS;
+  return leave.fromDay === leave.toDay
+    ? formatDay(at(leave.fromDay))
+    : tpay('pay.attendance.leaveDays', {
+        from: formatDay(at(leave.fromDay)),
+        to: formatDayInText(at(leave.toDay)),
+      });
+}
+
+/** "08.00 sampai 10.00". */
+export function hoursText(hours: LeaveHours): string {
+  return tpay('pay.attendance.leaveDays', {
+    from: startTimeText(hours.from),
+    to: startTimeText(hours.to),
+  });
 }

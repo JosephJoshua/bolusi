@@ -6,5 +6,6 @@ export { GajiPage, OwnPayDialog, type GajiPageProps } from './GajiPage.js';
 export { PAY_PERMISSION } from '../constants.js';
 export { AttendancePage, ClockDialog, type AttendancePageProps } from './AttendancePage.js';
 export { ClockAsk } from './ClockAsk.js';
+export { ClockReminder } from './ClockReminder.js';
 export { noteSignIn } from '../attendance-view.js';
 export { opensAttendance, opensClock } from '../access.js';

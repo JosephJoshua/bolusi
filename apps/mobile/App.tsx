@@ -321,6 +321,7 @@ import {
   opensOwnPay,
   opensClock,
   ClockAsk,
+  ClockReminder,
   noteSignIn,
   PayRuntimeProvider,
   tpay,
@@ -534,6 +535,12 @@ export interface AppProps {
    * with the flow's DomainError. The shell then signs them in through `onSubmitPin`.
    */
   readonly onSetFirstPin?: ((userId: string, pin: string) => Promise<void>) | undefined;
+  /**
+   * On a person's own phone: a main owner makes a new PIN with their account password instead of the
+   * old PIN. REJECTS with an `ApprovalPinError`. Absent on a store's phone.
+   */
+  readonly onReplaceForgottenPin?:
+    ((userId: string, password: string, newPin: string) => Promise<void>) | undefined;
   /**
    * Does the signed-in user hold `auth.pin_unlock` (task 186b)? Drives whether the Settings "Unlock a
    * PIN" row is offered — the owner Unlock entry is absent for a non-owner. From the session snapshot,
@@ -1441,6 +1448,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
       (userId) => names[userId] ?? users.find((user) => user.id === userId)?.name ?? null,
     );
   }, [props.repair, props.users, props.names]);
+  // A stock opname's paper sheet, a sale's invoice and a pay slip print through the same dialog as the slips.
+  const documentPrinter = useMemo(
+    () => (props.repair === undefined ? null : phoneDocumentPrinter(props.repair)),
+    [props.repair],
+  );
   // Gaji, under Kas: the same people names, the money port its kasbon and pay leave through.
   const payRuntime = useMemo((): PayRuntime | null => {
     if (props.repair === undefined) return null;
@@ -1449,8 +1461,9 @@ function AppScreens(props: AppProps): React.JSX.Element {
     return payRuntimeOf(
       props.repair,
       (userId) => names[userId] ?? users.find((user) => user.id === userId)?.name ?? null,
+      documentPrinter,
     );
-  }, [props.repair, props.users, props.names]);
+  }, [props.repair, props.users, props.names, documentPrinter]);
   // Another store open from here: every place it keeps, to read. The runtime offers no action a
   // visit refuses, so the screens leave out what only that store's own devices may do.
   const visiting = visited !== null;
@@ -1525,11 +1538,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
   // Barang is a tab for whoever may read the store's items; Belanja sits inside it for buyers.
   const itemsRuntime = props.repair?.inventory;
   const showsItems = shows(placesShown, 'items');
-  // A stock opname's paper sheet and a sale's invoice print through the same dialog as the slips.
-  const documentPrinter = useMemo(
-    () => (props.repair === undefined ? null : phoneDocumentPrinter(props.repair)),
-    [props.repair],
-  );
   // A sale's receipt, on the phone's receipt printer.
   const saleReceipts = useMemo(
     () => (props.repair === undefined ? null : receiptPrinter(props.repair)),
@@ -3360,6 +3368,12 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             notChecked={wrong > 0 && !wrongPins.checked}
                             onSubmit={signIn}
                             onSwitchUser={() => setPinFor(null)}
+                            onReplaceForgotten={
+                              props.onReplaceForgottenPin === undefined
+                                ? undefined
+                                : (password, newPin) =>
+                                    props.onReplaceForgottenPin!(pinZone.userId, password, newPin)
+                            }
                             syncChip={chip}
                             pendingCount={props.sync.pendingOperationCount}
                           />
@@ -4396,6 +4410,17 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                                 now={props.clock ?? systemClock.now}
                                                 syncChip={homeSyncChip}
                                                 avatar={placeAvatar}
+                                                reminder={
+                                                  showsClock ? (
+                                                    <PayRuntimeProvider runtime={payRuntime}>
+                                                      <ClockReminder
+                                                        key={currentUser.id}
+                                                        now={props.clock ?? systemClock.now}
+                                                        onClock={() => setRoute('clock')}
+                                                      />
+                                                    </PayRuntimeProvider>
+                                                  ) : undefined
+                                                }
                                                 intakeWaiting={
                                                   restoredRepairDraft?.kind === 'intake'
                                                 }

@@ -2,9 +2,15 @@
 // too many wrong tries, and someone who has no PIN on this PC. The owner who registered the PC
 // makes their own first PIN here. What the pad shows comes from the phone's PIN models, so the
 // lockout rules read the same on both.
-import type { PinAttemptRow } from '@bolusi/core';
+import { approvalPinFailure, type PinAttemptRow } from '@bolusi/core';
 import { t, translateRoleKey } from '@bolusi/i18n';
 import {
+  forgottenPinFailureKey,
+  forgottenPinReducer,
+  forgottenPinStart,
+} from '@bolusi/device/models/pin/forgotten-pin';
+import {
+  mayReplaceForgottenPin,
   pinHelpKeys,
   pinMessage,
   pinPadState,
@@ -21,10 +27,10 @@ import {
   newPinPadKey,
 } from '@bolusi/device/models/pin/new-pin';
 import type { SwitcherUser } from '@bolusi/device/models/switcher/model';
-import { Avatar, Button, PinPad } from '@bolusi/ui-web';
+import { Avatar, Button, PinPad, SecretField } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import { KeyRound, Lock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 
 import { AuthLayout } from './AuthLayout.js';
 
@@ -118,18 +124,22 @@ export function PinScreen({
   row,
   onSubmit,
   onSwitchUser,
+  onReplaceForgotten,
 }: {
   readonly storeName: string | null;
   readonly user: SwitcherUser;
   readonly row: PinAttemptRow | null;
   readonly onSubmit: (pin: string) => Promise<PinSubmitResult>;
   readonly onSwitchUser: () => void;
+  /** Given on a person's own browser: a main owner makes a new PIN with their account password. */
+  readonly onReplaceForgotten?: ((password: string, newPin: string) => Promise<void>) | undefined;
 }): React.JSX.Element {
   const [last, setLast] = useState<LastAttempt>('none');
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const delayed = row?.notBefore !== null && row?.notBefore !== undefined;
   const now = useNow(delayed);
   const view = pinView(row, now, last);
@@ -142,26 +152,6 @@ export function PinScreen({
       data-testid="pin.switch"
     />
   );
-
-  if (view.kind === 'lockedOut' || user.needsFirstPin) {
-    const lockedOut = view.kind === 'lockedOut';
-    const Icon = lockedOut ? Lock : KeyRound;
-    return (
-      <AuthLayout storeName={storeName} testId={lockedOut ? 'pin.lockedOut' : 'pin.noPin'}>
-        <Person user={user} />
-        <div className="my-6 flex flex-col items-center gap-2 rounded-sm bg-surface-alt px-6 py-5 text-center">
-          <Icon size={28} strokeWidth={1.75} aria-hidden className="text-text-muted" />
-          <p className="text-heading font-semibold text-text">
-            {t(lockedOut ? 'auth.pin.lockedOutTitle' : 'auth.pin.noPinTitle')}
-          </p>
-          <p className="text-body text-text-muted">
-            {t(lockedOut ? pinHelpKeys(user.roleKeys).lockedOut : 'auth.pin.noPinBody')}
-          </p>
-        </div>
-        <div className="flex flex-col">{switchUser}</div>
-      </AuthLayout>
-    );
-  }
 
   const submit = async (pin: string): Promise<void> => {
     setBusy(true);
@@ -177,6 +167,58 @@ export function PinScreen({
       setLast('none');
     }
   };
+
+  const mayReplace = mayReplaceForgottenPin(user.roleKeys, onReplaceForgotten !== undefined);
+  if (replacing && onReplaceForgotten !== undefined) {
+    return (
+      <ForgottenPinScreen
+        storeName={storeName}
+        user={user}
+        onReplace={onReplaceForgotten}
+        onDone={(pin) => {
+          setReplacing(false);
+          void submit(pin);
+        }}
+        onBack={() => setReplacing(false)}
+      />
+    );
+  }
+
+  if (view.kind === 'lockedOut' || user.needsFirstPin) {
+    const lockedOut = view.kind === 'lockedOut';
+    const Icon = lockedOut ? Lock : KeyRound;
+    return (
+      <AuthLayout storeName={storeName} testId={lockedOut ? 'pin.lockedOut' : 'pin.noPin'}>
+        <Person user={user} />
+        <div className="my-6 flex flex-col items-center gap-2 rounded-sm bg-surface-alt px-6 py-5 text-center">
+          <Icon size={28} strokeWidth={1.75} aria-hidden className="text-text-muted" />
+          <p className="text-heading font-semibold text-text">
+            {t(lockedOut ? 'auth.pin.lockedOutTitle' : 'auth.pin.noPinTitle')}
+          </p>
+          <p className="text-body text-text-muted">
+            {t(
+              !lockedOut
+                ? 'auth.pin.noPinBody'
+                : mayReplace
+                  ? 'auth.pin.forgotten.locked'
+                  : pinHelpKeys(user.roleKeys).lockedOut,
+            )}
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          {lockedOut && mayReplace ? (
+            <Button
+              label={t('auth.pin.forgotten.start')}
+              variant="primary"
+              onClick={() => setReplacing(true)}
+              data-testid="pin.replaceForgotten"
+            />
+          ) : null}
+          {switchUser}
+        </div>
+      </AuthLayout>
+    );
+  }
 
   const padState = busy ? 'busy' : pinPadState(view);
   const message = failed ? t('core.errors.UNEXPECTED') : pinMessage(view);
@@ -209,8 +251,8 @@ export function PinScreen({
         <Button
           label={t('auth.pin.forgotTitle')}
           variant="text"
-          aria-expanded={forgotOpen}
-          onClick={() => setForgotOpen((open) => !open)}
+          aria-expanded={mayReplace ? undefined : forgotOpen}
+          onClick={() => (mayReplace ? setReplacing(true) : setForgotOpen((open) => !open))}
           data-testid="pin.forgot"
         />
       </div>
@@ -298,6 +340,135 @@ export function FirstPinScreen({
         className="self-center"
         data-testid="pin.setup.switch"
       />
+    </PinLayout>
+  );
+}
+
+/**
+ * A main owner who forgot their PIN, on their own browser (owner decision 2026-12-27): their account
+ * password, the new PIN twice, then in. Only the server can say yes, so it needs the internet.
+ */
+export function ForgottenPinScreen({
+  storeName,
+  user,
+  onReplace,
+  onDone,
+  onBack,
+}: {
+  readonly storeName: string | null;
+  readonly user: SwitcherUser;
+  readonly onReplace: (password: string, newPin: string) => Promise<void>;
+  readonly onDone: (pin: string) => void;
+  readonly onBack: () => void;
+}): React.JSX.Element {
+  const [phase, dispatch] = useReducer(forgottenPinReducer, undefined, forgottenPinStart);
+  const [password, setPassword] = useState('');
+  const calls = useRef({ onReplace, onDone });
+  calls.current = { onReplace, onDone };
+
+  useEffect(() => {
+    if (phase.kind === 'done') calls.current.onDone(phase.pin);
+    if (phase.kind !== 'saving' || phase.proof?.kind !== 'password') return undefined;
+    let cancelled = false;
+    void calls.current.onReplace(phase.proof.password, phase.pin).then(
+      () => !cancelled && dispatch({ kind: 'saved', approved: true }),
+      (error: unknown) => {
+        if (cancelled) return;
+        // The refusal is about an empty field, ready to be typed again.
+        setPassword('');
+        dispatch({ kind: 'failed', failure: approvalPinFailure(error) });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [phase]);
+
+  const back = (
+    <Button
+      label={t('core.action.back')}
+      variant="text"
+      onClick={onBack}
+      disabled={phase.kind === 'saving' || phase.kind === 'done'}
+      className="self-center"
+      data-testid="pin.forgotten.back"
+    />
+  );
+  if (phase.kind === 'proof') {
+    return (
+      <AuthLayout storeName={storeName} testId="pin.forgotten">
+        <Person user={user} />
+        <form
+          className="mt-6 flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (password !== '')
+              dispatch({ kind: 'proved', proof: { kind: 'password', password } });
+          }}
+        >
+          <h1 className="text-center text-title font-bold text-text">
+            {t('auth.pin.forgotten.title')}
+          </h1>
+          <p className="text-body text-text">{t('auth.pin.forgotten.body')}</p>
+          <SecretField
+            label={t('auth.approval.setup.passwordLabel')}
+            showLabel={t('auth.pc.showPassword')}
+            hideLabel={t('auth.pc.hidePassword')}
+            value={password}
+            maxLength={128}
+            autoFocus
+            // Typing again answers it.
+            error={
+              password === '' && phase.failure !== null
+                ? t(forgottenPinFailureKey(phase.failure))
+                : undefined
+            }
+            onChange={(event) => setPassword(event.target.value)}
+            data-testid="pin.forgotten.password"
+          />
+          <Button
+            type="submit"
+            label={t('auth.approval.setup.next')}
+            variant="primary"
+            disabled={password === ''}
+            data-testid="pin.forgotten.next"
+          />
+          {back}
+        </form>
+      </AuthLayout>
+    );
+  }
+
+  const entry = phase.kind === 'new' ? phase.entry : null;
+  const feedback = entry === null ? null : newPinFeedbackKey(entry);
+  const prompt = t(entry === null ? 'auth.pin.setup.repeat' : newPinPromptKey(entry));
+  return (
+    <PinLayout
+      storeName={storeName}
+      user={user}
+      title={prompt}
+      testId="pin.forgotten.new"
+      pad={
+        <PinPad
+          key={entry === null ? 'saving' : newPinPadKey(entry)}
+          state={entry === null ? 'busy' : newPinPadState(entry)}
+          onComplete={(pin) => dispatch({ kind: 'enteredNew', pin })}
+          label={prompt}
+          deleteLabel={t('core.action.delete')}
+          message={
+            <Message
+              text={
+                entry === null ? t('auth.pin.saving') : feedback === null ? undefined : t(feedback)
+              }
+              tone={entry !== null && newPinPadState(entry) === 'error' ? 'danger' : 'muted'}
+              testId="pin.forgotten.message"
+            />
+          }
+          testId="pin.forgotten.pad"
+        />
+      }
+    >
+      {back}
     </PinLayout>
   );
 }

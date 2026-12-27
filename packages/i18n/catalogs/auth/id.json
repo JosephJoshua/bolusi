@@ -78,9 +78,17 @@
     "noPinBody": "Minta pemilik toko membuatkan PIN untuk Anda.",
     "saving": "Menyimpan PIN…",
     "lockedOutOwner": "Minta pemilik utama membuka kunci PIN.",
-    "lockedOutMainOwner": "Masuk dengan PIN yang sama di perangkat lain, atau minta pemilik utama lain membuka kunci PIN di sini.",
+    "lockedOutMainOwner": "Masuk dengan PIN yang sama di perangkat lain. Jika lupa PIN, tekan “Lupa PIN?” di HP atau browser Anda sendiri.",
     "forgotOwner": "Minta pemilik utama membuatkan PIN baru. Bisa dilakukan tanpa internet.",
-    "forgotMainOwner": "Hanya pemilik utama lain yang bisa membuatkan PIN baru untuk Anda."
+    "forgotMainOwner": "Buka Bolusi di HP atau browser Anda sendiri, lalu tekan “Lupa PIN?”. Pemilik utama lain juga bisa membuatkan PIN baru.",
+    "forgotten": {
+      "title": "Lupa PIN",
+      "body": "Masukkan kata sandi yang Anda gunakan saat mendaftarkan akun, lalu buat PIN baru. Pemilik lain akan diberi tahu.",
+      "offline": "Tidak ada internet. Coba lagi setelah tersambung.",
+      "denied": "PIN hanya bisa dibuat di sini jika ini HP atau browser Anda sendiri.",
+      "start": "Buat PIN baru",
+      "locked": "Buat PIN baru dengan kata sandi akun Anda."
+    }
   },
   "enroll": {
     "title": "Daftarkan HP ini",
@@ -152,6 +160,7 @@
     "add": "Tambah karyawan",
     "addTitle": "Karyawan baru",
     "editTitle": "Ubah karyawan",
+    "ownTitle": "Ubah nama Anda",
     "name": "Nama",
     "roles": "Jabatan",
     "roleHint": {
@@ -444,6 +453,7 @@
     "created": "{role} dibuat.",
     "save": "Simpan",
     "saved": "{role} disimpan.",
+    "toPreset": "Kembalikan ke awal",
     "limited": "Gunakan batas wewenang",
     "limitedHint": "Diskon, pengembalian dana, dan bayar nanti dibatasi pemilik.",
     "delete": "Hapus jabatan",
@@ -1752,6 +1762,8 @@
         "customerDeposits": "Titipan pelanggan",
         "gudang": "Utang ke Gudang",
         "equipment": "Peralatan",
+        "staffDues": "BPJS dan PPh 21 belum disetor",
+        "other": "Lainnya",
         "loans": "Pinjaman",
         "customerNet": "Piutang pelanggan (dikurangi DP)",
         "supplierNet": "Utang supplier (dikurangi DP)",
@@ -1783,6 +1795,8 @@
         "receivable": "Bayar nanti belum lunas",
         "advances": "Kasbon karyawan",
         "prepaid": "Biaya dibayar di muka",
+        "staffDues": "BPJS dan PPh 21 dibayar lebih dulu",
+        "other": "Lainnya",
         "stock": "Nilai stok",
         "rusak": "Nilai stok Rusak",
         "returns": "Barang diretur, belum selesai",
@@ -1798,6 +1812,8 @@
         "deposits": "DP servisan & penjualan belum terpakai",
         "customerDeposits": "Titipan pelanggan",
         "gudang": "Utang ke Gudang",
+        "staffDues": "BPJS dan PPh 21 belum disetor",
+        "other": "Lainnya",
         "loans": "Pinjaman"
       },
       "equity": {
@@ -2185,6 +2201,9 @@
       "bonLimit": "Batas bon",
       "salary": "Gaji",
       "commissionPercent": "Komisi",
+      "kasbonCut": "Cicilan kasbon per bulan",
+      "taxOpeningGross": "Gaji sebelum PPh 21 aktif",
+      "taxOpeningHeld": "PPh 21 dipotong sebelumnya",
       "heldAccepted": "Catatan diterima",
       "heldRefused": "Catatan tidak bisa diterima",
       "heldDeclined": "Catatan ditolak"

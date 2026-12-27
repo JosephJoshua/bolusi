@@ -21,4 +21,5 @@ export {
 export { opensAttendance, opensClock } from '../access.js';
 export { useClock } from '../attendance-view.js';
 export { ClockAsk } from './ClockAsk.js';
+export { ClockReminder } from './ClockReminder.js';
 export { noteSignIn } from '../attendance-view.js';

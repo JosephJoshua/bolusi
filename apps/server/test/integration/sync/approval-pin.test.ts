@@ -475,3 +475,119 @@ describe('the account password', () => {
     );
   });
 });
+
+describe('a main owner who forgot their PIN', () => {
+  const NEW_PIN = '604817';
+
+  async function replace(
+    dev: SeededDevice,
+    userId: string,
+    password = 'rahasia-pemilik',
+  ): Promise<Response> {
+    const verifier = await buildPinVerifier(
+      serverCryptoPort,
+      utf8ToBytes(NEW_PIN),
+      FLOOR_KDF_PARAMS,
+      new Uint8Array(16).fill(9),
+      { timestamp: 1, deviceId: NIL_DEVICE, seq: 0 },
+    );
+    return h.app.request(`${URL}/v1/users/${userId}/forgotten-pin`, {
+      method: 'POST',
+      headers: actingHeaders(dev, userId, null),
+      body: JSON.stringify({ password, verifier: { ...verifier, asOf: undefined } }),
+    });
+  }
+
+  const signsIn = async (dev: SeededDevice, userId: string, pin: string): Promise<boolean> =>
+    (
+      await h.app.request(`${URL}/v1/sync/person-session`, {
+        method: 'POST',
+        headers: { Authorization: dev.auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, pin }),
+      })
+    ).status === 200;
+
+  /** `world()` and a phone set up as `personal`'s own. */
+  async function withPhone(
+    whose: (w: Awaited<ReturnType<typeof world>>) => string,
+  ): Promise<Awaited<ReturnType<typeof world>> & { readonly phone: SeededDevice }> {
+    const w = await world();
+    const phone = await h.seedDeviceIn(w.tenantId, w.storeId, 9306);
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: whose(w), enrolledBy: w.owner })
+      .where('id', '=', phone.world.deviceId)
+      .execute();
+    return { ...w, phone };
+  }
+
+  test('makes a new one with the account password on their own phone, and every session ends', async () => {
+    const w = await withPhone(({ owner }) => owner);
+    // Their PIN was made on a device whose clock runs a year ahead: the new one still replaces it.
+    const ahead = h.clock.now() + 365 * 86_400_000;
+    await h.db
+      .updateTable('userPinVerifiers')
+      .set({ asOfTimestamp: BigInt(ahead) })
+      .where('userId', '=', w.owner)
+      .execute();
+    await signIn(w.counter, w.owner);
+    const res = await replace(w.phone, w.owner);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      userId: w.owner,
+      asOf: { timestamp: ahead + 1, deviceId: NIL_DEVICE, seq: 0 },
+    });
+    const open = await h.db
+      .selectFrom('personSessions')
+      .select('userId')
+      .where('userId', '=', w.owner)
+      .where('revokedAt', 'is', null)
+      .execute();
+    expect(open).toEqual([]);
+    expect(await signsIn(w.counter, w.owner, SIGN_IN_PIN)).toBe(false);
+    expect(await signsIn(w.counter, w.owner, NEW_PIN)).toBe(true);
+    const audit = await h.db
+      .selectFrom('identityAudit')
+      .select(['actorUserId', 'after'])
+      .where('action', '=', 'pin_verifier.replaced')
+      .execute();
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ actorUserId: w.owner, after: { proof: 'password' } });
+  });
+
+  test('is refused on a store’s device and on another person’s phone, right password or not', async () => {
+    const w = await withPhone(({ staff }) => staff);
+    expect(await errorCode(await replace(w.counter, w.owner))).toBe('PERMISSION_DENIED');
+    expect(await errorCode(await replace(w.phone, w.owner))).toBe('PERMISSION_DENIED');
+    expect(await signsIn(w.counter, w.owner, SIGN_IN_PIN)).toBe(true);
+  });
+
+  test('is refused for anyone but a main owner, even with a password on their own phone', async () => {
+    const w = await withPhone(({ staff }) => staff);
+    await h.db
+      .updateTable('users')
+      .set({ passwordVerifier: await createPasswordVerifier('rahasia-pemilik') })
+      .where('id', '=', w.staff)
+      .execute();
+    expect(await errorCode(await replace(w.phone, w.staff))).toBe('PERMISSION_DENIED');
+    expect(await signsIn(w.counter, w.staff, SIGN_IN_PIN)).toBe(true);
+  });
+
+  test('a wrong password changes nothing, and only a few a day are heard', async () => {
+    const w = await withPhone(({ owner }) => owner);
+    for (let i = 0; i < 5; i += 1) {
+      expect(await errorCode(await replace(w.phone, w.owner, 'salah'))).toBe(
+        'AUTH_INVALID_CREDENTIALS',
+      );
+    }
+    expect((await replace(w.phone, w.owner)).status).toBe(429);
+    // The same few tries as every other place that asks for it.
+    const session = await signIn(w.counter, w.owner);
+    const other = await setApproval(w.counter, w.owner, session, {
+      pin: APPROVAL,
+      proof: { kind: 'password', password: 'rahasia-pemilik' },
+    });
+    expect(other.status).toBe(429);
+    expect(await signsIn(w.counter, w.owner, SIGN_IN_PIN)).toBe(true);
+  });
+});

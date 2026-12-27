@@ -9,6 +9,7 @@ import { NO_HOURS_SET } from '../src/repair/store-hours.js';
 import {
   DEFAULT_STORE_WEEK,
   STORE_UTC_OFFSET_MS,
+  addStoreDays,
   storeDayBounds,
   storeDayOf,
   type SignedOperation,
@@ -41,6 +42,8 @@ import {
   elsewhereText,
   everExpected,
   lateTallies,
+  workTallies,
+  workNotes,
   type ElsewhereDays,
 } from '../src/pay/attendance-days.js';
 import {
@@ -196,6 +199,16 @@ describe('late and far', () => {
         leave: { cuti: 0, izin: 0, sakit: 0, libur: 0 },
         partDays: 0,
       },
+    ]);
+    // Their hours are between each coming in and going home, without the time away at noon; one
+    // still in counts none for it.
+    expect(workTallies(days)).toEqual([
+      { userId: 'Ani', name: 'Ani', days: 2, minutes: 215, unclosed: 0 },
+      { userId: 'Budi', name: 'Budi', days: 1, minutes: 542, unclosed: 0 },
+    ]);
+    expect(workNotes({ userId: 'Ani', name: 'Ani', days: 2, minutes: 215, unclosed: 1 })).toEqual([
+      '2 hari',
+      '1 hari belum dihitung: lupa absen pulang',
     ]);
   });
 
@@ -368,6 +381,7 @@ describe('leave', () => {
       note: null,
       fromMinutes: null,
       toMinutes: null,
+      replaces: null,
     });
     expect(leaveRecordedPayload.safeParse(payload('2026-12-10')).success).toBe(true);
     for (const day of ['besok', '2026-13-45', '2026-02-31']) {
@@ -385,6 +399,7 @@ describe('leave', () => {
         note: null,
         fromMinutes: 480,
         toMinutes: 600,
+        replaces: null,
         ...over,
       }).success;
     expect(fits({})).toBe(true);
@@ -795,6 +810,137 @@ describe('a forgotten clock', () => {
     await ask();
     proven = true;
     expect(await answer('approveRequest')).toBeNull();
+  });
+
+  test('leave is asked for by its own person, and approving records it', async () => {
+    const h = await harness(9630);
+    const today = storeDayOf(h.now());
+    const input = {
+      userId: h.cashierId,
+      kind: 'cuti',
+      fromDay: addStoreDays(today, 3),
+      days: 2,
+      note: 'Pulang kampung',
+      fromMinutes: null,
+      toMinutes: null,
+    };
+    const ask = (over: object, by: string) =>
+      key(
+        h.approvals(
+          'requestApproval',
+          { kind: PAY_APPROVAL_KIND.leave, input: { ...input, ...over }, reason: 'Pulang kampung' },
+          by,
+        ),
+      );
+    expect(await ask({}, h.managerId)).toBe('approvals.refusal.cannotAsk');
+    expect(await ask({}, h.cashierId)).toBeNull();
+    expect(await ask({ kind: 'izin' }, h.cashierId)).toBe('approvals.refusal.alreadyAsked');
+    const waiting = async () =>
+      (await h.approvalsQuery('approvalRequests', {}, h.managerId)).rows.filter(
+        (row: { status: string }) => row.status === 'waiting',
+      );
+    const [asked] = await waiting();
+    expect(describePayApproval(asked)).toMatchObject({ amount: '2 hari' });
+    const answer = (by: string) =>
+      key(h.approvals('approveRequest', { requestId: asked.id, note: null }, by));
+    expect(await answer(h.cashierId)).not.toBeNull();
+    expect(await answer(h.managerId)).toBeNull();
+    const month = { from: 0, to: h.now() + 30 * 86_400_000 };
+    const leaves = async () =>
+      ((await h.payQuery('attendance', month, h.storeOwnerId)).rows[0] as AttendanceRead).leaves;
+    expect(await leaves()).toMatchObject([
+      {
+        id: asked.id,
+        userId: h.cashierId,
+        kind: 'cuti',
+        fromDay: input.fromDay,
+        toDay: addStoreDays(today, 4),
+        note: 'Pulang kampung',
+        createdBy: h.managerId,
+      },
+    ]);
+    // Days it covers already are not asked for again.
+    expect(await ask({ days: 1 }, h.cashierId)).toBe('pay.refusal.leaveOverlap');
+  });
+
+  test('leave recorded meanwhile closes the ask it covers, and holds one it covers in part', async () => {
+    const h = await harness(9631);
+    const today = storeDayOf(h.now());
+    const leave = { userId: h.cashierId, kind: 'izin', note: null };
+    for (const [fromDay, days] of [
+      [addStoreDays(today, 1), 1],
+      [addStoreDays(today, 2), 3],
+    ] as const) {
+      await h.approvals(
+        'requestApproval',
+        { kind: PAY_APPROVAL_KIND.leave, input: { ...leave, fromDay, days }, reason: 'Keluarga' },
+        h.cashierId,
+      );
+    }
+    await h.pay('recordLeave', { ...leave, fromDay: addStoreDays(today, 1), days: 2 }, h.managerId);
+    const rows = (await h.approvalsQuery('approvalRequests', {}, h.managerId)).rows as readonly {
+      id: string;
+      input: { days: number };
+      held: { reason?: string } | string | null;
+    }[];
+    expect(rows.map((row) => row.input.days)).toEqual([3]);
+    expect(rows[0]!.held).not.toBeNull();
+    expect(
+      await key(h.approvals('approveRequest', { requestId: rows[0]!.id, note: null }, h.managerId)),
+    ).toBe('pay.refusal.leaveOverlap');
+  });
+
+  test('a request for leave is read by its asker and who keeps Absensi, not by a colleague', async () => {
+    const h = await harness(9634);
+    const leave = {
+      userId: h.cashierId,
+      kind: 'sakit',
+      fromDay: storeDayOf(h.now()),
+      days: 1,
+      note: 'Demam',
+    };
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      { kind: PAY_APPROVAL_KIND.leave, input: leave, reason: 'Demam' },
+      h.cashierId,
+    )) as { requestId: string };
+    const read = async (by: string) => [
+      (await h.approvalsQuery('approvalRequests', { targetId: h.cashierId }, by)).rows.length,
+      await key(h.approvalsQuery('approvalRequest', { requestId }, by)),
+    ];
+    expect(await read(h.cashierId)).toEqual([1, null]);
+    expect(await read(h.managerId)).toEqual([1, null]);
+    const [rows, refusal] = await read(h.technicianId);
+    expect(rows).toBe(0);
+    expect(refusal).not.toBeNull();
+  });
+
+  test('recorded leave is changed as one step, never one’s own', async () => {
+    const h = await harness(9632);
+    const today = storeDayOf(h.now());
+    const leave = { userId: h.cashierId, kind: 'sakit', fromDay: today, days: 3, note: 'Demam' };
+    const { leaveId } = (await h.pay('recordLeave', leave, h.managerId)) as { leaveId: string };
+    const other = { ...leave, fromDay: addStoreDays(today, 5), days: 1 };
+    await h.pay('recordLeave', other, h.managerId);
+    const change = (over: object, by: string) =>
+      key(h.pay('changeLeave', { id: leaveId, leave: { ...leave, ...over } }, by));
+    const month = { from: 0, to: h.now() + 30 * 86_400_000 };
+    const days = async () =>
+      (
+        (await h.payQuery('attendance', month, h.storeOwnerId)).rows[0] as AttendanceRead
+      ).leaves.map((one) => [one.fromDay, one.toDay]);
+    const before = await days();
+    // Over the other record: refused whole, and the first still stands.
+    expect(await change({ days: 7 }, h.managerId)).toBe('pay.refusal.leaveOverlap');
+    expect(await days()).toEqual(before);
+    expect(await change({ days: 1 }, h.cashierId)).not.toBeNull();
+    expect(await change({ days: 1 }, h.managerId)).toBeNull();
+    expect(await days()).toEqual([
+      [today, today],
+      [other.fromDay, other.fromDay],
+    ]);
+    // The one it replaced is gone for good.
+    expect(await change({ days: 2 }, h.managerId)).toBe('pay.refusal.alreadyVoided');
   });
 
   test('a day left open is asked about the next day, until its clock out is added', async () => {

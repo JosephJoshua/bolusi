@@ -413,7 +413,7 @@ export async function storeProfits(
   // The ledger: a void posts reversing lines, dated when voided for a payment and with the entry for
   // a cash move or payout (money/applier.ts), so a sum over the days nets them in their own month.
   const ledger = await db
-    .selectFrom(ledgerLines(db))
+    .selectFrom(ledgerLines())
     .select([
       'storeId',
       'account',

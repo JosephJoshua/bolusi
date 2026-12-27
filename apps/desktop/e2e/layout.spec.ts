@@ -1431,7 +1431,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await page.getByTestId('pay.desk.setCommission').click();
+    await page.getByTestId('pay.desk.more').click();
+    await page.getByRole('menuitem', { name: 'Atur komisi toko' }).click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toBeVisible();
     await check(`gaji-store-commission-${size}`);
     // Commission on sales: its own switch.
@@ -1442,7 +1443,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);
     await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
     // BPJS: the main owner turns it on for the business, then Siti's month holds her share back.
-    await page.getByTestId('pay.desk.setBpjs').click();
+    await page.getByTestId('pay.desk.more').click();
+    await page.getByRole('menuitem', { name: 'Atur BPJS dan PPh 21' }).click();
     await expect(page.getByTestId('pay.desk.bpjs')).toBeVisible();
     await page.getByTestId('pay.desk.bpjs.on').click();
     await page.getByTestId('pay.desk.bpjs.taxOn').click();
@@ -1545,7 +1547,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pay.attendance.desk.day')).toHaveCount(0);
     await page.getByTestId('pay.attendance.desk.filter').getByText('Semua').click();
-    await page.getByTestId('pay.attendance.desk.set').click();
+    await page.getByTestId('pay.attendance.desk.more').click();
+    await page.getByRole('menuitem', { name: 'Aturan absen' }).click();
     await expect(page.getByTestId('pay.attendance.desk.setting')).toBeVisible();
     await expect(page.getByTestId('pay.attendance.desk.setting.grace')).toHaveValue('10');
     await expect(page.getByTestId('pay.attendance.desk.setting.map')).toBeVisible();
@@ -2729,7 +2732,10 @@ for (const [width, height] of [
     // A Manajer reads Absensi too (owner decision 2026-12-11); the start time stays the owners'.
     await nav('Absensi', 'Tim');
     await expect(page.getByTestId('pay.attendance.desk.table')).toBeVisible();
-    await expect(page.getByTestId('pay.attendance.desk.set')).toHaveCount(0);
+    await page.getByTestId('pay.attendance.desk.more').click();
+    await expect(page.getByRole('menuitem', { name: 'Jam kerja' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Aturan absen' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await check(`attendance-manager-${size}`);
 
     // An owner answers a cash-out in Perlu dicek itself, with its drawer, kind and amount. Each

@@ -4,7 +4,9 @@
  * stores, by the same people: they refuse for the same reason, or both let it through, and what was
  * asked, who may answer it, and what it did end the same.
  */
+import { DomainError } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
+import { storeDayOf } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { approvalKinds } from '../src/index.js';
@@ -133,7 +135,20 @@ async function requests(w: World): Promise<string> {
   const rows = [];
   for (const requestId of w.asked) {
     for (const role of READERS) {
-      const [row] = (await w.approvals(role).query('approvalRequest', { requestId })).rows;
+      const [row] = await w
+        .approvals(role)
+        .query('approvalRequest', { requestId })
+        .then(
+          (result) => result.rows,
+          (error: unknown) => {
+            if (!(error instanceof DomainError) || error.code !== 'ENTITY_NOT_FOUND') throw error;
+            return [];
+          },
+        );
+      if (row === undefined) {
+        rows.push(`${role} may not read it`);
+        continue;
+      }
       const pieces = row.subject?.lines
         .map((line: { name: string; qty: number }) => `${line.name} ${String(line.qty)}`)
         .join('+');
@@ -304,6 +319,22 @@ const askClock = asks('pay.clockCorrection', 'technician', (w) => ({
   at: w.now() - 60_000,
   note: 'Lupa absen',
 }));
+
+const askLeave = asks('pay.leave', 'technician', (w) => ({
+  userId: w.userOf('technician'),
+  kind: 'izin',
+  fromDay: storeDayOf(w.now()),
+  days: 2,
+  note: 'Keluarga',
+}));
+const recordLeave = (w: World, days: number) =>
+  w.pay('owner').run('recordLeave', {
+    userId: w.userOf('technician'),
+    kind: 'izin',
+    fromDay: storeDayOf(w.now()),
+    days,
+    note: null,
+  });
 
 // ── the store's own work ─────────────────────────────────────────────────────────────────────
 
@@ -949,6 +980,19 @@ const STEPS: Readonly<Record<string, Step>> = {
     by(approve, 'manager'),
   ),
   'a kasbon asked, another given since': then(askKasbon, (w) => kasbon(w, 100_000), approve),
+
+  // ── leave ──
+  'leave asked': (w) => askLeave(w),
+  'leave asked for someone else': (w) => askLeave(w, {}, 'counter'),
+  'leave asked twice': then(askLeave, (w) => askLeave(w, { kind: 'sakit' })),
+  'leave asked, approved by a manager': then(askLeave, by(approve, 'manager')),
+  'leave asked, approved by its asker': then(askLeave, by(approve, 'technician')),
+  'leave asked, recorded since': then(askLeave, (w) => recordLeave(w, 3), approve),
+  'leave asked, part of it recorded since': then(askLeave, (w) => recordLeave(w, 1), approve),
+  'leave asked again once recorded': then(
+    (w) => recordLeave(w, 2),
+    (w) => askLeave(w, { days: 1 }),
+  ),
 
   // ── a forgotten clock ──
   'a forgotten clock asked': (w) => askClock(w),

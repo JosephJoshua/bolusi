@@ -720,6 +720,7 @@ function pinScreen(
   lastAttempt: 'none' | 'wrong',
   needsFirstPin = false,
   notChecked = false,
+  ownPhone = false,
 ): React.JSX.Element {
   return (
     <ApproxFrame screen="pin" state={state}>
@@ -732,6 +733,9 @@ function pinScreen(
         now={HARNESS_NOW}
         lastAttempt={lastAttempt}
         notChecked={notChecked}
+        onReplaceForgotten={
+          ownPhone ? () => Promise.reject(new ApprovalPinError('wrongProof')) : undefined
+        }
         onSubmit={noop}
         onSwitchUser={noop}
         syncChip="synced"
@@ -1075,6 +1079,12 @@ export const ENTRIES: readonly HarnessEntry[] = [
     screen: 'pin',
     state: 'lockedOut',
     render: () => pinScreen('lockedOut', DEMO_PIN_ROWS.lockedOut, 'none'),
+  },
+  {
+    screen: 'pin',
+    state: 'lockedOutOwnPhone',
+    render: () =>
+      pinScreen('lockedOutOwnPhone', DEMO_PIN_ROWS.lockedOut, 'none', false, false, true),
   },
   { screen: 'approvalPin', state: 'ask', render: () => approvalPinScreen('ask') },
   { screen: 'approvalPin', state: 'setup', render: () => approvalPinScreen('setup') },

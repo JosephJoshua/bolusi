@@ -25,6 +25,7 @@ import { PERM } from '../identity/permissions.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
 import { purgeExpiredIdempotency, runIdempotent } from '../identity/idempotency.js';
 import { registerDevice } from '../identity/register-device.js';
+import { sendAccountNews } from '../push/fanout.js';
 import { revokeDevice } from '../identity/revocation.js';
 import { EnrollReq, RenameDeviceReq, type EnrollRes } from '@bolusi/schemas';
 import { zJson } from '../middleware/validator-hook.js';
@@ -363,6 +364,17 @@ export function createDevicesRouter(deps: ServerDeps) {
             });
           }
 
+          const { personalUserId } = body;
+          if (personalUserId !== undefined && !result.replay) {
+            deps.deliveryDispatcher.dispatch(() =>
+              sendAccountNews(deps.pushDelivery, {
+                tenantId,
+                kind: 'phoneSetUp',
+                userId: personalUserId,
+                deviceId: body.deviceId,
+              }),
+            );
+          }
           if (result.replay) c.header('X-Idempotent-Replay', 'true');
           return c.json(result.body as EnrollRes, 201);
         }),

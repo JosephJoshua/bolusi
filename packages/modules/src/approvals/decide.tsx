@@ -65,6 +65,8 @@ export interface WithdrawableRequest {
   readonly id: string;
   readonly status: ApprovalRow['status'];
   readonly amount: number;
+  /** Its approval kind, where a list holds more than one. Not `kind`: a row's own `kind` means its own. */
+  readonly approvalKind?: string;
 }
 
 /**
@@ -102,9 +104,11 @@ export function withdrawCopy(
     message: ta(
       what === 'approvals.kind.payClockCorrection'
         ? 'approvals.withdraw.messageClock'
-        : request.status === 'approved'
-          ? approvedMessage
-          : 'approvals.withdraw.message',
+        : what === 'approvals.kind.payLeave'
+          ? 'approvals.withdraw.messageLeave'
+          : request.status === 'approved'
+            ? approvedMessage
+            : 'approvals.withdraw.message',
     ),
     confirm: ta('approvals.action.withdraw'),
     done: !named
@@ -122,7 +126,10 @@ export function useWithdrawRequest(port: Pick<ApprovalsPort, 'run'>, kind: strin
   const runner = useActionRunner();
   const done = useDoneNote();
   const [confirming, setConfirming] = useState<WithdrawableRequest | null>(null);
-  const copy = withdrawCopy(kind, confirming ?? { status: 'waiting', amount: 0 });
+  const copy = withdrawCopy(
+    confirming?.approvalKind ?? kind,
+    confirming ?? { status: 'waiting', amount: 0 },
+  );
   const confirm = (): void => {
     const request = confirming;
     if (request === null) return;

@@ -54,6 +54,8 @@ export interface StartPageProps {
   /** Who is signed in, greeted by name. */
   readonly name: string;
   readonly now: () => number;
+  /** What this person should do before any job (clock in), over them; absent when nothing. */
+  readonly reminder?: ReactNode;
   /** An unfinished intake waits on this PC: Terima HP carries on with it. */
   readonly intakeWaiting: boolean;
   readonly onJob: (job: StartJob) => void;
@@ -70,6 +72,7 @@ export function StartPage({
   tasks,
   name,
   now,
+  reminder,
   intakeWaiting,
   onJob,
   onOpenTicket,
@@ -107,6 +110,7 @@ export function StartPage({
       />
       <div className="min-h-0 flex-1 scroll-pane-6 pb-6 pt-2">
         <div className="flex max-w-6xl flex-col gap-6">
+          {reminder}
           {works ? <Work now={now} onOpenTicket={onOpenTicket} onMine={onMine} /> : null}
           {jobs.length === 0 ? null : (
             <div className={TILES}>

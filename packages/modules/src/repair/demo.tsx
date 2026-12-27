@@ -4375,6 +4375,7 @@ export function demoRepairRuntime(
       // The requests the store starts with are asked before its pay is made: none is added yet.
       clocksAdded: (userId, kind) => pay?.clocksAdded(userId, kind) ?? [],
       clocksOf: (userId) => pay?.clocksOf(userId) ?? [],
+      leavesOf: (userId) => pay?.leavesOf(userId) ?? [],
       run: {
         repair: (name, input) => commands[name]!(input),
         money: runMoney,
@@ -4519,7 +4520,10 @@ export function demoRepairRuntime(
       limits: actor.limits ?? {},
     }),
     staff: [...DEMO_NAMES].map(([id, name]) => ({ id, name })),
-    former: [{ id: 'u-yohan', name: 'Yohan Tabuni' }],
+    // Left last week, this month's pay not handed over yet.
+    former: [
+      { id: 'u-yohan', name: 'Yohan Tabuni', away: [{ from: now - 7 * 86_400_000, to: null }] },
+    ],
     owners: [DEMO_REPAIR_ROLES.owner.userId, DEMO_REPAIR_ROLES.storeOwner.userId],
     subscribe: (listener) => {
       listeners.add(listener);
