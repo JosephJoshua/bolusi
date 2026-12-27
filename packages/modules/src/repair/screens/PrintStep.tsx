@@ -113,12 +113,16 @@ export function PrintStep({
       onBack={onCancel}
       primaryLabel={tn('repair.print.print')}
       onPrimary={() => output('print')}
-      secondary={{
-        label: tn('repair.print.share'),
-        onPress: () => output('share'),
-        disabled: runner.busy,
-        testID: `${testID}.share`,
-      }}
+      secondary={
+        printing.throughBrowser === true
+          ? undefined
+          : {
+              label: tn('repair.print.share'),
+              onPress: () => output('share'),
+              disabled: runner.busy,
+              testID: `${testID}.share`,
+            }
+      }
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -177,6 +181,9 @@ export function PrintStep({
           )}
         </Text>
       )}
+      {printing.throughBrowser === true ? (
+        <Text style={[styles.aboutText, styles.facts]}>{tn('repair.printer.hintBrowser')}</Text>
+      ) : null}
     </FlowScreen>
   );
 }

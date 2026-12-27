@@ -48,7 +48,7 @@ import { useApprovalPrompt } from './approval-prompt.js';
 import { browserCamera, browserVideo } from './camera.js';
 import { useNewMessageSound } from './chat-arrivals.js';
 import { usePersonPhotoPicker } from './crop.js';
-import { browserLocation, pickSpreadsheet, pictureBase64 } from './device.js';
+import { browserLocation, coreLocation, pickSpreadsheet, pictureBase64 } from './device.js';
 import { coreMedia } from './media.js';
 import { useNotificationOffer, usePushTaps } from './notifications.js';
 
@@ -167,6 +167,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
     });
     return {
       ...runtime,
+      location: coreLocation(client),
       ...(runtime.inventory === undefined
         ? {}
         : { inventory: { ...runtime.inventory, pickSpreadsheet } }),
@@ -277,13 +278,12 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
 
   const [soundOn, setSoundOn] = useState(chatSoundOn);
   const { request } = state;
-  const { locale } = state;
+  const name = browserName(navigator.userAgent, (browser, system) =>
+    t('auth.web.browserOn', { browser, system }),
+  );
   const browser = useMemo(
     (): BrowserHost => ({
-      name: browserName(navigator.userAgent, (name, system) =>
-        // Suggested in the language the page is in.
-        t('auth.web.browserOn', { browser: name, system, lng: locale }),
-      ),
+      name,
       request,
       ask: (asked) => client.call<void>('enrollment.request', asked),
       checkRequest: () => client.call<void>('enrollment.checkRequest'),
@@ -302,7 +302,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
         },
       },
     }),
-    [client, request, userId, alerts, soundOn, locale],
+    [client, request, userId, alerts, soundOn, name],
   );
 
   const syncNow = (): void => quietly(client.call('sync.requestManual'));

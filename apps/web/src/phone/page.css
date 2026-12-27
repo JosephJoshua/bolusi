@@ -20,3 +20,9 @@ body {
   display: flex;
   flex-direction: column;
 }
+
+/* A field draws its own border while it is typed in. */
+input:focus,
+textarea:focus {
+  outline: none;
+}

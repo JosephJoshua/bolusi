@@ -1,6 +1,7 @@
 // What the phone app takes from the phone itself, as a browser on that phone gives it: where it is,
 // its files, and its camera and gallery for a profile photo.
 import { pickLocalFile, smallPicture } from '@desktop/renderer/capture.js';
+import type { CoreClient } from '@desktop/renderer/core-client.js';
 import type { LocationAccess } from '@bolusi/modules/screen-kit';
 import type { InventoryRuntime } from '@bolusi/modules/inventory/screens';
 import { ASK_PHOTO_MAX_BYTES } from '@bolusi/schemas';
@@ -42,6 +43,16 @@ export const browserLocation: LocationAccess = {
     return found !== null && 'code' in found ? null : found;
   },
 };
+
+/** The same for what the core records: it signs the place found onto a clock ("Absen"). */
+export const coreLocation = (client: Pick<CoreClient, 'call'>): LocationAccess => ({
+  ...browserLocation,
+  async fix(timeoutMs) {
+    const found = await browserLocation.fix(timeoutMs);
+    if (found !== null) await client.call('device.place', found);
+    return found;
+  },
+});
 
 /** A picture on screen as a question to Tanya AI carries it: base64, made smaller where it must be. */
 export function pictureBase64(uri: string): Promise<string> {

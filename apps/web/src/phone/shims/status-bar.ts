@@ -1,2 +1,2 @@
 /** A browser draws its own bar over the page. */
-export const StatusBar = (_props: { readonly style?: string }): null => null;
+export const StatusBar: (props: { readonly style?: string }) => null = () => null;
