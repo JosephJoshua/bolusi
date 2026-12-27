@@ -189,7 +189,7 @@ function FigureLink({
       type="button"
       onClick={press}
       title={t('auth.reports.openRecords')}
-      className="-my-0.5 cursor-pointer py-0.5 text-left underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary"
+      className="-my-0.5 cursor-pointer min-w-6 py-0.5 [text-align:inherit] underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary"
     >
       {children}
     </button>
