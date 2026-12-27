@@ -1174,9 +1174,10 @@ const figures: Lesson = {
       steps: [
         { target: 'beranda-period.month', say: 'repair.lesson.figures.month' },
         { target: 'assistant-total-payments', look: true, say: 'repair.lesson.figures.payments' },
-        { target: 'beranda-sections.profit', say: 'repair.lesson.figures.report' },
+        { target: 'beranda-sections.more', say: 'repair.lesson.figures.reports' },
       ],
     },
+    press('beranda-reports.profit', 'repair.lesson.figures.report'),
     {
       on: 'reports-headline-profit',
       steps: [

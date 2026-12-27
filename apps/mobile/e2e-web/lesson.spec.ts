@@ -644,7 +644,8 @@ test('an owner learns Baca Beranda', async ({ page }) => {
     ['Tekan Ringkasan.', 'beranda-sections.summary'],
     ['Tekan Bulan ini.', 'beranda-period.month'],
     ['Ini uang yang masuk dari pelanggan.', READ],
-    ['Tekan Untung rugi.', 'beranda-sections.profit'],
+    ['Tekan Laporan.', 'beranda-sections.more'],
+    ['Tekan Untung rugi.', 'beranda-reports.profit'],
     ['Bulan ini toko untung. Ini untungnya setelah semua biaya.', READ],
   ]);
 });

@@ -1065,28 +1065,11 @@ function ShortRow({
  */
 export type BerandaSection = 'attention' | 'summary' | 'ahead' | ReportId;
 
-/** The reports opened now and then, picked under "Laporan"; Untung rugi stays in sight. */
-const RARE_SECTIONS: ReadonlySet<BerandaSection> = new Set(
-  REPORTS.filter((report) => report !== 'profit'),
-);
+/** What waits under "Laporan" while it is not open: only Perlu dicek and Ringkasan are read daily. */
+const RARE_SECTIONS: ReadonlySet<BerandaSection> = new Set<BerandaSection>(['ahead', ...REPORTS]);
 
-/**
- * Beranda's one row of tabs: Perlu dicek for whoever answers requests, Ringkasan, Perkiraan uang for
- * whoever keeps the books, and Untung rugi. The other reports wait under "Laporan", a sheet of names
- * read down rather than a dozen swiped past; the one open joins the row.
- */
-export function BerandaSections({
-  value,
-  onChange,
-  attentionLabel,
-  summary = true,
-  ahead = false,
-  reports,
-  onMore,
-}: {
+export interface BerandaSectionsProps {
   readonly value: BerandaSection;
-  /** Opens the sheet of the reports that are not in the row (`BerandaReportsSheet`). */
-  readonly onMore: () => void;
   readonly onChange: (section: BerandaSection) => void;
   /** Perlu dicek's name, where it is Beranda's first section. */
   readonly attentionLabel?: string | undefined;
@@ -1096,21 +1079,44 @@ export function BerandaSections({
   readonly ahead?: boolean;
   /** The reports this person reads (`readableReports`). */
   readonly reports: readonly ReportId[];
-}): React.JSX.Element {
-  const options = [
+}
+
+function berandaViews({
+  value,
+  attentionLabel,
+  summary = true,
+  ahead = false,
+  reports,
+}: Omit<BerandaSectionsProps, 'onChange'>) {
+  const views: readonly { readonly value: BerandaSection; readonly label: string }[] = [
     ...(attentionLabel === undefined
       ? []
-      : [{ value: 'attention' as BerandaSection, label: attentionLabel }]),
-    ...(summary ? [{ value: 'summary' as BerandaSection, label: t('auth.reports.summary') }] : []),
-    ...(ahead ? [{ value: 'ahead' as BerandaSection, label: t('auth.ahead.tab') }] : []),
-    ...reports.map(reportOption),
+      : [{ value: 'attention' as const, label: attentionLabel }]),
+    ...(summary ? [{ value: 'summary' as const, label: t('auth.reports.summary') }] : []),
+    ...(ahead ? [{ value: 'ahead' as const, label: t('auth.ahead.tab') }] : []),
+    ...reports.map((id) => ({ value: id, label: t(`auth.reports.tab.${id}`) })),
   ];
-  const { shown, more } = splitViews(options, RARE_SECTIONS, value);
+  return splitViews(views, RARE_SECTIONS, value);
+}
+
+/**
+ * Beranda's one row of tabs: Perlu dicek for whoever answers requests, Ringkasan, and "Laporan",
+ * which opens the rest in a sheet of names read down rather than a dozen swiped past. The one open
+ * joins the row.
+ */
+export function BerandaSections({
+  onMore,
+  ...props
+}: BerandaSectionsProps & {
+  /** Opens the sheet of the sections that are not in the row (`BerandaReportsSheet`). */
+  readonly onMore: () => void;
+}): React.JSX.Element {
+  const { shown, more } = berandaViews(props);
   return (
     <SegmentedControl<BerandaSection>
       options={shown}
-      value={value}
-      onChange={onChange}
+      value={props.value}
+      onChange={props.onChange}
       layout="sections"
       bleed
       more={more.length === 0 ? undefined : { label: t('auth.reports.title'), onPress: onMore }}
@@ -1119,31 +1125,18 @@ export function BerandaSections({
   );
 }
 
-const reportOption = (id: ReportId) => ({
-  value: id as BerandaSection,
-  label: t(`auth.reports.tab.${id}`),
-});
-
-/** The reports under "Laporan". */
+/** What waits under "Laporan". */
 export function BerandaReportsSheet({
-  value,
-  reports,
-  onChange,
   onClose,
-}: {
-  readonly value: BerandaSection;
-  readonly reports: readonly ReportId[];
-  readonly onChange: (section: BerandaSection) => void;
-  readonly onClose: () => void;
-}): React.JSX.Element {
-  const { more } = splitViews(reports.map(reportOption), RARE_SECTIONS, value);
+  ...props
+}: BerandaSectionsProps & { readonly onClose: () => void }): React.JSX.Element {
   return (
     <MoreSheet
       title={t('auth.reports.title')}
-      moves={more.map((option) => ({
-        key: option.value,
-        label: option.label,
-        onPress: () => onChange(option.value),
+      moves={berandaViews(props).more.map(({ value, label }) => ({
+        key: value,
+        label,
+        onPress: () => props.onChange(value),
       }))}
       onClose={onClose}
       testID="beranda-reports"

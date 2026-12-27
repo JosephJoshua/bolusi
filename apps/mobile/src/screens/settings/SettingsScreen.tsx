@@ -354,7 +354,6 @@ export function SettingsScreen({
                           primaryText={module.section}
                           secondaryText={namesOf(module.rows)}
                           onPress={() => onSection(module.testID)}
-                          showChevron
                           testID={module.testID}
                         />,
                       ],
@@ -394,7 +393,6 @@ export function SettingsScreen({
                   : 'core.settings.notificationsToneHint',
               )}
               onPress={() => onSection(NOTIFICATIONS)}
-              showChevron
               testID={NOTIFICATIONS}
             />
           </Rows>

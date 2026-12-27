@@ -186,6 +186,7 @@ import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import {
   BerandaReportsSheet,
   BerandaSections,
+  type BerandaSectionsProps,
   ReportsScreen,
   type BerandaSection,
 } from './src/screens/assistant/ReportsScreen.js';
@@ -1921,17 +1922,15 @@ function AppScreens(props: AppProps): React.JSX.Element {
     setBerandaSection(next);
     selectTab('beranda');
   };
-  const berandaSections = (
-    <BerandaSections
-      value={tab === 'attention' ? 'attention' : berandaSection}
-      attentionLabel={attentionInBeranda ? tn('repair.attention.title') : undefined}
-      summary={showsSummary}
-      ahead={showsAhead}
-      reports={reports}
-      onChange={openBerandaSection}
-      onMore={() => setPicksReport(true)}
-    />
-  );
+  const berandaRow: BerandaSectionsProps = {
+    value: tab === 'attention' ? 'attention' : berandaSection,
+    attentionLabel: attentionInBeranda ? tn('repair.attention.title') : undefined,
+    summary: showsSummary,
+    ahead: showsAhead,
+    reports,
+    onChange: openBerandaSection,
+  };
+  const berandaSections = <BerandaSections {...berandaRow} onMore={() => setPicksReport(true)} />;
   // A tapped approval notification shows Perlu dicek, which opens the request; someone who
   // cannot answer requests here stays where their day starts.
   useEffect(() => {
@@ -4696,12 +4695,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
         practiceOffer
       )}
       {picksReport && zone.kind === 'shell' && zone.route === 'home' ? (
-        <BerandaReportsSheet
-          value={tab === 'attention' ? 'attention' : berandaSection}
-          reports={reports}
-          onChange={openBerandaSection}
-          onClose={() => setPicksReport(false)}
-        />
+        <BerandaReportsSheet {...berandaRow} onClose={() => setPicksReport(false)} />
       ) : null}
       {accountMenu && currentUser !== null && zone.kind === 'shell' ? (
         <Sheet
