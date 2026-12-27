@@ -619,6 +619,8 @@ export const payLeavesTable: ProjectionTableManifest = {
     kind: 'text',
     from_day: 'text',
     to_day: 'text',
+    from_minutes: 'integer',
+    to_minutes: 'integer',
     note: 'text',
     created_by: 'text',
     created_at: 'integer',
@@ -718,6 +720,8 @@ export const leaveRecordedApplier: Applier = async (db, op) => {
     fromDay: string;
     days: number;
     note: string | null;
+    fromMinutes?: number | null;
+    toMinutes?: number | null;
   }>(op);
   await db
     .insertInto('payLeaves')
@@ -729,6 +733,8 @@ export const leaveRecordedApplier: Applier = async (db, op) => {
       kind: payload.kind,
       fromDay: payload.fromDay,
       toDay: leaveLastDay(payload),
+      fromMinutes: payload.fromMinutes ?? null,
+      toMinutes: payload.toMinutes ?? null,
       note: payload.note,
       createdBy: op.userId,
       createdAt: op.timestamp,

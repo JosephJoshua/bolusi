@@ -42,6 +42,7 @@ import {
   attendanceSheet,
   dayNotes,
   leaveRemoveText,
+  leaveText,
   parseGrace,
   spotMapUrl,
 } from '../src/pay/attendance-view.js';
@@ -187,6 +188,7 @@ describe('late and far', () => {
         minutes: 65,
         absent: 0,
         leave: { cuti: 0, izin: 0, sakit: 0, libur: 0 },
+        partDays: 0,
       },
     ]);
   });
@@ -227,6 +229,7 @@ describe('late and far', () => {
           kind: 'sakit',
           fromDay: '2026-12-10',
           toDay: '2026-12-11',
+          hours: null,
           note: 'Demam',
           createdBy: 'Owner',
           createdAt: at(9, 0),
@@ -266,6 +269,7 @@ describe('late and far', () => {
         minutes: 0,
         absent: 1,
         leave: { cuti: 0, izin: 0, sakit: 2, libur: 0 },
+        partDays: 0,
       },
     ]);
     // Without the month (today's screen) nobody is listed away.
@@ -356,11 +360,98 @@ describe('leave', () => {
       fromDay,
       days: 1,
       note: null,
+      fromMinutes: null,
+      toMinutes: null,
     });
     expect(leaveRecordedPayload.safeParse(payload('2026-12-10')).success).toBe(true);
     for (const day of ['besok', '2026-13-45', '2026-02-31']) {
       expect(leaveRecordedPayload.safeParse(payload(day)).success).toBe(false);
     }
+  });
+
+  test('an izin may be for some hours of one day; nothing else may', () => {
+    const fits = (over: object): boolean =>
+      leaveRecordedPayload.safeParse({
+        userId: '01920000-0000-7000-8000-000000000001',
+        kind: 'izin',
+        fromDay: '2026-12-10',
+        days: 1,
+        note: null,
+        fromMinutes: 480,
+        toMinutes: 600,
+        ...over,
+      }).success;
+    expect(fits({})).toBe(true);
+    expect(fits({ kind: 'sakit' })).toBe(false);
+    expect(fits({ days: 2 })).toBe(false);
+    expect(fits({ toMinutes: 480 })).toBe(false);
+    expect(fits({ toMinutes: null })).toBe(false);
+  });
+
+  test('an izin of some hours moves the start, and leaves the rest of the day to come in', async () => {
+    const h = await harness(9612);
+    const izin = {
+      userId: h.cashierId,
+      kind: 'izin',
+      fromDay: '2026-12-10',
+      days: 1,
+      note: null,
+      fromMinutes: 480,
+      toMinutes: 600,
+    };
+    await h.pay('recordLeave', izin, h.managerId);
+    const month = {
+      from: Date.UTC(2026, 11, 1) - STORE_UTC_OFFSET_MS,
+      to: Date.UTC(2027, 0, 1) - STORE_UTC_OFFSET_MS,
+    };
+    const { leaves } = (await h.payQuery('attendance', month, h.storeOwnerId))
+      .rows[0] as AttendanceRead;
+    expect(leaves).toMatchObject([{ hours: { from: 480, to: 600 } }]);
+    const DAY = 86_400_000;
+    const ofDay = (clocks: readonly (readonly [string, number])[], start = 480) =>
+      attendanceDays(
+        {
+          setting: { startMinutes: start, graceMinutes: 10, spot: null },
+          starts: [{ from: 0, startMinutes: start, graceMinutes: 10 }],
+          schedules: [],
+          hours: NO_HOURS_SET,
+          clocks: clocks.map(([userId, when], n) => ({
+            id: String(n),
+            userId,
+            name: null,
+            kind: 'in' as const,
+            at: when,
+            photo: null,
+            place: null,
+            distance: null,
+            added: null,
+          })),
+          leaves,
+          firstClocks: [{ userId: h.cashierId, at: at(8, 0) - 9 * DAY }],
+        },
+        () => 'Ani',
+        [],
+        {
+          firstDay: '2026-12-01',
+          lastDay: '2026-12-31',
+          today: '2026-12-12',
+          staff: [{ id: h.cashierId, name: 'Ani' }],
+        },
+      )
+        .find(({ day }) => day === '2026-12-10')!
+        .people.find(({ userId }) => userId === h.cashierId)!;
+    // Late only from ten o'clock, when the izin ends.
+    expect(ofDay([[h.cashierId, at(10, 5)]]).late).toBe(0);
+    expect(ofDay([[h.cashierId, at(10, 30)]]).late).toBe(30);
+    // One later in the day does not excuse a late start.
+    expect(ofDay([[h.cashierId, at(7, 40)]], 420).late).toBe(40);
+    // Never came in, though the store was open: missing, with the izin still shown.
+    const never = ofDay([[h.managerId, at(8, 0)]]);
+    expect(never).toMatchObject({ absent: true, leave: { kind: 'izin' } });
+    const [tally] = lateTallies([{ day: '2026-12-10', start: at(0, 0), people: [never] }]);
+    expect(tally).toMatchObject({ absent: 1, partDays: 1, leave: { izin: 0 } });
+    // Whole days stay as they were.
+    expect(leaveText({ ...leaves[0]! })).toBe('Izin 08.00 sampai 10.00');
   });
 
   test('whoever keeps Absensi records leave for staff, never their own; it is read with the month and taken away', async () => {
@@ -401,6 +492,7 @@ describe('leave', () => {
         kind: 'sakit',
         fromDay: '2026-12-10',
         toDay: '2026-12-11',
+        hours: null,
         note: 'Demam',
         createdBy: h.managerId,
       },
@@ -910,6 +1002,7 @@ const leaveRow = (userId: string, fromDay: string, toDay = fromDay): LeaveRow =>
   kind: 'cuti',
   fromDay,
   toDay,
+  hours: null,
   note: null,
   createdBy: 'Owner',
   createdAt: 0,

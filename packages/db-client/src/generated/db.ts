@@ -765,12 +765,14 @@ export interface PayLeaves {
   createdAt: number;
   createdBy: string;
   fromDay: string;
+  fromMinutes: number | null;
   id: string | null;
   kind: string;
   note: string | null;
   storeId: string;
   tenantId: string;
   toDay: string;
+  toMinutes: number | null;
   userId: string;
   voidedAt: number | null;
   voidedBy: string | null;

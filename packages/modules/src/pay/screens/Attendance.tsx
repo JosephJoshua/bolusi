@@ -76,6 +76,7 @@ import {
   leaveDaysText,
   leaveRemoveText,
   lackingKind,
+  hoursText,
   leaveText,
   placeText,
   startLine,
@@ -96,10 +97,12 @@ import {
 import {
   LEAVE_KINDS,
   LEAVE_MAX_DAYS,
+  LEAVE_SPANS,
   LEAVE_STARTS,
   MAX_LEAVE_NOTE,
   useLeaveForm,
   useLeaveRemove,
+  type LeaveSpan,
   type LeaveStartWith,
 } from '../leave-form.js';
 import { tpay } from '../i18n.js';
@@ -955,6 +958,9 @@ function PersonDaySheet({
               testID={`${testID}.leaveKind`}
             />
             <Fact label={tpay('pay.leave.dates')} value={leaveDaysText(leave)} />
+            {leave.hours === null ? null : (
+              <Fact label={tpay('pay.leave.hours')} value={hoursText(leave.hours)} />
+            )}
             {leave.note === null ? null : (
               <Fact label={tpay('pay.leave.noteFact')} value={leave.note} />
             )}
@@ -1188,19 +1194,62 @@ function LeaveStep({
           </View>
         ) : null}
       </View>
-      <View style={styles.group}>
-        <QuantityStepper
-          label={tpay('pay.leave.days')}
-          value={form.days}
-          onChange={form.setDays}
-          min={1}
-          max={LEAVE_MAX_DAYS}
-          decreaseLabel={tpay('pay.leave.fewer')}
-          increaseLabel={tpay('pay.leave.more')}
-          caption={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
-          testID={`${testID}.days`}
-        />
-      </View>
+      {form.offersHours ? (
+        <View style={styles.group}>
+          <Text style={styles.fieldLabel}>{tpay('pay.leave.span')}</Text>
+          <SegmentedControl<LeaveSpan>
+            options={LEAVE_SPANS.map((span) => ({
+              value: span,
+              label: tpay(`pay.leave.spanOf.${span}`),
+            }))}
+            value={form.span}
+            onChange={form.setSpan}
+            testID={`${testID}.span`}
+          />
+        </View>
+      ) : null}
+      {form.byHours ? (
+        <View style={[styles.group, styles.hoursRow]}>
+          <View style={styles.hour}>
+            <TextInput
+              label={tpay('pay.leave.fromTime')}
+              value={form.fromTime}
+              onChangeText={form.setFromTime}
+              placeholder={tpay('pay.correction.timePlaceholder')}
+              keyboardType="numbers-and-punctuation"
+              maxLength={5}
+              testID={`${testID}.fromTime`}
+            />
+          </View>
+          <View style={styles.hour}>
+            <TextInput
+              label={tpay('pay.leave.toTime')}
+              value={form.toTime}
+              onChangeText={form.setToTime}
+              placeholder={tpay('pay.leave.toPlaceholder')}
+              keyboardType="numbers-and-punctuation"
+              maxLength={5}
+              testID={`${testID}.toTime`}
+            />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.group}>
+          <QuantityStepper
+            label={tpay('pay.leave.days')}
+            value={form.days}
+            onChange={form.setDays}
+            min={1}
+            max={LEAVE_MAX_DAYS}
+            decreaseLabel={tpay('pay.leave.fewer')}
+            increaseLabel={tpay('pay.leave.more')}
+            caption={
+              form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })
+            }
+            testID={`${testID}.days`}
+          />
+        </View>
+      )}
       <View style={styles.group}>
         <TextInput
           label={tpay('pay.leave.note')}
@@ -1391,6 +1440,8 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   field: { marginTop: space.md },
+  hoursRow: { flexDirection: 'row', gap: space.md },
+  hour: { flex: 1 },
   startNote: { marginTop: space.xs },
   spotField: { marginTop: space.md, gap: space.xs },
   spotRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

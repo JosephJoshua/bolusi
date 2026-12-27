@@ -524,6 +524,7 @@
     "tallyLate": "Late {count} times, {duration}",
     "tallyAbsent": "Missing {count} days",
     "tallyLeave": "{kind} {count} days",
+    "tallyPart": "Some hours off {count} times",
     "absent": "Missing",
     "filterAway": "Away",
     "emptyAway": "Nobody was away this month.",
@@ -591,6 +592,14 @@
     "fewer": "Fewer days",
     "more": "More days",
     "badDays": "Enter 1 to 31 days.",
+    "span": "How long",
+    "spanOf": { "days": "A day or more", "hours": "Some hours" },
+    "fromTime": "From",
+    "toTime": "Until",
+    "toPlaceholder": "e.g. 10.00",
+    "hours": "Hours",
+    "badHours": "The end must be after the start.",
+    "missingHours": "Enter the start and end time.",
     "daysUnit": "days"
   },
   "schedule": {

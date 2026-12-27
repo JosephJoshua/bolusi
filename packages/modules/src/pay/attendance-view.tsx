@@ -9,7 +9,7 @@ import {
   keepNumbersWhole,
   t,
 } from '@bolusi/i18n';
-import { STORE_UTC_OFFSET_MS, storeDayOf, storeMonth } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS, storeDayBounds, storeDayOf, storeMonth } from '@bolusi/schemas';
 import { useMemo, useRef, useState } from 'react';
 
 import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/index.js';
@@ -24,6 +24,7 @@ import {
   spotText,
   startTimeText,
   type AttendanceKind,
+  type LeaveHours,
   type Spot,
 } from './attendance.js';
 import { readFarClocks, type FarClock } from './attendance-flags.js';
@@ -40,6 +41,7 @@ import {
   lateTallies,
   lateText,
   leaveKindText,
+  startAfterLeave,
   type AttendanceDay,
   type PersonDay,
 } from './attendance-days.js';
@@ -85,9 +87,22 @@ export function leaveDaysText(leave: { readonly fromDay: string; readonly toDay:
       });
 }
 
-/** A day's leave as its row says it: "Sakit · demam". */
+/** "08.00 sampai 10.00". */
+export function hoursText(hours: LeaveHours): string {
+  return tpay('pay.attendance.leaveDays', {
+    from: startTimeText(hours.from),
+    to: startTimeText(hours.to),
+  });
+}
+
+/** A day's leave as its row says it: "Sakit · demam", "Izin 08.00 sampai 10.00". */
 export function leaveText(leave: LeaveRow): string {
-  return [leaveKindText(leave.kind), ...(leave.note === null ? [] : [leave.note])].join(' · ');
+  return [
+    [leaveKindText(leave.kind), ...(leave.hours === null ? [] : [hoursText(leave.hours)])].join(
+      ' ',
+    ),
+    ...(leave.note === null ? [] : [leave.note]),
+  ].join(' · ');
 }
 
 /**
@@ -284,7 +299,7 @@ export function useClock(now: () => number): Clock {
     [today, runtime],
   );
   const asked = useAskedIn(at);
-  const mine = ownDay(people, runtime.userId, today, asked.inAt);
+  const mine = ownDay(people, runtime.userId, asked.inAt);
   const lastAt = mine?.clocks.at(-1)?.at ?? null;
   const next: AttendanceKind =
     mine?.inNow === true || (asked.inAt !== null && (lastAt === null || lastAt < asked.inAt))
@@ -362,18 +377,15 @@ function todayKey(at: number): string {
 
 type TodayRead = ReturnType<typeof usePayQuery<AttendanceRead>>;
 
-/** The signed-in person's day, not late while their ask to have come earlier waits, nor on leave. */
+/** The signed-in person's day, not late while their ask to have come earlier waits. */
 function ownDay(
   people: readonly PersonDay[],
   userId: string,
-  today: TodayRead,
   askedIn: number | null,
 ): PersonDay | null {
   const mine = people.find((person) => person.userId === userId);
   if (mine === undefined) return null;
-  const excused =
-    (askedIn !== null && mine.firstIn !== null && askedIn <= mine.firstIn.at) ||
-    (today.status === 'ready' && today.data.leaves.length > 0);
+  const excused = askedIn !== null && mine.firstIn !== null && askedIn <= mine.firstIn.at;
   return excused ? { ...mine, late: 0 } : mine;
 }
 
@@ -390,14 +402,25 @@ function todayInWords(
     return { status: tpay('pay.clock.inAsked', { time: formatTime(askedIn) }), start: null };
   }
   if (today.status !== 'ready') return { status: tpay('pay.clock.notYet'), start: null };
-  const { hours, schedules, starts } = today.data;
+  const { hours, schedules, starts, leaves } = today.data;
   const day = storeDayOf(at);
   if (wasClosed(hours, day)) return { status: tpay('pay.clock.closedToday'), start: null };
   if (isDayOff(schedules, userId, day)) {
     return { status: tpay('pay.schedule.todayOff'), start: null };
   }
   const own = startFor(starts, schedules, hours, userId, at);
-  return { status: tpay('pay.clock.notYet'), start: own === null ? null : startLine(own) };
+  const izin = leaves.find((leave) => leave.userId === userId) ?? null;
+  return {
+    status: tpay('pay.clock.notYet'),
+    start: own === null ? null : startLine(startAfterLeave(own, izin)),
+  };
+}
+
+/** Whether a leave of the store day `at` falls in covers that moment: all day, or its hours. */
+function onLeaveAt({ hours }: LeaveRow, at: number): boolean {
+  if (hours === null) return true;
+  const minutes = Math.floor((at - storeDayBounds(at).start) / 60_000);
+  return minutes >= hours.from && minutes < hours.to;
 }
 
 // ── the ask after signing in ───────────────────────────────────────────────────────────────────
@@ -443,7 +466,7 @@ export function useClockAsk(now: () => number): {
     !asked.loading &&
     !isDayOff(today.data.schedules, runtime.userId, storeDayOf(at)) &&
     !wasClosed(today.data.hours, storeDayOf(at)) &&
-    today.data.leaves.length === 0 &&
+    !today.data.leaves.some((leave) => onLeaveAt(leave, at)) &&
     asked.inAt === null &&
     !clockedIn &&
     !askedToday.has(key);

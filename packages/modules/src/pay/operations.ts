@@ -82,6 +82,7 @@ import {
   clockCorrectionVoidedRule,
 } from './rules.js';
 import {
+  leaveHoursFit,
   zAttendanceKind,
   zGraceMinutes,
   zLeaveDays,
@@ -273,16 +274,28 @@ export const attendanceSetPayload = z
   })
   .strict();
 
-/** Someone's leave: its kind, its first store day and how many days, and why, if said. */
+const leaveFields = {
+  userId: zUuid,
+  kind: zLeaveKind,
+  fromDay: zStoreDay,
+  days: zLeaveDays,
+  note: zOptionalPayloadText(MAX_PAY_NOTE),
+};
+/** Version 1: leave of whole days only. */
+export const leaveRecordedPayloadV1 = z.object(leaveFields).strict();
+
+/**
+ * Someone's leave: its kind, its first store day and how many days, and why, if said. An izin of
+ * part of a day also says from which time until which.
+ */
 export const leaveRecordedPayload = z
   .object({
-    userId: zUuid,
-    kind: zLeaveKind,
-    fromDay: zStoreDay,
-    days: zLeaveDays,
-    note: zOptionalPayloadText(MAX_PAY_NOTE),
+    ...leaveFields,
+    fromMinutes: zStartMinutes.nullable(),
+    toMinutes: zStartMinutes.nullable(),
   })
-  .strict();
+  .strict()
+  .refine(leaveHoursFit, 'hours only for an izin of one day');
 
 export const leaveVoidedPayload = z.object({}).strict();
 
@@ -541,8 +554,10 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_STORE_ATTENDANCE_ENTITY,
   },
   [PAY_OP.leaveRecorded]: {
-    schemaVersion: 1,
+    // v2: an izin may be for part of a day.
+    schemaVersion: 2,
     payload: leaveRecordedPayload,
+    payloadByVersion: { 1: leaveRecordedPayloadV1 },
     reversal: 'Taken away by pay.leave_voided.',
     apply: leaveRecordedApplier,
     rule: leaveRecordedRule,

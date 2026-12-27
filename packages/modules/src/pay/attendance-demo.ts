@@ -145,6 +145,7 @@ export function demoAttendance(options: {
       kind: 'sakit',
       fromDay: storeDayOf(sickFrom),
       toDay: storeDayOf(sickFrom + DAY),
+      hours: null,
       note: 'Demam, ada surat dokter',
       createdBy: 'u-andi',
       createdAt: sickFrom + 9 * 60 * MINUTE,
@@ -457,6 +458,10 @@ export function demoAttendance(options: {
         kind: input['kind'] as LeaveKind,
         fromDay,
         toDay,
+        hours:
+          input['fromMinutes'] == null || input['toMinutes'] == null
+            ? null
+            : { from: Number(input['fromMinutes']), to: Number(input['toMinutes']) },
         note: (input['note'] as string | null | undefined) ?? null,
         createdBy: actor().userId,
         createdAt: now + (ticks += 1) * MINUTE,

@@ -74,6 +74,7 @@ export {
   type AttendanceKind,
   type ClockPlace,
   type Spot,
+  startTimeText,
 } from './attendance.js';
 export {
   attendanceDays,

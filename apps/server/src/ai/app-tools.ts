@@ -26,6 +26,7 @@ import {
   clockTimes,
   everExpected,
   departedBy,
+  startTimeText,
   formerStillListed,
   inNight,
   lateTallies,
@@ -429,13 +430,22 @@ function daysAbout(from: string, to: string, now: number): string {
 
 // ── attendance ──────────────────────────────────────────────────────────────────────────────
 
+/** "Sakit", or "Izin 08.00 sampai 10.00". */
+function leaveSaid({ kind, hours }: NonNullable<PersonDay['leave']>): string {
+  return hours === null
+    ? leaveKindText(kind)
+    : `${leaveKindText(kind)} ${startTimeText(hours.from)} sampai ${startTimeText(hours.to)}`;
+}
+
 /** How someone's day went, in a word or two. */
 function dayStatus(one: PersonDay): { readonly text: string; readonly alert: boolean } | null {
   if (one.late > 0) return { text: lateText(one.late), alert: true };
   if (one.unclosed) return { text: tpay('pay.attendance.unclosed'), alert: true };
-  if (one.leave !== null) return { text: leaveKindText(one.leave.kind), alert: false };
+  // An izin of some hours leaves the rest of the day to come in.
+  if (one.absent) return { text: tpay('pay.attendance.absent'), alert: true };
+  if (one.leave !== null) return { text: leaveSaid(one.leave), alert: false };
   if (one.dayOff) return { text: tpay('pay.schedule.dayOff'), alert: false };
-  return one.absent ? { text: tpay('pay.attendance.absent'), alert: true } : null;
+  return null;
 }
 
 /** How many came, and how many did not, so nobody has to be counted off a list. */
@@ -533,6 +543,9 @@ async function attendanceRows(
         facts: facts(
           clockTimes(one),
           one.unclosed && one.late > 0 ? tpay('pay.attendance.unclosed') : null,
+          one.leave?.hours && (one.absent || one.late > 0 || one.clocks.length > 0)
+            ? leaveSaid(one.leave)
+            : null,
           one.leave?.note,
         ),
       })),
@@ -560,7 +573,9 @@ async function attendanceRows(
       count: {
         came: people.filter((one) => one.clocks.length > 0).length,
         late: people.filter((one) => one.late > 0).length,
-        onLeave: people.filter((one) => one.clocks.length === 0 && one.leave !== null).length,
+        onLeave: people.filter(
+          (one) => one.clocks.length === 0 && one.leave !== null && !one.absent,
+        ).length,
         dayOff: off.length + people.filter((one) => one.dayOff).length,
         missing: people.filter((one) => one.absent).length,
         notInYet: waited.length,
@@ -595,6 +610,7 @@ async function attendanceRows(
           ...away.map(([kind, count]) =>
             figure(`Hari ${leaveKindText(kind).toLowerCase()}`, count, 'count'),
           ),
+          figure('Izin beberapa jam', tally?.partDays ?? 0, 'count'),
         ),
       ],
     };

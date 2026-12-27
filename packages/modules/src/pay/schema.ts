@@ -256,6 +256,9 @@ export interface PayLeavesTable {
   /** Its first and last store day, `2026-12-16`: compared as text. */
   fromDay: string;
   toDay: string;
+  /** An izin of part of a day, in minutes after midnight; null for whole days. */
+  fromMinutes: number | null;
+  toMinutes: number | null;
   note: string | null;
   createdBy: string;
   createdAt: number;

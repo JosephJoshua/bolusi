@@ -1282,12 +1282,14 @@ export interface PayLeaves {
   createdAt: Int8;
   createdBy: string;
   fromDay: string;
+  fromMinutes: number | null;
   id: string;
   kind: string;
   note: string | null;
   storeId: string;
   tenantId: string;
   toDay: string;
+  toMinutes: number | null;
   userId: string;
   voidedAt: Int8 | null;
   voidedBy: string | null;

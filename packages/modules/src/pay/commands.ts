@@ -60,6 +60,7 @@ import { zGivenAccount, zPayAccount, zPayOutAccount } from './operations.js';
 import {
   zAttendanceKind,
   zGraceMinutes,
+  leaveHoursFit,
   zLeaveDays,
   zLeaveKind,
   zSpot,
@@ -234,8 +235,12 @@ export const recordLeaveInput = z
     fromDay: zStoreDay,
     days: zLeaveDays,
     note: zOptionalText(MAX_PAY_NOTE),
+    /** An izin of part of a day: from which time until which. */
+    fromMinutes: zStartMinutes.nullable().default(null),
+    toMinutes: zStartMinutes.nullable().default(null),
   })
-  .strict();
+  .strict()
+  .refine(leaveHoursFit, 'hours only for an izin of one day');
 
 /** Someone's cuti, izin, sakit or libur from a day, for a number of days. */
 export function recordLeaveHandler(
@@ -256,6 +261,8 @@ export function recordLeaveHandler(
       fromDay: input.fromDay,
       days: input.days,
       note: input.note,
+      fromMinutes: input.fromMinutes,
+      toMinutes: input.toMinutes,
     },
   });
   return { ops: [op], result: { leaveId } };

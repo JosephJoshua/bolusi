@@ -524,6 +524,7 @@
     "tallyLate": "Terlambat {count} kali, {duration}",
     "tallyAbsent": "Tidak masuk {count} hari",
     "tallyLeave": "{kind} {count} hari",
+    "tallyPart": "Izin beberapa jam {count} kali",
     "absent": "Tidak masuk",
     "filterAway": "Tidak masuk",
     "emptyAway": "Semua hadir bulan ini.",
@@ -591,6 +592,14 @@
     "fewer": "Kurangi hari",
     "more": "Tambah hari",
     "badDays": "Isi 1 sampai 31 hari.",
+    "span": "Lama izin",
+    "spanOf": { "days": "Sehari atau lebih", "hours": "Beberapa jam" },
+    "fromTime": "Dari jam",
+    "toTime": "Sampai jam",
+    "toPlaceholder": "Contoh: 10.00",
+    "hours": "Jam",
+    "badHours": "Jam selesai harus setelah jam mulai.",
+    "missingHours": "Isi jam mulai dan selesai.",
     "daysUnit": "hari"
   },
   "schedule": {

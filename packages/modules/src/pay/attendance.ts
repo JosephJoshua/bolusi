@@ -220,3 +220,21 @@ export const zLeaveDays = z.number().int().min(1).max(LEAVE_MAX_DAYS);
 export function leaveLastDay(leave: { readonly fromDay: string; readonly days: number }): string {
   return addStoreDays(leave.fromDay, leave.days - 1);
 }
+
+/** The hours of one day an izin covers, in minutes after midnight; a leave of whole days has none. */
+export interface LeaveHours {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Whether a leave's hours fit it: only an izin, of one day, from one time to a later one. */
+export function leaveHoursFit(leave: {
+  readonly kind: LeaveKind;
+  readonly days: number;
+  readonly fromMinutes: number | null;
+  readonly toMinutes: number | null;
+}): boolean {
+  const { fromMinutes: from, toMinutes: to } = leave;
+  if (from === null && to === null) return true;
+  return from !== null && to !== null && from < to && leave.kind === 'izin' && leave.days === 1;
+}

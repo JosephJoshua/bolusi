@@ -225,6 +225,8 @@ export async function accountedFor(
     .select(['userId', 'fromDay', 'toDay'])
     .where('userId', 'in', userIds)
     .where('voidedAt', 'is', null)
+    // An izin of some hours leaves the rest of the day to come in.
+    .where('fromMinutes', 'is', null)
     .where('fromDay', '<=', during.to)
     .where('toDay', '>=', during.from)
     .execute();
