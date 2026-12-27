@@ -65,6 +65,7 @@ import {
   NO_FILTER,
   STOCK_VIEW_KEY,
   listInput,
+  RARE_STOCK_VIEW_HINT,
   RARE_STOCK_VIEWS,
   stockViews,
   type GoodsOwner,
@@ -231,13 +232,17 @@ export function PartsPage({
   );
   const loaded = query.status === 'ready' ? query.data : null;
   const tabs = splitViews(
-    views.map((value) => ({
-      value,
-      label: ti(STOCK_VIEW_KEY[value]),
-      ...(value === 'belowZero' && (loaded?.belowZero ?? 0) > 0
-        ? { count: loaded!.belowZero }
-        : {}),
-    })),
+    views.map((value) => {
+      const hint = RARE_STOCK_VIEW_HINT[value];
+      return {
+        value,
+        label: ti(STOCK_VIEW_KEY[value]),
+        ...(hint === undefined ? {} : { detail: ti(hint) }),
+        ...(value === 'belowZero' && (loaded?.belowZero ?? 0) > 0
+          ? { count: loaded!.belowZero }
+          : {}),
+      };
+    }),
     RARE_STOCK_VIEWS,
     shownFilter.stock,
   );

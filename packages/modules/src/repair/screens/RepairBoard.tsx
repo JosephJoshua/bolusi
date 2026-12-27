@@ -681,9 +681,10 @@ export function RepairBoard({
         ) : moreViews ? (
           <MoreSheet
             title={tn('repair.board.moreViews')}
-            moves={views.more.map(({ value, label }) => ({
+            moves={views.more.map(({ value, label, detail }) => ({
               key: value,
               label,
+              detail,
               onPress: () => setView(value),
             }))}
             onClose={() => setMoreViews(false)}

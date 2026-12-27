@@ -19,6 +19,8 @@ import { Menu } from './Menu.js';
 export interface TabItem<T extends string> {
   readonly value: T;
   readonly label: string;
+  /** What is in it, said under its name in the menu of views seldom opened. */
+  readonly detail?: string | undefined;
   readonly count?: number | undefined;
   /** The count waits on the person, as in the sidebar, rather than saying how many there are. */
   readonly waiting?: boolean | undefined;
@@ -233,6 +235,7 @@ export function Tabs<T extends string>({
           items={more.items.map((item) => ({
             key: item.value,
             label: item.label,
+            detail: item.detail,
             onSelect: () => onChange(item.value),
             testId: testId === undefined ? undefined : `${testId}.${item.value}`,
           }))}

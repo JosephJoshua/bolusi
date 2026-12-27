@@ -166,6 +166,13 @@
     "stock": "Stok"
   },
   "filter": {
+    "hint": {
+      "unpriced": "Harga jualnya belum diisi",
+      "slow": "Lama tidak terjual atau terpakai",
+      "notOrdered": "Tidak dibeli lagi dari supplier",
+      "belowZero": "Catatan stok salah, perlu dihitung ulang",
+      "archived": "Sudah tidak dijual"
+    },
     "active": "Semua",
     "low": "Perlu dipesan",
     "belowZero": "Stok di bawah 0",

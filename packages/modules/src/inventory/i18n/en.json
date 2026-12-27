@@ -166,6 +166,13 @@
     "stock": "Stock"
   },
   "filter": {
+    "hint": {
+      "unpriced": "No selling price yet",
+      "slow": "Not sold or used for a long time",
+      "notOrdered": "No longer bought from suppliers",
+      "belowZero": "The record is wrong, count again",
+      "archived": "No longer sold"
+    },
     "active": "All",
     "low": "To order",
     "belowZero": "Below zero",

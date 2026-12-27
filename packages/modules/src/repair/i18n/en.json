@@ -134,6 +134,16 @@
     "approvalWaiting": "Awaiting approval",
     "searchHint": "Name, phone, ticket, IMEI, model",
     "title": "Repairs",
+    "viewHint": {
+      "remind": "Customers to contact today",
+      "uncollected": "Finished long ago, still here",
+      "inStore": "Every phone on the shelves",
+      "outside": "Phones sent to another repair shop",
+      "missing": "Not on the shelf when checked",
+      "returned": "Taken home by the customer",
+      "review": "Customers to ask for a review",
+      "cancelled": "Repairs that were called off"
+    },
     "moreViews": "More lists",
     "view": {
       "active": "In progress",

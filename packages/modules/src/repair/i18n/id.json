@@ -133,6 +133,16 @@
     "approvalWaiting": "Menunggu persetujuan",
     "searchHint": "Cari nama, HP, nomor",
     "title": "Servisan",
+    "viewHint": {
+      "remind": "Pelanggan yang perlu dihubungi hari ini",
+      "uncollected": "Sudah lama selesai, belum dijemput",
+      "inStore": "Semua HP yang ada di rak",
+      "outside": "HP yang dikirim ke tempat servis lain",
+      "missing": "Tidak ada di rak saat dicek",
+      "returned": "Sudah dibawa pulang pelanggan",
+      "review": "Pelanggan yang bisa dimintai ulasan",
+      "cancelled": "Servisan yang batal dikerjakan"
+    },
     "moreViews": "Daftar lainnya",
     "view": {
       "active": "Aktif",

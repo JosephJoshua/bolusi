@@ -111,13 +111,16 @@ export function stockViews(hasPermission: (id: string) => boolean): readonly Par
 }
 
 /** The stock views opened now and then: on the PC they wait under "Lainnya". */
-export const RARE_STOCK_VIEWS: ReadonlySet<PartFilter> = new Set([
-  'unpriced',
-  'slow',
-  'notOrdered',
-  'belowZero',
-  'archived',
-]);
+export const RARE_STOCK_VIEW_HINT: Readonly<Partial<Record<PartFilter, InventoryKey>>> = {
+  unpriced: 'inventory.filter.hint.unpriced',
+  slow: 'inventory.filter.hint.slow',
+  notOrdered: 'inventory.filter.hint.notOrdered',
+  belowZero: 'inventory.filter.hint.belowZero',
+  archived: 'inventory.filter.hint.archived',
+};
+export const RARE_STOCK_VIEWS: ReadonlySet<PartFilter> = new Set(
+  Object.keys(RARE_STOCK_VIEW_HINT) as readonly PartFilter[],
+);
 
 export const STOCK_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
   active: 'inventory.filter.active',
