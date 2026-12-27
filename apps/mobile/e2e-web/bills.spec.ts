@@ -175,7 +175,7 @@ test('voiding a bill that was paid says where the money goes, and leaves the pay
   await showBills(page, 'overdue');
   await billWith(page, /INV\/\u2060?MP\/\u2060?2611(?!-)/).click();
   await tap(page, 'purchasing.bill.void');
-  await expect(page.getByText(/menjadi kredit supplier/)).toBeVisible();
+  await expect(page.getByText(/masuk ke saldo supplier/)).toBeVisible();
   const reason = page.getByTestId('purchasing.voidBill.reason.field').first();
   await reason.fill('Salah supplier');
   await shoot(page, '07b-void-paid');

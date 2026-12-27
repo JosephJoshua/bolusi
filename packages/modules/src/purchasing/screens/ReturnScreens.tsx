@@ -260,7 +260,7 @@ export interface ReturnDetailProps {
   readonly onSettle: (row: ReturnDetailRow) => void;
   /** Opens the step that notes the courier, resi and shipping cost. */
   readonly onShipping: (row: ReturnDetailRow, shipping: ReturnShippingRow) => void;
-  /** Batalkan kredit: a credit note entered wrong (only for whoever reads the store's bills). */
+  /** Batalkan saldo: a credit note entered wrong (only for whoever reads the store's bills). */
   readonly onVoidCredit: (row: ReturnDetailRow, credit: ReturnCreditRow) => void;
   /** Batalkan hasil retur, an answer entered wrong (owners), or Batalkan retur, all of it. */
   readonly onUndo: (row: ReturnDetailRow, undo: ReturnUndo) => void;

@@ -196,17 +196,17 @@ test('Untung rugi reads as a result for the month, beside the whole of last mont
   const every = overviewModel(demoOverview('today', null), 'today');
   const profit = every.cards.find((card) => card.id === 'profit')!;
   expect(profit.figure.title).toBe('Untung rugi');
-  expect(profit.figure.totalText).toBe('Laba Rp\u00a05.735.000');
+  expect(profit.figure.totalText).toBe('Untung Rp\u00a05.735.000');
   expect(profit.figure.bars).toBe(false);
   expect(profit.figure.rows.map((row) => [row.label, row.value])).toStrictEqual([
-    ['Toko Sorong Kota', 'Laba Rp\u00a06.235.000'],
+    ['Toko Sorong Kota', 'Untung Rp\u00a06.235.000'],
     ['Toko Abepura', 'Rugi Rp\u00a0500.000'],
   ]);
-  expect(profit.comparison).toBe('Oktober 2026: laba Rp\u00a05.162.000');
+  expect(profit.comparison).toBe('Oktober 2026: untung Rp\u00a05.162.000');
   expect(profit.figure.totalDanger).toBe(false);
   expect(profit.figure.rows.map((row) => row.danger)).toStrictEqual([false, true]);
   expect(profit.aside).toStrictEqual({
-    text: 'Laba belum lengkap: 2 barang belum ada harga belinya',
+    text: 'Untung belum lengkap: 2 barang belum ada harga belinya',
     warning: true,
   });
   // Every store together: the parts are named, and this device's store is the one to choose.

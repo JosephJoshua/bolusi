@@ -1,4 +1,4 @@
-// Posisi kas on the counter PC: every drawer with the cash in it now, then every drawer and QRIS,
+// Uang saat ini on the counter PC: every drawer with the cash in it now, then every drawer and QRIS,
 // EDC and bank account with what came in and went out over the period chosen beside that table's
 // title (positions.tsx). The two never share a row, so no figure seems to add up to another.
 import { formatMoney } from '@bolusi/i18n';

@@ -1,4 +1,4 @@
-// Posisi kas, the same on the phone and the PC: where the store's money sits. Each drawer shows
+// Uang saat ini, the same on the phone and the PC: where the store's money sits. Each drawer shows
 // the cash in it now; then every drawer and QRIS, EDC or bank account shows what came in and went
 // out over the period. Whoever keeps the owners' book also sees what each bank account should hold,
 // to set beside the bank's own figure. Each app only draws the rows.
@@ -59,7 +59,7 @@ export interface PlaceFlow {
 }
 
 /**
- * Posisi kas in two parts that never mix: the cash in each drawer now, then what moved in and out
+ * Uang saat ini in two parts that never mix: the cash in each drawer now, then what moved in and out
  * of every place over the period. A drawer's figure is never set above a period's flows that do
  * not add up to it (review 2026-12-10): the flows leave out what a reader may not see.
  */
@@ -118,7 +118,7 @@ export function banksNow(
   });
 }
 
-/** Posisi kas as read: the places, and the customers' deposits held inside their money. */
+/** Uang saat ini as read: the places, and the customers' deposits held inside their money. */
 export interface PositionsRead {
   /** The rows as the query gives them; `positionLines` words them for a phone's rows. */
   readonly rows: readonly MoneyPositionRow[];

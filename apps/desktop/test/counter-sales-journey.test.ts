@@ -4,7 +4,7 @@
 // screens run. The Kasir opens the drawer, sells with a discount the owner approves and part left
 // on bon, sells by bank transfer, takes the bon back in cash, and hands back a phone whose servisan
 // the owner cancelled (its DP goes back from the drawer). The drawer counts out blind to the rupiah.
-// At month end the owner ticks the transfer off in Cocokkan mutasi and reads Laporan: what was
+// At month end the owner ticks the transfer off in Cek catatan bank and reads Laporan: what was
 // sold, given off and owed, and the store's profit, must tell the same story as Kas and Barang.
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -243,7 +243,7 @@ test("a counter's sales day and the owner's month end tell one story", async () 
   await settle(counter);
   await expectNothingRefused(counter);
 
-  // ── 7. Month end: the owner ticks the transfer off in Cocokkan mutasi ────────────────────────
+  // ── 7. Month end: the owner ticks the transfer off in Cek catatan bank ────────────────────────
   await switchTo(counter, owner, lane.pin);
   expect(await approve(counter)).toBe('opened');
   const checks = await read(counter, 'money', 'paymentChecks', {});
@@ -271,7 +271,7 @@ test("a counter's sales day and the owner's month end tell one story", async () 
   expect(
     (await read(counter, 'money', 'documentMoney', { kind: 'repair.ticket', id: ticketId }))[0],
   ).toMatchObject({ charged: 0, balance: 0 });
-  // Nothing is left waiting in Cocokkan mutasi.
+  // Nothing is left waiting in Cek catatan bank.
   const stillWaiting = (await read(counter, 'money', 'paymentChecks', {})).filter(
     (row) => row['outcome'] === null || row['outcome'] === undefined,
   );

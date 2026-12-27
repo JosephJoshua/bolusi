@@ -550,7 +550,7 @@ function UndoReturnDialog({
   );
 }
 
-/** Batalkan kredit: a credit note entered wrong, with why. Its result goes with it. */
+/** Batalkan saldo: a credit note entered wrong, with why. Its result goes with it. */
 function VoidCreditDialog({
   credit,
   supplierName,

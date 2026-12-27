@@ -1,4 +1,4 @@
-// "Settlement EDC": at closing the counter settles each card machine and records the total its slip
+// "Tutup EDC": at closing the counter settles each card machine and records the total its slip
 // prints, with a photo. A settlement covers the machine's card payments since the settlement before
 // it, so an owner checks one total a day against the statement, and looks at single payments only
 // where the slip and Bolusi differ (product-scope.md, "Repair payments").

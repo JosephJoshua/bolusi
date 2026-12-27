@@ -1,6 +1,6 @@
 /**
  * Kas's forms on the phone where a wrong or missing answer costs money: a counter who counts blind
- * is not shown the drawer in Posisi kas, a deposit names its bank, amounts are read as they are
+ * is not shown the drawer in Uang saat ini, a deposit names its bank, amounts are read as they are
  * written, and names, drawers and starting balances are refused with the reason.
  */
 import type { Page } from '@playwright/test';
@@ -36,7 +36,7 @@ async function toKas(page: Page): Promise<void> {
   await tab.click();
 }
 
-test('a counter who counts blind reads the accounts in Posisi kas, never the drawer', async ({
+test('a counter who counts blind reads the accounts in Uang saat ini, never the drawer', async ({
   page,
 }) => {
   await kas(page, 'counter');

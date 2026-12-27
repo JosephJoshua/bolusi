@@ -1,5 +1,5 @@
 /**
- * Cocokkan mutasi on the counter PC: the phone's list (money/screens/PaymentChecks.tsx) as a table
+ * Cek catatan bank on the counter PC: the phone's list (money/screens/PaymentChecks.tsx) as a table
  * an owner works down beside the bank statement, oldest first, answering each payment in its row.
  * Those flagged missing lead; those found today follow the open ones, so a slip can be put right.
  * Card payments are one row a settlement, and the store's own QRIS one row a day; each opens to its

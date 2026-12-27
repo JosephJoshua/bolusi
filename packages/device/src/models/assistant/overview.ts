@@ -186,7 +186,7 @@ function unpricedOf(
   return { parts, more, opens, note };
 }
 
-/** A month's result in words: "Laba Rp 4.500.000" or "Rugi Rp 300.000". */
+/** A month's result in words: "Untung Rp 4.500.000" or "Rugi Rp 300.000". */
 export function profitText(value: number): string {
   if (value === 0) return formatMoney(0);
   return t(value > 0 ? 'auth.overview.profit.gain' : 'auth.overview.profit.loss', {
@@ -348,7 +348,7 @@ function asideOf(card: OverviewCard): OverviewCardModel['aside'] {
 }
 
 /**
- * Laba rugi reads as a result, not a ranking: "Laba Rp 4.500.000", each store or line with its sign
+ * Laba rugi reads as a result, not a ranking: "Untung Rp 4.500.000", each store or line with its sign
  * and no bar (a loss has no length to draw).
  */
 function profitFigure(

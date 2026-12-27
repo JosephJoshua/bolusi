@@ -1801,11 +1801,11 @@
     },
     "cardAfterMatch": {
       "title": "EDC berubah setelah dicocokkan",
-      "note": "Settlement EDC dicocokkan sebelum perubahan ini. Cek lagi di mutasi."
+      "note": "Tutup EDC sudah dicocokkan sebelum perubahan ini. Cek lagi di catatan bank."
     },
     "voidedAfterMatch": {
       "title": "Batal setelah cocok",
-      "note": "Pembayaran ini sudah ditandai cocok sebelum dibatalkan. Cek lagi di mutasi.",
+      "note": "Pembayaran ini sudah ditandai cocok sebelum dibatalkan. Cek lagi di catatan bank.",
       "by": "Dibatalkan oleh"
     },
     "recurringTwice": {

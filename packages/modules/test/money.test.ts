@@ -1443,7 +1443,7 @@ describe('owners tick non-cash payments off against the statement', () => {
         )) as { entryIds: string[] }
       ).entryIds[0]!;
     const managers = await take(harness.managerId);
-    // A Manajer an owner gave Cocokkan mutasi, judged as the server judges their push.
+    // A Manajer an owner gave Cek catatan bank, judged as the server judges their push.
     const check = (userId: string) =>
       ({
         id: '01920000-0000-7000-8000-00000000c4ec',
@@ -1508,7 +1508,7 @@ describe('owners tick non-cash payments off against the statement', () => {
         schemaVersion: 1,
         payload: { outcome: 'matched' },
       }) as unknown as SignedOperation;
-    // A Manajer given Cocokkan mutasi; the owners hold every power.
+    // A Manajer given Cek catatan bank; the owners hold every power.
     const owners = [harness.storeOwnerId, harness.ownerId];
     const given = {
       holdsPermission: (userId: string, permissionId: string) =>

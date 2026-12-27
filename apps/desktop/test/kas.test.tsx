@@ -661,14 +661,14 @@ describe('Kas on the PC', () => {
     expect(await within(table).findByText(/^Dicocokkan\soleh\sAndi\sPratama/)).toBeTruthy();
     expect(within(table).queryByRole('button', { name: /^Cocok: EDC Mandiri/ })).toBeNull();
     expect(
-      within(table).getByRole('button', { name: /^Tidak ada di mutasi: EDC Mandiri/ }),
+      within(table).getByRole('button', { name: /^Tidak ada di catatan bank: EDC Mandiri/ }),
     ).toBeTruthy();
     // The note names the machine, as its row leads with it.
     expect(await screen.findByText(/^EDC\sMandiri ditandai\scocok\.$/)).toBeTruthy();
     // The answers wait a moment while the list closes up under the pointer.
     const flag = () =>
       within(table).getByRole('button', {
-        name: /^Tidak ada di mutasi: Transfer BRI Rp\s?480\.000/,
+        name: /^Tidak ada di catatan bank: Transfer BRI Rp\s?480\.000/,
       });
     expect(flag().hasAttribute('disabled')).toBe(true);
     await waitFor(() => expect(flag().hasAttribute('disabled')).toBe(false));

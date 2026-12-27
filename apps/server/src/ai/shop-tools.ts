@@ -274,7 +274,7 @@ export const SHOP_TOOLS = {
               at: entry?.createdAt ?? on.now,
               status:
                 entry === null
-                  ? { text: 'Belum settlement', alert: true }
+                  ? { text: 'Belum tutup EDC', alert: true }
                   : difference === 0
                     ? { text: 'Sama dengan Bolusi', alert: false, good: true }
                     : { text: 'Berbeda dari Bolusi', alert: true },

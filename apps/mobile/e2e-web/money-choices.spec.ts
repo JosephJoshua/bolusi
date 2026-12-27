@@ -87,7 +87,7 @@ test('the owner takes a supplier’s credit back as money into the drawer', asyn
   await expect(amount).toHaveValue('Rp\u00a0250.000');
   await amount.fill('300000');
   await expect(
-    page.getByText('Maksimal Rp\u00a0250.000, sesuai sisa kredit supplier.').first(),
+    page.getByText('Maksimal Rp\u00a0250.000, sesuai sisa saldo supplier.').first(),
   ).toBeVisible();
   await shoot(page, 'refund-above-credit');
   await amount.fill('200000');
