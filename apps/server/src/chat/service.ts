@@ -21,7 +21,6 @@ import {
   documentName,
   type ChatLocation,
   CHAT_LOCATION_WORDS,
-  CHAT_LEVEL,
   CHAT_FILE_NAME_MAX,
   CHAT_BODY_MAX,
   CHAT_SENT_LATE_MAX_MS,
@@ -56,6 +55,8 @@ import {
   type ChatHistoryResponse,
   type ChatOverseeResponse,
   type ChatOverseenHistoryResponse,
+  type ChatOverseenMessage,
+  type ChatOverseeSearchRequest,
   type ChatKind,
   type ChatMessage,
   type ChatPeopleResponse,
@@ -76,6 +77,7 @@ import { sql } from 'kysely';
 import { hasPermission, storesGranting } from '../auth/permissions.js';
 
 import { uuidv7 } from '../uuidv7.js';
+import { inTime } from './in-time.js';
 
 /** The person a chat call is for, as the request proved them. */
 export interface ChatActor {
@@ -2078,9 +2080,13 @@ export function locationOf(row: {
 
 /** The messages an app of this level can read (schemas `CHAT_LEVEL`). */
 export function readableAt<
-  M extends Pick<ChatMessage, 'event' | 'reactions' | 'body' | 'media' | 'arriving' | 'location'>,
+  M extends Pick<
+    ChatMessage,
+    'event' | 'reactions' | 'body' | 'media' | 'arriving' | 'lost' | 'location'
+  >,
 >(level: number, messages: readonly M[]): M[] {
-  if (level >= CHAT_LEVEL) return [...messages];
+  // What level 3 brought (`lost`) is left out by an app that lacks it.
+  if (level >= 2) return [...messages];
   const read = messages
     .filter((message) => message.event === null || EVENT_LEVEL[message.event.event] <= level)
     .map(inOlderWords);
@@ -2094,9 +2100,9 @@ export function readableAt<
 }
 
 /** A message whose document or place an app below level 2 lacks, saying in words what it carries. */
-function inOlderWords<M extends Pick<ChatMessage, 'body' | 'media' | 'arriving' | 'location'>>(
-  message: M,
-): M {
+function inOlderWords<
+  M extends Pick<ChatMessage, 'body' | 'media' | 'arriving' | 'lost' | 'location'>,
+>(message: M): M {
   const { media, location } = message;
   const files = media.filter((item) => item.kind === 'file' && item.mime !== 'application/pdf');
   if (files.length === 0 && location === null) return message;
@@ -2113,6 +2119,7 @@ function inOlderWords<M extends Pick<ChatMessage, 'body' | 'media' | 'arriving' 
       .slice(0, CHAT_BODY_MAX),
     media: kept,
     arriving: message.arriving.filter((id) => kept.some((item) => item.mediaId === id)),
+    lost: message.lost.filter((id) => kept.some((item) => item.mediaId === id)),
     location: null,
   };
 }
@@ -2134,6 +2141,7 @@ async function editedWords(
     body: message.body,
     media: (await mediaOf(db, [message])).get(message.id) ?? [],
     arriving: [],
+    lost: [],
     location: locationOf(message),
   };
   const added = inOlderWords(was).body.slice(was.body.length).replace(/^\n/, '');
@@ -2253,13 +2261,56 @@ export async function chatMediaArrived(
 ): Promise<string[]> {
   // A message naming it that is being taken in right now is either seen here or sees the file.
   await lockFeed(db, tenantId);
+  await db
+    .deleteFrom('mediaGivenUp')
+    .where('mediaId', '=', media.id)
+    .where('deviceId', '=', media.deviceId)
+    .execute();
+  return sayAgainOf(db, tenantId, media, now);
+}
+
+/**
+ * The device that took a file stopped trying to send it: the messages naming it, sent already or
+ * later, say so to their readers. Returns the devices to tell; none when that was known already.
+ */
+export async function chatMediaLost(
+  db: TenantDb,
+  tenantId: string,
+  media: { readonly id: string; readonly deviceId: string },
+  now: number,
+): Promise<string[]> {
+  const known = await db
+    .selectFrom('mediaGivenUp')
+    .select('mediaId')
+    .where('mediaId', '=', media.id)
+    .where('deviceId', '=', media.deviceId)
+    .executeTakeFirst();
+  // Told again each time the app starts: nothing is new.
+  if (known !== undefined) return [];
+  await lockFeed(db, tenantId);
+  const marked = await db
+    .insertInto('mediaGivenUp')
+    .values({ tenantId, mediaId: media.id, deviceId: media.deviceId, givenUpAt: String(now) })
+    .onConflict((oc) => oc.doNothing())
+    .returning('mediaId')
+    .executeTakeFirst();
+  return marked === undefined ? [] : sayAgainOf(db, tenantId, media, now);
+}
+
+/** Sends the messages naming a file to their readers again; returns the devices to tell. */
+async function sayAgainOf(
+  db: TenantDb,
+  tenantId: string,
+  media: { readonly id: string; readonly deviceId: string },
+  now: number,
+): Promise<string[]> {
   const named = await db
     .selectFrom('chatMessageMedia as a')
     .innerJoin('chatMessages as m', 'm.id', 'a.messageId')
-    .innerJoin('media as f', (join) => join.on(SAME_FILE))
     .select(['m.id', 'm.conversationId'])
-    .where('f.id', '=', media.id)
-    .where('f.deviceId', '=', media.deviceId)
+    .distinct()
+    .where('a.mediaId', '=', media.id)
+    .where('a.deviceId', '=', media.deviceId)
     .where('m.deletedAt', 'is', null)
     .execute();
   if (named.length === 0) return [];
@@ -2317,24 +2368,30 @@ export async function chatDevices(
   return [...new Set([...own, ...signedIn].map((row) => row.id))];
 }
 
-/** Which of these messages' files are not on the server yet, or are not what the message says. */
+/**
+ * Which of these messages' files are not on the server yet, or are not what the message says, and
+ * which of those never will be.
+ */
 async function arrivingOf(
   db: TenantDb,
   rows: readonly { readonly id: string; readonly deletedAt: string | null }[],
-): Promise<Map<string, string[]>> {
+): Promise<Map<string, { mediaId: string; lost: boolean }[]>> {
   const ids = rows.filter((row) => row.deletedAt === null).map((row) => row.id);
-  const found = new Map<string, string[]>();
+  const found = new Map<string, { mediaId: string; lost: boolean }[]>();
   if (ids.length === 0) return found;
   const items = await db
     .selectFrom('chatMessageMedia as a')
     .leftJoin('media as f', (join) => join.on(SAME_FILE).on('f.status', '=', 'complete'))
-    .select(['a.messageId', 'a.mediaId'])
+    .leftJoin('mediaGivenUp as g', (join) =>
+      join.onRef('g.mediaId', '=', 'a.mediaId').onRef('g.deviceId', '=', 'a.deviceId'),
+    )
+    .select(['a.messageId', 'a.mediaId', 'g.givenUpAt'])
     .where('a.messageId', 'in', ids)
     .where('f.id', 'is', null)
     .orderBy('a.position')
     .execute();
-  for (const item of items) {
-    found.set(item.messageId, [...(found.get(item.messageId) ?? []), item.mediaId]);
+  for (const { messageId, mediaId, givenUpAt } of items) {
+    found.set(messageId, [...(found.get(messageId) ?? []), { mediaId, lost: givenUpAt !== null }]);
   }
   return found;
 }
@@ -2439,7 +2496,7 @@ async function pinsOf(
 
 /** What messages carry beside their own row, by message. */
 interface MessageParts {
-  readonly arriving: ReadonlyMap<string, string[]>;
+  readonly arriving: ReadonlyMap<string, { readonly mediaId: string; readonly lost: boolean }[]>;
   readonly quotes: ReadonlyMap<string, ChatQuote>;
   readonly media: ReadonlyMap<string, ChatAttachment[]>;
   readonly cards: ReadonlyMap<string, ChatCard>;
@@ -2691,7 +2748,8 @@ export function wireMessage(
     authorId: row.authorId,
     body: row.body,
     media: media.get(row.id) ?? [],
-    arriving: arriving.get(row.id) ?? [],
+    arriving: (arriving.get(row.id) ?? []).map((file) => file.mediaId),
+    lost: (arriving.get(row.id) ?? []).flatMap((file) => (file.lost ? [file.mediaId] : [])),
     card: cards.get(row.id) ?? null,
     location: locations.get(row.id) ?? null,
     event: row.event === null ? null : zChatEvent.parse(row.event),
@@ -3377,7 +3435,17 @@ export async function overseeHistory(
     .orderBy('seq', 'desc')
     .limit(limit + 1)
     .execute();
-  const page = rows.slice(0, limit);
+  return {
+    messages: await overseenMessages(db, rows.slice(0, limit)),
+    hasMore: rows.length > limit,
+  };
+}
+
+/** Messages as an owner reads them, in the order given. */
+async function overseenMessages(
+  db: TenantDb,
+  page: readonly (PartRow & Parameters<typeof wireMessage>[0])[],
+): Promise<ChatOverseenMessage[]> {
   const earlier = new Map<string, { body: string; replacedAt: number }[]>();
   if (page.length > 0) {
     const versions = await db
@@ -3402,17 +3470,81 @@ export async function overseeHistory(
     db,
     page.map((row) => ({ ...row, deletedAt: null })),
   );
+  return page.map((row) => {
+    const versions = earlier.get(row.id) ?? [];
+    // Deleting a message set its last text aside as its newest version.
+    const last = row.deletedAt === null ? undefined : versions.pop();
+    return { ...wireMessage({ ...row, body: last?.body ?? row.body }, parts), versions };
+  });
+}
+
+/** Text in SQL as `search_text` holds it: lowercase letters and digits with single spaces. */
+const plainWords = (text: ReturnType<typeof sql.ref>) =>
+  sql`regexp_replace(lower(${text}), '[^a-z0-9]+', ' ', 'g')`;
+
+/**
+ * Whether the word is in what a message `m` said before it was edited or deleted, or in the name of
+ * a file it held when it was deleted: a deleted message has no `search_text` of its own.
+ */
+const hadWord = (word: string) => {
+  const within = (text: ReturnType<typeof sql.ref>) =>
+    sql`(${sql.join(
+      spellingsOf(word).flatMap((one) => [
+        sql`${plainWords(text)} LIKE ${`%${one}%`}`,
+        ...(one.length >= 3 ? [sql`${one} <% ${plainWords(text)}`] : []),
+      ]),
+      sql` OR `,
+    )})`;
+  return sql<boolean>`(
+    EXISTS (
+      SELECT 1 FROM chat_message_versions v
+       WHERE v.message_id = m.id AND ${within(sql.ref('v.body'))}
+    )
+    OR (m.deleted_at IS NOT NULL AND EXISTS (
+      SELECT 1 FROM chat_message_media a
+       WHERE a.message_id = m.id AND a.name IS NOT NULL AND ${within(sql.ref('a.name'))}
+    ))
+  )`;
+};
+
+/**
+ * What an owner finds in the conversations they may look over (POST /v1/chat/all/search), newest
+ * first: every message with each typed word in it, deleted ones and earlier texts among them, or
+ * every deleted message. Null for someone who may not look.
+ */
+export async function overseeSearch(
+  db: TenantDb,
+  actor: ChatActor,
+  request: ChatOverseeSearchRequest,
+): Promise<ChatOverseenHistoryResponse | null> {
+  const scope = await overseerScope(db, actor);
+  if (scope === null) return null;
+  const typed = searchWords(request.text);
+  // Only marks were typed ("?"): no word to look for, so nothing fits.
+  if (request.text.trim() !== '' && typed.length === 0) return { messages: [], hasMore: false };
+  const ids = [...(await overseenIds(db, scope))];
+  if (ids.length === 0) return { messages: [], hasMore: false };
+  await matchLoosely(db);
+  let query = db
+    .selectFrom('chatMessages as m')
+    .select(MESSAGE_COLUMNS.map((column) => `m.${column}` as const))
+    .where('m.conversationId', 'in', ids)
+    .where('m.event', 'is', null);
+  if (request.deleted) query = query.where('m.deletedAt', 'is not', null);
+  for (const word of typed) {
+    query = query.where((eb) => eb.or([hasWord(word), hadWord(word)]));
+  }
+  if (request.before !== null) query = query.where('m.seq', '<', String(request.before));
+  // Words in what was edited away have no index: a rare one is looked for in every message.
+  const rows = await inTime(db, () =>
+    query
+      .orderBy('m.seq', 'desc')
+      .limit(request.limit + 1)
+      .execute(),
+  );
   return {
-    messages: page.map((row) => {
-      const versions = earlier.get(row.id) ?? [];
-      // Deleting a message set its last text aside as its newest version.
-      const last = row.deletedAt === null ? undefined : versions.pop();
-      return {
-        ...wireMessage({ ...row, body: last?.body ?? row.body }, parts),
-        versions,
-      };
-    }),
-    hasMore: rows.length > limit,
+    messages: await overseenMessages(db, rows.slice(0, request.limit)),
+    hasMore: rows.length > request.limit,
   };
 }
 

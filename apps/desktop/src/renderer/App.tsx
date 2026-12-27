@@ -37,7 +37,6 @@ import {
   LessonSpeakerProvider,
   RepairRuntimeProvider,
   type IntakeDraft,
-  type PracticeStart,
   type RepairRuntime,
 } from '@bolusi/modules/repair/desktop';
 import {
@@ -80,7 +79,7 @@ import { documentMimeOf } from '@bolusi/schemas';
 import { forgetOpenedFiles } from './chat/files.js';
 import { Counter, type CounterPerson } from './Counter.js';
 import { lessonVoice } from './lesson-recordings.js';
-import { PracticeCounter, useWindowDrafts } from './practice.js';
+import { PracticeCounter, usePractising, useWindowDrafts } from './practice.js';
 import {
   DEMO_PEOPLE,
   DEMO_STORE,
@@ -528,6 +527,12 @@ function PinGate({
       row={session?.pinRows[user.id] ?? null}
       onSubmit={submit}
       onSwitchUser={onBack}
+      onReplaceForgotten={
+        session?.personal === true
+          ? (password, newPin) =>
+              client.call<void>('session.replaceForgottenPin', user.id, password, newPin)
+          : undefined
+      }
     />
   );
 }
@@ -565,7 +570,7 @@ function LiveCounter({
   // their pages are gone, and open again from the server for the person's return.
   const holdsServerPages = shown || web;
   const [signingOut, setSigningOut] = useState(false);
-  const [practising, setPractising] = useState<PracticeStart | null>(null);
+  const { practising, leave: leavePractice, ...practice } = usePractising();
   // Locking or switching away closes an open capture: nothing of this person's stays on screen,
   // and a phone still recording for it is told the computer stopped waiting instead of "sent".
   useEffect(() => () => capture.backOut(), [capture]);
@@ -720,7 +725,7 @@ function LiveCounter({
         records={runtime.conflicts}
         start={practising}
         person={person}
-        onLeave={() => setPractising(null)}
+        onLeave={leavePractice}
       />
     );
   }
@@ -744,7 +749,7 @@ function LiveCounter({
                 : (state.deviceInfo?.storeKind ?? 'store')
             }
             person={person}
-            onPractice={setPractising}
+            {...practice}
             nameOf={nameOf}
             inBrowser={web}
             menuItems={[
@@ -842,7 +847,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
   const [person, setPerson] = useState<DemoPerson>(DEMO_PEOPLE[0]!);
   const [pushOpened, donePushOpened] = usePushOpened();
   const drafts = useWindowDrafts();
-  const [practising, setPractising] = useState<PracticeStart | null>(null);
+  const { practising, leave: leavePractice, ...practice } = usePractising();
   const approval = useMemo(() => demoApprovalPinFor(person), [person]);
   const decision = useDecisionPrompt({
     person: { userId: person.userId, name: person.name },
@@ -934,7 +939,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         records={runtime.conflicts}
         start={practising}
         person={shownAs}
-        onLeave={() => setPractising(null)}
+        onLeave={leavePractice}
       />
     );
   }
@@ -967,7 +972,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
               }),
             )}
             {...drafts}
-            onPractice={setPractising}
+            {...practice}
             pushOpened={pushOpened}
             onPushOpened={donePushOpened}
             settings={settings}

@@ -15,6 +15,7 @@ import {
   type PayRuntime,
 } from '@bolusi/modules/pay/screens';
 import type { PlaceSections } from '@bolusi/modules/repair';
+import { LearnHere } from '@bolusi/modules/repair/screens';
 import { useToastScope, type DiscardGuard, type PlaceStep } from '@bolusi/modules/screen-kit';
 import { Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { SegmentedControl, space } from '@bolusi/ui';
@@ -147,6 +148,7 @@ export function TeamHome({
           layout="sections"
           testID="team.sections"
         />
+        {section === 'audit' ? null : <LearnHere page={section} />}
       </View>
     ) : undefined;
   const chrome = useMemo(() => ({ syncChip, avatar: null }), [syncChip]);

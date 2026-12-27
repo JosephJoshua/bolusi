@@ -29,6 +29,7 @@ export function ChatFaceView({
 const TICK_ICON: Record<ChatTick, IconName> = {
   waiting: 'pending',
   uploading: 'pending',
+  lost: 'rejected',
   sent: 'check',
   read: 'read',
   refused: 'rejected',
@@ -50,7 +51,11 @@ export function TickIcon({
         name={TICK_ICON[tick]}
         size={Math.round(size.iconChip * scale)}
         color={
-          tick === 'read' ? color.primary : tick === 'refused' ? color.danger : color.textMuted
+          tick === 'read'
+            ? color.primary
+            : tick === 'refused' || tick === 'lost'
+              ? color.danger
+              : color.textMuted
         }
       />
     </View>

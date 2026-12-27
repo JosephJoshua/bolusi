@@ -1,12 +1,13 @@
 // Beranda's built-in cards (docs/ai.md, "Beranda"): each figure the server counted for the period,
 // said in plain words against the period before ("Rp 1.200.000 lebih banyak dari Senin lalu"), with
 // its chart and a second figure where the card has one. Both apps draw these. NODE-SAFE.
-import { formatMoney, formatNumber, t } from '@bolusi/i18n';
-import { AI_REST_ROW_KEY } from '@bolusi/schemas';
+import { formatMoney, formatNumber, t, type TranslationKey } from '@bolusi/i18n';
+import { AI_REST_ROW_KEY, OVERVIEW_OPENS } from '@bolusi/schemas';
 import type {
   MeasureRes,
   OverviewCard,
   OverviewCardId,
+  OverviewFigure,
   OverviewPeriod,
   OverviewRes,
 } from '@bolusi/schemas';
@@ -27,6 +28,8 @@ export interface OverviewCardModel {
   readonly comparison: string | null;
   /** "2 diambil", "Rp 150.000 dikembalikan", "Rp 400.000 lewat jatuh tempo": a second figure, warning when it needs action. */
   readonly aside: { readonly text: string; readonly warning: boolean } | null;
+  /** Which of the two open the records they count; the rows open with the figure they are under. */
+  readonly opens: Readonly<Record<OverviewFigure, boolean>>;
   /** Under a day chart: what the blue and the grey are. */
   readonly legend: { readonly value: string; readonly compare: string } | null;
   /**
@@ -37,7 +40,7 @@ export interface OverviewCardModel {
   readonly place: CardPlace | null;
   /** The other store whose Kas `place` opens as a visit; null when the list is on this device. */
   readonly store: { readonly id: string; readonly name: string } | null;
-  /** What opening it says ("Lihat yang terlambat", "Buka Kas Toko Abepura"); null with no place. */
+  /** What opening it says ("Buka Servisan", "Buka Kas Toko Abepura"); null with no place. */
   readonly openLabel: string | null;
   /**
    * Laba rugi: the parts used with no buy price yet, by name, most pieces first. `opens` when they
@@ -45,6 +48,52 @@ export interface OverviewCardModel {
    * sentence, with the store to choose when every store is shown.
    */
   readonly unpriced: UnpricedParts | null;
+}
+
+/** A figure of a card, or one row under it, opened on the records it counts. */
+export interface OverviewOpen {
+  readonly card: OverviewCardId;
+  readonly figure: OverviewFigure;
+  /** The row's key (a store, a day, a category); null for the whole figure. */
+  readonly row: string | null;
+}
+
+/** An open figure with its heading, "Uang masuk · Toko Abepura", and the days and store under it. */
+export interface OpenedFigure extends OverviewOpen {
+  readonly title: string;
+  readonly about: string;
+}
+
+/** What each card's second figure counts, as the heading of its records. */
+const ASIDE_TITLES = {
+  payments: 'auth.overview.aside.refunded',
+  open: 'auth.overview.aside.late',
+  received: 'auth.overview.aside.returned',
+  used: 'auth.overview.aside.low',
+  owed: 'auth.overview.aside.overdue',
+} as const satisfies Partial<Record<OverviewCardId, TranslationKey>>;
+
+/** A figure of `card` to open, or null where it lists none ("12 sparepart lain" is many rows). */
+export function openedFigure(
+  card: OverviewCardModel,
+  figure: OverviewFigure,
+  row: string | null,
+  store: string | null,
+): OpenedFigure | null {
+  if (!card.opens[figure]) return null;
+  const at = row === null ? null : card.figure.rows.find((one) => one.key === row);
+  if (at === undefined || at?.quiet === true) return null;
+  const title =
+    figure === 'aside' && card.id in ASIDE_TITLES
+      ? t(ASIDE_TITLES[card.id as keyof typeof ASIDE_TITLES])
+      : card.figure.title;
+  return {
+    card: card.id,
+    figure,
+    row,
+    title: at === null ? title : `${title} · ${at.label}`,
+    about: store === null ? card.figure.meta : `${card.figure.meta} · ${store}`,
+  };
 }
 
 /** How many unpriced parts the card names before "n lagi". */
@@ -72,7 +121,7 @@ export type OverviewPlace = CardPlace | 'price';
  * Where a whole card opens; a part to price opens from the card's unpriced list instead. `history` is
  * Kas on Riwayat, day by day, for money that moved over a week or a month.
  */
-export type CardPlace = 'kas' | 'history' | 'board' | 'late' | 'parts' | 'low' | 'bills';
+export type CardPlace = 'kas' | 'history' | 'board' | 'parts' | 'low' | 'bills';
 
 function placeOf(card: OverviewCard, period: OverviewPeriod): CardPlace | null {
   const warned = (card.aside?.total ?? 0) > 0;
@@ -83,7 +132,6 @@ function placeOf(card: OverviewCard, period: OverviewPeriod): CardPlace | null {
     case 'cash':
       return 'kas';
     case 'open':
-      return warned ? 'late' : 'board';
     case 'received':
       return 'board';
     case 'used':
@@ -357,6 +405,10 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
         figure: { ...figure, key: card.id },
         comparison: comparisonLine(period, card.current, card.previous, card.id),
         aside: asideOf(card),
+        opens: {
+          main: OVERVIEW_OPENS[card.id].includes('main') && !nothing(card.current),
+          aside: OVERVIEW_OPENS[card.id].includes('aside') && (card.aside?.total ?? 0) !== 0,
+        },
         legend:
           figure.days === null || card.previous === null
             ? null

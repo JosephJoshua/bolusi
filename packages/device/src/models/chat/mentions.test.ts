@@ -105,7 +105,7 @@ test('two people of one name are told apart wherever a chat or a reader is liste
   const about = 'Kasir ·\u00a0Bolusi Sorong';
   const other = 'Teknisi ·\u00a0Bolusi Manokwari';
   const direct = same.conversations.get(DEMO_CHAT_DIRECT)!;
-  const row = forwardTargets(same, names, ani!.name, NOW).find((one) => one.id === direct.id);
+  const row = forwardTargets(same, names, ani!.name, NOW).chats.find((one) => one.id === direct.id);
   expect(row).toMatchObject({ title: ani!.name });
   expect([about, other]).toContain(row?.about);
   expect(peerAbout(same)(direct)).toBe(row?.about);
@@ -113,9 +113,9 @@ test('two people of one name are told apart wherever a chat or a reader is liste
     row?.about,
   );
   // A name nobody else has needs nothing.
-  expect(forwardTargets(state, namesOf(state), '', NOW).every((one) => one.about === null)).toBe(
-    true,
-  );
+  expect(
+    forwardTargets(state, namesOf(state), '', NOW).chats.every((one) => one.about === null),
+  ).toBe(true);
 
   const store = [...same.conversations.values()].find(
     (one) => one.kind === 'group' && one.members.some((member) => member.userId === citra!.userId),

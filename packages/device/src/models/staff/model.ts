@@ -36,6 +36,8 @@ export type StaffStep =
   | { readonly kind: 'add' }
   /** An active person's page: change name or roles, make a PIN, deactivate. */
   | { readonly kind: 'edit'; readonly id: string }
+  /** The owner's own page: their name. Their roles and PIN are not changed here. */
+  | { readonly kind: 'own'; readonly id: string }
   /** A deactivated person's page: reactivate. */
   | { readonly kind: 'inactive'; readonly id: string }
   /** Someone who works at other stores too, whom this owner may only look at: who can change them. */
@@ -56,11 +58,21 @@ export function staffStepPerson(step: StaffStep): string | null {
 
 /** The page a tap on a person opens, or null when this owner may not change them. */
 export function stepForMember(member: StaffMember, actor: StaffActor): StaffStep | null {
+  if (member.id === actor.userId) return { kind: 'own', id: member.id };
   if (!canManageMember(member, actor)) {
-    const opens = member.id !== actor.userId && !member.owner && heldByOtherStores(member, actor);
+    const opens = !member.owner && heldByOtherStores(member, actor);
     return opens ? { kind: 'readOnly', id: member.id } : null;
   }
   return member.active ? { kind: 'edit', id: member.id } : { kind: 'inactive', id: member.id };
+}
+
+/** What is wrong with the name an owner gives themselves, or null. */
+export function ownNameProblem(
+  name: string,
+  own: StaffMember,
+  directory: StaffDirectory,
+): StaffDraftProblem | null {
+  return staffDraftProblem({ name, roleIds: own.roleIds }, directory.members, own.id);
 }
 
 /** Why someone's page is only looked at, and who can change them. */
@@ -77,7 +89,7 @@ export type StaffListItem =
       readonly kind: 'member';
       readonly member: StaffMember;
       readonly self: boolean;
-      /** Null: shown, but not this owner's to change (themselves, or another owner). */
+      /** Null: shown, but not this owner's to change (another owner). */
       readonly open: StaffStep | null;
     }
   | { readonly kind: 'inactiveHeading' };

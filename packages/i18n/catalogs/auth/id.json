@@ -78,9 +78,17 @@
     "noPinBody": "Minta pemilik toko membuatkan PIN untuk Anda.",
     "saving": "Menyimpan PIN…",
     "lockedOutOwner": "Minta pemilik utama membuka kunci PIN.",
-    "lockedOutMainOwner": "Masuk dengan PIN yang sama di perangkat lain, atau minta pemilik utama lain membuka kunci PIN di sini.",
+    "lockedOutMainOwner": "Masuk dengan PIN yang sama di perangkat lain. Jika lupa PIN, tekan “Lupa PIN?” di HP atau browser Anda sendiri.",
     "forgotOwner": "Minta pemilik utama membuatkan PIN baru. Bisa dilakukan tanpa internet.",
-    "forgotMainOwner": "Hanya pemilik utama lain yang bisa membuatkan PIN baru untuk Anda."
+    "forgotMainOwner": "Buka Bolusi di HP atau browser Anda sendiri, lalu tekan “Lupa PIN?”. Pemilik utama lain juga bisa membuatkan PIN baru.",
+    "forgotten": {
+      "title": "Lupa PIN",
+      "body": "Masukkan kata sandi yang Anda gunakan saat mendaftarkan akun, lalu buat PIN baru. Pemilik lain akan diberi tahu.",
+      "offline": "Tidak ada internet. Coba lagi setelah tersambung.",
+      "denied": "PIN hanya bisa dibuat di sini jika ini HP atau browser Anda sendiri.",
+      "start": "Buat PIN baru",
+      "locked": "Buat PIN baru dengan kata sandi akun Anda."
+    }
   },
   "enroll": {
     "title": "Daftarkan HP ini",
@@ -152,6 +160,7 @@
     "add": "Tambah karyawan",
     "addTitle": "Karyawan baru",
     "editTitle": "Ubah karyawan",
+    "ownTitle": "Ubah nama Anda",
     "name": "Nama",
     "roles": "Jabatan",
     "roleHint": {
@@ -444,6 +453,7 @@
     "created": "{role} dibuat.",
     "save": "Simpan",
     "saved": "{role} disimpan.",
+    "toPreset": "Kembalikan ke awal",
     "limited": "Gunakan batas wewenang",
     "limitedHint": "Diskon, pengembalian dana, dan bayar nanti dibatasi pemilik.",
     "delete": "Hapus jabatan",
@@ -1340,12 +1350,18 @@
     "refunded": "{amount} dikembalikan ke pelanggan",
     "late": "{count} terlambat",
     "low": "{count} perlu dipesan",
+    "aside": {
+      "refunded": "Uang dikembalikan ke pelanggan",
+      "late": "Servisan terlambat",
+      "returned": "Servisan sudah diambil",
+      "low": "Sparepart perlu dipesan",
+      "overdue": "Tagihan lewat jatuh tempo"
+    },
     "open": {
       "kas": "Buka Kas",
       "history": "Lihat kas per hari",
       "kasAt": "Buka Kas {store}",
       "board": "Buka Servisan",
-      "late": "Lihat yang terlambat",
       "parts": "Buka Barang",
       "low": "Lihat yang perlu dipesan",
       "bills": "Buka Tagihan supplier"
@@ -1613,7 +1629,7 @@
       "returnTechnicians": "Dihitung ke teknisi awal, bukan yang mengerjakan klaim."
     },
     "from": "dari {before}",
-    "new": "Sebelumnya 0",
+    "new": "Sebelumnya {before}",
     "column": {
       "account": "Akun",
       "debit": "Debit",
@@ -1746,6 +1762,8 @@
         "customerDeposits": "Titipan pelanggan",
         "gudang": "Utang ke Gudang",
         "equipment": "Peralatan",
+        "staffDues": "BPJS dan PPh 21 belum disetor",
+        "other": "Lainnya",
         "loans": "Pinjaman",
         "customerNet": "Piutang pelanggan (dikurangi DP)",
         "supplierNet": "Utang supplier (dikurangi DP)",
@@ -1777,6 +1795,8 @@
         "receivable": "Bayar nanti belum lunas",
         "advances": "Kasbon karyawan",
         "prepaid": "Biaya dibayar di muka",
+        "staffDues": "BPJS dan PPh 21 dibayar lebih dulu",
+        "other": "Lainnya",
         "stock": "Nilai stok",
         "rusak": "Nilai stok Rusak",
         "returns": "Barang diretur, belum selesai",
@@ -1792,6 +1812,8 @@
         "deposits": "DP servisan & penjualan belum terpakai",
         "customerDeposits": "Titipan pelanggan",
         "gudang": "Utang ke Gudang",
+        "staffDues": "BPJS dan PPh 21 belum disetor",
+        "other": "Lainnya",
         "loans": "Pinjaman"
       },
       "equity": {
@@ -1871,7 +1893,10 @@
         "pay": "Gaji tidak ditampilkan",
         "sinceClose": "Perubahan setelah bulan ditutup",
         "nota": "Nota tanpa pesanan",
-        "gudangToOwner": "Pembayaran Gudang ke pemilik"
+        "gudangToOwner": "Pembayaran Gudang ke pemilik",
+        "before": "Uang di laci sebelumnya",
+        "keptDrawer": "Laci khusus, tidak dirinci",
+        "gudangPaid": "Bayar ke Gudang"
       },
       "automatic": "Otomatis oleh Bolusi",
       "otherCustomers": "Pelanggan lainnya",
@@ -1897,6 +1922,7 @@
     "times": "{count} kali",
     "returned": "{count} retur",
     "recordsCount": "{count} catatan",
+    "late": "Terlambat {count} hari",
     "recordsCut": "Hanya {count} catatan terbaru yang ditampilkan.",
     "recordsEmpty": "Tidak ada catatan.",
     "openRecords": "Lihat catatan",
@@ -2175,6 +2201,9 @@
       "bonLimit": "Batas bon",
       "salary": "Gaji",
       "commissionPercent": "Komisi",
+      "kasbonCut": "Cicilan kasbon per bulan",
+      "taxOpeningGross": "Gaji sebelum PPh 21 aktif",
+      "taxOpeningHeld": "PPh 21 dipotong sebelumnya",
       "heldAccepted": "Catatan diterima",
       "heldRefused": "Catatan tidak bisa diterima",
       "heldDeclined": "Catatan ditolak"
@@ -2274,6 +2303,10 @@
       "editWindowClosed": "Pesan hanya bisa diubah dalam 15 menit.",
       "deleted": "Pesan ini sudah dihapus.",
       "forwardGone": "Pesan aslinya sudah tidak ada."
+    },
+    "lost": {
+      "mine": "{what} gagal dikirim. Kirim lagi sebagai pesan baru.",
+      "other": "{what} gagal dikirim."
     },
     "retry": "Kirim ulang",
     "discard": "Hapus",
@@ -2462,6 +2495,7 @@
       "remove": "Hapus foto",
       "failed": "Foto gagal ditambahkan. Coba lagi.",
       "unavailable": "Foto belum sampai",
+      "lost": "Foto gagal dikirim",
       "mismatch": "Foto rusak",
       "open": "Buka foto",
       "position": "{index} dari {total}",
@@ -2570,10 +2604,11 @@
       "deletedCount": "{count} dihapus",
       "deletedAt": "Dihapus {when}",
       "editedAt": "Sebelum diedit {when}",
-      "search": "Cari orang atau grup",
+      "search": "Cari nama atau pesan",
       "none": "Belum ada percakapan",
       "noneHint": "Belum ada chat antar karyawan.",
-      "noMatch": "Chat tidak ditemukan",
+      "deletedOnly": "Pesan dihapus",
+      "searchOffline": "Tidak ada internet. Hubungkan dulu untuk mencari pesan.",
       "offlineTitle": "Tidak ada internet",
       "offlineHint": "Tidak ada internet. Hubungkan dulu untuk melihat daftar ini.",
       "failedTitle": "Chat gagal dimuat",
@@ -2649,12 +2684,13 @@
       "title": "Teruskan ke",
       "submit": "Teruskan",
       "count": "Teruskan ({count})",
-      "need": "Pilih minimal satu chat.",
-      "room": "Maksimal {count} chat.",
-      "search": "Cari chat",
+      "need": "Pilih minimal satu tujuan.",
+      "room": "Maksimal {count} tujuan.",
+      "search": "Cari chat atau nama",
       "chosen": "Dipilih: {names}",
-      "empty": "Tidak ada chat yang cocok.",
-      "done": "Pesan diteruskan."
+      "empty": "Tidak ada yang cocok.",
+      "done": "Pesan diteruskan.",
+      "people": "Belum pernah chat"
     },
     "pins": {
       "removed": "Sematan dilepas.",
@@ -2684,8 +2720,8 @@
       "title": "Kirim lokasi Anda?",
       "body": "Hanya tempat Anda sekarang yang dikirim. Lokasi Anda tidak diikuti.",
       "finding": "Mencari lokasi Anda",
-      "accuracy": "Selisih sekitar {metres} meter",
-      "accuracyKm": "Selisih sekitar {km} kilometer",
+      "accuracy": "Bisa meleset sekitar {metres} meter",
+      "accuracyKm": "Bisa meleset sekitar {km} kilometer",
       "wide": "Lokasi ini kurang tepat. Coba lagi di luar ruangan.",
       "submit": "Kirim lokasi",
       "again": "Cari ulang",

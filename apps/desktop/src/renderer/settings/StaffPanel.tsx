@@ -42,6 +42,7 @@ import {
   placeChoice,
   placeNote,
   placesLeft,
+  ownNameProblem,
   PROBLEM_KEY,
   readOnlyText,
   staffChange,
@@ -169,6 +170,7 @@ export function StaffPanel({
   const editing = step.kind === 'edit' ? member(step.id) : brought;
   const inactive = step.kind === 'inactive' ? member(step.id) : undefined;
   const readOnly = step.kind === 'readOnly' ? member(step.id) : undefined;
+  const own = step.kind === 'own' ? member(step.id) : undefined;
 
   return (
     <SettingsPanel
@@ -314,6 +316,19 @@ export function StaffPanel({
             await latest.current.onSetActive(inactive.id, true);
             await reload();
             finish(t('auth.staff.reactivated', { name: inactive.name }));
+          }}
+        />
+      )}
+
+      {directory === null || own === undefined ? null : (
+        <OwnNameDialog
+          directory={directory}
+          own={own}
+          onClose={() => finish(null)}
+          onSave={async (name) => {
+            await latest.current.onUpdate(own.id, { name });
+            await reload();
+            finish(t('auth.staff.saved'));
           }}
         />
       )}
@@ -1069,6 +1084,91 @@ function ReadOnlyDialog({
           <p className="text-body text-text-muted">{readOnlyText(target)}</p>
         </div>
       </div>
+    </Dialog>
+  );
+}
+
+/** The owner's own row: their name. */
+function OwnNameDialog({
+  directory,
+  own,
+  onClose,
+  onSave,
+}: {
+  readonly directory: StaffDirectory;
+  readonly own: StaffMember;
+  readonly onClose: () => void;
+  readonly onSave: (name: string) => Promise<void>;
+}): React.JSX.Element {
+  const [name, setName] = useState(own.name);
+  const [attempted, setAttempted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
+  const problem = attempted ? ownNameProblem(name, own, directory) : null;
+  const save = (): void => {
+    setAttempted(true);
+    if (busy || ownNameProblem(name, own, directory) !== null) return;
+    if (name.trim() === own.name) {
+      onClose();
+      return;
+    }
+    setBusy(true);
+    setFailure(null);
+    onSave(name.trim()).catch((error: unknown) => {
+      setBusy(false);
+      setFailure(staffAdminFailure(error));
+    });
+  };
+  return (
+    <Dialog
+      open
+      onRequestClose={() => (busy ? undefined : onClose())}
+      title={t('auth.staff.ownTitle')}
+      closeLabel={t('core.action.close')}
+      size="sm"
+      testId="desktop.staff.own"
+      banner={
+        failure === null ? undefined : (
+          <Banner
+            tone={failure === 'offline' ? 'warning' : 'danger'}
+            message={failureText(failure)}
+          />
+        )
+      }
+      footer={
+        <>
+          <Button label={t('core.action.close')} onClick={onClose} disabled={busy} />
+          <Button
+            label={t('auth.staff.save')}
+            variant="primary"
+            busy={busy}
+            onClick={save}
+            data-testid="desktop.staff.own.save"
+          />
+        </>
+      }
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <TextField
+          label={t('auth.staff.name')}
+          error={problem === null ? undefined : t(PROBLEM_KEY[problem])}
+          value={name}
+          onChange={(event) => {
+            setFailure(null);
+            setName(event.target.value);
+          }}
+          autoComplete="off"
+          spellCheck={false}
+          disabled={busy}
+          autoFocus
+          data-testid="desktop.staff.own.name"
+        />
+      </form>
     </Dialog>
   );
 }

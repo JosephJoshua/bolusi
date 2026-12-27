@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { ConflictsPort } from '../money/count-changes.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
+import { receivesGoods } from '../purchasing/constants.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 import { forOwnPhone, type Lesson } from './lesson.js';
 import { lessonsFor, lessonsHere } from './lessons.js';
@@ -45,21 +46,23 @@ const NONE: ReadonlySet<string> = new Set();
 /** The lessons this person has done, on any device, and how one more is noted. */
 export function useMyPractice(port: PracticePort): {
   readonly done: ReadonlySet<string>;
-  readonly note: (lesson: Lesson) => void;
+  /** The marks were read, so what is not in `done` is not done. */
+  readonly read: boolean;
+  readonly note: (lesson: { readonly id: string }) => void;
 } {
   const kept = useMarks(port);
   const [now, setNow] = useState<ReadonlySet<string>>(NONE);
   const before = port === undefined ? undefined : kept?.get(port.userId);
   const done = useMemo(() => new Set([...(before ?? NONE), ...now]), [before, now]);
   const note = useCallback(
-    ({ id }: Lesson) => {
+    ({ id }: { readonly id: string }) => {
       setNow((ids) => new Set(ids).add(id));
       // Also when it was done before: it may have been started over since that was read.
       mark(port, id);
     },
     [port],
   );
-  return { done, note };
+  return { done, read: kept !== null, note };
 }
 
 /** Left unsaved where it cannot be: the lesson is still done, and doing it again notes it. */
@@ -126,6 +129,7 @@ export function usePracticeProgress(userId: string): {
       hasPermission,
       servisan: true,
       sells: hasPermission(SALES_PERMISSION.sell),
+      receivesGoods: receivesGoods({ hasPermission }, { hasPermission }),
       countsDrawer: hasPermission(MONEY_PERMISSION.countCash),
     }),
     hasPermission,

@@ -14,16 +14,21 @@ import {
   type LatestSummary,
   type OverviewControls,
 } from '@bolusi/device/bootstrap/assistant';
-import type {
-  OverviewModel,
-  OverviewPlace,
-  UnpricedParts,
+import {
+  openedFigure,
+  type OpenedFigure,
+  type OverviewCardModel,
+  type OverviewModel,
+  type OverviewPlace,
+  type UnpricedParts,
 } from '@bolusi/device/models/assistant/overview';
+import type { RecordsModel } from '@bolusi/device/models/reports/model';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
 import { formatTime, t } from '@bolusi/i18n';
 import {
   useAheadHeadline,
+  useFigureRecords,
   useKeepFresh,
   useLoaded,
   useLeftAs,
@@ -35,7 +40,7 @@ import {
   type VisitStore,
 } from '@bolusi/modules/screen-kit';
 import { appFront } from '@bolusi/modules/screen-kit/screens/front';
-import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
+import { OVERVIEW_PERIODS, type OverviewFigure, type OverviewPeriod } from '@bolusi/schemas';
 import {
   AppShell,
   Banner,
@@ -59,6 +64,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AheadCard } from './AheadScreen.js';
 import { FigureCard } from './FigureCard.js';
+import { RecordsSheet } from './RecordsSheet.js';
 import { useStoreChoice } from './store-choice.js';
 
 export interface BerandaScreenProps {
@@ -84,6 +90,8 @@ export interface BerandaScreenProps {
   readonly sections?: ReactNode;
   /** Opens Perkiraan uang; absent for someone who may not read it, whose page has no card of it. */
   readonly onOpenAhead?: (() => void) | undefined;
+  /** Opens Laporan on Laba rugi; absent for someone who may not read it. */
+  readonly onOpenProfit?: (() => void) | undefined;
 }
 
 /** How many points to look at the card shows before "N lagi". */
@@ -101,6 +109,7 @@ export function BerandaScreen({
   sections,
   visit,
   onOpenAhead,
+  onOpenProfit,
 }: BerandaScreenProps): React.JSX.Element {
   const ai = assistant ?? NO_AI_PARTS;
   const summary = useLoaded<LatestSummary, ChartsFailure>(ai.latestSummary);
@@ -110,6 +119,11 @@ export function BerandaScreen({
     controls.overview,
     'today',
     'overview',
+  );
+  const figures = useFigureRecords<OpenedFigure, OverviewPeriod, RecordsModel, ChartsFailure>(
+    controls.overviewRecords,
+    overview.period,
+    overview.storeId,
   );
   const pageScroll = useScrollLeftAs('overview.scroll');
   const [removing, setRemoving] = useState<SavedChart | null>(null);
@@ -122,6 +136,23 @@ export function BerandaScreen({
   }, [overview.state, overview.storeId, setStores]);
   const storeChoice = useStoreChoice({ ...overview, stores, testID: 'beranda' });
   const shown = 'overview' in overview.state ? overview.state.overview : overview.state.last;
+  /** What a figure of a card opens; the last cards stay while the next load, but do not open. */
+  const opensOf =
+    (card: OverviewCardModel) =>
+    (figure: OverviewFigure, row: string | null): (() => void) | undefined => {
+      if (overview.state.kind !== 'listed') return undefined;
+      if (card.id === 'profit') {
+        if (onOpenProfit === undefined || figure === 'aside') return undefined;
+        const at = stores.some((store) => store.id === row) ? row : overview.storeId;
+        return () => {
+          figures.leaveForProfit(at, stores);
+          onOpenProfit();
+        };
+      }
+      const store = stores.find((one) => one.id === overview.storeId)?.name ?? null;
+      const opened = openedFigure(card, figure, row, store);
+      return opened === null ? undefined : () => figures.records.open(opened);
+    };
   const overviewFailed =
     overview.state.kind === 'listed' || overview.state.kind === 'loading'
       ? null
@@ -185,7 +216,15 @@ export function BerandaScreen({
         )
       }
       overlay={
-        removing === null ? (
+        figures.records.figure !== null ? (
+          <RecordsSheet
+            title={figures.records.figure.title}
+            about={figures.records.figure.about}
+            records={figures.records}
+            onLeave={figures.leave}
+            testID="beranda-records"
+          />
+        ) : removing === null ? (
           storeChoice.sheet
         ) : (
           <ConfirmSheet
@@ -248,6 +287,7 @@ export function BerandaScreen({
                 comparison={card.comparison}
                 aside={card.aside}
                 legend={card.legend}
+                onOpen={opensOf(card)}
                 asideAction={
                   card.unpriced === null ? null : (
                     <Unpriced

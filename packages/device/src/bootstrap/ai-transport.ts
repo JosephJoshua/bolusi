@@ -28,11 +28,13 @@ import {
   type AskStep,
   ChartsRes,
   CheckHandoverPhotoRes,
+  OverviewRecordsRes,
   OverviewRes,
   ReportRes,
   OftenFaultyRes,
   StatementElsewhereRes,
   StockElsewhereRes,
+  type OverviewRecordsReq,
   type OverviewReq,
   ConversationRes,
   type ConversationsReq,
@@ -611,6 +613,13 @@ export interface ChartsPort {
   }): Promise<
     { readonly kind: 'listed'; readonly res: OverviewRes } | { readonly kind: ChartsFailure }
   >;
+  /** The records behind one figure of a Beranda card, read now. */
+  overviewRecords(input: {
+    readonly actingUserId: string;
+    readonly req: OverviewRecordsReq;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: OverviewRecordsRes } | { readonly kind: ChartsFailure }
+  >;
   /** A Laporan report for a period, counted now. */
   report(input: {
     readonly actingUserId: string;
@@ -796,6 +805,16 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       if (typeof response === 'string') return { kind: response };
       if (!response.ok) return { kind: 'unavailable' };
       const parsed = readKnown(OverviewRes, await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    overviewRecords: async ({ actingUserId, req }) => {
+      const response = await personCall(config, actingUserId, '/overview/records', {
+        method: 'POST',
+        body: JSON.stringify(req),
+      });
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = readKnown(OverviewRecordsRes, await response.json().catch(() => null));
       return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
     },
     report: async ({ actingUserId, req }) => {

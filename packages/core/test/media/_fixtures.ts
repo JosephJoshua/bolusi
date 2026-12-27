@@ -322,6 +322,12 @@ export class FakeMediaServer implements MediaTransportPort {
     return this.faults.tamperDownload === undefined ? bytes : this.faults.tamperDownload(bytes);
   }
 
+  /** The items the client said will not come, in order. */
+  readonly givenUpIds: string[] = [];
+  async givenUp(mediaId: string): Promise<void> {
+    this.givenUpIds.push(mediaId);
+  }
+
   /** §3.5's `ETag: "<sha256>"` + `If-None-Match ⇒ 304`, as the question the client asks. */
   async matchesServerHash(mediaId: string, sha256: string): Promise<boolean> {
     const m = this.media.get(mediaId);

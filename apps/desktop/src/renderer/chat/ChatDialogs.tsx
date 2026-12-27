@@ -23,6 +23,7 @@ import {
   drawnText,
   chosenTitles,
   forwardTargets,
+  type ChatTarget,
   type ChatReaders,
   type ChatNames,
 } from '@bolusi/device/models/chat/words';
@@ -160,8 +161,31 @@ export function ForwardDialog({
     onDone: (_, conversationIds) => onForward(conversationIds),
   });
   const { chosen } = picker;
-  const targets = forwardTargets(state, names, picker.query, now);
-  const conversations = conversationsOf(state);
+  const { chats, people } = forwardTargets(state, names, picker.query, now);
+  const row = (target: ChatTarget): React.JSX.Element => {
+    const checked = chosen.has(target.id);
+    return (
+      <li key={target.id}>
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={checked}
+          onClick={() => picker.toggle(target.id)}
+          data-testid={`${TEST_ID}.forward.${target.id}`}
+          className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-sm px-2 py-1.5 text-left transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <ChatFaceMark face={target.face} name={target.title} size={32} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-body font-semibold break-words text-text">{target.title}</span>
+            {target.about === null ? null : (
+              <span className="text-small break-words text-text-muted">{target.about}</span>
+            )}
+          </span>
+          <TickBox checked={checked} />
+        </button>
+      </li>
+    );
+  };
   return (
     <Dialog
       open
@@ -214,46 +238,22 @@ export function ForwardDialog({
             </p>
           )}
         </div>
-        <ul className="-mx-2 flex min-h-64 flex-col">
-          {targets.length === 0 ? (
-            <li className="px-2 py-6 text-center text-body text-text-muted">
-              {t('auth.chat.forward.empty')}
-            </li>
-          ) : (
-            targets.map((target) => {
-              const checked = chosen.has(target.id);
-              return (
-                <li key={target.id}>
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={checked}
-                    onClick={() => picker.toggle(target.id)}
-                    data-testid={`${TEST_ID}.forward.${target.id}`}
-                    className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-sm px-2 py-1.5 text-left transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
-                  >
-                    <ChatFaceMark
-                      face={faceOf(conversations.get(target.id)!, state.userId, target.title)}
-                      name={target.title}
-                      size={32}
-                    />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="text-body font-semibold break-words text-text">
-                        {target.title}
-                      </span>
-                      {target.about === null ? null : (
-                        <span className="text-small break-words text-text-muted">
-                          {target.about}
-                        </span>
-                      )}
-                    </span>
-                    <TickBox checked={checked} />
-                  </button>
-                </li>
-              );
-            })
+        <div className="-mx-2 flex min-h-64 flex-col gap-4">
+          {chats.length === 0 ? null : <ul className="flex flex-col">{chats.map(row)}</ul>}
+          {people.length === 0 ? null : (
+            <section data-testid={`${TEST_ID}.forward.people`}>
+              <h3 className="px-2 pb-1 text-body font-semibold text-text">
+                {t('auth.chat.forward.people')}
+              </h3>
+              <ul className="flex flex-col">{people.map(row)}</ul>
+            </section>
           )}
-        </ul>
+          {chats.length + people.length === 0 ? (
+            <p className="px-2 py-6 text-center text-body text-text-muted">
+              {t('auth.chat.forward.empty')}
+            </p>
+          ) : null}
+        </div>
       </div>
     </Dialog>
   );

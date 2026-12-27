@@ -68,11 +68,13 @@ import {
   allowanceWithDirectory,
   evaluateWithDirectory,
   hasPermission,
+  holdsOwnerPowers,
   loadUserDirectory,
   storesGranting,
 } from '../auth/permissions.js';
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import {
+  composeAccountNews,
   composeAhead,
   composeTaxDue,
   composeAnswer,
@@ -95,6 +97,7 @@ import {
   composeSummary,
   composeSync,
   resolveLocale,
+  type AccountNews,
   type ComposedPush,
   type PUSH_CATEGORIES,
   type OutgoingPush,
@@ -507,6 +510,47 @@ export async function sendDeviceRequested(
       kind: 'dispatch_failed',
       category: 'device',
       tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * Someone's PIN was changed, a phone was set up in their name, or a main owner made a new PIN with
+ * their account password (then the other owners hear it too). Told on every device that is theirs but
+ * the one it happened on, so whoever did not do it themselves learns of it at once.
+ */
+export async function sendAccountNews(
+  deps: PushDeliveryDeps,
+  params: {
+    readonly tenantId: string;
+    readonly kind: AccountNews;
+    readonly userId: string;
+    readonly deviceId: string;
+  },
+): Promise<void> {
+  const { tenantId, kind, userId, deviceId } = params;
+  try {
+    const messages = await deps.forTenant(tenantId, async (db) => {
+      const out: OutgoingPush[] = [];
+      for (const person of await currentPeople(db, deps.now())) {
+        if (person.deviceId === deviceId) continue;
+        const own = person.userId === userId;
+        if (!own && !(kind === 'pinRecovered' && (await holdsOwnerPowers(db, person.userId)))) {
+          continue;
+        }
+        const told = own && kind === 'pinRecovered' ? 'pinChanged' : kind;
+        const locale = resolveLocale(localeRow(person));
+        out.push(message(person, composeAccountNews(told, deviceId, locale)));
+      }
+      return out;
+    });
+    await dispatch(deps, tenantId, 'device', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'device',
+      tenantId,
       error: err instanceof Error ? err.message : String(err),
     });
   }

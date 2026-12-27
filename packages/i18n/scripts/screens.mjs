@@ -25,7 +25,13 @@ const PC = 'apps/desktop/src/renderer';
 
 /** The files that draw each screen (`AppScreen`): the phone's, then the PC's. */
 const SCREEN_FILES = {
-  start: [[`${MODULES}/repair/screens/StartScreen.tsx`], [`${MODULES}/repair/desktop/Start.tsx`]],
+  start: [
+    [
+      `${MODULES}/repair/screens/StartScreen.tsx`,
+      `${MODULES}/purchasing/screens/ArrivalsScreen.tsx`,
+    ],
+    [`${MODULES}/repair/desktop/Start.tsx`, `${MODULES}/purchasing/desktop/ArrivalsPage.tsx`],
+  ],
   attention: [
     [
       `${MODULES}/repair/screens/AttentionList.tsx`,
@@ -168,11 +174,13 @@ const SCREEN_FILES = {
     [
       `${MODULES}/repair/screens/Lessons.tsx`,
       `${MODULES}/repair/screens/PracticeOffer.tsx`,
+      `${MODULES}/repair/screens/LearnHere.tsx`,
       `${MODULES}/repair/screens/PracticeBar.tsx`,
     ],
     [
       `${MODULES}/repair/desktop/Lessons.tsx`,
       `${MODULES}/repair/desktop/PracticeOffer.tsx`,
+      `${MODULES}/repair/desktop/LearnHere.tsx`,
       `${MODULES}/repair/desktop/PracticeBar.tsx`,
       `${MODULES}/repair/desktop/LessonCoach.tsx`,
     ],
@@ -277,10 +285,10 @@ const NO_SCREEN = [
   // The app has no Catatan in its menus.
   /\/notes\//,
   /DraftCard\.tsx$/,
-  /\/(?:NewServisanCard|ClockAsk|PaymentMethodField|NothingHere|EverywhereButton)\.tsx$/,
+  /\/(?:NewServisanCard|ClockAsk|ClockReminder|PaymentMethodField|NothingHere|EverywhereButton)\.tsx$/,
   /screens\/(?:assistant\/(?!Beranda|Reports)|switcher|stores|enrollment)/,
   /screens\/(?:team|sales|repair|money|inventory)\/\w*(?:Home|Staff)\.tsx$/,
-  /screens\/pin\/Pin(?:Setup)?Screen\.tsx$/,
+  /screens\/pin\/(?:Forgotten)?Pin(?:Setup)?Screen\.tsx$/,
   /renderer\/(?:auth\/|assistant\/(?!Beranda|Reports)|setup\/PrinterReminder)/,
   /renderer\/(?!browser-push)[\w-]+\.tsx$/,
 ];

@@ -987,6 +987,13 @@ export interface MediaChunks {
   tenantId: string;
 }
 
+export interface MediaGivenUp {
+  deviceId: string;
+  givenUpAt: Int8;
+  mediaId: string;
+  tenantId: string;
+}
+
 export interface MediaReads {
   deviceId: string;
   mediaId: string;
@@ -1195,6 +1202,9 @@ export interface PayAdjustments {
   storeId: string;
   tenantId: string;
   userId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface PayAdvances {
@@ -1277,6 +1287,16 @@ export interface PayExtras {
   voidedAt: Int8 | null;
   voidedBy: string | null;
   voidReason: string | null;
+}
+
+export interface PayKasbonCuts {
+  id: string;
+  installment: Int8;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
 }
 
 export interface PayLeaves {
@@ -1362,7 +1382,7 @@ export interface PayStoreAttendance {
 }
 
 export interface PayStoreRates {
-  commissionPercent: number | null;
+  commissionTenths: number | null;
   id: string;
   setAt: Int8;
   setBy: string;
@@ -1371,12 +1391,26 @@ export interface PayStoreRates {
 }
 
 export interface PayStoreSalesRates {
-  commissionPercent: number | null;
+  commissionTenths: number | null;
   id: string;
   setAt: Int8;
   setBy: string;
   storeId: string;
   tenantId: string;
+}
+
+export interface PayTaxOpenings {
+  gross: Int8;
+  held: Int8;
+  id: string;
+  months: number;
+  pension: Int8;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  year: string;
 }
 
 export interface PayTaxSettings {
@@ -1398,7 +1432,7 @@ export interface PayTaxTerms {
 }
 
 export interface PayTerms {
-  commissionPercent: number | null;
+  commissionTenths: number | null;
   id: string;
   salary: Int8;
   setAt: Int8;
@@ -2906,6 +2940,7 @@ export interface DB {
   logRestores: LogRestores;
   media: Media;
   mediaChunks: MediaChunks;
+  mediaGivenUp: MediaGivenUp;
   mediaReads: MediaReads;
   moneyAccounts: MoneyAccounts;
   moneyCategories: MoneyCategories;
@@ -2925,6 +2960,7 @@ export interface DB {
   payBpjsTerms: PayBpjsTerms;
   payClockCorrections: PayClockCorrections;
   payExtras: PayExtras;
+  payKasbonCuts: PayKasbonCuts;
   payLeaves: PayLeaves;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
@@ -2932,6 +2968,7 @@ export interface DB {
   payStoreAttendance: PayStoreAttendance;
   payStoreRates: PayStoreRates;
   payStoreSalesRates: PayStoreSalesRates;
+  payTaxOpenings: PayTaxOpenings;
   payTaxSettings: PayTaxSettings;
   payTaxTerms: PayTaxTerms;
   payTerms: PayTerms;

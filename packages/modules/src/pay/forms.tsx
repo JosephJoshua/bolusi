@@ -30,15 +30,18 @@ import {
   taxMethodOf,
   type PtkpStatus,
   type TaxContext,
+  type TaxOpeningAsk,
 } from './pph21.js';
 import type { StaffAway } from '@bolusi/schemas';
 
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import {
   MAX_COMMISSION_PERCENT,
+  percentWritten,
   MAX_PAY_AMOUNT,
   PAY_APPROVAL_KIND,
   PAY_PERMISSION,
+  MAX_PAY_NOTE,
 } from './constants.js';
 import { tpay, type PayKey } from './i18n.js';
 import {
@@ -50,9 +53,16 @@ import {
   type UnpaidMonth,
 } from './queries.js';
 import { payAbilities, type PayAbilities } from './access.js';
-import { kasbonPlan, type KasbonPlan } from './advances.js';
+import { kasbonPlan, withCut, type KasbonPlan } from './advances.js';
 import { formerStillListed } from './leavers.js';
-import { addMonths, departedBy, type Departed, monthsById, type PayMonthDue } from './payday.js';
+import {
+  addMonths,
+  departedBy,
+  type Departed,
+  leftBy,
+  monthsById,
+  type PayMonthDue,
+} from './payday.js';
 import {
   NO_EXTRAS,
   thrDayInRange,
@@ -63,6 +73,7 @@ import {
   type ThrHoliday,
   type ThrTerms,
 } from './thr.js';
+import { dayShare, type WorkDays } from './work-days.js';
 import { usePayQuery, usePayRuntime, type PayPerson, type PayRuntime } from './runtime.js';
 
 export type { PayAbilities } from './access.js';
@@ -624,15 +635,19 @@ export async function salaryNow(
   return rows[0]?.people[0]?.terms?.salary ?? null;
 }
 
-/** Someone's kasbon as it would stand with one more handed out now. */
+type KasbonParts = Pick<KasbonStatement, 'advances' | 'repayments' | 'cut'>;
+
+/** Someone's kasbon as it would stand with one more handed out now, or with another monthly cut. */
 export function kasbonWith(
-  before: Pick<KasbonStatement, 'advances' | 'repayments'> | null,
-  added: { readonly amount: number; readonly installment: number },
+  before: KasbonParts | null,
+  change: { readonly amount: number; readonly installment: number } | { readonly cut: number },
 ): KasbonPlan {
-  const standing = (before?.advances ?? []).filter((row) => row.voidedAt === null);
   // The statement lists the newest first; repayments pay the oldest.
+  const standing = (before?.advances ?? []).filter((row) => row.voidedAt === null).reverse();
   return kasbonPlan(
-    [...standing.reverse(), added],
+    'cut' in change
+      ? withCut(standing, { installment: change.cut, at: Infinity })
+      : [...withCut(standing, before?.cut ?? null), change],
     (before?.repayments ?? [])
       .filter((row) => row.voidedAt === null)
       .reduce((sum, row) => sum + row.amount, 0),
@@ -811,13 +826,15 @@ export function useRepayForm(userId: string, balance: number, onDone: (amount: n
 
 /** The statement with its month moved to another one still unpaid: what paying that one is made of. */
 export function statementFor(statement: PayStatement, unpaid: UnpaidMonth): PayStatement {
-  const { month, pays, bpjs, tax, extras } = statement;
+  const { month, pays, days, bpjs, tax, extras } = statement;
   const others = statement.unpaid.filter((one) => one.month !== unpaid.month);
   return {
     ...statement,
     ...unpaid,
     paidThisMonth: false,
-    unpaid: statement.paidThisMonth ? others : [...others, { month, pays, bpjs, tax, extras }],
+    unpaid: statement.paidThisMonth
+      ? others
+      : [...others, { month, pays, days, bpjs, tax, extras }],
   };
 }
 
@@ -838,9 +855,56 @@ function closedBy(statement: PayStatement): UnpaidMonth | null {
 // ── the monthly payout ─────────────────────────────────────────────────────────────────────────
 
 /**
+ * Part of a month's salary: how many of their working days are paid, and the amount that comes to,
+ * which can be typed over. Closed, the whole salary is paid.
+ */
+function usePartOfMonth(whole: number, days: WorkDays) {
+  const [open, setOpen] = useState(days.left);
+  const [paid, setPaid] = useState(days.worked);
+  const [digits, setDigits] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
+  const share = dayShare(whole, paid, days.working);
+  const typed = digits === null ? share : digits === '' ? null : (payAmount(digits) ?? Infinity);
+  const usable = typed !== null && typed <= whole;
+  const missing: MissingKey | null =
+    !open || usable ? null : typed === null ? 'pay.payout.missingPart' : 'pay.payout.partTooHigh';
+  const touch = (): void => setTouched(true);
+  return {
+    open,
+    touched,
+    setOpen: (next: boolean): void => {
+      touch();
+      setOpen(next);
+      setDigits(null);
+    },
+    paid,
+    working: days.working,
+    setPaid: (next: number): void => {
+      touch();
+      setPaid(next);
+      setDigits(null);
+    },
+    digits: digits ?? String(share),
+    setDigits: (next: string | null): void => {
+      touch();
+      setDigits(next);
+    },
+    missing,
+    /** Null while the whole salary is paid. */
+    salary: open ? (usable ? typed : 0) : null,
+    /** What the days say of a lower salary; null once the amount was typed. */
+    reason:
+      open && digits === null && paid < days.working
+        ? tpay('pay.payout.partReason', { paid, working: days.working })
+        : null,
+  };
+}
+
+/**
  * Paying the month: its salary, all the commission owed, less the kasbon installment. A salary
  * changed after the month ended leaves both to choose from, the month's own first. The installment
- * can be changed, with a note saying why; the payout is never below nothing.
+ * can be changed, with a note saying why; the payout is never below nothing. Part of the month can
+ * be paid (`usePartOfMonth`), which someone who left within it starts on.
  */
 export function usePayMonthForm(
   statement: PayStatement,
@@ -850,7 +914,9 @@ export function usePayMonthForm(
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const accounts = usePayAccounts('out');
-  const [salary, setSalary] = useState(statement.pays[0]?.salary ?? 0);
+  const [whole, setWhole] = useState(statement.pays[0]?.salary ?? 0);
+  const part = usePartOfMonth(whole, statement.days);
+  const salary = part.salary ?? whole;
   const kasbon = statement.kasbon ?? { balance: 0, installment: 0 };
   const left = usePayQuery(
     async (rt) => (await rt.formerStaff()).find((person) => person.id === statement.userId) ?? null,
@@ -858,10 +924,14 @@ export function usePayMonthForm(
   );
   const gone = left.status === 'ready' ? left.data : null;
   const leaving = gone !== null;
+  // As the server judges it: only a month they left in, or one after it, goes without BPJS.
+  const leftBefore =
+    gone !== null && (gone.away === undefined || leftBy(gone.away, statement.month));
   const bpjs =
-    leaving && salary === 0
+    leftBefore && salary === 0
       ? NO_BPJS
-      : (statement.pays.find((one) => one.salary === salary)?.bpjs ?? NO_BPJS);
+      : ((statement.pays.find((one) => one.salary === salary) ?? statement.pays[0])?.bpjs ??
+        NO_BPJS);
   // Someone who left is paid their last month: PPh 21 settles their year with it, unless another
   // store pays them now.
   const last = gone !== null && departedBy(gone, at)?.elsewhere !== true;
@@ -880,7 +950,7 @@ export function usePayMonthForm(
   });
   const [deductionDigits, setDeductionDigits] = useState<string | null>(null);
   const [account, setAccount] = useState<string>(CASH_ACCOUNT);
-  const [note, setNote] = useState('');
+  const [typedNote, setNote] = useState<string | null>(null);
   // An amount past what can be typed is too much, never nothing.
   const typed =
     deductionDigits === null
@@ -898,6 +968,18 @@ export function usePayMonthForm(
     extras: statement.extras,
   });
   const changed = figures.deduction !== usual.deduction;
+  // The days say why the salary is less, but not why the installment or the amount was changed.
+  const note = typedNote ?? (changed ? '' : (part.reason ?? ''));
+  // A reason typed for the installment stands beside the days paid, never in their place.
+  const saved = [changed ? part.reason : null, note.trim()]
+    .filter((one) => one !== null && one !== '')
+    .join('. ')
+    .slice(0, MAX_PAY_NOTE);
+  const noteLabel: MissingKey | null = changed
+    ? 'pay.payout.note'
+    : salary < whole
+      ? 'pay.payout.partNote'
+      : null;
   const holds = useDrawerHolds(account);
   const missing: MissingKey | null =
     statement.pays.length === 0
@@ -906,11 +988,15 @@ export function usePayMonthForm(
         ? 'pay.payout.paid'
         : typed > figures.deduction
           ? 'pay.payout.deductionTooHigh'
-          : changed && note.trim() === ''
-            ? 'pay.payout.missingNote'
-            : holds !== null && figures.paid > holds
-              ? otherSource(accounts, 'pay.payout.aboveDrawer', 'pay.payout.aboveDrawerOther')
-              : null;
+          : part.missing !== null
+            ? part.missing
+            : (changed || salary < whole) && note.trim() === ''
+              ? changed
+                ? 'pay.payout.missingNote'
+                : 'pay.payout.missingPartNote'
+              : holds !== null && figures.paid > holds
+                ? otherSource(accounts, 'pay.payout.aboveDrawer', 'pay.payout.aboveDrawerOther')
+                : null;
   const submit = (): void => {
     // Whether they left decides how PPh 21 is counted, so nothing is paid before that is read.
     if (missing !== null || left.status !== 'ready') return;
@@ -922,9 +1008,10 @@ export function usePayMonthForm(
           salary,
           deduction: figures.deduction,
           account,
-          note: note.trim() === '' ? null : note.trim(),
+          note: saved === '' ? null : saved,
           at,
           leaving,
+          leftBefore,
           taxMethod: tax.method,
         }),
       )
@@ -936,10 +1023,16 @@ export function usePayMonthForm(
     runner,
     accounts,
     figures,
+    /** The month's salary before any part of it is taken. */
+    whole,
     /** The salaries to choose from when it changed after the month ended; empty when it did not. */
-    salary,
     salaries: statement.pays.length > 1 ? statement.pays.map((one) => one.salary) : [],
-    setSalary,
+    setWhole: (next: number): void => {
+      setWhole(next);
+      part.setDigits(null);
+    },
+    /** Paying part of the month; null where there is no salary to pay part of. */
+    part: whole > 0 && statement.days.working > 0 ? part : null,
     /** An unpaid month of the year this payout settles, which nobody can pay after it. */
     closes: closedBy(statement),
     usual,
@@ -950,38 +1043,47 @@ export function usePayMonthForm(
     setAccount,
     note,
     setNote,
-    changed,
+    /** What the note is asked for; null while nothing needs one. */
+    noteLabel,
     missing,
-    dirty: changed || note.trim() !== '' || salary !== (statement.pays[0]?.salary ?? 0),
+    dirty:
+      changed ||
+      part.touched ||
+      (typedNote ?? '').trim() !== '' ||
+      whole !== (statement.pays[0]?.salary ?? 0),
     submit,
   };
 }
 
 // ── a person's terms and the store's rate ──────────────────────────────────────────────────────
 
-/** What a percent field keeps of the text typed: a comma stays, so "7,5" never turns into 75. */
+/** What a percent field keeps of the text typed: a comma stays, so "7,5" is never read as 75. */
 export function percentTyped(text: string): string {
   return text.replace(/[^\d,.]/g, '').slice(0, 5);
 }
 
-/** Typed text as a percent the rules take, a whole one from 1 to 100; null for anything else. */
+/** Typed text as a percent the rules take, up to 100 with one decimal; null for anything else. */
 export function percentOf(text: string): number | null {
-  if (!/^\d+$/.test(text)) return null;
-  const value = Number(text);
-  return value >= 1 && value <= MAX_COMMISSION_PERCENT ? value : null;
+  if (!/^\d+([,.]\d)?$/.test(text)) return null;
+  const value = Number(text.replace(',', '.'));
+  return value > 0 && value <= MAX_COMMISSION_PERCENT ? value : null;
 }
 
-/** Said at the field itself: a percent typed with a comma; undefined for anything else. */
+/** A rate as its field shows it, "7,5". */
+const percentText = (percent: number | null): string =>
+  percent === null ? '' : String(percent).replace('.', ',');
+
+/** Said at the field itself: more after the comma than a rate holds; undefined for anything else. */
 export function percentFault(text: string): string | undefined {
-  return percentMissing(text) === 'pay.terms.percentWhole'
-    ? tpay('pay.terms.percentWhole')
+  return percentMissing(text) === 'pay.terms.percentDecimals'
+    ? tpay('pay.terms.percentDecimals')
     : undefined;
 }
 
 /** Why a typed percent cannot be saved; null when it can. */
 export function percentMissing(text: string): MissingKey | null {
   if (percentOf(text) !== null) return null;
-  return /\d[,.]\d*/.test(text) ? 'pay.terms.percentWhole' : 'pay.terms.missingPercent';
+  return /\d[,.]\d*/.test(text) ? 'pay.terms.percentDecimals' : 'pay.terms.missingPercent';
 }
 
 /**
@@ -1032,7 +1134,7 @@ export function useTermsForm(
   const ptkpChanged = tax.on && ptkp !== (tax.ptkp ?? DEFAULT_PTKP);
   const [salaryDigits, setSalaryDigits] = useState(terms === null ? '' : String(terms.salary));
   const startOwn = terms?.commissionPercent !== null && terms !== null;
-  const startPercent = startOwn ? String(terms.commissionPercent) : '';
+  const startPercent = startOwn ? percentText(terms.commissionPercent) : '';
   const [own, setOwn] = useState(startOwn);
   const [percentDigits, setPercentDigits] = useState(startPercent);
   const salary = payAmount(salaryDigits);
@@ -1043,7 +1145,11 @@ export function useTermsForm(
     if (missing !== null || salary === null) return;
     void runner
       .run(async () => {
-        await runtime.run('setTerms', { userId, salary, commissionPercent: own ? percent : null });
+        await runtime.run('setTerms', {
+          userId,
+          salary,
+          commissionPercent: percentWritten(own ? percent : null),
+        });
         if (bpjs.on && bpjsFields.changed) {
           await runtime.run('setBpjsTerms', { userId, ...bpjsFields.value });
         }
@@ -1085,7 +1191,7 @@ export interface StoreRates {
 /** One rate: off, or a percent of the profit. */
 function useRate(current: number | null) {
   const [on, setOn] = useState(current !== null);
-  const [percentDigits, setPercentDigits] = useState(current === null ? '' : String(current));
+  const [percentDigits, setPercentDigits] = useState(percentText(current));
   const percent = percentOf(percentDigits);
   return {
     on,
@@ -1095,9 +1201,7 @@ function useRate(current: number | null) {
     /** What to save: null while it is off, undefined while it is on without a percent. */
     value: on ? (percent ?? undefined) : null,
     missing: on ? percentMissing(percentDigits) : null,
-    changed:
-      on !== (current !== null) ||
-      (on && percentDigits !== (current === null ? '' : String(current))),
+    changed: on !== (current !== null) || (on && percentDigits !== percentText(current)),
   };
 }
 
@@ -1116,10 +1220,14 @@ export function useStoreCommissionForm(current: StoreRates, onDone: () => void) 
     void runner
       .run(async () => {
         if (servisan.changed) {
-          await runtime.run('setStoreCommission', { commissionPercent: servisan.value ?? null });
+          await runtime.run('setStoreCommission', {
+            commissionPercent: percentWritten(servisan.value ?? null),
+          });
         }
         if (sales.changed) {
-          await runtime.run('setStoreSalesCommission', { commissionPercent: sales.value ?? null });
+          await runtime.run('setStoreSalesCommission', {
+            commissionPercent: percentWritten(sales.value ?? null),
+          });
         }
         return true;
       })
@@ -1200,6 +1308,101 @@ export function useAdjustForm(userId: string, owed: number, onDone: () => void) 
     submit: () => setAsking(missing === null),
     confirm: save,
     keep: () => setAsking(false),
+  };
+}
+
+/** Changing what comes off someone's pay each month for the kasbon they owe now. */
+export function useKasbonCutForm(userId: string, kasbon: KasbonStatement, onDone: () => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const [digits, setDigits] = useState(String(kasbon.installment));
+  const cut = payAmount(digits);
+  const missing: MissingKey | null =
+    cut === null || cut === 0
+      ? 'pay.kasbon.missingInstallment'
+      : cut > kasbon.balance
+        ? 'pay.kasbon.cutTooHigh'
+        : cut === kasbon.installment
+          ? 'pay.kasbon.cutSame'
+          : null;
+  const submit = (): void => {
+    if (missing !== null || cut === null) return;
+    void runner
+      .run(() => runtime.run('setKasbonCut', { userId, installment: cut }))
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    digits,
+    setDigits,
+    /** What they owe with it, and for how many months it comes off; null until typed. */
+    plan: cut === null || cut === 0 || cut > kasbon.balance ? null : kasbonWith(kasbon, { cut }),
+    missing,
+    dirty: cut !== kasbon.installment,
+    submit,
+  };
+}
+
+/** What someone earned this year before PPh 21 was counted, so December settles the whole year. */
+export function useTaxOpeningForm(
+  userId: string,
+  ask: TaxOpeningAsk,
+  bpjs: BpjsTerms | null,
+  onDone: () => void,
+) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const start = {
+    months: Math.min(ask.set?.months || ask.months, ask.months),
+    gross: String(ask.set?.gross || ask.gross || ''),
+    held: String(ask.set?.held || ''),
+    pension: String(ask.set?.pension || ''),
+  };
+  const [months, setMonths] = useState(start.months);
+  const [grossDigits, setGross] = useState(start.gross);
+  const [heldDigits, setHeld] = useState(start.held);
+  const [pensionDigits, setPension] = useState(start.pension);
+  const gross = payAmount(grossDigits) ?? 0;
+  const held = payAmount(heldDigits) ?? 0;
+  const pension = payAmount(pensionDigits) ?? 0;
+  const missing: MissingKey | null =
+    gross === 0
+      ? 'pay.taxOpening.missingGross'
+      : held + pension > gross
+        ? 'pay.taxOpening.aboveGross'
+        : null;
+  const submit = (): void => {
+    if (missing !== null) return;
+    void runner
+      .run(() =>
+        runtime.run('setTaxOpening', { userId, year: ask.year, months, gross, pension, held }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    months,
+    setMonths,
+    grossDigits,
+    setGross,
+    heldDigits,
+    setHeld,
+    /** Their own JHT and JP, for someone in either programme. */
+    pension:
+      start.pension !== '' || bpjs?.programmes.some((one) => one === 'jht' || one === 'jp') === true
+        ? { digits: pensionDigits, set: setPension }
+        : null,
+    missing,
+    dirty:
+      months !== start.months ||
+      grossDigits !== start.gross ||
+      heldDigits !== start.held ||
+      pensionDigits !== start.pension,
+    submit,
   };
 }
 
@@ -1377,7 +1580,8 @@ export function useBonusForm(statement: PayStatement, onDone: (when: 'now' | 'pa
 /** What is being cancelled or written off. */
 export type PayUndo =
   | {
-      readonly kind: 'advance' | 'repayment';
+      /** `writtenOff`: a kasbon written off. `adjustment`: commission corrected by hand. */
+      readonly kind: 'advance' | 'repayment' | 'writtenOff' | 'adjustment';
       readonly id: string;
       readonly amount: number;
       /** When it was recorded and what was written on it, to tell two of the same amount apart. */
@@ -1418,7 +1622,10 @@ export function useUndoForm(undo: PayUndo, onDone: () => void) {
           case 'advance':
             return runtime.run('voidAdvance', { id: undo.id, reason: why });
           case 'repayment':
+          case 'writtenOff':
             return runtime.run('voidRepayment', { id: undo.id, reason: why });
+          case 'adjustment':
+            return runtime.run('voidAdjustment', { id: undo.id, reason: why });
           case 'payout':
             return runtime.run('voidPayout', {
               payoutId: undo.id,

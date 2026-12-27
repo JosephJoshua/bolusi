@@ -20,6 +20,7 @@ import { DEMO_REPAIR_ROLES, demoRepairRuntime } from '../src/repair/demo.js';
 import { opensAttention } from '../src/repair/flows.js';
 import { outcomeOf } from '../src/repair/lesson.js';
 import { lessonsFor, lessonsHere } from '../src/repair/lessons.js';
+import { LEARN_PAGES, lessonOnPage, putAwayMark } from '../src/repair/learn-pages.js';
 import { practiceOffer } from '../src/repair/practice-marks.js';
 import { PRACTICE_CHAT_STORE, PRACTICE_CHAT_WITH } from '../src/repair/practice-chat.js';
 import { practiceRuntime } from '../src/repair/practice.js';
@@ -217,6 +218,21 @@ describe('the practice store', () => {
       // Begun on the counter's work, or nothing left to learn on the phone.
       expect(offered(false, 'receive')).toBeNull();
       expect(offered(true, 'clock', 'chat')).toBeNull();
+    });
+
+    test('offers a rarely opened page its own lessons in turn, until put away', () => {
+      const owner = lessonsFor({ tasks: [], chats: true, hasPermission: everything });
+      const on = (...marks: readonly string[]) =>
+        lessonOnPage('transfers', owner, new Set(marks))?.id ?? null;
+      expect([on(), on('unpack'), on('unpack', 'send')]).toEqual(['unpack', 'send', null]);
+      expect(on(putAwayMark('transfers'))).toBeNull();
+      expect(on(putAwayMark('orders'))).toBe('unpack');
+      // Nothing to learn there for whoever may not do it.
+      const nobody = lessonsFor({ tasks: [], chats: true, ...made([]) });
+      for (const page of LEARN_PAGES) {
+        expect(putAwayMark(page)).toMatch(/^[a-zA-Z]{1,40}$/u);
+        expect(lessonOnPage(page, nobody, new Set())).toBeNull();
+      }
     });
 
     test('answers Maria, and not someone else, in Chat', () => {

@@ -126,6 +126,16 @@
     "fixPrice": "Ubah harga",
     "more": "Lainnya"
   },
+  "arrivals": {
+    "title": "Barang datang",
+    "fromSupplier": "Dari supplier",
+    "fromStore": "Dari toko lain",
+    "empty": "Tidak ada barang yang ditunggu.",
+    "orderedOn": "Dipesan {date}",
+    "sentOn": "Dikirim {date}",
+    "newOrder": "Barang tanpa pesanan",
+    "askOrder": "Barang tidak ada di sini? Minta pemilik membuat pesanan dulu."
+  },
   "list": {
     "title": "Belanja",
     "open": "Berjalan",

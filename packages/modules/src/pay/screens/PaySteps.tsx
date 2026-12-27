@@ -3,7 +3,7 @@
  * limit), taking an installment back into Kas, paying the month, setting someone's salary and
  * rate, the store's commission, changing commission by hand, and cancelling a mistake.
  */
-import { formatMoney, t } from '@bolusi/i18n';
+import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 import {
   Banner,
   CheckGrid,
@@ -14,6 +14,7 @@ import {
   space,
   SwitchRow,
   Text,
+  TextButton,
   TextInput,
   type,
 } from '@bolusi/ui';
@@ -26,11 +27,14 @@ import { type DiscardGuard } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { MAX_PAY_NOTE } from '../constants.js';
 import {
   useAdjustForm,
+  useKasbonCutForm,
+  useTaxOpeningForm,
   useBonusForm,
   useKasbonForm,
   usePayMonthForm,
@@ -67,9 +71,9 @@ import {
 } from '../statement-view.js';
 import { THR_HOLIDAYS, type ThrDue, type ThrHoliday, type ThrTerms } from '../thr.js';
 import { tpay } from '../i18n.js';
-import type { BpjsSettingRow, PayStatement, PayTerms } from '../queries.js';
+import type { BpjsSettingRow, KasbonStatement, PayStatement, PayTerms } from '../queries.js';
 import { BPJS_PROGRAMMES, type BpjsTerms } from '../bpjs.js';
-import { PTKP_STATUSES, type PtkpStatus } from '../pph21.js';
+import { PTKP_STATUSES, type PtkpStatus, type TaxOpeningAsk } from '../pph21.js';
 import { CAPPED_PROGRAMMES, useBpjsForm, WORKER_PROGRAMMES } from '../bpjs-forms.js';
 
 interface StepProps {
@@ -392,6 +396,40 @@ export function RepayStep({
 
 // ── the monthly payout ─────────────────────────────────────────────────────────────────────────
 
+/** How many of the working days are paid, and what that comes to. */
+function PartOfMonth({
+  part,
+  testID,
+}: {
+  readonly part: NonNullable<ReturnType<typeof usePayMonthForm>['part']>;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <View style={styles.gap}>
+        <QuantityStepper
+          label={tpay('pay.payout.partDays')}
+          value={part.paid}
+          onChange={part.setPaid}
+          max={part.working}
+          decreaseLabel={tpay('pay.leave.fewer')}
+          increaseLabel={tpay('pay.leave.more')}
+          caption={tpay('pay.payout.partOf', { working: part.working })}
+          testID={`${testID}.partDays`}
+        />
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.payout.partSalary')}
+          digits={part.digits}
+          onChange={part.setDigits}
+          testID={`${testID}.partSalary`}
+        />
+      </View>
+    </>
+  );
+}
+
 export function PayMonthStep({
   chrome,
   statement,
@@ -436,7 +474,19 @@ export function PayMonthStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.heading}>{month}</Text>
+      <View style={styles.monthRow}>
+        <Text style={styles.heading}>{month}</Text>
+        {form.part === null ? null : (
+          <View style={styles.atEnd}>
+            <TextButton
+              label={tpay(form.part.open ? 'pay.payout.whole' : 'pay.payout.part')}
+              edge="end"
+              onPress={() => form.part?.setOpen(!form.part.open)}
+              testID={`${testID}.part`}
+            />
+          </View>
+        )}
+      </View>
       {form.closes === null ? null : (
         <View style={styles.gap}>
           <Banner
@@ -456,12 +506,13 @@ export function PayMonthStep({
           <Text style={styles.fieldLabel}>{tpay('pay.payout.salaryChanged')}</Text>
           <SegmentedControl
             options={salaryChoices(statement.month, form.salaries)}
-            value={String(form.salary)}
-            onChange={(value) => form.setSalary(Number(value))}
+            value={String(form.whole)}
+            onChange={(value) => form.setWhole(Number(value))}
             testID={`${testID}.salaries`}
           />
         </View>
       )}
+      {form.part?.open === true ? <PartOfMonth part={form.part} testID={testID} /> : null}
       {/* The kasbon taken this month first: the sum below follows it. */}
       {kasbon.balance > 0 ? (
         <View style={styles.gap}>
@@ -479,10 +530,10 @@ export function PayMonthStep({
           </Text>
         </View>
       ) : null}
-      {form.changed ? (
+      {form.noteLabel !== null ? (
         <View style={styles.gap}>
           <TextInput
-            label={tpay('pay.payout.note')}
+            label={tpay(form.noteLabel)}
             value={form.note}
             onChangeText={form.setNote}
             maxLength={MAX_PAY_NOTE}
@@ -629,7 +680,7 @@ export function TermsStep({
               label:
                 storePercent === null
                   ? tpay('pay.terms.followStore')
-                  : tpay('pay.terms.followStoreValue', { percent: storePercent }),
+                  : tpay('pay.terms.followStoreValue', { percent: formatNumber(storePercent) }),
             },
             { value: 'own', label: tpay('pay.terms.own') },
           ]}
@@ -820,12 +871,15 @@ export function BpjsStep({
 export function StoreCommissionStep({
   chrome,
   current,
+  onSetBpjs,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'pay.storeCommission',
 }: StepProps & {
   readonly current: StoreRates;
+  /** On to BPJS and PPh 21, which many stores never turn on, so Gaji itself does not name them. */
+  readonly onSetBpjs: (() => void) | undefined;
   readonly onDone: () => void;
 }): React.JSX.Element {
   const form = useStoreCommissionForm(current, onDone);
@@ -884,6 +938,15 @@ export function StoreCommissionStep({
           />
         </View>
       ) : null}
+      {onSetBpjs === undefined || form.dirty ? null : (
+        <View style={styles.apart}>
+          <TextButton
+            label={tpay('pay.bpjs.setLink')}
+            onPress={onSetBpjs}
+            testID={`${testID}.setBpjs`}
+          />
+        </View>
+      )}
     </FlowScreen>
   );
 }
@@ -969,6 +1032,142 @@ export function AdjustStep({
           testID={`${testID}.reason`}
         />
       </View>
+    </FlowScreen>
+  );
+}
+
+export function KasbonCutStep({
+  chrome,
+  userId,
+  name,
+  kasbon,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.cut',
+}: StepProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly kasbon: KasbonStatement;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useKasbonCutForm(userId, kasbon, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, missing } = form;
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.kasbon.cutTitle')}
+      dirty="asks"
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.adjust.save')}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.heading}>{name}</Text>
+      <View style={[styles.sum, styles.gap]}>
+        <Line label={tpay('pay.kasbon.left')} value={formatMoney(kasbon.balance)} />
+        <Line label={tpay('pay.kasbon.cutNow')} value={formatMoney(kasbon.installment)} />
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.kasbon.cutNew')}
+          digits={form.digits}
+          onChange={form.setDigits}
+          testID={`${testID}.amount`}
+        />
+        <Text style={styles.hint} testID={`${testID}.plan`}>
+          {kasbonPlanText(null, form.plan)}
+        </Text>
+      </View>
+    </FlowScreen>
+  );
+}
+
+export function TaxOpeningStep({
+  chrome,
+  userId,
+  name,
+  ask,
+  bpjs,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.taxOpening',
+}: StepProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly ask: TaxOpeningAsk;
+  readonly bpjs: BpjsTerms | null;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useTaxOpeningForm(userId, ask, bpjs, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, missing } = form;
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.taxOpening.title')}
+      dirty="asks"
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.adjust.save')}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.heading}>{name}</Text>
+      <Text style={styles.body}>{tpay('pay.taxOpening.hint', { year: ask.year })}</Text>
+      <View style={styles.gap}>
+        <QuantityStepper
+          label={tpay('pay.taxOpening.months')}
+          value={form.months}
+          onChange={form.setMonths}
+          min={1}
+          max={ask.months}
+          decreaseLabel={tpay('pay.taxOpening.fewer')}
+          increaseLabel={tpay('pay.taxOpening.more')}
+          testID={`${testID}.months`}
+        />
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.taxOpening.gross')}
+          digits={form.grossDigits}
+          onChange={form.setGross}
+          testID={`${testID}.gross`}
+        />
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.taxOpening.held')}
+          digits={form.heldDigits}
+          onChange={form.setHeld}
+          testID={`${testID}.held`}
+        />
+      </View>
+      {form.pension === null ? null : (
+        <View style={styles.gap}>
+          <AmountField
+            label={tpay('pay.taxOpening.pension')}
+            digits={form.pension.digits}
+            onChange={form.pension.set}
+            testID={`${testID}.pension`}
+          />
+        </View>
+      )}
     </FlowScreen>
   );
 }
@@ -1277,6 +1476,15 @@ export function UndoStep({
 }
 
 const styles = StyleSheet.create({
+  monthRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+  },
+  // At the end also where a long month leaves it a line of its own.
+  atEnd: { marginLeft: 'auto' },
   gap: { marginTop: space.lg },
   apart: {
     marginTop: space.xl,

@@ -1,15 +1,18 @@
 // An owner looking over every conversation (product-scope.md, "Internal chat"): the list of them
 // and one of them read through, with what was deleted and what a message said before an edit.
 // Nothing of it is kept on the device: the screens hold what the server just answered.
+import { normalizeText } from '@bolusi/core';
 import { formatDayTimeInText, t } from '@bolusi/i18n';
-import type {
-  ChatConversation,
-  ChatOverseenConversation,
-  ChatOverseenMessage,
+import {
+  CHAT_BODY_MAX,
+  type ChatConversation,
+  type ChatOverseenConversation,
+  type ChatOverseenMessage,
 } from '@bolusi/schemas';
 
 import { initialsOf } from '../switcher/model.js';
 import { titleMatches, type ChatFace } from './rules.js';
+import { findOf, type ChatFind } from './search.js';
 import { emptyChatState, type ChatState } from './state.js';
 import { drawnText } from './text.js';
 import { conversationEntries, listTime, type ChatEntry, type ChatNames } from './words.js';
@@ -93,6 +96,58 @@ export function overseenRows(
     });
   }
   return rows;
+}
+
+/** A message an owner's search found. */
+export interface OverseenFind extends ChatFind {
+  readonly face: ChatFace;
+  readonly faceName: string;
+  /** "Dihapus hari ini 14.05", or when the words shown were edited away; null for one as it stands. */
+  readonly note: string | null;
+  /** Its writer deleted it. */
+  readonly deleted: boolean;
+}
+
+/** The finds of an owner's search, each shown in the text that has the words. */
+export function overseenFinds(
+  messages: readonly ChatOverseenMessage[],
+  conversations: readonly ChatOverseenConversation[],
+  names: ChatNames,
+  me: string,
+  now: number,
+  typed: string,
+): readonly OverseenFind[] {
+  const rows = new Map(overseenRows(conversations, names, me, now).map((row) => [row.id, row]));
+  return messages.flatMap((message) => {
+    const row = rows.get(message.conversationId);
+    // A conversation begun since the list was read: it is there once the list is read again.
+    if (row === undefined) return [];
+    const { title, face, faceName } = row;
+    const author =
+      message.authorId === me ? t('auth.chat.you') : (names.person(message.authorId) ?? '…');
+    const told = (body: string) => findOf({ ...message, body }, { title, author }, typed, now);
+    // Found by what it said before an edit: the newest text with most of the words is shown, and
+    // one with a word as it was typed before one that is a slip away from it.
+    const words = normalizeText(typed)
+      .split(' ')
+      .filter((word) => word !== '');
+    const hits = ({ said, parts }: ChatFind): number =>
+      words.filter((word) => normalizeText(said).includes(word)).length * CHAT_BODY_MAX +
+      parts.filter((part) => part.hit).length;
+    let shown = { find: told(message.body), replacedAt: null as number | null };
+    for (const version of [...message.versions].reverse()) {
+      const find = told(version.body);
+      if (hits(find) > hits(shown.find)) shown = { find, replacedAt: version.replacedAt };
+    }
+    const when = (at: number) => formatDayTimeInText(at, now);
+    const note =
+      message.deletedAt !== null
+        ? t('auth.chat.all.deletedAt', { when: when(message.deletedAt) })
+        : shown.replacedAt === null
+          ? null
+          : t('auth.chat.all.editedAt', { when: when(shown.replacedAt) });
+    return [{ ...shown.find, face, faceName, note, deleted: message.deletedAt !== null }];
+  });
 }
 
 /** What the owner is told under a message that was changed or deleted. */

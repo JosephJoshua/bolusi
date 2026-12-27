@@ -4,8 +4,9 @@
 // allows (device models/chat/rules.ts), so the two never disagree about a message.
 //
 //   waiting ──server takes it──▶ sent ──delete──▶ deleted
-//      │                          │ ▲
-//      └─server refuses─▶ refused  └─┘ edit (its author, within the window)
+//     │ ▲ │                       │ ▲
+//     └─┘ │ edit                  └─┘ edit (its author, within the window)
+//         └─server refuses─▶ refused
 //           retry ─▶ waiting
 import { CHAT_EDIT_WINDOW_MS, type ChatKind, type ChatRefusal } from './chat.js';
 
@@ -110,7 +111,8 @@ export function chatMessageStep(
         ? 'deleted'
         : 'impossible';
     case 'waiting':
-      return step === 'copy' || step === 'discard' ? null : 'impossible';
+      // Only its author holds it, so it is rewritten before anyone reads it, however long it waits.
+      return step === 'copy' || step === 'edit' || step === 'discard' ? null : 'impossible';
     case 'refused':
       return step === 'retry' || step === 'copy' || step === 'discard' ? null : 'impossible';
     case 'sent':

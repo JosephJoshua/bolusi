@@ -102,6 +102,12 @@ export function awayAllMonth(away: readonly StaffAway[] | undefined, month: stri
   );
 }
 
+/** Whether someone left the store in `month` or before it, and has not come back. */
+export function leftBy(away: readonly StaffAway[] | undefined, month: string): boolean {
+  const left = leftAt(away);
+  return left !== null && storeDayOf(left).slice(0, 7) <= month;
+}
+
 /**
  * Someone who no longer works at a store: their last day, whether another store has them now, and
  * whether one did after this one (`later`), also when they have left that one since.

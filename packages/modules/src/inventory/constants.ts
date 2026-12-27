@@ -723,3 +723,9 @@ export function movementRecord(movement: {
       return null;
   }
 }
+
+/** An item hit: opened on its page in Barang › Stok. */
+export const ITEM_RECORD_KIND = 'inventory.item' as const;
+
+/** A Kiriman between stores: opened on its page in Barang › Kiriman. */
+export const TRANSFER_RECORD_KIND = 'inventory.transfer' as const;

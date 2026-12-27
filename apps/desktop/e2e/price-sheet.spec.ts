@@ -16,7 +16,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { openPlace, toBoard } from './sidebar.js';
+import { openPlace, toBoard, openView } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -117,7 +117,7 @@ for (const [width, height] of [
     await page.getByTestId('toast').getByRole('button', { name: 'Batalkan' }).click();
 
     // What has no price yet, filled in from its own view.
-    await page.getByTestId('inventory.desk.views').getByText('Belum ada harga').click();
+    await openView(page, 'unpriced', 'inventory.desk.views');
     await check(`unpriced-${at}`);
     await page.getByTestId('inventory.desk.fillPrices').click();
     await expect(cell(0, 'name')).toBeVisible();

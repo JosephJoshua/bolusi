@@ -119,6 +119,7 @@ import {
   type ChatKept,
   type PackedChatState,
 } from '@bolusi/device/models/chat/pack';
+import type { OverviewOpen } from '@bolusi/device/models/assistant/overview';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import {
   createFetchAutomaticStatus,
@@ -184,6 +185,7 @@ import {
   isVideoMime,
   type AiFindingVerdict,
   type ChartSpec,
+  type ChatOverseeSearchAsk,
   type ChatSearchAsk,
   type ChatPresenceRequest,
   type ChatSyncRequest,
@@ -718,6 +720,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       canRenameDevice: snapshot.canRenameDevice,
       canBlockDevices: snapshot.canBlockDevices,
       tenantAdmin: snapshot.tenantAdmin,
+      personal: platform.personal !== null,
       makesDecisions: snapshot.makesDecisions,
       stores: storesView(),
       rightsRead: repairRuntime !== null,
@@ -1728,6 +1731,12 @@ export function createCoreHost(deps: CoreHostDeps) {
       await requireSession().setFirstPin(userId, pin);
       emit();
     },
+    // Their own browser only, which the server checks as well.
+    async 'session.replaceForgottenPin'(userId: string, password: string, newPin: string) {
+      if (platform.personal === null) throw new StaffAdminError('denied');
+      await requireSession().replaceForgottenPin(staffAdmin, { userId, password, newPin });
+      emit();
+    },
     // Every call below names the person its screen was built for, as repair calls do.
     'session.changePin': (userId: string, currentPin: string, newPin: string) =>
       sessionFor(userId).changePin(currentPin, newPin),
@@ -1852,6 +1861,8 @@ export function createCoreHost(deps: CoreHostDeps) {
       before: number,
       limit: number,
     ) => chatFor(userId).overseeHistory(conversationId, before, limit),
+    'chat.overseeSearch': (userId: string, request: ChatOverseeSearchAsk) =>
+      chatFor(userId).overseeSearch(request),
     'chat.active': (userId: string, active: boolean) => chatFor(userId).active(active),
     'chat.typing': (userId: string, conversationId: string, typing: boolean) =>
       chatFor(userId).typing(conversationId, typing),
@@ -1979,6 +1990,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
     'assistant.overview': (userId: string, period: OverviewPeriod, storeId: string | null) =>
       overviewFor(userId).overview(period, storeId),
+    'assistant.overviewRecords': (
+      userId: string,
+      period: OverviewPeriod,
+      storeId: string | null,
+      figure: OverviewOpen,
+    ) => overviewFor(userId).overviewRecords(period, storeId, figure),
     'assistant.report': (
       userId: string,
       report: ReportId,

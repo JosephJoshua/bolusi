@@ -136,6 +136,17 @@
     "approvalWaiting": "Awaiting approval",
     "searchHint": "Name, phone, ticket, IMEI, model",
     "title": "Repairs",
+    "viewHint": {
+      "remind": "Customers to contact today",
+      "uncollected": "Finished long ago, still here",
+      "inStore": "Every phone on the shelves",
+      "outside": "Phones sent to another repair shop",
+      "missing": "Not on the shelf when checked",
+      "returned": "Taken home by the customer",
+      "review": "Customers to ask for a review",
+      "cancelled": "Repairs that were called off"
+    },
+    "moreViews": "More lists",
     "view": {
       "active": "In progress",
       "mine": "Mine",
@@ -1735,6 +1746,12 @@
       "dueToday": "Due today",
       "overLimit": "Above the bon limit of {limit}"
     },
+    "incomplete": {
+      "title": "Goods already here",
+      "both": "No buy price or bill yet",
+      "price": "No buy price yet",
+      "bill": "No bill yet"
+    },
     "recurring": {
       "title": "Regular costs to record"
     },
@@ -2246,6 +2263,9 @@
     "ready": "{count} ready",
     "sell": "Sell items",
     "sellHint": "Cases and chargers",
+    "arrived": "Goods arrived",
+    "arrivedHint": "From a supplier or another store",
+    "expected": "{count} expected",
     "closeKas": "Close the cash drawer",
     "closeKasHint": "Count the drawer",
     "counted": "Done at {time}",
@@ -2289,6 +2309,7 @@
     "offerHint": "Practise first in a practice store. Money and stock in the real store stay safe.",
     "offerYes": "Start learning",
     "offerLater": "Later",
+    "learnHere": "Learn: {title}",
     "progress": "{done} of {count} lessons done",
     "progressNone": "Has not practised yet",
     "atStore": "At the store",

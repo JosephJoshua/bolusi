@@ -2,8 +2,8 @@
 // days, beside the end of the days before, read from what they already record. Harta: money in
 // the drawers and accounts, Bayar nanti still owed, kasbon still out, stock and Rusak at their
 // moving average, money paid to suppliers ahead of their bills, equipment less what it has worn
-// down. Utang: supplier bills, parts counted in before their bill, loans, DP paid ahead,
-// customers' deposits. What is left is the owner's. A store and its Gudang owe each other harga
+// down. Utang: supplier bills, parts counted in before their bill, loans, BPJS
+// and PPh 21 held back of pay, DP paid ahead, customers' deposits. What is left is the owner's. A store and its Gudang owe each other harga
 // kirim; several stores read together are one business, so what they owe each other is left out and
 // their parts stand at what the business paid for them (a Gudang's cost, not its harga kirim), as
 // Laba rugi counts them. Parts on the road to another store are still the sender's. Needs the buy
@@ -22,7 +22,7 @@ import { sql } from 'kysely';
 
 import { gudangBalances, standingBills, supplierCreditAt } from '../ai/catalog.js';
 import { equipmentOf, heldPartsAt, stockJournalOf, openDeliveriesAt } from '../ai/profit.js';
-import { ledgerLines } from './ledger.js';
+import { ledgerLines, STAFF_DUES } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
 
@@ -34,7 +34,7 @@ export interface Standing {
 /** Money, kasbon, equipment and loans at each moment, from one read of the ledger. */
 async function ledgerAt(db: TenantDb, ids: readonly string[], moments: readonly number[]) {
   const rows = await db
-    .selectFrom(ledgerLines(db))
+    .selectFrom(ledgerLines())
     .select([
       sql<string>`CASE WHEN account = ${CASH_ACCOUNT} OR account LIKE 'account:%' THEN 'money' ELSE account END`.as(
         'kind',
@@ -52,6 +52,7 @@ async function ledgerAt(db: TenantDb, ids: readonly string[], moments: readonly 
           SYSTEM_ACCOUNT.staffAdvances,
           SYSTEM_ACCOUNT.equipment,
           SYSTEM_ACCOUNT.loanPayable,
+          STAFF_DUES,
         ]),
       ]),
     )
@@ -165,6 +166,7 @@ export async function standingsAt(
       0,
     );
     const gudang = await gudangBalances(db, ids, at);
+    const dues = -(ledger.get(STAFF_DUES) ?? 0);
     const prepaid = await prepaidAt(db, ids, period.beforeMs);
     out.push({
       assets: new Map<ReportTerm, number>([
@@ -173,6 +175,8 @@ export async function standingsAt(
         ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
         // Rent and other costs paid for months still to come.
         ['asset.prepaid', prepaid],
+        // More paid over for BPJS and PPh 21 than was held back here: theirs to set off later.
+        ['asset.staffDues', Math.max(0, -dues)],
         ['asset.stock', stock],
         ['asset.rusak', rusak],
         ['asset.returns', heldIn(entries, 'returns', at)],
@@ -196,6 +200,8 @@ export async function standingsAt(
           'debt.unbilled',
           Math.max(0, deliveries[index]!.unbilled - heldIn(neverBilled, 'suppliers', at)),
         ],
+        // Held back of pay, and the store's BPJS share, not paid over yet (ledger.ts).
+        ['debt.staffDues', Math.max(0, dues)],
         ['debt.loans', -(ledger.get(SYSTEM_ACCOUNT.loanPayable) ?? 0)],
         ['debt.deposits', owedBy.ahead],
         ['debt.customerDeposits', owedBy.held],

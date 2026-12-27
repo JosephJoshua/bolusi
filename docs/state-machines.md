@@ -34,8 +34,8 @@ and state both ways.
 
 Cancelling pay records is one table too, `pay/machine.ts` (`payCancelRefusal`):
 a kasbon only while all of it is still owed, an installment only with its
-payout, never a write-off, payouts newest first, and nothing whose drawer was
-counted and settled after it. A THR or bonus a month's pay took with it goes only after
+payout, a commission correction only until a payout counted it, payouts newest
+first, and nothing whose drawer was counted and settled after it. A THR or bonus a month's pay took with it goes only after
 that pay is cancelled. A payment in Kas stays once its money went back
 or its Titipan was spent (`paymentVoidLock`); the rows carry the lock as
 `voidLock`, so Kas hides Batalkan where the server would refuse.
@@ -129,7 +129,7 @@ bill.
 | Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed                           | same                                       |
 | Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim; no limit                        | same                                       |
 | Ubah biaya batal        | cancelled; fee not below what was charged; only a lower fee counts against a limit                 | cancelled + cancel permission              |
-| Lepas HP                | in the store, repaired or cancelled, waited the store's days, not another store's phone; owners    | same (Belum diambil)                       |
+| Lepas HP                | in the store, repaired or cancelled, waited the store's days, not another store's phone; owners    | same (Lama belum diambil)                  |
 | HP hilang               | in the store (any status, Tidak ditemukan too); owners only; reason                                | same                                       |
 | Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited                      | same                                       |
 | Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min                                     | the toast after that change                |
@@ -137,7 +137,7 @@ bill.
 A phone is finished for a cancel's limit from its Selesai until an undo takes
 that Selesai back, even when its work is started again (`finishedRepair`).
 
-Flags read from the record, never stored as a state: **Belum diambil**
+Flags read from the record, never stored as a state: **Lama belum diambil**
 (finished, in the store, waited the store's days), **Tidak ditemukan** (the
 latest Cek HP missed it), **Kualitas lain** (a part in a grade the customer did
 not agree to). The server also flags, in Perlu dicek until an owner marks them
@@ -183,7 +183,7 @@ stateDiagram-v2
 
 Kinds: repair discount, cancel, cancel fee, charged cancel fee, Bayar nanti, DP
 fix; money void, refund, cash out, reduce charge; pay kasbon; a forgotten clock
-(only for oneself; approving adds it to Absensi). One waiting request
+or leave (only for oneself; approving adds it to Absensi). One waiting request
 per decision and record. `closed` is not stored: a waiting request whose record
 moved on reads as closed and the server refuses answering it. So does one whose
 decision can never be made any more (a handover undo after its day, or once a claim

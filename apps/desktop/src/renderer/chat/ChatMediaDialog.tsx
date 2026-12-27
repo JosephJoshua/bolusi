@@ -175,6 +175,7 @@ function Tile({
           load={load}
           alt={`${author}, ${time}`}
           arriving={holds.arriving}
+          lost={holds.lost}
         />
       ) : holds.kind === 'video' ? (
         <>

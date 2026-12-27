@@ -146,6 +146,7 @@ test('the owner sets the limit of a drawer', async ({ page }) => {
   await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-money');
   await tap(page, 'settings-payment-methods');
   await tap(page, 'money.methods.drawer.cash');
   const limit = page.getByTestId('money.drawerForm.cashOutLimit.field');

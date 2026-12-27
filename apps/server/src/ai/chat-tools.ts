@@ -11,8 +11,8 @@ import {
 } from '@bolusi/schemas';
 import { z } from 'zod';
 
+import { SearchTooLong } from '../chat/in-time.js';
 import {
-  SearchTooLong,
   chatsInReach,
   chatWriters,
   findMessages as searchMessages,

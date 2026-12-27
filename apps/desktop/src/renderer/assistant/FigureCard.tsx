@@ -3,6 +3,7 @@
 import { clsx } from 'clsx';
 import { axisTick, type AssistantFigure } from '@bolusi/device/models/assistant/figure';
 import { t } from '@bolusi/i18n';
+import type { OverviewFigure } from '@bolusi/schemas';
 import { ChevronDown, ChevronUp, TriangleAlert } from 'lucide-react';
 import { RankChart, TrendChart } from '@bolusi/ui-web';
 import { useState } from 'react';
@@ -19,6 +20,7 @@ export function FigureCard({
   aside = null,
   asideAction = null,
   legend = null,
+  onOpen,
   className,
 }: {
   readonly figure: AssistantFigure;
@@ -30,6 +32,12 @@ export function FigureCard({
   readonly asideAction?: React.ReactNode;
   /** Beranda: what the blue and the grey of a day chart are. */
   readonly legend?: { readonly value: string; readonly compare: string } | null;
+  /**
+   * Beranda: what a figure opens, the records it counts: the total or the second figure (`row` null),
+   * or a row under the total; undefined where it opens none.
+   */
+  readonly onOpen?:
+    ((figure: OverviewFigure, row: string | null) => (() => void) | undefined) | undefined;
   /** Under the figure: keeping it on Beranda, or taking it off. */
   readonly footer?: React.ReactNode;
   /** Beranda: at the end of the title, the way to the list the figure counts. */
@@ -42,6 +50,7 @@ export function FigureCard({
   // A month of days reads as columns; its rows wait behind "Rincian per hari".
   const [dayRows, setDayRows] = useState(false);
   const rows = figure.days === null || dayRows ? figure.rows : [];
+  const openTotal = onOpen?.('main', null);
   return (
     <div
       className={clsx(
@@ -65,7 +74,7 @@ export function FigureCard({
         )}
         data-testid={testId === undefined ? undefined : `${testId}.total`}
       >
-        {figure.totalText}
+        <FigureLink press={openTotal}>{figure.totalText}</FigureLink>
       </p>
       {/* The days it counts, right under the total they date. */}
       <p className="break-words text-small text-text-muted">{figure.meta}</p>
@@ -85,7 +94,7 @@ export function FigureCard({
           {aside.warning ? (
             <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
           ) : null}
-          {aside.text}
+          <FigureLink press={onOpen?.('aside', null)}>{aside.text}</FigureLink>
         </p>
       )}
       {asideAction}
@@ -130,6 +139,7 @@ export function FigureCard({
               valueText: row.value,
               rest: row.quiet,
             }))}
+            onSelect={openTotal === undefined ? undefined : (key) => onOpen?.('main', key)?.()}
             testId={`${TEST_ID}.rows`}
           />
         </div>
@@ -152,7 +162,7 @@ export function FigureCard({
                   row.quiet ? 'text-text-muted' : row.danger === true ? 'text-danger' : 'text-text',
                 )}
               >
-                {row.value}
+                <FigureLink press={onOpen?.('main', row.key)}>{row.value}</FigureLink>
               </span>
             </li>
           ))}
@@ -161,5 +171,27 @@ export function FigureCard({
       {/* Pinned to the bottom, so cards side by side keep their links on one line. */}
       {footer === undefined || footer === null ? null : <div className="mt-auto">{footer}</div>}
     </div>
+  );
+}
+
+/** A figure that opens the records it counts reads as a link to them, as in Laporan's tables. */
+function FigureLink({
+  press,
+  children,
+}: {
+  readonly press: (() => void) | undefined;
+  readonly children: string;
+}): React.JSX.Element {
+  return press === undefined ? (
+    <>{children}</>
+  ) : (
+    <button
+      type="button"
+      onClick={press}
+      title={t('auth.reports.openRecords')}
+      className="-my-0.5 cursor-pointer min-w-6 py-0.5 [text-align:inherit] underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary"
+    >
+      {children}
+    </button>
   );
 }

@@ -51,6 +51,7 @@ import {
   deleteMeta,
   firstPinUserOnThisDevice,
   listSignInUsers,
+  replaceForgottenPin as replaceForgottenPinFlow,
   setFirstPin as setFirstPinFlow,
   clearPinLockoutFlow as clearLockoutFlow,
   createLockedOutEmitter,
@@ -84,6 +85,7 @@ import {
   type PinFlowDeps,
   type PinVerifierUploadPort,
   type BusinessStores,
+  type StaffAdminPort,
   type StaffDirectory,
 } from '@bolusi/core';
 import { deleteChatCacheExcept } from './chat-cache.js';
@@ -215,6 +217,14 @@ export interface AppSessionController {
    * with `submitPin`.
    */
   setFirstPin(userId: string, pin: string): Promise<void>;
+  /**
+   * A main owner makes a new PIN on their own phone or browser without the old one, proven by their
+   * account password (core `replaceForgottenPin`). Online only; REJECTS with a `StaffAdminError`.
+   */
+  replaceForgottenPin(
+    port: Pick<StaffAdminPort, 'forgottenPin'>,
+    input: { readonly userId: string; readonly password: string; readonly newPin: string },
+  ): Promise<void>;
   /**
    * Change the SIGNED-IN user's own PIN (api/02-auth §6.6). Runs core's `changePin` flow: it verifies
    * the CURRENT PIN locally (gated by the lockout machine), computes + applies the new verifier at the
@@ -648,6 +658,16 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
     async setFirstPin(userId, pin): Promise<void> {
       try {
         await setFirstPinFlow(pinFlowDeps, { userId, pin });
+      } finally {
+        await controller.refresh().catch(() => undefined);
+      }
+    },
+
+    async replaceForgottenPin(port, { userId, password, newPin }): Promise<void> {
+      try {
+        await replaceForgottenPinFlow(pinFlowDeps, { userId, newPin }, (verifier) =>
+          port.forgottenPin({ userId, password, verifier }),
+        );
       } finally {
         await controller.refresh().catch(() => undefined);
       }

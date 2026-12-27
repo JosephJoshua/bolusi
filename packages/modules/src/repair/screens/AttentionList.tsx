@@ -323,6 +323,7 @@ export function AttentionList({
     else if (item.section === 'outsidePay') onOpenTicket?.(item.job.ticketId);
     else if (item.section === 'margins') setPricing(item.margin);
     else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
+    else if (item.section === 'incomplete') onOpenOrder?.(item.delivery.id);
     else if (item.section === 'recurring') setDueOpen(item.due);
     else if (item.section === 'handover' || item.section === 'handoverMissing')
       setHanded(item.entry);
@@ -395,6 +396,7 @@ export function AttentionList({
     ((item.section === 'wrongGrades' || item.section === 'outsidePay') &&
       onOpenTicket === undefined) ||
     (item.section === 'bon' && onOpenCustomer === undefined) ||
+    (item.section === 'incomplete' && onOpenOrder === undefined) ||
     (item.section === 'thr' && onOpenPay === undefined) ||
     ((item.section === 'claimSoon' || item.section === 'unanswered') && onOpenReturns === undefined)
       ? undefined

@@ -33,6 +33,7 @@ import {
   type OrderStatus,
 } from './constants.js';
 import { allocate, consignmentBalance, takesCreditGivenBack } from './payments/balances.js';
+import { missingOn, type IncompleteDeliveryRow } from './incomplete.js';
 import { demoClaims } from './claims/demo.js';
 import {
   CONSIGNMENT_PAYMENTS_SHOWN,
@@ -1325,6 +1326,52 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         }),
       );
       return Promise.resolve({ rows, nextCursor: null });
+    },
+    incompleteDeliveries: () => {
+      const may = actor().permissions;
+      if (!may.includes(PURCHASING_PERMISSION.bills)) {
+        throw new DomainError('PERMISSION_DENIED', {});
+      }
+      const rows = orders.flatMap((order): IncompleteDeliveryRow[] => {
+        const arrived = deliveriesOf(order);
+        const first = receipts
+          .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
+          .sort((a, b) => a.at - b.at)[0];
+        const standing = bills.filter(
+          (bill) => bill.orderId === order.id && bill.status === 'open',
+        );
+        const missing = missingOn(
+          goodsOf(order).map((line) => ({
+            received: line.received,
+            returned: line.returned,
+            billed: standing
+              .flatMap((bill) => bill.lines)
+              .filter((one) => one.itemId === line.itemId)
+              .reduce((sum, one) => sum + one.qty * (one.pack?.size ?? 1), 0),
+            noPrice:
+              may.includes(INVENTORY_PERMISSION.readCost) &&
+              arrived.some(
+                (one) =>
+                  one.itemId === line.itemId && inventory.demoCostOf(one.movementId) === null,
+              ),
+          })),
+        );
+        if (first === undefined || missing.unpriced + missing.unbilled === 0) return [];
+        return [
+          {
+            id: order.id,
+            orderNumber: order.orderNumber,
+            supplierName: suppliers.find((one) => one.id === order.supplierId)?.name ?? '',
+            receivedAt: first.at,
+            receivedBy: first.userName,
+            ...missing,
+          },
+        ];
+      });
+      return Promise.resolve({
+        rows: rows.sort((a, b) => a.receivedAt - b.receivedAt),
+        nextCursor: null,
+      });
     },
     receiptOrders: (input) => {
       const ids = new Set(input['receiptIds'] as readonly string[]);

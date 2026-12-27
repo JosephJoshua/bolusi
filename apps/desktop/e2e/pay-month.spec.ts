@@ -110,5 +110,20 @@ for (const [width, height] of [
     await expect(page.getByTestId(`${id}.summary`)).toContainText('Desember 2026');
     await expect(page.getByTestId(`${id}.pay`)).toHaveCount(0);
     await check(`${size}-december-paid`);
+    await page.getByTestId(`${id}.slip`).click();
+    await expect(page.getByTestId('pay.desk.slip')).toContainText('Desember 2026');
+    await check(`${size}-slip`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.slip')).toHaveCount(0);
+
+    // Someone who left on 26 December: their days are filled in, and the whole month is one click.
+    await page.getByTestId('pay.desk.table').getByText('Yohan Tabuni').first().click();
+    await page.getByTestId(`${id}.pay`).click();
+    await expect(page.getByTestId('pay.desk.payout.partDays')).toBeVisible();
+    await expect(page.getByTestId('pay.desk.payout.note')).toHaveValue(/hari kerja/);
+    await check(`${size}-left-part`);
+    await page.getByTestId('pay.desk.payout.part').click();
+    await expect(page.getByTestId('pay.desk.payout.partDays')).toHaveCount(0);
+    await check(`${size}-left-whole`);
   });
 }

@@ -16,7 +16,7 @@ import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { shoot } from './shoot.js';
-import { toBoard } from './sidebar.js';
+import { toBoard, openView } from './sidebar.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'start');
@@ -100,6 +100,25 @@ for (const [width, height] of [
     );
     await page.getByTestId('nav.start').click();
 
+    // Barang datang lists what is on the way; one counted in leaves the list.
+    await expect(page.getByTestId('repair.desk.start.arrived')).toContainText('ditunggu');
+    await page.getByTestId('repair.desk.start.arrived').click();
+    await expect(page.getByTestId('purchasing.desk.arrivals')).toBeVisible();
+    const orders = page
+      .getByTestId('purchasing.desk.arrivals.orders')
+      .getByTestId(/^purchasing\.desk\.arrivals\.row\.[^.]+$/);
+    await expect(orders.first()).toBeVisible();
+    const waiting = await orders.count();
+    await check(`${size}-arrivals`);
+    await orders.first().click();
+    await expect(page.getByTestId('purchasing.desk.receive.submit')).toBeVisible();
+    await check(`${size}-arrivals-receive`);
+    await page.getByTestId('purchasing.desk.receive.submit').click();
+    await expect(orders).toHaveCount(waiting - 1);
+    await check(`${size}-arrivals-received`);
+    await page.getByTestId('page.back').click();
+    await start.waitFor();
+
     await page.getByTestId('repair.desk.start.closeKas').click();
     await expect(page.getByTestId('money.desk.count.counted')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -134,7 +153,7 @@ for (const [width, height] of [
 
     // They may not read payments: a servisan that went home unpaid says nothing about money owed.
     await toBoard(page);
-    await page.getByTestId('repair.desk.board.views.returned').click();
+    await openView(page, 'returned');
     await page.getByText('Yulianus Wenda').first().click();
     await expect(page.getByTestId('repair.desk.ticket')).toBeVisible();
     await expect(page.getByTestId('repair.desk.ticket.unpaid')).toHaveCount(0);

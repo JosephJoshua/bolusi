@@ -6,8 +6,11 @@ import type {
   ChatOverseenHistoryResponse,
   ChatOverseenMessage,
   ChatOverseeResponse,
+  ChatOverseeSearchAsk,
 } from '@bolusi/schemas';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { useStaffChatFinds, type StaffChatFinds } from './staff-chat-search.js';
 
 type Answer<T> =
   | { readonly ok: true; readonly value: T }
@@ -48,9 +51,18 @@ export interface StaffChatOversight {
   readonly reload: () => void;
   readonly text: string;
   readonly setText: (text: string) => void;
+  /** Whether the deleted messages can be asked for: there are some, or they are being shown. */
+  readonly deletedOffered: boolean;
+  /** Only the messages their writers deleted. */
+  readonly deletedOnly: boolean;
+  readonly toggleDeleted: () => void;
+  /** The messages that fit the words, or every deleted one. */
+  readonly search: StaffChatFinds<ChatOverseenMessage>;
   /** The conversation being read; null on the list. */
   readonly room: StaffChatOversightRoom | null;
   readonly open: (conversationId: string) => void;
+  /** Opens a conversation at one of its messages, read back until that is there. */
+  readonly openAt: (at: OverseenStart) => void;
   readonly close: () => void;
 }
 
@@ -60,6 +72,7 @@ const stageOf = (reason: 'offline' | 'refused' | 'gone' | 'failed'): StaffChatOv
 export function useStaffChatOversight({
   oversee,
   overseeHistory,
+  overseeSearch,
   start,
 }: {
   /** Asks the server for every conversation the person may look over. Never rejects. */
@@ -68,12 +81,26 @@ export function useStaffChatOversight({
   readonly overseeHistory: (
     conversationId: string,
     before: number,
+    /** As much at once as the server gives. */
+    far?: boolean,
+  ) => Promise<Answer<ChatOverseenHistoryResponse>>;
+  /** What fits among all of them. Never rejects. */
+  readonly overseeSearch: (
+    ask: ChatOverseeSearchAsk,
   ) => Promise<Answer<ChatOverseenHistoryResponse>>;
   readonly start?: OverseenStart | undefined;
 }): StaffChatOversight {
   const [stage, setStage] = useState<StaffChatOversightStage>('loading');
   const [conversations, setConversations] = useState<readonly ChatOverseenConversation[]>([]);
   const [text, setText] = useState('');
+  const [deletedOnly, setDeletedOnly] = useState(false);
+  const typed = text.trim();
+  const ask = useMemo(
+    () => (typed === '' && !deletedOnly ? null : { text: typed, deleted: deletedOnly }),
+    [typed, deletedOnly],
+  );
+  const search = useStaffChatFinds({ ask, search: overseeSearch });
+  const toggleDeleted = useCallback(() => setDeletedOnly((was) => !was), []);
   const [openId, setOpenId] = useState<string | null>(null);
   const [roomStage, setRoomStage] = useState<StaffChatOversightStage>('loading');
   const [messages, setMessages] = useState<readonly ChatOverseenMessage[]>([]);
@@ -107,6 +134,26 @@ export function useStaffChatOversight({
     };
   }, [reload]);
 
+  // A message found in a conversation begun since the list was read: the list is read again, once
+  // for each such conversation, and the find shows with it.
+  const lookedFor = useRef(new Set<string>());
+  useEffect(() => {
+    if (stage !== 'ready') return;
+    const known = new Set(conversations.map((one) => one.id));
+    const missing = search.finds
+      .map((find) => find.conversationId)
+      .filter((id) => !known.has(id) && !lookedFor.current.has(id));
+    if (missing.length === 0) return;
+    for (const id of missing) lookedFor.current.add(id);
+    listAsk.current += 1;
+    const mine = listAsk.current;
+    void oversee().then((answer) => {
+      if (listAsk.current !== mine) return;
+      if (answer.ok) setConversations(answer.value.conversations);
+      else setStage(stageOf(answer.reason));
+    });
+  }, [stage, conversations, search.finds, oversee]);
+
   const read = useCallback(
     (conversationId: string) => {
       roomAsk.current += 1;
@@ -126,13 +173,30 @@ export function useStaffChatOversight({
     },
     [overseeHistory],
   );
-  const open = useCallback(
+  const show = useCallback(
     (conversationId: string) => {
       setOpenId(conversationId);
       setFound(null);
       read(conversationId);
     },
     [read],
+  );
+  const open = useCallback(
+    (conversationId: string) => {
+      setSeeking(null);
+      show(conversationId);
+    },
+    [show],
+  );
+  const openAt = useCallback(
+    (at: OverseenStart) => {
+      setStalled(false);
+      setSeeking(at);
+      // Read already: only its place is looked for.
+      if (at.conversationId === openId && roomStage === 'ready') setFound(null);
+      else show(at.conversationId);
+    },
+    [openId, roomStage, show],
   );
   const close = useCallback(() => {
     roomAsk.current += 1;
@@ -146,7 +210,7 @@ export function useStaffChatOversight({
     const mine = roomAsk.current;
     setLoadingOlder(true);
     setStalled(false);
-    void overseeHistory(openId, oldest).then((answer) => {
+    void overseeHistory(openId, oldest, seeking !== null).then((answer) => {
       if (roomAsk.current !== mine) return;
       setLoadingOlder(false);
       if (!answer.ok) {
@@ -156,7 +220,7 @@ export function useStaffChatOversight({
       setMessages((held) => [...[...answer.value.messages].reverse(), ...held]);
       setHasOlder(answer.value.hasMore);
     });
-  }, [openId, oldest, loadingOlder, hasOlder, overseeHistory]);
+  }, [openId, oldest, loadingOlder, hasOlder, overseeHistory, seeking]);
 
   // The list opened at a message: its conversation opens, and the older pages are read one after
   // another until the message is here.
@@ -164,7 +228,7 @@ export function useStaffChatOversight({
     if (seeking === null || stalled || stage !== 'ready') return;
     if (openId === null) {
       if (conversations.some((one) => one.id === seeking.conversationId)) {
-        open(seeking.conversationId);
+        show(seeking.conversationId);
       } else setSeeking(null);
     } else if (openId !== seeking.conversationId) setSeeking(null);
     else if (roomStage !== 'ready') return;
@@ -179,7 +243,7 @@ export function useStaffChatOversight({
     stage,
     conversations,
     openId,
-    open,
+    show,
     roomStage,
     messages,
     hasOlder,
@@ -193,6 +257,10 @@ export function useStaffChatOversight({
     reload,
     text,
     setText,
+    deletedOffered: deletedOnly || conversations.some((one) => one.deleted > 0),
+    deletedOnly,
+    toggleDeleted,
+    search,
     room:
       conversation === undefined
         ? null
@@ -207,6 +275,7 @@ export function useStaffChatOversight({
             retry: () => read(conversation.id),
           },
     open,
+    openAt,
     close,
   };
 }

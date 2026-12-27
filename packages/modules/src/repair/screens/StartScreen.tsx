@@ -34,6 +34,7 @@ import {
   startDevice,
   startGreeting,
   useCountedToday,
+  useExpectedArrivals,
   useReadyToCollect,
   useStartWork,
   type StartDue,
@@ -45,6 +46,7 @@ const JOB_ICON: Readonly<Record<StartJob, IconName>> = {
   receive: 'receivePhone',
   handover: 'handPhone',
   sell: 'sell',
+  arrived: 'unpacked',
   closeKas: 'closeKas',
 };
 
@@ -65,6 +67,8 @@ export interface StartScreenProps {
   readonly now: () => number;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
+  /** What this person should do before any job (clock in), over them; absent when nothing. */
+  readonly reminder?: ReactNode;
   /** An unfinished intake waits on this device: Terima HP carries on with it. */
   readonly intakeWaiting?: boolean | undefined;
   readonly onJob: (job: StartJob) => void;
@@ -93,6 +97,7 @@ function StartPage({
   now,
   syncChip,
   avatar,
+  reminder,
   intakeWaiting = false,
   onJob,
   onOpenTicket,
@@ -120,6 +125,8 @@ function StartPage({
         );
       case 'handover':
         return <HandoverTile key={job} {...shared} />;
+      case 'arrived':
+        return <ArrivedTile key={job} {...shared} />;
       case 'closeKas':
         return <CloseKasTile key={job} {...shared} />;
       case 'sell':
@@ -133,6 +140,7 @@ function StartPage({
       scrollable
       syncChip={syncChip}
       avatar={avatar}
+      banner={reminder}
       testID={TEST_ID}
     >
       <View style={styles.page}>
@@ -311,6 +319,23 @@ function HandoverTile(props: JobTileProps): React.JSX.Element {
           icon="success"
           tone="success"
           testID={`${TEST_ID}.handover.ready`}
+        />
+      )}
+    </JobTile>
+  );
+}
+
+/** Barang datang, with how many deliveries are on their way. */
+function ArrivedTile(props: JobTileProps): React.JSX.Element {
+  const expected = useExpectedArrivals();
+  return (
+    <JobTile {...props} job="arrived">
+      {expected === null || expected === 0 ? null : (
+        <Chip
+          label={tn('repair.start.expected', { count: expected })}
+          icon="pending"
+          tone="neutral"
+          testID={`${TEST_ID}.arrived.expected`}
         />
       )}
     </JobTile>

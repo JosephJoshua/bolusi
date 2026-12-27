@@ -8,6 +8,7 @@ import {
   GraduationCap,
   Hand,
   ListChecks,
+  PackageOpen,
   ShoppingBag,
   TriangleAlert,
   UserRound,
@@ -24,6 +25,7 @@ import {
   startDevice,
   startGreeting,
   useCountedToday,
+  useExpectedArrivals,
   useReadyToCollect,
   useStartWork,
   type StartDue,
@@ -35,6 +37,7 @@ const JOB_ICON: Readonly<Record<StartJob, LucideIcon>> = {
   receive: ReceivePhone,
   handover: HandPhone,
   sell: ShoppingBag,
+  arrived: PackageOpen,
   closeKas: CashRegister,
 };
 
@@ -51,6 +54,8 @@ export interface StartPageProps {
   /** Who is signed in, greeted by name. */
   readonly name: string;
   readonly now: () => number;
+  /** What this person should do before any job (clock in), over them; absent when nothing. */
+  readonly reminder?: ReactNode;
   /** An unfinished intake waits on this PC: Terima HP carries on with it. */
   readonly intakeWaiting: boolean;
   readonly onJob: (job: StartJob) => void;
@@ -67,6 +72,7 @@ export function StartPage({
   tasks,
   name,
   now,
+  reminder,
   intakeWaiting,
   onJob,
   onOpenTicket,
@@ -104,6 +110,7 @@ export function StartPage({
       />
       <div className="min-h-0 flex-1 scroll-pane-6 pb-6 pt-2">
         <div className="flex max-w-6xl flex-col gap-6">
+          {reminder}
           {works ? <Work now={now} onOpenTicket={onOpenTicket} onMine={onMine} /> : null}
           {jobs.length === 0 ? null : (
             <div className={TILES}>
@@ -127,6 +134,12 @@ export function StartPage({
                     return (
                       <JobTile key={job} {...shared} job={job}>
                         <ReadyChip />
+                      </JobTile>
+                    );
+                  case 'arrived':
+                    return (
+                      <JobTile key={job} {...shared} job={job}>
+                        <ExpectedChip />
                       </JobTile>
                     );
                   case 'closeKas':
@@ -254,6 +267,14 @@ function ReadyChip(): React.JSX.Element | null {
   const ready = useReadyToCollect();
   return ready === null || ready === 0 ? null : (
     <Chip label={tn('repair.start.ready', { count: ready })} icon={CircleCheck} tone="success" />
+  );
+}
+
+/** How many deliveries are on their way. */
+function ExpectedChip(): React.JSX.Element | null {
+  const expected = useExpectedArrivals();
+  return expected === null || expected === 0 ? null : (
+    <Chip label={tn('repair.start.expected', { count: expected })} icon={Clock} tone="neutral" />
   );
 }
 

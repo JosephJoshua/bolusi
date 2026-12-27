@@ -10,6 +10,9 @@ import {
   abilitiesOf,
   LIMITED_ABILITIES,
   OFFERED_ABILITY_GROUPS,
+  permissionsFor,
+  PRESET_LIMITED_ROLES,
+  PRESET_ROLE_ABILITIES,
   RISKY_ABILITIES,
   toggleAbility,
   type RoleAbilityId,
@@ -110,6 +113,22 @@ export function roleDraftOf(role: StaffRole): RoleDraft {
     on: abilitiesOf(role.permissionIds),
     limited: role.limits !== null,
   };
+}
+
+/**
+ * The draft that gives a preset role back what a new business starts with, or null when the draft
+ * already has that or the role was made here.
+ */
+export function presetDraftOf(role: StaffRole, draft: RoleDraft): RoleDraft | null {
+  if (role.custom || !(role.key in PRESET_ROLE_ABILITIES)) return null;
+  const abilities = PRESET_ROLE_ABILITIES[role.key as keyof typeof PRESET_ROLE_ABILITIES];
+  const on = abilitiesOf(permissionsFor(new Set(abilities)));
+  const limited = PRESET_LIMITED_ROLES.includes(role.key);
+  const same =
+    draft.limited === limited &&
+    draft.on.size === on.size &&
+    [...on].every((id) => draft.on.has(id));
+  return same ? null : { ...draft, on, limited };
 }
 
 /**

@@ -26,6 +26,7 @@ import { Worker } from 'node:worker_threads';
 import { zCopyHead, type CopyOffer, type PullRequest, type PullResponse } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
+import { askedAny, withheldKinds } from '../private-asks.js';
 import { runPull, type PullDeps } from '../pull.js';
 import { deviceReadSet, ownerLeft } from '../read-set.js';
 import { copyPartFile, copyPartsDir, type BuiltCopy, type CopyBuildJob } from './builder.js';
@@ -81,6 +82,7 @@ interface Scope {
   readonly tenantId: string;
   readonly storeId: string | null;
   readonly readSet: readonly string[];
+  readonly personal: boolean;
   readonly key: string;
   readonly dir: string;
 }
@@ -191,23 +193,32 @@ export class CopyService {
   /** What this device would pull, and the builder that folds it; null when it gets nothing more. */
   async #scope(device: CopyDevice): Promise<Scope | null> {
     const { tenantId, storeId } = device;
-    const readSet = await this.#deps.pull.forTenant(tenantId, async (db) => {
+    const scope = await this.#deps.pull.forTenant(tenantId, async (db) => {
       const row = await db
         .selectFrom('devices')
         .select(['personalUserId'])
         .where('id', '=', device.deviceId)
         .executeTakeFirst();
-      const reads = { storeId, personalUserId: row?.personalUserId ?? null };
+      const owner = row?.personalUserId ?? null;
+      const reads = { storeId, personalUserId: owner };
       if (await ownerLeft(db, tenantId, reads)) return null;
-      return deviceReadSet(db, tenantId, reads, this.#deps.pull.readScope);
+      const readSet = await deviceReadSet(db, tenantId, reads, this.#deps.pull.readScope);
+      const withheld = owner === null ? [] : withheldKinds(new Set(readSet));
+      // Their own requests of those kinds are in no copy others share: their device replays.
+      if (owner !== null && withheld.length > 0 && (await askedAny(db, owner, withheld))) {
+        return null;
+      }
+      return { readSet, personal: withheld.length > 0 };
     });
-    if (readSet === null) return null;
-    const sorted = [...readSet].sort();
+    if (scope === null) return null;
+    const { personal } = scope;
+    const readSet = [...scope.readSet].sort();
     const key = createHash('sha256')
-      .update(JSON.stringify([tenantId, storeId, sorted]))
+      .update(JSON.stringify([tenantId, storeId, readSet, ...(personal ? ['personal'] : [])]))
       .digest('hex')
       .slice(0, 32);
-    return { tenantId, storeId, readSet: sorted, key, dir: join(this.#deps.dir, tenantId, key) };
+    const dir = join(this.#deps.dir, tenantId, key);
+    return { tenantId, storeId, readSet, personal, key, dir };
   }
 
   async #builder(scope: Scope): Promise<Builder> {

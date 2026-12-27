@@ -1705,6 +1705,12 @@ export function Root({
             ? Promise.reject(new Error('setFirstPin: no session controller'))
             : session.setFirstPin(userId, pin)
         }
+        onReplaceForgottenPin={
+          session === null || staffAdmin === undefined || personalDevice !== true
+            ? undefined
+            : (userId, password, newPin) =>
+                session.replaceForgottenPin(staffAdmin, { userId, password, newPin })
+        }
         // Change PIN (api/02-auth §6.6; task 186a). Delegates to the session controller, which runs
         // the real `auth.changePin` flow and REJECTS with its DomainError — propagated to the screen's
         // mapper. `session === null` is unreachable here (Change PIN is a shell route, session-gated),

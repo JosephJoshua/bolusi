@@ -46,6 +46,13 @@ const PAY_ROWS: ReadonlyMap<ReportTerm, ReportTerm> = new Map([
   ['flow.salaries', 'flow.costs'],
 ]);
 
+/** What was held back of pay, and the unnamed row it reads as for someone who does not see pay. */
+const DUES_ROWS: ReadonlyMap<string | undefined, ReportTerm> = new Map([
+  ['asset.staffDues', 'asset.other'],
+  ['debt.staffDues', 'debt.other'],
+  ['acct.staffDues', 'acct.other'],
+]);
+
 function added(a: readonly (number | null)[], b: readonly (number | null)[]): (number | null)[] {
   return a.map((value, at) =>
     value === null && b[at] === null ? null : (value ?? 0) + (b[at] ?? 0),
@@ -75,14 +82,20 @@ function payInCategories(
   };
 }
 
-/** The tables with every pay row counted in its costs row (Laba rugi, Arus kas, neraca saldo). */
+/**
+ * The tables with every pay row counted in its costs row (Laba rugi, Arus kas, neraca saldo), and
+ * what was held back of pay under no name (Neraca, neraca saldo).
+ */
 export function payInCosts(tables: readonly ReportTable[]): ReportTable[] {
   const pay = tables
     .find((table) => table.id === 'profit')
     ?.rows.find((row) => row.term === 'line.salaries');
   return tables.map((table) => {
     if (table.id === 'costs') return pay === undefined ? table : payInCategories(table, pay);
-    let rows: ReportRow[] = [...table.rows];
+    let rows: ReportRow[] = table.rows.map((row) => {
+      const unnamed = DUES_ROWS.get(row.term);
+      return unnamed === undefined ? row : { ...row, key: unnamed, term: unnamed };
+    });
     for (const [pay, costs] of PAY_ROWS) {
       const payRow = rows.find((row) => row.term === pay);
       if (payRow === undefined) continue;
@@ -218,7 +231,7 @@ async function costsBy(
   period: Period,
 ): Promise<Map<string, number>> {
   const rows = await db
-    .selectFrom(ledgerLines(db))
+    .selectFrom(ledgerLines())
     .leftJoin('moneyEntries as e', 'e.id', 'l.entryId')
     .select([
       sql<string>`COALESCE(e.category, ${NO_CATEGORY})`.as('key'),

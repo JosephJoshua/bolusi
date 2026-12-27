@@ -24,6 +24,7 @@ import { parseLimitAmounts, type LimitAmounts } from '../authz/limits.js';
 import { STORE_ID_META_KEY } from '../authz/directory.js';
 import { needsApprovalPin } from '../module/op-rules.js';
 import { AUTH_PERMISSION } from './operations.js';
+import type { CanonicalRef, PinVerifierMaterial } from './verifier.js';
 import {
   holdsMainOwnerRole,
   PIN_HOLDERS_META_KEY,
@@ -697,6 +698,16 @@ export interface StaffAdminPort {
   approvalPinSet(input: {
     readonly actingUserId: string;
   }): Promise<{ readonly set: boolean; readonly ownPhone: boolean }>;
+  /**
+   * Hand the server a main owner's new PIN, made on their own phone or browser without the old one
+   * and proven by their account password (pin-flows.ts `replaceForgottenPin`). Resolves to when the
+   * server placed it. REJECTS with an {@link ApprovalPinError}.
+   */
+  forgottenPin(input: {
+    readonly userId: string;
+    readonly password: string;
+    readonly verifier: PinVerifierMaterial;
+  }): Promise<CanonicalRef>;
   /** Clear someone's forgotten approval PIN, confirmed with the acting owner's own (same errors). */
   clearApprovalPin(input: {
     readonly actingUserId: string;

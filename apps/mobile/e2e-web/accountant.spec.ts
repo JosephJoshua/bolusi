@@ -3,6 +3,7 @@
  * read and not changed, and the jurnal as Excel. Screenshots go to `artifacts/accountant/`.
  */
 import { expect, shoot as check, test } from './qa';
+import { openReport } from './shell.js';
 
 test('an accountant reads the books and changes nothing', async ({ page }) => {
   const shoot = async (name: string) => {
@@ -25,13 +26,13 @@ test('an accountant reads the books and changes nothing', async ({ page }) => {
   await page.getByTestId('reports-period-lastMonth').click();
 
   for (const report of ['months', 'balance', 'cashflow', 'accountant'] as const) {
-    await page.getByTestId(`beranda-sections.${report}`).click();
+    await openReport(page, report);
     await shoot(report);
   }
   await page.getByTestId('reports-journal-download').click();
   await expect(page.getByText(/disimpan di\sUnduhan/).first()).toBeVisible();
 
-  await page.getByTestId('beranda-sections.tax').click();
+  await openReport(page, 'tax');
   const list = page.getByTestId('money.taxPayments');
   await expect(list).toBeVisible();
   await expect(list.locator('[data-testid$=".pay"]')).toHaveCount(0);

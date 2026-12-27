@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { readKind, toServisan } from './shell.js';
+import { readKind, toServisan, openView } from './shell.js';
 
 const shoot = (page: Page, name: string) => check(page, 'sent-out', name);
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
@@ -36,7 +36,7 @@ test('a technician sends a phone out, finds it on the board, and takes it back',
   await shoot(page, '04-ticket-outside');
   await tap(page, 'repair.ticket.back');
   await page.getByTestId('repair.board.search.field').fill('');
-  await tap(page, 'repair.board.views.outside');
+  await openView(page, 'outside');
   await expect(page.getByTestId('repair.board.row.t-2')).toContainText('hari ini');
   await shoot(page, '05-board');
   await tap(page, 'repair.board.row.t-2');

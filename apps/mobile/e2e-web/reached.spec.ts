@@ -37,6 +37,7 @@ test('it has one line in Settings', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await seen(page, 'ui.avatarButton').first().click();
   await seen(page, 'shell-open-settings').first().click();
+  await seen(page, 'settings-notifications').first().click();
   await expect(seen(page, 'settings-notifications-work').first()).toContainText(
     'Pekerjaan untuk Anda',
   );

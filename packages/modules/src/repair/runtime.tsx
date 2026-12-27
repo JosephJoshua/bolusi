@@ -46,6 +46,7 @@ import type { repairModule } from './manifest.js';
 import { ShopWordsProvider, type SearchWordsPort } from '../screen-kit/shop-words.js';
 import { DownloadProvider, downloadsFor, type SaveFile } from '../screen-kit/download.js';
 import {
+  type DocumentPrinter,
   createRuntimeContext,
   useLiveQuery,
   type CapturedMedia,
@@ -736,6 +737,8 @@ function kasbonFromDepositOf(pay: PayPort | undefined): MoneyRuntime['kasbonFrom
 export function payRuntimeOf(
   repair: RepairRuntime,
   nameOf: (userId: string) => string | null,
+  documents: DocumentPrinter | null,
+  sharedFiles = false,
 ): PayRuntime | null {
   if (repair.pay === undefined) return null;
   return {
@@ -748,6 +751,8 @@ export function payRuntimeOf(
     loadThumbnail: repair.loadThumbnail,
     location: repair.location,
     conflicts: repair.conflicts,
+    documents,
+    sharedFiles,
     visiting: repair.visiting,
   };
 }

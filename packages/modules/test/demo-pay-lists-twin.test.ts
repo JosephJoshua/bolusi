@@ -54,10 +54,9 @@ const pays = (w: TwinStore, back: number, more: object = {}) =>
   });
 /** The payout and the kasbon installment it took, as its page cancels them. */
 type Row = Record<string, unknown>;
-const cancelOf = async (w: TwinStore, payoutId: string) => {
-  const { rows } = await owner(w).query('kasbon', { userId: worker(w) });
-  const { payouts } = (await owner(w).query('payPerson', { userId: worker(w), at: w.now() }))
-    .rows[0];
+const cancelOf = async (w: TwinStore, payoutId: string, userId = worker(w)) => {
+  const { rows } = await owner(w).query('kasbon', { userId });
+  const { payouts } = (await owner(w).query('payPerson', { userId, at: w.now() })).rows[0];
   return {
     payoutId,
     paid: payouts.find((row: Row) => row.id === payoutId).paid,
@@ -82,12 +81,16 @@ const level = async <W extends TwinStore>(world: W): Promise<W> => {
     await owner(w).run('setTerms', { userId, salary: 1_000_000, commissionPercent: 5 });
     await owner(w).run('setBpjsTerms', { userId, programmes: [], wage: null });
     await owner(w).run('setTaxTerms', { userId, ptkp: 'TK/0' });
-    for (const back of [2, 1]) {
-      const [{ payouts }] = (await owner(w).query('payPerson', { userId, at: w.now() })).rows;
-      if (payouts.some((row: Row) => row.month === month(w, back) && row.voidedAt === null))
-        continue;
-      await pays(w, back, { userId, salary: 1_000_000 });
+    // What they were paid before is taken back, so each was paid the same in both.
+    const now = async () =>
+      (await owner(w).query('payPerson', { userId, at: w.now() })).rows[0] as Row;
+    for (const row of (await now())['payouts'] as Row[]) {
+      if (row['voidedAt'] !== null) continue;
+      await owner(w).run('voidPayout', await cancelOf(w, String(row['id']), userId));
     }
+    const { owed } = (await now())['commission'] as { owed: number };
+    if (owed !== 0) await owner(w).run('adjustCommission', { userId, amount: -owed, ...VOID });
+    for (const back of [2, 1]) await pays(w, back, { userId, salary: 1_000_000 });
   }
   await owner(w).run('setStoreCommission', { commissionPercent: null });
   await owner(w).run('setAttendance', { startMinutes: 7 * 60, graceMinutes: 0, spot: null });

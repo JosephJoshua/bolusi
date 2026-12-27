@@ -15,6 +15,7 @@ test('an owner adds a price category and removes one, each saved at once', async
   await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-sales');
   await tap(page, 'settings-price-categories');
   await expect(page.getByTestId('sales.categories.row.c-reseller')).toContainText('Reseller');
   await shoot(page, 'categories');
@@ -48,6 +49,7 @@ test('an owner sets how far under Umum a category buys each item category', asyn
   await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-section-sales');
   await tap(page, 'settings-price-categories');
   await expect(page.getByTestId('sales.categories.rules.c-reseller')).toContainText('Belum ada');
   await tap(page, 'sales.categories.rules.c-reseller');

@@ -1,8 +1,15 @@
 // Beranda's built-in cards in the visual harnesses: two stores over November 2026, counted the way
 // the server does, so the cards, comparisons and day charts draw real shapes. NODE-SAFE.
-import type { MeasureRes, OverviewCard, OverviewPeriod, OverviewRes } from '@bolusi/schemas';
+import type {
+  MeasureRes,
+  OverviewCard,
+  OverviewPeriod,
+  OverviewRecordsRes,
+  OverviewRes,
+} from '@bolusi/schemas';
 
 import { demoReport } from '../reports/demo.js';
+import type { OverviewOpen } from './overview.js';
 
 const STORES = [
   { id: '01920000-0000-7000-8000-00000000d002', name: 'Toko Abepura' },
@@ -423,4 +430,106 @@ export function asReported(res: OverviewRes, storeId: string | null): OverviewRe
           };
     }),
   };
+}
+
+const DEMO_PHONES = ['Samsung A15', 'Oppo A3s', 'iPhone 11', 'Vivo Y12', 'Redmi Note 10'];
+const DEMO_STAFF = ['Maria Kaisiepo', 'Ferdinand Rumbiak', 'Yohanis Wenda'];
+
+/** The records behind a demo figure, newest first: as many as it counts, or adding up to it. */
+export function demoOverviewRecords(
+  res: OverviewRes,
+  { card: id, figure, row }: OverviewOpen,
+): OverviewRecordsRes {
+  const card = res.cards.find((one) => one.id === id)!;
+  const counted = figure === 'main' ? card.current : card.aside!;
+  const value =
+    row === null ? counted.total : (counted.rows.find((one) => one.key === row)?.value ?? 0);
+  const { measure, unit, stores } = counted;
+  const servisan = measure.startsWith('repair.');
+  const low = measure === 'inventory.low';
+  const late = measure === 'repair.late' || measure === 'purchasing.overdue';
+  const used = measure === 'inventory.used';
+  // A day picked lists that day; a snapshot reaches back from its end.
+  const last = counted.by === 'day' && row !== null ? row : counted.to;
+  const end = Date.parse(`${last}T17:30:00+09:00`);
+  const pieces = unit === 'count' ? Array<number>(value).fill(1) : demoAmounts(value);
+  const several = stores.length > 1 && !(counted.by === 'store' && row !== null);
+  const rows = pieces.map((piece, i) => {
+    const what = low
+      ? null
+      : servisan
+        ? DEMO_PHONES[i % DEMO_PHONES.length]!
+        : used
+          ? `K-${String(1290 - i * 3).padStart(5, '0')}`
+          : null;
+    const label = low
+      ? (['LCD Oppo A3s', 'Baterai iPhone 11', 'Konektor cas Type-C'][i % 3] ?? '')
+      : used
+        ? (counted.rows.find((one) => one.key === row)?.label ??
+          counted.rows[i % counted.rows.length]!.label)
+        : id === 'costs'
+          ? (counted.rows.find((one) => one.key === row)?.label ??
+            counted.rows[i % counted.rows.length]!.label)
+          : id === 'owed'
+            ? `INV-${String(2210 - i * 13)}`
+            : id === 'gudang'
+              ? `TR-G-${String(118 - i).padStart(4, '0')}`
+              : servisan || i % 3 !== 1
+                ? `K-${String(1290 - i * 3).padStart(5, '0')}`
+                : `J-${String(4410 - i * 7)}`;
+    const detail = [
+      what,
+      several ? stores[i % stores.length]!.name : null,
+      low ? null : DEMO_STAFF[i % DEMO_STAFF.length]!,
+    ]
+      .filter((part) => part !== null)
+      .join(' · ');
+    // Late ones say by how much, and came in that long before.
+    const lateDays = late ? 1 + i * 2 : 0;
+    const values = [
+      low ? null : end - i * 47 * 60_000 - (late ? (7 + lateDays) * 86_400_000 : 0),
+      ...(servisan || low ? [] : [piece]),
+    ];
+    return {
+      key: `r${String(i)}`,
+      label,
+      detail,
+      values,
+      before: values.map(() => null),
+      ...(late ? { lateDays } : {}),
+    };
+  });
+  const amount = used ? 'used' : id === 'owed' || id === 'gudang' ? 'owed' : 'amount';
+  return {
+    from: counted.from,
+    to: counted.to,
+    stores,
+    table: {
+      id: 'records',
+      columns: [
+        { id: 'record', unit: 'text', compares: false },
+        { id: 'when', unit: 'time', compares: false },
+        ...(servisan || low ? [] : [{ id: amount, unit, compares: false } as const]),
+      ],
+      rows,
+      total:
+        servisan || low
+          ? null
+          : { key: '', label: 'Total', values: [null, value], before: [null, null] },
+      snapshot: false,
+    },
+    cut: false,
+  };
+}
+
+/** An amount in a few uneven parts, to the thousand, adding up to it. */
+function demoAmounts(whole: number): number[] {
+  if (whole === 0) return [];
+  const many = whole < 100_000 ? 1 : whole < 600_000 ? 3 : 6;
+  const parts = Array.from(
+    { length: many },
+    (_, i) => Math.round((whole * (i + 2)) / ((many * (many + 3)) / 2) / 1_000) * 1_000,
+  );
+  parts[many - 1]! += whole - parts.reduce((sum, part) => sum + part, 0);
+  return parts;
 }

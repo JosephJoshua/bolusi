@@ -50,8 +50,8 @@ import {
   assignsInBulk,
   BOARD_EMPTY_KEY,
   boardFilter,
+  boardTabs,
   boardViewLabel,
-  boardViews,
   countsPickup,
   pointsToPickup,
   pointsToUnassigned,
@@ -370,6 +370,17 @@ export function RepairBoardPage({
     `desk.board:${scope}:${String(reloadNonce)}:${String(hour)}`,
   );
   const loaded = query.status === 'ready' ? query.data : null;
+  const views = boardTabs(
+    can,
+    view,
+    {
+      pickup: loaded?.pickup ?? null,
+      remind: loaded?.remind ?? null,
+      late: loaded?.late ?? null,
+      unassigned: loaded?.unassigned ?? null,
+    },
+    loaded?.asksReviews ?? false,
+  );
   // Every row the list shows, on all pages, as the last read counted them.
   const download: ListDownload | null =
     loaded === null
@@ -670,15 +681,12 @@ export function RepairBoardPage({
                 </p>
               ) : (
                 <Tabs
-                  items={boardViews(can, loaded?.asksReviews ?? false).map((value) => {
-                    const label = boardViewLabel(value, {
-                      pickup: loaded?.pickup ?? null,
-                      remind: loaded?.remind ?? null,
-                      late: loaded?.late ?? null,
-                      unassigned: loaded?.unassigned ?? null,
-                    });
-                    return { value, label: tn(label.key), count: label.count };
-                  })}
+                  items={views.shown}
+                  more={
+                    views.more.length === 0
+                      ? undefined
+                      : { label: tn('repair.action.more'), items: views.more }
+                  }
                   value={view}
                   onChange={(next) =>
                     update({

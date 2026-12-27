@@ -13,7 +13,7 @@
  * Something the supplier sent that was never ordered is added too, from its nota line or by hand,
  * and says so wherever it stands.
  */
-import { amountDigits, formatMoney, t } from '@bolusi/i18n';
+import { amountDigits, formatMoney, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -265,6 +265,8 @@ export function ReceiveStep({
         </View>
       ) : (
         <>
+          {/* Which delivery this is, as two from one supplier look alike. */}
+          <Text style={styles.from}>{joinFactsWhole([order.supplierName, order.orderNumber])}</Text>
           {nota === null ? null : (
             <View style={styles.take}>
               <Button
@@ -1347,6 +1349,7 @@ function NoteInput({ form, testID }: { readonly form: ReceiveForm; readonly test
 
 const styles = StyleSheet.create({
   addOther: { alignItems: 'flex-start', marginTop: space.sm },
+  from: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   take: { alignSelf: 'stretch', marginBottom: space.md },
   noteField: { marginTop: space.xl },
   complete: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },

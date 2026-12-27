@@ -13,7 +13,7 @@ import {
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { opensKas } from '../money/kas.js';
 import { opensAttendance, opensPay } from '../pay/access.js';
-import { opensPurchasing } from '../purchasing/constants.js';
+import { opensPurchasing, receivesGoods } from '../purchasing/constants.js';
 import { opensSale, opensSalesRecords } from '../sales/sale-access.js';
 import { opensAhead } from './ahead-access.js';
 import { REPAIR_PERMISSION } from './constants.js';
@@ -116,6 +116,7 @@ export function placeMap({
             hasPermission: (id) => runtime.hasPermission(id),
             servisan,
             sells,
+            receivesGoods: receivesGoods(items, purchasing),
             countsDrawer: places.counter && runtime.money.hasPermission(MONEY_PERMISSION.countCash),
           })
         : [],
@@ -195,12 +196,18 @@ export function placeMap({
  */
 export function jobsOf(
   map: readonly Place[],
-  { hasPermission, money }: Pick<PlaceMapInput['runtime'], 'hasPermission' | 'money'>,
+  {
+    hasPermission,
+    money,
+    inventory,
+    purchasing,
+  }: Pick<PlaceMapInput['runtime'], 'hasPermission' | 'money' | 'inventory' | 'purchasing'>,
 ): readonly StartTask[] {
   return startTasks({
     hasPermission,
     servisan: shows(map, 'repair'),
     sells: shows(map, 'sell', 'sale'),
+    receivesGoods: shows(map, 'items', 'orders') && receivesGoods(inventory, purchasing),
     countsDrawer: shows(map, 'kas') && money.hasPermission(MONEY_PERMISSION.countCash),
   });
 }

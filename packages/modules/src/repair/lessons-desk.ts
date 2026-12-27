@@ -175,6 +175,7 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
   ],
   check: [
     press('nav.repair', 'repair.lesson.tell.tab'),
+    press('repair.desk.board.views.more', 'repair.lesson.tell.more'),
     press('repair.desk.board.views.inStore', 'repair.lesson.check.view'),
     press('repair.desk.board.check.start', 'repair.lesson.check.start'),
     {

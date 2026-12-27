@@ -731,6 +731,53 @@ describe('HASH_MISMATCH — the fork where our own bytes are the suspect (06 §5
     loop.requestDrain('periodic');
     await loop.settle();
     expect(h.server.putLog).toEqual([]);
+    // Whoever waits for it is told, once.
+    expect(h.server.givenUpIds).toEqual(['hm-2']);
+  });
+
+  it('uploads what waits before telling of items given up, and stops telling once unheard', async () => {
+    for (const id of ['lost-1', 'lost-2']) {
+      await givenCapture(h, id, jpegBytes(50), { capturedAt: 1_000, uploadStatus: 'failed' });
+      await h.db
+        .updateTable('mediaItems')
+        .set({ lastErrorCode: 'LOCAL_CORRUPT' } as never)
+        .where('id', '=', id as never)
+        .execute();
+    }
+    await givenCapture(h, 'new-1', jpegBytes(50), { capturedAt: 2_000 });
+    const asked: { id: string; uploaded: string }[] = [];
+    h.server.givenUp = async (id) => {
+      asked.push({ id, uploaded: (await readStatus(h.db, 'new-1')).uploadStatus });
+      throw new Error('offline');
+    };
+    const loop = loopFor(h);
+    loop.requestDrain('periodic');
+    await loop.settle();
+    expect(asked).toEqual([{ id: 'lost-1', uploaded: 'uploaded' }]);
+  });
+
+  it('tells the server that an item will not come once it is heard, and never of one still tried', async () => {
+    await givenCapture(h, 'gu-1', jpegBytes(WIRE_CHUNK_SIZE));
+    h.server.faults.failNextWith = { method: 'init', code: 'MIME_UNSUPPORTED', status: 422 };
+    const tell = h.server.givenUp.bind(h.server);
+    h.server.givenUp = () => Promise.reject(new Error('offline'));
+    const loop = loopFor(h);
+    loop.requestDrain('manual');
+    await loop.settle();
+    expect(h.server.givenUpIds).toEqual([]);
+
+    // Refused again later, now with a connection to say so.
+    h.server.givenUp = tell;
+    h.server.faults.failNextWith = { method: 'init', code: 'MIME_UNSUPPORTED', status: 422 };
+    loop.requestDrain('manual');
+    await loop.settle();
+    expect(h.server.givenUpIds).toEqual(['gu-1']);
+
+    await givenCapture(h, 'gu-2', jpegBytes(WIRE_CHUNK_SIZE));
+    h.server.faults.failNextWith = { method: 'complete', code: 'STORAGE_ERROR', status: 503 };
+    loop.requestDrain('periodic');
+    await loop.settle();
+    expect(h.server.givenUpIds).toEqual(['gu-1']);
   });
 });
 

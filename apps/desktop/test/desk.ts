@@ -37,3 +37,12 @@ export async function openPlace(name: string): Promise<void> {
     .find((button) => button.getAttribute('aria-expanded') === 'false');
   if (folded !== undefined) fireEvent.click(folded);
 }
+
+/** A list's view, from under "Lainnya" where it waits there. */
+export async function viewTab(views: string, view: string): Promise<HTMLElement> {
+  const row = await screen.findByTestId(views);
+  const inRow = within(row).queryByTestId(`${views}.${view}`);
+  if (inRow !== null) return inRow;
+  fireEvent.keyDown(screen.getByTestId(`${views}.more`), { key: 'Enter' });
+  return screen.findByTestId(`${views}.${view}`);
+}

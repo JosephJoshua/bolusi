@@ -27,7 +27,7 @@ import { assembleChunks, isAllowedMime, magicBytesMatch } from '../media/assembl
 import { mediaStorageKey, streamToBytes, type BlobStore } from '../media/blob-store.js';
 import { MEDIA_CHUNK_RATE_PER_MINUTE, mediaBlobStore } from '../media/config.js';
 import { renderMediaError } from '../media/errors.js';
-import { chatMediaArrived, chatMediaReadable } from '../chat/service.js';
+import { chatMediaArrived, chatMediaLost, chatMediaReadable } from '../chat/service.js';
 import { mayReadMedia, sentToStore } from '../media/reads.js';
 import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from '../sync/read-set.js';
 import { sweepAbandonedUploads } from '../media/sweep.js';
@@ -676,6 +676,28 @@ export function createMediaRouter(deps: ServerDeps) {
             case 'already':
               return c.json({ status: 'complete' as const });
           }
+        },
+      )
+
+      // ── POST /:id/given-up ────────────────────────────────────────────────────────────────────
+      // The device will not try to send this item again. Only its own items are marked: the mark
+      // carries the caller's device id, and a message counts it only for the device that sent it.
+      .post(
+        '/:id/given-up',
+        rejectContentEncoding,
+        routeLimit,
+        jsonBodyLimit,
+        zMediaParam(zMediaIdParam),
+        async (c) => {
+          const device = requireDevice(c);
+          const { id } = c.req.valid('param');
+          const deviceIds = await withTenant(c, (db) =>
+            chatMediaLost(db, device.tenantId, { id, deviceId: device.deviceId }, deps.now()),
+          );
+          if (deviceIds.length > 0) {
+            deps.pokeHub.publish([{ tenantId: device.tenantId, storeId: null, deviceIds }]);
+          }
+          return c.json({ known: true as const });
         },
       )
 

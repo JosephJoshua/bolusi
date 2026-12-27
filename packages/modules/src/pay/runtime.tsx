@@ -12,6 +12,7 @@ import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort } from '../money/runtime.js';
 import {
   createRuntimeContext,
+  type DocumentPrinter,
   useLiveQuery,
   type LiveSource,
   type LocationAccess,
@@ -72,6 +73,10 @@ export interface PayRuntime extends PayPort, LiveSource {
   readonly location?: LocationAccess | undefined;
   /** The clocks the server flagged, which Absensi marks checked; absent where nobody checks. */
   readonly conflicts?: ConflictsPort | undefined;
+  /** This device's page printer, for "Slip gaji"; null where it makes no paper. */
+  readonly documents: DocumentPrinter | null;
+  /** A PC the store shares, whose saved files everyone can open: pay slips are printed only. */
+  readonly sharedFiles?: boolean | undefined;
   /** Another store open for a visit: its money is given and taken there. */
   readonly visiting?: boolean | undefined;
 }

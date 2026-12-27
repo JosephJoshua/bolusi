@@ -135,6 +135,17 @@
     "approvalWaiting": "Menunggu persetujuan",
     "searchHint": "Cari nama, HP, nomor",
     "title": "Servisan",
+    "viewHint": {
+      "remind": "Pelanggan yang perlu dihubungi hari ini",
+      "uncollected": "HP selesai yang sudah lama belum diambil",
+      "inStore": "Semua HP yang ada di rak",
+      "outside": "HP yang dikirim ke tempat servis lain",
+      "missing": "Tidak ada di rak saat dicek",
+      "returned": "HP yang sudah dibawa pulang",
+      "review": "Pelanggan yang bisa dimintai ulasan",
+      "cancelled": "Servisan yang tidak jadi"
+    },
+    "moreViews": "Daftar lainnya",
     "view": {
       "active": "Aktif",
       "mine": "Tugas saya",
@@ -143,7 +154,7 @@
       "unassigned": "Belum ada teknisi",
       "late": "Terlambat",
       "cancelled": "Dibatalkan",
-      "uncollected": "Belum diambil",
+      "uncollected": "Lama belum diambil",
       "inStore": "Di toko",
       "missing": "Tidak ditemukan",
       "remind": "Perlu dikabari",
@@ -1735,6 +1746,12 @@
       "dueToday": "Jatuh tempo hari ini",
       "overLimit": "Melebihi batas bon {limit}"
     },
+    "incomplete": {
+      "title": "Barang sudah datang",
+      "both": "Belum ada harga beli dan tagihan",
+      "price": "Belum ada harga beli",
+      "bill": "Belum ada tagihan"
+    },
     "recurring": {
       "title": "Biaya rutin belum dicatat"
     },
@@ -2246,6 +2263,9 @@
     "ready": "{count} HP siap",
     "sell": "Jual barang",
     "sellHint": "Casing dan charger",
+    "arrived": "Barang datang",
+    "arrivedHint": "Dari supplier atau toko lain",
+    "expected": "{count} ditunggu",
     "closeKas": "Tutup kas",
     "closeKasHint": "Hitung uang di laci",
     "counted": "Sudah, pukul {time}",
@@ -2289,6 +2309,7 @@
     "offerHint": "Berlatih dulu di toko latihan. Uang dan barang di toko asli tetap aman.",
     "offerYes": "Mulai belajar",
     "offerLater": "Nanti saja",
+    "learnHere": "Belajar: {title}",
     "progress": "{done} dari {count} latihan selesai",
     "progressNone": "Belum mulai berlatih",
     "atStore": "Di toko",

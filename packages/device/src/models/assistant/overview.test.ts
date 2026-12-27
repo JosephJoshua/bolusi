@@ -114,12 +114,12 @@ test("this device's store opens its lists, another store only its Kas", () => {
   // Every store: another store's lists are not on this device, so no card opens one.
   const every = overviewModel(demoOverview('today', null), 'today');
   expect(every.cards.map((card) => card.place)).toStrictEqual(every.cards.map(() => null));
-  // Toko Sorong Kota is the demo device's store: late servisan and low parts open their own lists.
+  // Toko Sorong Kota is the demo device's store: low parts open their own list.
   const sentani = every.stores.find((store) => store.name === 'Toko Sorong Kota');
   const here = overviewModel(demoOverview('today', sentani?.id ?? null), 'today');
   expect(Object.fromEntries(here.cards.map((card) => [card.id, card.place]))).toStrictEqual({
     payments: 'kas',
-    open: 'late',
+    open: 'board',
     received: 'board',
     cash: 'kas',
     costs: 'kas',
@@ -158,7 +158,7 @@ test("this device's store opens its lists, another store only its Kas", () => {
     name: 'Toko Abepura',
   });
   expect(there.cards.find((card) => card.id === 'cash')!.openLabel).toBe('Buka Kas Toko Abepura');
-  expect(here.cards.find((card) => card.id === 'open')!.openLabel).toBe('Lihat yang terlambat');
+  expect(here.cards.find((card) => card.id === 'open')!.openLabel).toBe('Buka Servisan');
   expect(here.cards.every((card) => card.store === null)).toBe(true);
   expect(every.cards.every((card) => card.store === null)).toBe(true);
 });

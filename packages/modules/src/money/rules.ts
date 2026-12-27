@@ -63,7 +63,12 @@ import {
   type PaymentAccountKind,
 } from './constants.js';
 import { depositRecordsKnown, depositTakenUnseen, depositThatPaid } from './deposits.js';
-import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
+import {
+  categoryList,
+  categoryListProblems,
+  STAFF_DUES_CATEGORY,
+  type MoneyCategory,
+} from './categories.js';
 import type {
   DocumentLookup,
   MoneyDocument,
@@ -73,6 +78,7 @@ import type {
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
 import { isOpenCheck, openingOfCounts, type OpenCheckFacts } from './count-checks.js';
 import type { OutsideJobSource } from './outside-job.js';
+import type { PayDatabase } from '../pay/schema.js';
 import type { MoneyDatabase } from './schema.js';
 import { voidedOff, type VoidsJudged } from './voided-off.js';
 import { SALES_DOCUMENT_KIND, SALES_OP } from '../sales/constants.js';
@@ -3778,6 +3784,21 @@ async function requireSameAccount(db: Db, op: SignedOperation, kind: string): Pr
  * A store's own account. Only a drawer names roles. The account whose id is the store's own holds
  * the main drawer's settings: it is a drawer, and stays on, since every store has its drawer.
  */
+/** Whether BPJS or PPh 21 is on, as far as the records here say. */
+async function staffDuesOn(db: Db, tenantId: string): Promise<boolean> {
+  const pay = db as unknown as Kysely<Pick<PayDatabase, 'payBpjsSettings' | 'payTaxSettings'>>;
+  const last = (table: 'payBpjsSettings' | 'payTaxSettings') =>
+    pay
+      .selectFrom(table)
+      .select('enabled')
+      .where('tenantId', '=', tenantId)
+      .orderBy('setAt', 'desc')
+      .orderBy('id', 'desc')
+      .executeTakeFirst();
+  const settings = [await last('payBpjsSettings'), await last('payTaxSettings')];
+  return settings.some((row) => row !== undefined && Number(row.enabled) === 1);
+}
+
 /** One of the business's category lists as these records hold it (the built-ins until saved). */
 export async function savedCategories(
   db: Db,
@@ -3790,10 +3811,15 @@ export async function savedCategories(
     .where('tenantId', '=', tenantId)
     .where('kind', '=', kind)
     .executeTakeFirst();
-  return categoryList(
+  const list = categoryList(
     kind,
     row === undefined ? null : (JSON.parse(row.itemsJson) as MoneyCategory[]),
   );
+  // Turned on before this cost was on any list, or beside a list saved without it.
+  const without = kind === 'expense' && !list.some((item) => item.id === STAFF_DUES_CATEGORY);
+  return without && (await staffDuesOn(db, tenantId))
+    ? [...list, { id: STAFF_DUES_CATEGORY, name: null, active: true }]
+    : list;
 }
 
 /**
