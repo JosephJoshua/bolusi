@@ -4,6 +4,8 @@
 
 import type { ColumnType } from 'kysely';
 
+import type { CountShift } from './constants.js';
+
 /** A configured payment account: a store's own, or a central one shared by stores. */
 export interface MoneyAccountsTable {
   id: string;
@@ -78,6 +80,8 @@ export interface MoneyEntriesTable {
   firstCounted: number | null;
   /** A cash count: what the drawer should have held as the counting device knew it; null before v4. */
   expectedSeen: number | null;
+  /** A cash count: whether it opened, closed or handed over the drawer; null before v5 (closing). */
+  countShift: CountShift | null;
   /** The months a store cost pays for, when several: the first (`2027-01`) and how many. */
   costFrom: ColumnType<string | null, string | null | undefined, string | null>;
   costMonths: ColumnType<number | null, number | null | undefined, number | null>;

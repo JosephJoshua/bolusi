@@ -2,7 +2,12 @@
 // owner settling it, cash out with a reason, and a customer paying a debt from the unpaid list.
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
-import { registerMoneyCatalog, type MoneyRuntime } from '@bolusi/modules/money/screens';
+import {
+  MoneyRuntimeProvider,
+  OpenFirstProvider,
+  registerMoneyCatalog,
+  type MoneyRuntime,
+} from '@bolusi/modules/money/screens';
 import type { KasOpenTarget, MoneyEntryRow } from '@bolusi/modules/money';
 import type { PlaceOpen } from '@bolusi/modules/screen-kit';
 import { moneyRuntimeOf } from '@bolusi/modules/repair/screens';
@@ -101,7 +106,7 @@ describe('the drawer', () => {
     const screen = await mount(h, h.cashierId);
     // Neither Kas nor the count shows the counter what should be in the drawer.
     expect(screen.query('money.kas.expected')).toBeNull();
-    expect(text(screen, 'money.kas.lastCount')).toBe('Belum tutup kas hari ini');
+    expect(text(screen, 'money.kas.lastCount')).toBe('Kas tidak dibuka hari ini');
     // A drawer with no figure says why behind the header's help, never in a row of the page.
     await press(screen, 'money.kas.help');
     expect(text(screen, 'money.kas.helpText')).toBe('Hitung uang di laci kas saat tutup kas.');
@@ -140,6 +145,38 @@ describe('the drawer', () => {
     expect(text(screen, 'money.kas.differences')).toContain('Menunggu pemilik');
     expect(text(screen, 'money.kas.differences')).toContain('Tidak pas');
     expect(text(screen, 'money.kas.differences')).not.toContain('Kurang');
+  });
+
+  test('opened, handed over and closed, each with one count', async () => {
+    h = await openRepairScreenHarness(5411);
+    const screen = await mount(h, h.cashierId);
+    const count = async (button: string): Promise<void> => {
+      await press(screen, button);
+      type(screen, 'money.count.counted', '0');
+      await settle();
+      await press(screen, 'money.count.primary');
+      if (screen.query('money.count.primary') !== null) await press(screen, 'money.count.primary');
+    };
+    expect(text(screen, 'money.kas.count')).toBe('Buka kas');
+    await press(screen, 'money.kas.count');
+    // Why it cannot be saved yet is said, not left to guess.
+    expect(text(screen, 'money.count.primaryHint')).toBe('Isi jumlah uang di laci dulu.');
+    await press(screen, 'money.count.back');
+    await count('money.kas.count');
+    expect(text(screen, 'money.kas.lastCount')).toMatch(/^Dibuka oleh Maria/);
+    expect(text(screen, 'money.kas.count')).toBe('Tutup kas');
+    await press(screen, 'money.kas.count.handover');
+    expect(text(screen, 'money.count')).toContain('Ganti kasir');
+    await press(screen, 'money.count.back');
+    await count('money.kas.count.handover');
+    expect(text(screen, 'money.kas.count')).toBe('Tutup kas');
+    await count('money.kas.count');
+    expect(text(screen, 'money.kas.lastCount')).toMatch(/^Sudah tutup kas pukul/);
+    expect(text(screen, 'money.kas.count')).toBe('Hitung ulang');
+    const { rows } = await h.moneyQuery('cashDrawer', {}, h.storeOwnerId);
+    expect(
+      (rows[0] as { counts: { shift: string }[] }).counts.map((one) => one.shift),
+    ).toStrictEqual(['close', 'handover', 'open']);
   });
 
   test('an owner sees what should be in the drawer up front, and the difference as they type', async () => {
@@ -462,7 +499,7 @@ describe('the drawer', () => {
     await settle();
     await press(screen, 'money.count.primary');
     await press(screen, 'money.count.primary');
-    expect(text(screen, 'money.kas.lastCount')).toMatch(/^Sudah tutup kas pukul/);
+    expect(text(screen, 'money.kas.lastCount')).toMatch(/^Dibuka oleh Maria/);
     expect(screen.query('money.kas.differences')).toBeNull();
     expect(plain(text(screen, 'money.kas.moves'))).toContain('Uang awal laci');
     expect(text(screen, 'money.kas.moves')).not.toContain('Selisih');
@@ -1161,5 +1198,113 @@ describe('Riwayat', () => {
     await press(screen, 'money.history.next');
     expect(text(screen, 'money.history.day')).toBe('Hari ini');
     expect(screen.query('money.history.empty')).toBeNull();
+  });
+});
+
+describe('the first cash of the day', () => {
+  /** A debt of 750.000 being paid in cash, up to the press that saves it. */
+  async function paying(seed: number, clock?: { days: number }): Promise<RenderResult> {
+    const harness = await openRepairScreenHarness(seed);
+    h = harness;
+    const { ticketId } = (await harness.run('openTicket', intake(harness), harness.cashierId)) as {
+      ticketId: string;
+    };
+    await harness.run(
+      'startWork',
+      { ticketId, beforePhotos: [harness.photo(20)] },
+      harness.technicianId,
+    );
+    await harness.run(
+      'markRepaired',
+      { ticketId, afterPhotos: [harness.photo(21)] },
+      harness.technicianId,
+    );
+    await harness.run(
+      'returnDevice',
+      {
+        ticketId,
+        handoverPhoto: harness.photo(7),
+        signature: harness.photo(8),
+        payments: [],
+        unpaidReason: 'Bayar Jumat',
+        checklist: accessoriesBack(),
+      },
+      harness.ownerId,
+    );
+    ensureRepairCatalog();
+    registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
+    const now = harness.now();
+    const screen = render(
+      <MoneyRuntimeProvider runtime={moneyRuntimeFor(harness, harness.cashierId)}>
+        <OpenFirstProvider
+          enabled
+          now={() => now + (clock?.days ?? 0) * 86_400_000}
+          chrome={{ syncChip: null, avatar: null }}
+        >
+          {kasHome(harness, harness.cashierId, now)}
+        </OpenFirstProvider>
+      </MoneyRuntimeProvider>,
+    );
+    await settle();
+    await press(screen, `money.kas.owed.${ticketId}`);
+    type(screen, 'money.receive.pay.line0.amount', '500000');
+    await settle();
+    await press(screen, 'money.receive.primary');
+    return screen;
+  }
+  const owedTicket = async (): Promise<string> => {
+    const { rows } = await h!.moneyQuery('openBalances', {}, h!.storeOwnerId);
+    return (rows[0] as never as { documentId: string }).documentId;
+  };
+  const drawer = async (): Promise<{ expected: number; counts: { shift: string }[] }> =>
+    (await h!.moneyQuery('cashDrawer', {}, h!.storeOwnerId)).rows[0] as never;
+
+  test('asks to open the drawer, and the payment is saved once it is counted', async () => {
+    const screen = await paying(5420);
+    expect(text(screen, 'money.openFirst.title')).toBe('Kas belum dibuka');
+    expect((await drawer()).expected).toBe(0);
+    await press(screen, 'money.openFirst.confirm');
+    // Backed out of the count: nothing is saved, and the payment is still there to press again.
+    await press(screen, 'money.openFirst.count.back');
+    expect((await drawer()).expected).toBe(0);
+    await press(screen, 'money.receive.primary');
+    await press(screen, 'money.openFirst.confirm');
+    type(screen, 'money.openFirst.count.counted', '100000');
+    await settle();
+    await press(screen, 'money.openFirst.count.primary');
+    if (screen.query('money.openFirst.count.primary') !== null) {
+      await press(screen, 'money.openFirst.count.primary');
+    }
+    await settle();
+    expect(screen.query('money.openFirst.count')).toBeNull();
+    expect(await drawer()).toMatchObject({ expected: 600_000, counts: [{ shift: 'open' }] });
+  });
+
+  test('put off, the payment is saved at once and the day reads as not opened', async () => {
+    const screen = await paying(5421);
+    await press(screen, 'money.openFirst.cancel');
+    await settle();
+    expect(screen.query('money.openFirst')).toBeNull();
+    expect(await drawer()).toMatchObject({ expected: 500_000, counts: [] });
+  });
+
+  test('an app left on overnight asks again on the first cash of the next day', async () => {
+    const clock = { days: 0 };
+    const screen = await paying(5422, clock);
+    await press(screen, 'money.openFirst.cancel');
+    await settle();
+    const pay = async (): Promise<void> => {
+      await press(screen, `money.kas.owed.${await owedTicket()}`);
+      type(screen, 'money.receive.pay.line0.amount', '100000');
+      await settle();
+      await press(screen, 'money.receive.primary');
+      await settle();
+    };
+    await pay();
+    expect((await drawer()).expected).toBe(600_000);
+    clock.days = 1;
+    await pay();
+    expect(text(screen, 'money.openFirst.title')).toBe('Kas belum dibuka');
+    expect((await drawer()).expected).toBe(600_000);
   });
 });

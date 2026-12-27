@@ -5,6 +5,7 @@ import {
   formatDay,
   formatDayInText,
   formatDayTime,
+  formatDayTimeInText,
   formatMoney,
   formatTime,
   joinFactsWhole,
@@ -29,10 +30,12 @@ import {
   NO_MONEY_ACCOUNTS,
   SYSTEM_ACCOUNT,
   type CategoryKind,
+  type CountShift,
 } from './constants.js';
 import { isBankMove, OWNER_MONEY_KIND } from './bank-moves.js';
 import { BOOK_DIRECTION, isBookKind } from './books.js';
 import { isOpenCheck, type NextCounter } from './count-checks.js';
+import { countBefore, opensDrawer, type DrawerState } from './drawer-shift.js';
 import type { PaymentInput } from './commands.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
@@ -473,10 +476,61 @@ export function differenceToSettle(counts: readonly CashCountRow[]): CashCountRo
       };
 }
 
-/** The latest count made today, if any: whether today's Tutup kas is done. */
-export function countToday(counts: readonly CashCountRow[], now: number): CashCountRow | null {
-  const start = dayStart(now);
-  return counts.find((count) => count.countedAt >= start) ?? null;
+/** What a count did, as its title and its button read: "Buka kas", "Ganti kasir", "Tutup kas". */
+export const SHIFT_LABEL = {
+  open: 'money.shift.open',
+  close: 'money.kas.count',
+  handover: 'money.shift.handover',
+} as const satisfies Record<CountShift, MoneyKey>;
+
+/** The button for one count: counting a drawer already closed today is counting it again. */
+export const shiftLabel = (state: DrawerState, shift: CountShift): MoneyKey =>
+  state.kind === 'closed' && shift === 'close' ? 'money.count.recount' : SHIFT_LABEL[shift];
+
+/** How the drawer stands now, in one line: "Dibuka oleh Maria, 08.10". */
+export function drawerStateText(
+  state: DrawerState,
+  nameOf: (userId: string) => string | null,
+  now: number,
+): string {
+  switch (state.kind) {
+    case 'open': {
+      if (state.stale) {
+        return tm('money.shift.stale', { time: formatDayTimeInText(state.at, now) });
+      }
+      const name = nameOf(state.by);
+      const time = formatTime(state.at);
+      return name === null
+        ? tm('money.shift.openedAt', { time })
+        : tm('money.shift.openedBy', { name, time });
+    }
+    case 'closed':
+      return tm('money.kas.counted', { time: formatTime(state.at) });
+    case 'unopened':
+      return tm(state.cashMoved ? 'money.shift.skipped' : 'money.shift.unopened');
+  }
+}
+
+/**
+ * Where a count's difference began, for whoever settles it: how the drawer was when the shift
+ * before it opened ("Buka kas hari ini 08.10, Maria: Pas"), or that nobody opened it. Null for a count
+ * from before shifts.
+ */
+export function shiftLine(
+  counts: readonly CashCountRow[],
+  count: CashCountRow,
+  nameOf: (userId: string) => string | null,
+  now: number = Date.now(),
+): string | null {
+  if (count.shift === null) return null;
+  if (count.shift === 'open') return tm('money.shift.foundOpening');
+  const opened = countBefore(counts, count);
+  if (opened === null || !opensDrawer(opened.shift)) return tm('money.shift.notOpened');
+  return tm('money.shift.opened', {
+    name: nameOf(opened.countedBy) ?? '',
+    time: formatDayTimeInText(opened.countedAt, now),
+    difference: differenceText(unsettledPart(opened)),
+  });
 }
 
 /** An open balance with the customer it is for, when the document's module can name them. */
@@ -642,7 +696,10 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
 };
 
 /** The record's own name over it while it is only being read. */
-export function recordTitle(entry: Pick<MoneyEntryRow, 'kind' | 'voidedAt'>): MoneyKey {
+export function recordTitle(
+  entry: Pick<MoneyEntryRow, 'kind' | 'voidedAt' | 'countShift'>,
+): MoneyKey {
+  if (entry.countShift !== null) return SHIFT_LABEL[entry.countShift];
   if (entry.kind === 'payment_received' && entry.voidedAt !== null) {
     return 'money.opType.paymentVoided';
   }
@@ -839,9 +896,11 @@ export function historyLine(
   const voidedPayment = voided && entry.kind === 'payment_received';
   const label = voidedPayment
     ? 'money.opType.paymentVoided'
-    : isPayout(entry.kind)
-      ? PAYOUT_LABEL[entry.kind]
-      : (move?.label ?? ENTRY_LABEL[entry.kind] ?? 'money.opType.paymentReceived');
+    : entry.countShift !== null
+      ? SHIFT_LABEL[entry.countShift]
+      : isPayout(entry.kind)
+        ? PAYOUT_LABEL[entry.kind]
+        : (move?.label ?? ENTRY_LABEL[entry.kind] ?? 'money.opType.paymentReceived');
   // A payout says which account it left, the drawer, a bank or the owner's own money.
   const method =
     entry.account === null ||
@@ -1523,6 +1582,7 @@ export function resumeCount(
       seenDifference: latest.expectedSeen === null ? null : latest.counted - latest.expectedSeen,
       settled: latest.settled !== 0,
       createdAt: latest.countedAt,
+      shift: latest.shift,
     },
     now,
     me,
@@ -1626,11 +1686,12 @@ export interface CostPrefill {
 }
 
 /**
- * What another place may open on Kas: Tutup kas, Riwayat on today, Uang keluar filled in (a Tanya AI
+ * What another place may open on Kas: Buka or Tutup kas, Riwayat on today, Uang keluar filled in (a Tanya AI
  * draft), a record to cancel (`void`), or one only to read (`record`).
  */
 export type KasOpenTarget =
-  | { readonly kind: 'count' }
+  /** The count the drawer waits for, opening or closing, unless `shift` names one. */
+  | { readonly kind: 'count'; readonly shift?: CountShift | undefined }
   | { readonly kind: 'history' }
   | { readonly kind: 'move'; readonly prefill: CostPrefill }
   /** Money owed back to a customer, from their page. */

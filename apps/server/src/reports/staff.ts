@@ -22,15 +22,13 @@ import { sql } from 'kysely';
 
 import { SEES_DRAWER } from '../auth/permissions.js';
 import { tableOf, type Counted, type Period, type ReportScope } from './tables.js';
+import { shiftDifferences } from './drawer-shifts.js';
 
 /** What a reduced charge was booked to when it is no price drop: a sale or a bon from before Bolusi cancelled. */
 export const NOT_PRICE_DROPS = [
   SYSTEM_ACCOUNT.salesRevenue,
   SYSTEM_ACCOUNT.openingBalance,
 ] as const;
-
-/** When the difference an adjustment `a` settles was found: at its count `c`, as the ledger books it. */
-export const COUNTED_AT = sql<string>`COALESCE(c.created_at, a.created_at)`;
 
 type Figure =
   | 'cashDifference'
@@ -44,11 +42,6 @@ type Figure =
   | 'damaged'
   | 'countedShort'
   | 'refused';
-
-/** What of a settled count (`a`) was in the drawer before Bolusi: nobody's difference. */
-export const openingMoney = sql<string>`COALESCE((
-  SELECT SUM(l.credit) FROM money_lines l
-   WHERE l.entry_id = a.id AND l.account = ${SYSTEM_ACCOUNT.openingBalance}), 0)`;
 
 type Sums = Map<string, Map<Figure, number>>;
 
@@ -84,22 +77,9 @@ async function countedBy(
   const from = String(period.fromMs);
   const before = String(period.beforeMs);
   if (ids.drawer.length > 0) {
-    // An owner's adjustment settles a count: the difference belongs to whoever counted.
-    const adjusted = await db
-      .selectFrom('moneyEntries as a')
-      .leftJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
-      .select([
-        sql<string>`COALESCE(c.created_by, a.created_by)`.as('userId'),
-        sql<string>`SUM(a.amount - ${openingMoney})`.as('value'),
-      ])
-      .where('a.storeId', 'in', [...ids.drawer])
-      .where('a.kind', '=', 'cash_adjusted')
-      .where('a.voidedAt', 'is', null)
-      .where(COUNTED_AT, '>=', from)
-      .where(COUNTED_AT, '<', before)
-      .groupBy(sql`1`)
-      .execute();
-    for (const row of adjusted) add(row.userId, 'cashDifference', Number(row.value));
+    for (const { userId, amount } of await shiftDifferences(db, ids.drawer, period)) {
+      add(userId, 'cashDifference', amount);
+    }
   }
   if (ids.money.length > 0) {
     const reduced = await db

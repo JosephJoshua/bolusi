@@ -18,13 +18,13 @@ import {
 import { useEffect, type ReactNode } from 'react';
 
 import { ActionError, overlayOpen, QueryPanel } from '../../screen-kit/desktop/index.js';
-import { tn } from '../i18n.js';
+import { tn, type RepairKey } from '../i18n.js';
 import type { TicketSummaryRow } from '../queries.js';
 import {
   START_JOB_KEYS,
   startDevice,
   startGreeting,
-  useCountedToday,
+  useDrawerTile,
   useExpectedArrivals,
   useReadyToCollect,
   useStartWork,
@@ -278,7 +278,7 @@ function ExpectedChip(): React.JSX.Element | null {
   );
 }
 
-/** Tutup kas, which says so once today's count is in. */
+/** Buka kas in the morning, then Tutup kas, which says so once the drawer is closed. */
 function CloseKasTile({
   now,
   ...props
@@ -287,12 +287,12 @@ function CloseKasTile({
   readonly lead: boolean;
   readonly onClick: () => void;
 }): React.JSX.Element {
-  const counted = useCountedToday(now);
+  const { label, closedAt } = useDrawerTile(now);
   return (
-    <JobTile {...props} job="closeKas" done={counted !== null}>
-      {counted === null ? null : (
+    <JobTile {...props} job="closeKas" label={label} done={closedAt !== null}>
+      {closedAt === null ? null : (
         <Chip
-          label={tn('repair.start.counted', { time: formatTime(counted) })}
+          label={tn('repair.start.counted', { time: formatTime(closedAt) })}
           icon={CircleCheck}
           tone="success"
         />
@@ -303,23 +303,26 @@ function CloseKasTile({
 
 function JobTile({
   job,
+  label,
   done = false,
   lead,
   onClick,
   children,
 }: {
   readonly job: StartJob;
+  /** The job's name where it changes over the day; its own otherwise. */
+  readonly label?: RepairKey | undefined;
   /** Done for today: how it stands says it all, so what the job is for goes. */
   readonly done?: boolean | undefined;
   readonly lead: boolean;
   readonly onClick: () => void;
   readonly children?: ReactNode;
 }): React.JSX.Element {
-  const { label, hint } = START_JOB_KEYS[job];
+  const { label: named, hint } = START_JOB_KEYS[job];
   return (
     <Tile
       icon={JOB_ICON[job]}
-      label={tn(label)}
+      label={tn(label ?? named)}
       hint={done ? undefined : tn(hint)}
       lead={lead}
       onClick={onClick}

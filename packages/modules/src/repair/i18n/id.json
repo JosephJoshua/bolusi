@@ -2323,6 +2323,7 @@
     "arrived": "Barang datang",
     "arrivedHint": "Dari supplier atau toko lain",
     "expected": "{count} ditunggu",
+    "openKas": "Buka kas",
     "closeKas": "Tutup kas",
     "closeKasHint": "Hitung uang di laci",
     "counted": "Sudah, pukul {time}",

@@ -47,6 +47,8 @@ import {
   countedLine,
   dayStart,
   differenceText,
+  drawerStateText,
+  shiftLabel,
   differencesTitle,
   givesBack,
   owedBackNote,
@@ -69,14 +71,16 @@ import {
   type PaymentChecksCount,
 } from '../payment-checks.js';
 import { cardsWaitingLine, useCardMachines } from '../card-settlement-form.js';
-import { MONEY_PERMISSION } from '../constants.js';
+import { MONEY_PERMISSION, type CountShift } from '../constants.js';
+import { drawerTasks } from '../drawer-shift.js';
 import { KasPositionsBody } from './KasPositions.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
 
 export interface KasBoardProps {
   readonly chrome: ScreenChrome;
   readonly now: () => number;
-  readonly onCount: () => void;
+  /** Counts the drawer: opening it, closing it or handing it over. */
+  readonly onCount: (shift: CountShift) => void;
   readonly onMove: () => void;
   /** `drawer` names another drawer than this phone's. */
   readonly onSettle: (count: CashCountRow, drawer?: DrawerRow) => void;
@@ -143,7 +147,7 @@ export function KasBoard({
     open,
     difference,
     otherDifferences,
-    counted,
+    state,
     may,
   } = useKasDay(now);
   const {
@@ -184,6 +188,7 @@ export function KasBoard({
   // Today's takings, what moved and what is owed sit beside the drawer. A blind count shows none
   // of the takings, and on a quiet day nothing else may be there: the drawer then keeps one
   // readable column instead of a wide half-empty page.
+  const tasks = state === null ? null : drawerTasks(state);
   const showsTakings = entriesReady && may.seeExpected;
   // The board is this drawer's, so its cash reads plain "Tunai" even where the store keeps several.
   const thisDrawer = drawers.filter((row) => row.ref === cash.ref);
@@ -208,12 +213,12 @@ export function KasBoard({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       bottomAction={
-        mayCount ? (
-          // Once today's count is in, counting again is a recount: still there, no longer the lead.
+        mayCount && state !== null && tasks !== null ? (
+          // Once today is closed, counting again is a recount: still there, no longer the lead.
           <Button
-            label={tm(counted === null ? 'money.kas.count' : 'money.count.recount')}
-            variant={counted === null ? 'primary' : 'secondary'}
-            onPress={onCount}
+            label={tm(shiftLabel(state, tasks.lead))}
+            variant={state.kind === 'closed' ? 'secondary' : 'primary'}
+            onPress={() => onCount(tasks.lead)}
             testID={`${testID}.count`}
           />
         ) : undefined
@@ -303,10 +308,17 @@ export function KasBoard({
                   style={may.seeExpected ? styles.muted : styles.lead}
                   testID={`${testID}.lastCount`}
                 >
-                  {counted === null
-                    ? tm('money.kas.notCounted')
-                    : tm('money.kas.counted', { time: formatTime(counted.countedAt) })}
+                  {state === null ? null : drawerStateText(state, runtime.nameOf, now())}
                 </Text>
+                {/* The count it does not wait for ("Ganti kasir") stays a quiet word beside it. */}
+                {mayCount && state !== null && tasks !== null && tasks.other !== null ? (
+                  <TextButton
+                    label={tm(shiftLabel(state, tasks.other))}
+                    edge="start"
+                    onPress={() => onCount(tasks.other!)}
+                    testID={`${testID}.count.${tasks.other}`}
+                  />
+                ) : null}
               </View>
             )}
 

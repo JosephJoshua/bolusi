@@ -47,6 +47,8 @@ export interface ConfirmSheetProps {
   /** Already-localized label for the safe action. */
   readonly cancelLabel: string;
   readonly onCancel: () => void;
+  /** Android back, where the safe answer does something too; otherwise it is `onCancel`. */
+  readonly onBack?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -96,12 +98,13 @@ export function ConfirmSheet({
   onConfirm,
   cancelLabel,
   onCancel,
+  onBack = onCancel,
   tone = 'destructive',
   testID = 'ui.confirmSheet',
 }: ConfirmSheetProps): React.JSX.Element {
   const bottomInset = useBottomInset();
   useDismissKeyboard();
-  useSheetBack(onCancel);
+  useSheetBack(onBack);
   const entrance = useSheetEntrance();
   return (
     <View testID={testID} style={styles.root}>

@@ -195,7 +195,6 @@
     "expected": "Seharusnya di laci",
     "drawer": "Laci kas",
     "blindHint": "Hitung uang di laci kas saat tutup kas.",
-    "notCounted": "Belum tutup kas hari ini",
     "counted": "Sudah tutup kas pukul {time}",
     "count": "Tutup kas",
     "move": "Uang keluar/masuk",
@@ -267,9 +266,29 @@
     "recountOrReason": "Hitung ulang atau tulis alasannya.",
     "overtaken": "Laci ini baru saja dihitung. Hitung lagi, alasan Anda tetap tersimpan.",
     "overtakenBy": "Laci ini baru saja dihitung {name}. Hitung lagi, alasan Anda tetap tersimpan.",
+    "amountHint": "Isi jumlah uang di laci dulu.",
     "devicesLate": "Penjualan di {devices} mungkin belum masuk. Buka Bolusi di sana dulu.",
     "deviceUnnamed": "Penjualan di perangkat lain mungkin belum masuk. Buka Bolusi di sana dulu.",
     "devicesOffline": "Tidak ada internet. Penjualan di perangkat lain mungkin belum masuk."
+  },
+  "shift": {
+    "open": "Buka kas",
+    "handover": "Ganti kasir",
+    "openedBy": "Dibuka oleh {name}, {time}",
+    "openedAt": "Dibuka {time}",
+    "stale": "Belum ditutup sejak {time}",
+    "unopened": "Belum buka kas hari ini",
+    "opened": "Buka kas {time}, {name}: {difference}",
+    "notOpened": "Kas tidak dibuka dulu",
+    "foundOpening": "Terlihat saat buka kas",
+    "staleHint": "Kas kemarin belum ditutup. Cukup hitung sekali.",
+    "handoverHint": "Kasir berikutnya menghitung uang di laci.",
+    "ask": {
+      "title": "Kas belum dibuka",
+      "body": "Hitung uang di laci dulu, sebelum terima uang tunai.",
+      "skip": "Nanti saja"
+    },
+    "skipped": "Kas tidak dibuka hari ini"
   },
   "move": {
     "fromAccount": "Dari rekening",

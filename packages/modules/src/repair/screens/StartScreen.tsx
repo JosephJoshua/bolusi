@@ -26,14 +26,14 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { MoneyRuntimeProvider, type MoneyRuntime } from '../../money/runtime.js';
-import { tn } from '../i18n.js';
+import { tn, type RepairKey } from '../i18n.js';
 import type { TicketSummaryRow } from '../queries.js';
 import { RepairRuntimeProvider, type RepairRuntime } from '../runtime.js';
 import {
   START_JOB_KEYS,
   startDevice,
   startGreeting,
-  useCountedToday,
+  useDrawerTile,
   useExpectedArrivals,
   useReadyToCollect,
   useStartWork,
@@ -283,21 +283,24 @@ interface JobTileProps {
 
 function JobTile({
   job,
+  label,
   done = false,
   children,
   lead,
   onPress,
 }: JobTileProps & {
   readonly job: StartJob;
+  /** The job's name where it changes over the day; its own otherwise. */
+  readonly label?: RepairKey | undefined;
   /** Done for today: how it stands says it all, so what the job is for goes. */
   readonly done?: boolean | undefined;
   readonly children?: ReactNode;
 }): React.JSX.Element {
-  const { label, hint } = START_JOB_KEYS[job];
+  const { label: named, hint } = START_JOB_KEYS[job];
   return (
     <Tile
       icon={JOB_ICON[job]}
-      label={tn(label)}
+      label={tn(label ?? named)}
       hint={done ? undefined : tn(hint)}
       lead={lead}
       onPress={onPress}
@@ -342,14 +345,14 @@ function ArrivedTile(props: JobTileProps): React.JSX.Element {
   );
 }
 
-/** Tutup kas, which says so once today's count is in. */
+/** Buka kas in the morning, then Tutup kas, which says so once the drawer is closed. */
 function CloseKasTile(props: JobTileProps): React.JSX.Element {
-  const counted = useCountedToday(props.now);
+  const { label, closedAt } = useDrawerTile(props.now);
   return (
-    <JobTile {...props} job="closeKas" done={counted !== null}>
-      {counted === null ? null : (
+    <JobTile {...props} job="closeKas" label={label} done={closedAt !== null}>
+      {closedAt === null ? null : (
         <Chip
-          label={tn('repair.start.counted', { time: formatTime(counted) })}
+          label={tn('repair.start.counted', { time: formatTime(closedAt) })}
           icon="success"
           tone="success"
           testID={`${TEST_ID}.closeKas.counted`}

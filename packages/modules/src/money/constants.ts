@@ -640,6 +640,10 @@ export const NO_MONEY_ACCOUNTS: readonly string[] = [
   SYSTEM_ACCOUNT.exchangedSale,
 ];
 
+/** What a cash count does to its drawer (drawer-shift.ts). */
+export const COUNT_SHIFTS = ['open', 'close', 'handover'] as const;
+export type CountShift = (typeof COUNT_SHIFTS)[number];
+
 /** What an entry is, on its row: the op type without the module prefix. */
 export const ENTRY_KINDS = [
   'charge_recorded',

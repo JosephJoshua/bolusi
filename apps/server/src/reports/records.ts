@@ -54,16 +54,11 @@ import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
 import { lineTakenAt, payIn, takenAt, takenIn, type Stretch } from './months.js';
-import {
-  COUNTED_AT,
-  NOT_PRICE_DROPS,
-  openingMoney,
-  saleCancelledFor,
-  saleReturnedFor,
-} from './staff.js';
+import { NOT_PRICE_DROPS, saleCancelledFor, saleReturnedFor } from './staff.js';
 import { flowColumn, flowRange, itemNames } from './stock.js';
 import { monthWords } from '../words.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
+import { shiftDifferences } from './drawer-shifts.js';
 
 type Open = NonNullable<ReportReq['open']>;
 
@@ -273,40 +268,35 @@ async function tickets(
   };
 }
 
-/** Kas counts an owner settled short or over: a store's, or those one person counted. */
+/** Kas counts an owner settled short or over: a store's, or those of one person's shifts. */
 async function cashCounts(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
-  const ids = await storesWith(scope, SEES_DRAWER);
-  let query = db
-    .selectFrom('moneyEntries as a')
-    .leftJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
-    .leftJoin('users as u', (join) =>
-      join.on(sql<boolean>`u.id = COALESCE(c.created_by, a.created_by)`),
+  const found = (await shiftDifferences(db, await storesWith(scope, SEES_DRAWER), scope.now))
+    .filter(
+      (one) => open.row === '' || open.row === (open.table === 'stores' ? one.storeId : one.userId),
     )
-    .select(['a.id', 'a.storeId', COUNTED_AT.as('at'), 'u.name as person'])
-    .select(sql<string>`a.amount - ${openingMoney}`.as('amount'))
-    .where('a.storeId', 'in', ids)
-    .where('a.kind', '=', 'cash_adjusted')
-    .where(sql<boolean>`a.amount <> ${openingMoney}`)
-    .where('a.voidedAt', 'is', null)
-    .where(COUNTED_AT, '>=', String(scope.now.fromMs))
-    .where(COUNTED_AT, '<', String(scope.now.beforeMs));
-  if (open.row !== '') {
-    query =
-      open.table === 'stores'
-        ? query.where('a.storeId', '=', open.row)
-        : query.where(sql<string>`COALESCE(c.created_by, a.created_by)`, '=', open.row);
-  }
-  const rows = await query.orderBy(COUNTED_AT, 'desc').orderBy('a.id').limit(LIMIT).execute();
+    .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))
+    .slice(0, LIMIT);
+  const names = new Map(
+    found.length === 0
+      ? []
+      : (
+          await db
+            .selectFrom('users')
+            .select(['id', 'name'])
+            .where('id', 'in', [...new Set(found.map((one) => one.userId))])
+            .execute()
+        ).map((row) => [row.id, row.name] as const),
+  );
   return {
     figures: [rupiah('cashDifference')],
-    found: rows.map((row) => ({
-      key: row.id,
-      at: Number(row.at),
+    found: found.map((one) => ({
+      key: `${one.id}:${one.userId}`,
+      at: one.at,
       label: '',
       term: 'record.cashCount',
-      store: scope.stores.get(row.storeId) ?? '',
-      person: row.person,
-      values: [Number(row.amount)],
+      store: scope.stores.get(one.storeId) ?? '',
+      person: names.get(one.userId) ?? null,
+      values: [one.amount],
     })),
   };
 }

@@ -1010,6 +1010,33 @@ describe('the drawer', () => {
         }
       ).entryId;
 
+    test('a check made opening the drawer is not the first figure of the count that closes it', async () => {
+      h = await openRepairHarness(9630);
+      await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+      const { entryId: opened } = (await h.money(
+        'countCash',
+        { counted: 90_000, note: '', shift: 'open' },
+        h.cashierId,
+      )) as { entryId: string };
+      // The closing may not name it, or Riwayat would fold the opening into it.
+      await expectRefused(
+        h.money(
+          'countCash',
+          { counted: 80_000, firstCounted: 90_000, checkedCount: opened, note: 'Kurang' },
+          h.cashierId,
+        ),
+        'VALIDATION_FAILED',
+        'checkNotFollowed',
+      );
+      // It is a count of its own, and handing the drawer over instead does not skip its check.
+      await h.money('countCash', { counted: 80_000, note: '' }, h.cashierId);
+      await expectRefused(
+        h.money('countCash', { counted: 90_000, note: '', shift: 'handover' }, h.cashierId),
+        'VALIDATION_FAILED',
+        'checkSkipped',
+      );
+    });
+
     test('a count that skips the open check is refused; one that follows it keeps its figure', async () => {
       h = await openRepairHarness(9622);
       await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);

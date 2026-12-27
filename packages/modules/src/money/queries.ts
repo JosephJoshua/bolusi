@@ -33,6 +33,7 @@ import {
   DEPOSIT_DOCUMENT_KIND,
   SYSTEM_ACCOUNT,
   type CashEntryKind,
+  type CountShift,
   type EntryKind,
   drawerRef,
   paymentAccountIdOf,
@@ -260,6 +261,8 @@ export interface MoneyEntryRow {
   readonly firstCounted: number | null;
   /** A cash count saved after a blind check: the count saved at that check; null otherwise. */
   readonly checkedCount: string | null;
+  /** A cash count: what it did to the drawer (drawer-shift.ts); null for any other record. */
+  readonly countShift: CountShift | null;
   /**
    * A cash count's difference from what the drawer should have held (short below zero). Only for
    * whoever sees the drawer's figure (`seesExpected`); absent for everyone else and other records.
@@ -359,6 +362,7 @@ function entryRow(
         : { from: row['costFrom'] as string, count: Number(row['costMonths']) },
     receipt: receiptOf(row['receiptJson']),
     firstCounted: num(row['firstCounted']),
+    countShift: (row['countShift'] as CountShift | null) ?? null,
     checkedCount:
       row['kind'] === 'cash_counted' ? ((row['relatedEntryId'] as string | null) ?? null) : null,
     toAccount: (row['toAccount'] as string | null) ?? null,
@@ -667,6 +671,8 @@ export interface CashCountRow {
   readonly checkedCount: string | null;
   /** What the drawer should have held as the counting device knew it; null before it was kept. */
   readonly expectedSeen: number | null;
+  /** What the count did to the drawer (drawer-shift.ts); null before shifts, when it closed it. */
+  readonly shift: CountShift | null;
   /** How much of what it was over the drawer already held before Bolusi (rules.ts `openingParts`). */
   readonly opening: number;
 }
@@ -681,6 +687,8 @@ export interface CashDrawer {
    * where the counts were not asked for.
    */
   readonly untouched: boolean;
+  /** When cash last went in or out of it, counts and their corrections aside; null for never. */
+  readonly movedAt: number | null;
 }
 
 /** Whether the caller sees what a drawer should hold (kas.ts `seesExpected`), or counts it blind. */
@@ -725,6 +733,25 @@ async function usesDrawer(qctx: Qctx, drawer: string): Promise<boolean> {
     qctx.rolesHeld(),
     qctx.hasPermission(MONEY_PERMISSION.manageAccounts),
   );
+}
+
+/** When cash last moved through a drawer; a count and what settled it moved none. */
+async function drawerMovedAt(
+  db: Qctx['db'],
+  storeId: string,
+  drawer: string,
+): Promise<number | null> {
+  const row = await db
+    .selectFrom('moneyLines as l')
+    .leftJoin('moneyEntries as e', 'e.id', 'l.entryId')
+    .select('l.at')
+    .where('l.storeId', '=', storeId)
+    .where('l.account', '=', drawer)
+    .where(sql<boolean>`COALESCE(e.kind, '') <> 'cash_adjusted'`)
+    .orderBy('l.at', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  return row === undefined ? null : Number(row.at);
 }
 
 async function cashDrawerHandler(
@@ -794,6 +821,7 @@ async function cashDrawerHandler(
       firstCounted: count.firstCounted === null ? null : Number(count.firstCounted),
       checkedCount: count.relatedEntryId,
       expectedSeen: count.expectedSeen === null ? null : Number(count.expectedSeen),
+      shift: count.countShift,
       opening: opening.get(count.id) ?? 0,
     });
   }
@@ -806,6 +834,7 @@ async function cashDrawerHandler(
           input.counts > 0 &&
           rows.length === 0 &&
           (await drawerUntouched(qctx.db, store, input.drawer)),
+        movedAt: input.counts > 0 ? await drawerMovedAt(qctx.db, store, input.drawer) : null,
       },
     ],
     nextCursor: null,

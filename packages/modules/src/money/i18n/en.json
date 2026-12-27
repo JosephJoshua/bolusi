@@ -195,7 +195,6 @@
     "expected": "Should be in the drawer",
     "drawer": "Cash drawer",
     "blindHint": "Count the cash in the drawer when you close.",
-    "notCounted": "Drawer not counted today",
     "counted": "Drawer counted at {time}",
     "count": "Count drawer",
     "move": "Cash out/in",
@@ -267,9 +266,29 @@
     "recountOrReason": "Count again, or write the reason.",
     "overtaken": "This drawer was just counted. Count again; your reason is kept.",
     "overtakenBy": "{name} just counted this drawer. Count again; your reason is kept.",
+    "amountHint": "Enter the cash in the drawer first.",
     "devicesLate": "Sales on {devices} may not be here yet. Open Bolusi there first.",
     "deviceUnnamed": "Sales on another device may not be here yet. Open Bolusi there first.",
     "devicesOffline": "No internet. Sales on other devices may not be here yet."
+  },
+  "shift": {
+    "open": "Open drawer",
+    "handover": "Change cashier",
+    "openedBy": "Opened by {name}, {time}",
+    "openedAt": "Opened {time}",
+    "stale": "Not closed since {time}",
+    "unopened": "Drawer not opened today",
+    "opened": "Opened {time}, {name}: {difference}",
+    "notOpened": "The drawer was not opened first",
+    "foundOpening": "Found when opening the drawer",
+    "staleHint": "Yesterday’s drawer was not closed. One count is enough.",
+    "handoverHint": "The next cashier counts the cash in the drawer.",
+    "ask": {
+      "title": "The drawer is not open yet",
+      "body": "Count the cash in the drawer first, before taking cash.",
+      "skip": "Later"
+    },
+    "skipped": "Drawer was not opened today"
   },
   "move": {
     "fromAccount": "From account",

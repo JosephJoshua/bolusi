@@ -34,6 +34,7 @@ import {
   CASH_MOVE_KINDS,
   CASH_MOVE_KINDS_V1,
   CATEGORY_KINDS,
+  COUNT_SHIFTS,
   BANK_NUMBER,
   MAX_ACCOUNT_NAME,
   MAX_BANK_HOLDER,
@@ -396,11 +397,15 @@ export const cashCountedPayloadV3 = z.object(cashCountedV3Fields).strict();
  * A check that came out even there is no open check, though a change made elsewhere before it
  * and synced later moves its difference: the counter never saw one, so nothing follows it.
  */
+const cashCountedV4Fields = {
+  ...cashCountedV3Fields,
+  expectedSeen: zMoneyIdr.min(-MAX_AMOUNT).max(MAX_AMOUNT).nullable(),
+};
+export const cashCountedPayloadV4 = z.object(cashCountedV4Fields).strict();
+
+/** v5: what the count did to the drawer: opened it, closed it, or passed it to the next cashier. */
 export const cashCountedPayload = z
-  .object({
-    ...cashCountedV3Fields,
-    expectedSeen: zMoneyIdr.min(-MAX_AMOUNT).max(MAX_AMOUNT).nullable(),
-  })
+  .object({ ...cashCountedV4Fields, shift: z.enum(COUNT_SHIFTS) })
   .strict();
 
 const cashAdjustedV1Fields = {
@@ -1025,12 +1030,13 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashCounted]: {
       ...entry,
-      schemaVersion: 4,
+      schemaVersion: 5,
       payload: cashCountedPayload,
       payloadByVersion: {
         1: cashCountedPayloadV1,
         2: cashCountedPayloadV2,
         3: cashCountedPayloadV3,
+        4: cashCountedPayloadV4,
       },
       // An app that keeps a checked count only on screen could hide it, so none is accepted again.
       minPushVersion: 3,
