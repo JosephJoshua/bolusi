@@ -14,9 +14,11 @@
 //      TEST/TOOLING files only — it is the in-process Postgres the applier-conformance suite runs,
 //      a test-only engine that must never reach shipping source any more than better-sqlite3 does)
 //   2b. db-client is Hermes-only: no node:* in its shipping source (08 §3.2)
-//   3. */screens subpaths importable only from apps/mobile; */desktop only from apps/desktop
+//   3. */screens subpaths importable only from apps/mobile and the web app's phone window
+//      (apps/web/src/phone, the same screens in a browser); */desktop only from apps/desktop
 //   4. @bolusi/server edge (harness value-import only; type-only ./client elsewhere)
-//   5. nothing imports @bolusi/mobile
+//   5. nothing imports @bolusi/mobile; only the web app's phone window builds from its sources
+//      (@mobile/*)
 //   6. §3.4 platform-free deny prefixes for core/schemas/i18n/modules-manifest
 //      (incl. @noble/* — crypto providers are injected via CryptoPort, never imported;
 //      added by task 03, the task that introduced noble to the repo)
@@ -263,13 +265,14 @@ export default {
       uiSchemasTypeOnly:
         "'{{source}}': @bolusi/ui may import @bolusi/schemas TYPE-ONLY (08-stack-and-repo §3.3 hard rule 8) — the design system reuses the canonical enum types (e.g. SyncStatus) but must stay platform-free and pull no zod. Use `import type`; a value import would put a runtime edge to schemas (and its zod) into ui's emit.",
       screensOutsideMobile:
-        "'{{source}}': */screens subpaths are Hermes-only UI and may be imported only from apps/mobile (08-stack-and-repo §3.2 modules row).",
+        "'{{source}}': */screens subpaths are Hermes-only UI and may be imported only from apps/mobile and apps/web/src/phone (08-stack-and-repo §3.2 modules row).",
       desktopOutsideApp:
         "'{{source}}': */desktop subpaths are React DOM screens and may be imported only from apps/desktop.",
       serverImport:
         "'{{source}}': @bolusi/server may be value-imported only by @bolusi/harness; the sole app→app edge is a type-only import of '@bolusi/server/client' (08-stack-and-repo §4.3).",
       stylingLib: "'{{source}}' is forbidden: {{reason}}.",
-      appImport: "'{{source}}': nothing imports the mobile app (08-stack-and-repo §3.3).",
+      appImport:
+        "'{{source}}': nothing imports the mobile app but the web app's phone window, as @mobile/* (08-stack-and-repo §3.3).",
       platformFree:
         "'{{source}}' is platform-bound; {{workspace}} is platform-free — no node:*, react-native*, expo*, pg, hono*, ws, @op-engineering/*, @noble/* (08-stack-and-repo §3.4). Crypto providers are injected via CryptoPort, never imported (§3.3, D8).",
       dbServerDeepImport:
@@ -365,12 +368,15 @@ export default {
         context.report({ node, messageId: 'uiSchemasTypeOnly', data: { source } });
         return;
       }
-      // 3. */screens subpaths only from apps/mobile. packages/device binds the runtimes those screens
+      // The phone app's own screens in a browser: apps/web/src/phone.
+      const phoneWindow = workspace === 'apps/web' && /\/apps\/web\/src\/phone\//.test(filename);
+      // 3. */screens subpaths only from apps/mobile and that window. packages/device binds the runtimes those screens
       // take, so it may name their types, never pull a screen into its emit. One module's screen may
       // reuse another's (repair's handover taking money's payment lines): both are Hermes-only.
       if (
         /\/screens(\/|$)/.test(source) &&
         workspace !== 'apps/mobile' &&
+        !phoneWindow &&
         !(workspace === 'packages/device' && importKind === 'type') &&
         !(
           workspace === 'packages/modules' &&
@@ -397,7 +403,11 @@ export default {
         }
       }
       // 5. Nothing imports the mobile app.
-      if (source === '@bolusi/mobile' || source.startsWith('@bolusi/mobile/')) {
+      if (
+        source === '@bolusi/mobile' ||
+        source.startsWith('@bolusi/mobile/') ||
+        (source.startsWith('@mobile/') && !phoneWindow)
+      ) {
         context.report({ node, messageId: 'appImport', data: { source } });
         return;
       }

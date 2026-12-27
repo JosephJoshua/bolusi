@@ -22,9 +22,10 @@ export function deskDocumentPrinter(runtime: RepairRuntime): DocumentPrinter | n
   return documentPrinter(runtime, deskPapers(runtime.printing), 'saved');
 }
 
-/** The phone's, through the system's print dialog. Null where this build cannot print. */
+/** The phone's, through the system's print dialog or its browser's. Null where this build cannot print. */
 export function phoneDocumentPrinter(runtime: RepairRuntime): DocumentPrinter | null {
-  return documentPrinter(runtime, PHONE_PAPERS, 'shared');
+  const saved = runtime.printing?.throughBrowser === true;
+  return documentPrinter(runtime, PHONE_PAPERS, saved ? 'saved' : 'shared');
 }
 
 /** Null where this build cannot print, and no print action shows. */

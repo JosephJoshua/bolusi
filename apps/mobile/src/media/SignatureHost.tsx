@@ -6,7 +6,7 @@ import { errorCodeOrUnexpected } from '@bolusi/core';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { CaptureIdentity } from '@bolusi/device/media/capture';
-import type { MediaClient } from '@bolusi/device/media/client';
+import type { MediaRef } from '@bolusi/schemas';
 import { usePendingCapture } from './pending-capture.js';
 import type { SignaturePadState } from './SignaturePadScreen.js';
 import type { PadSize, SignaturePoint, SignatureStroke } from '@bolusi/device/media/signature-png';
@@ -32,9 +32,22 @@ export interface SignatureHost {
   readonly surface: SignatureSurface | null;
 }
 
+/** What this host asks of the device's media (`MediaClient`; the core, in a browser). */
+export interface SignatureMedia {
+  captureSignature(
+    identity: CaptureIdentity,
+    strokes: readonly SignatureStroke[],
+    pad: PadSize,
+  ): Promise<
+    | { readonly kind: 'captured'; readonly ref: MediaRef }
+    | { readonly kind: 'refused_low_storage' }
+    | { readonly kind: 'refused_empty' }
+  >;
+}
+
 export interface SignatureHostDeps {
   /** `null` on a device with no media pipeline; then `captureSignature` rejects. */
-  readonly media: MediaClient | null;
+  readonly media: SignatureMedia | null;
   readonly identity: CaptureIdentity | null;
 }
 
@@ -43,7 +56,7 @@ export function useSignatureHost(deps: SignatureHostDeps): SignatureHost {
   const [state, setState] = useState<SignaturePadState>({ kind: 'ready' });
   const [strokes, setStrokes] = useState<readonly SignatureStroke[]>([]);
   const padRef = useRef<PadSize | null>(null);
-  const mediaRef = useRef<MediaClient | null>(deps.media);
+  const mediaRef = useRef<SignatureMedia | null>(deps.media);
   mediaRef.current = deps.media;
 
   const pending = usePendingCapture(deps.identity, () => {

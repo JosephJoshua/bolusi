@@ -2673,6 +2673,21 @@ Settled while rechecking Kas; these keep the count rules above honest when devic
   comes in after it shows as a shortage for an owner: a set-back clock would look the same.
 - A count dated before cash its device already knew of goes to Perlu dicek.
 
+## The web app on a phone (2026-12-27)
+
+Agreed with the owner: the web app gets a layout for phones, complete, not only its busiest pages.
+
+- On a phone the web app is the phone app: the same screens, words and steps, so nobody learns two.
+  Tablets and computers keep the PC's pages, and the browser's "Situs desktop" opens those on a phone.
+- It stays one person's browser: password, then PIN, the 15-minute lock, an owner's approval for a
+  Manajer's or bookkeeper's browser, and "Keluar" that erases it.
+- It uses the phone's camera, gallery, microphone, files and place. "Absen" records where the phone
+  is, as the phone app does; a computer still has no place to record.
+- The phone's Back closes what is open, then goes up a page, and leaves the site from the top.
+- Nota, struk and labels go through the browser's print window, which also saves a PDF. A Bluetooth
+  receipt printer needs the phone app. Barcodes are scanned where the browser can (Chrome on
+  Android); elsewhere the code is typed.
+
 ## Correcting a mistyped servisan price (2026-12-27)
 
 Joseph chose this on a card. Before, a price could only be added to or discounted, so "350.000"

@@ -226,6 +226,8 @@ export function spotMapUrl(spot: Spot): string {
 
 /** How long a clock waits for the device's place after the photo, at most. */
 export const FIX_WAIT_MS = 8_000;
+/** How long a place found stands for the clock it was looked for: well inside the minute it is kept. */
+const FIX_STANDS_MS = 30_000;
 
 /** Where a clock stands: ready, finding the device's place, or saving. */
 export type ClockPhase = 'idle' | 'camera' | 'locating' | 'saving';
@@ -308,6 +310,7 @@ export function useClock(now: () => number): Clock {
           // The fix is looked for while the photo is taken.
           if (access === 'granted') found = location.fix(FIX_WAIT_MS);
         }
+        const lookedAt = Date.now();
         setPhase('camera');
         const captured = await runner.run(() =>
           runtime.capturePhoto({
@@ -320,6 +323,8 @@ export function useClock(now: () => number): Clock {
         if (found !== null) {
           setPhase('locating');
           await found;
+          // A place found before a slow photo is no longer kept: it is looked for again.
+          if (Date.now() - lookedAt > FIX_STANDS_MS) await location?.fix(FIX_WAIT_MS);
         }
         setPhase('saving');
         const recorded = await runner.run(() =>

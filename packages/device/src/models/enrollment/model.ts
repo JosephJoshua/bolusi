@@ -259,7 +259,7 @@ export function afterLogin(
     if (asking.length === 0) return { ...state, busy: false, failure: { kind: 'notPermitted' } };
     return chooseStore({ ...state, requesting: true }, { ...login, stores: asking });
   }
-  return chooseStore(state, login);
+  return chooseStore({ ...state, requesting: false }, login);
 }
 
 /** Step 2 over the stores offered, or a refusal when the device holds the data of none of them. */
