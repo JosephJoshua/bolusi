@@ -54,7 +54,7 @@ export interface RecordScreenProps<Move> {
   /** Runs the moves made on the page itself. */
   readonly runner?: ActionRunner;
   /** What the last step did, shown until dismissed. */
-  readonly notice: string | null;
+  readonly notice: string | { readonly text: string; readonly tone: 'success' | 'danger' } | null;
   readonly onClearNotice: () => void;
   /** A sheet a move opened. */
   readonly overlay?: ReactNode;
@@ -115,8 +115,8 @@ export function RecordScreen<Move>({
           />
         ) : notice !== null ? (
           <Banner
-            variant="info"
-            message={notice}
+            variant={typeof notice !== 'string' && notice.tone === 'danger' ? 'danger' : 'info'}
+            message={typeof notice === 'string' ? notice : notice.text}
             onPress={onClearNotice}
             testID={`${testID}.notice`}
           />

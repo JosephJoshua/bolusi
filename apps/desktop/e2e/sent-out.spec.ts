@@ -114,6 +114,13 @@ for (const [width, height] of [
     await submit.click();
     await expect(page.getByText('Pak Budi, Sinar Cell').first()).toBeVisible();
     await check(`ticket-${size}`);
+    // The paper that goes along with it, among the ones "Cetak nota" prints.
+    await page.getByTestId('repair.desk.ticket.action.print').click();
+    await expect(
+      page.getByTestId('repair.desk.print.slip').getByRole('radio', { name: 'Surat jalan' }),
+    ).toBeChecked();
+    await check(`travel-slip-${size}`);
+    await page.keyboard.press('Escape');
 
     await page.getByTestId('repair.desk.board.search').fill('');
     await page.getByRole('tab', { name: /Servis di luar/ }).click();

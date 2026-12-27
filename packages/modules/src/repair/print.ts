@@ -18,7 +18,7 @@ import { encode } from 'uqr';
 
 import type { MediaRefMime, ThumbnailRef } from '@bolusi/schemas';
 
-import type { SlipKind } from './constants.js';
+import type { SlipKind, SlipPage } from './constants.js';
 import {
   amountOwed,
   balanceAfterDownPayment,
@@ -491,8 +491,65 @@ export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext):
   );
 }
 
+/**
+ * What travels with a phone sent out for repair: which phone it is and what to do to it, for whoever
+ * opens the parcel. Not its owner's name and number, a
+ * price or the staff's own note on the trip: they are the store's.
+ */
+export function travelSlip(ticket: TicketDetailRow, header: PrintHeader): PrintDocument {
+  const fields: PrintField[] = [
+    { label: tn('repair.slip.field.to'), value: ticket.outTo ?? '' },
+    ...(ticket.outPhone === null || ticket.outPhone === ''
+      ? []
+      : [{ label: tn('repair.slip.field.toPhone'), value: formatPhone(ticket.outPhone) }]),
+    { label: tn('repair.slip.field.device'), value: deviceName(ticket) },
+    ...(ticket.deviceImei === null || ticket.deviceImei === ''
+      ? []
+      : [{ label: tn('repair.slip.field.imei'), value: ticket.deviceImei }]),
+    ...(ticket.repairTypes.length === 0
+      ? []
+      : [
+          {
+            label: tn('repair.slip.field.work'),
+            value: ticket.repairTypes.map(repairTypeLabel).join(', '),
+          },
+        ]),
+  ];
+  const checks = conditionFields(ticket);
+  return {
+    jobName: tn('repair.slip.job.travel', { number: ticket.ticketNumber }),
+    header,
+    title: tn('repair.slip.travelTitle'),
+    reference: ticket.ticketNumber,
+    meta:
+      ticket.outAt === null ? [] : [tn('repair.slip.sent', { date: paperDateTime(ticket.outAt) })],
+    blocks: [
+      { kind: 'fields', fields },
+      { kind: 'heading', text: tn('repair.slip.section.complaint') },
+      { kind: 'paragraph', text: ticket.complaint },
+      ...(checks.length === 0
+        ? []
+        : [
+            { kind: 'heading' as const, text: tn('repair.slip.section.condition') },
+            { kind: 'fields' as const, fields: checks },
+          ]),
+    ],
+    aside: [],
+    closing: [
+      {
+        kind: 'signatures',
+        slots: [
+          { role: tn('repair.slip.sign.sender'), name: ticket.outByName, image: null },
+          { role: tn('repair.slip.sign.receiver'), name: ticket.outTo, image: null },
+        ],
+      },
+    ],
+    copies: [tn('repair.slip.copy.store'), tn('repair.slip.copy.receiver')],
+  };
+}
+
 /** The signature a slip shows, to load before building it: the customer's, on a handover slip. */
-export function slipSignature(ticket: TicketDetailRow, slip: SlipKind): ThumbnailRef | null {
+export function slipSignature(ticket: TicketDetailRow, slip: SlipPage): ThumbnailRef | null {
   const signature = slip === 'handover' ? photoInSlot(ticket, 'signature') : null;
   return signature === null ? null : photoThumbnailRef(signature);
 }
@@ -547,10 +604,13 @@ export interface SlipSources {
 /** A slip with this store's header and terms: what every platform prints. */
 export function slipDocument(
   ticket: TicketDetailRow,
-  slip: SlipKind,
+  slip: SlipPage,
   sources: SlipSources,
 ): PrintDocument {
   const { settings } = sources;
+  if (slip === 'travel') {
+    return travelSlip(ticket, storeHeader(settings, sources.storeName, sources.logo));
+  }
   const ctx: SlipContext = {
     header: storeHeader(settings, sources.storeName, sources.logo),
     terms: slip === 'intake' ? settings.intakeTerms : settings.handoverTerms,

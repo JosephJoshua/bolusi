@@ -2369,6 +2369,7 @@ function CounterPages({
             filter={transfersFilter}
             onFilterChange={setTransfersFilter}
             place={{ title: ti('inventory.transfer.section'), trail: itemsTrail }}
+            printer={documentPrinter}
           />
         </InventoryRuntimeProvider>
       ) : page.kind === 'opname' && showsOpname && inventory !== undefined ? (
