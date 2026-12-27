@@ -119,6 +119,7 @@ import {
   type ChatKept,
   type PackedChatState,
 } from '@bolusi/device/models/chat/pack';
+import type { OverviewOpen } from '@bolusi/device/models/assistant/overview';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import {
   createFetchAutomaticStatus,
@@ -1982,6 +1983,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
     'assistant.overview': (userId: string, period: OverviewPeriod, storeId: string | null) =>
       overviewFor(userId).overview(period, storeId),
+    'assistant.overviewRecords': (
+      userId: string,
+      period: OverviewPeriod,
+      storeId: string | null,
+      figure: OverviewOpen,
+    ) => overviewFor(userId).overviewRecords(period, storeId, figure),
     'assistant.report': (
       userId: string,
       report: ReportId,

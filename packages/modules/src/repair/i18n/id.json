@@ -1735,6 +1735,12 @@
       "dueToday": "Jatuh tempo hari ini",
       "overLimit": "Melebihi batas bon {limit}"
     },
+    "incomplete": {
+      "title": "Barang sudah datang",
+      "both": "Belum ada harga beli dan tagihan",
+      "price": "Belum ada harga beli",
+      "bill": "Belum ada tagihan"
+    },
     "recurring": {
       "title": "Biaya rutin belum dicatat"
     },
@@ -2246,6 +2252,9 @@
     "ready": "{count} HP siap",
     "sell": "Jual barang",
     "sellHint": "Casing dan charger",
+    "arrived": "Barang datang",
+    "arrivedHint": "Dari supplier atau toko lain",
+    "expected": "{count} ditunggu",
     "closeKas": "Tutup kas",
     "closeKasHint": "Hitung uang di laci",
     "counted": "Sudah, pukul {time}",

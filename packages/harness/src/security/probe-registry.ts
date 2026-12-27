@@ -1318,6 +1318,26 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/overview'),
   },
+  'POST /v1/ai/overview/records': {
+    // The records behind a Beranda figure are read as the acting person; another business's person
+    // is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/overview/records',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ period: 'today', card: 'payments', figure: 'main' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'the records cover only the stores the acting person may read, checked per store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/overview/records'),
+  },
   'POST /v1/ai/reports': {
     // Laporan is counted as the acting person; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

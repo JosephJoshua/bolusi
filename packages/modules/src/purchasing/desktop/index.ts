@@ -8,6 +8,7 @@ export {
 export { PURCHASING_PERMISSION, opensPurchasing } from '../constants.js';
 export type { OrderFilter } from '../queries.js';
 export type { BelanjaTab } from '../bills/bill-form.js';
+export { ArrivalsPage, type ArrivalsPageProps } from './ArrivalsPage.js';
 export { OrdersPage, type OrdersPageProps } from './OrdersPage.js';
 export {
   BILL_RECORD_KIND,

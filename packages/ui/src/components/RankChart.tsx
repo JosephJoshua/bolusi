@@ -32,7 +32,9 @@ export function RankChart({
           <>
             <View style={styles.line}>
               <Text style={[styles.label, row.rest === true && styles.quiet]}>{row.label}</Text>
-              <Text style={[styles.value, row.rest === true && styles.quiet]}>{row.valueText}</Text>
+              <Text style={[styles.value, row.rest === true && styles.quiet, opens && styles.link]}>
+                {row.valueText}
+              </Text>
             </View>
             {row.detail == null ? null : <Text style={styles.detail}>{row.detail}</Text>}
             {share === 0 ? null : (
@@ -77,6 +79,7 @@ const styles = StyleSheet.create({
   },
   label: { ...type.body, color: color.text, flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
   value: { ...type.bodyBold, ...numeric, color: color.text, marginLeft: 'auto' },
+  link: { color: color.primary },
   quiet: { color: color.textMuted, fontWeight: '400' },
   detail: { ...type.caption, color: color.textMuted },
   track: { height: chart.bar, marginBottom: space.xs },

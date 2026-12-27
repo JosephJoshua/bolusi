@@ -1,5 +1,6 @@
 // What Belanja offers the one search: suppliers by name or number, and orders by their number or
 // supplier, each opened where Belanja keeps it.
+import { BILL_RECORD_KIND, ORDER_RECORD_KIND, SUPPLIER_RECORD_KIND } from './constants.js';
 import { formatMoney, formatPhone, joinFactsWhole } from '@bolusi/i18n';
 
 import type { SearchHit, SearchSource } from '../screen-kit/everywhere.js';
@@ -7,11 +8,7 @@ import type { BillRow } from './bills/queries.js';
 import { tp } from './i18n.js';
 import type { PurchasingRuntime } from './runtime.js';
 
-export const SUPPLIER_RECORD_KIND = 'purchasing.supplier' as const;
-export const ORDER_RECORD_KIND = 'purchasing.order' as const;
-
-/** A supplier's bill: opened on its page in Belanja. */
-export const BILL_RECORD_KIND = 'purchasing.bill' as const;
+export { BILL_RECORD_KIND, ORDER_RECORD_KIND, SUPPLIER_RECORD_KIND };
 
 function billHit(row: BillRow): SearchHit {
   const facts = [

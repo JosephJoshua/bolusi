@@ -1747,6 +1747,10 @@ Agreed with the owner on 2026-12-16.
 Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, all counted on the
 server from what the stores already record, never kept on a device.
 
+- Every number opens the records behind it (Joseph 2026-12-27, "tap any number to see its records"):
+  Beranda's figures, and in Laporan also each store's income and profit and every line of Uang masuk &
+  keluar. Totals of what stood on a day (Neraca, neraca saldo), tax, stock value and percentages open
+  nothing: no list of records adds up to them.
 - Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
   and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts on bills and sales, voids, emptied carts, cancelled sales, returns, Kas
   differences, stock corrections per person); Stok (value, slow movers, losses, and Kartu stok: opening, in, out, count difference and
@@ -2005,6 +2009,20 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
   the only thing practice saves.
 - Whoever may edit staff can press "Mulai ulang" there (owner, 2026-12-23: "get this up again for
   new employees"): the marks go in every store they work in, and Latihan is offered again at that person's next sign-in.
+
+## Barang datang on Mulai (2026-12-27)
+
+Agreed with the owner: staff take goods in from the start page, and he hears when something about
+them is missing.
+
+- **Barang datang** stands on Mulai for whoever may receive goods. It lists what the store waits
+  for, supplier orders and Kiriman from other stores together, the overdue first; a tap counts that
+  delivery in on the screen it always had, and the list comes back for the next box.
+- Goods nobody ordered: whoever buys writes the order there; anyone else is told to ask the owner
+  for one, so nothing enters stock without a record of where it came from.
+- **Goods without a buy price or a bill** stand in Perlu dicek for whoever keeps the suppliers'
+  bills, one row per order, until both are in or the goods went back. A missing price shows only to
+  someone who may read buy prices. Receiving is never held up by it.
 
 ## WhatsApp that sends itself (2026-12-22)
 

@@ -838,3 +838,23 @@ export const OverviewRes = z.object({
   cards: z.array(OverviewCard),
 });
 export type OverviewRes = z.infer<typeof OverviewRes>;
+
+/** A card's two figures: the one it leads with, and the second one beside it. */
+export const OVERVIEW_FIGURES = ['main', 'aside'] as const;
+export type OverviewFigure = (typeof OVERVIEW_FIGURES)[number];
+
+/**
+ * The cards whose figures open the records they count. Laba rugi opens its report, whose every line
+ * opens its own.
+ */
+export const OVERVIEW_OPENS: Readonly<Record<OverviewCardId, readonly OverviewFigure[]>> = {
+  payments: ['main', 'aside'],
+  open: ['main', 'aside'],
+  received: ['main', 'aside'],
+  cash: ['main'],
+  costs: ['main'],
+  used: ['main', 'aside'],
+  owed: ['main', 'aside'],
+  gudang: ['main'],
+  profit: [],
+};

@@ -2250,6 +2250,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Today's cards lead, each said against the same weekday last week.
     await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('Senin');
     await check(`beranda-today-${size}`);
+    await page.getByTestId('desktop.beranda.card.payments.total').getByRole('button').click();
+    await expect(page.getByTestId('desktop.beranda.records')).toContainText('3 catatan');
+    await check(`beranda-records-${size}`);
+    await page
+      .getByTestId('desktop.beranda.records')
+      .getByRole('button', { name: 'Tutup' })
+      .click();
     // The month day by day with last month in grey, then one store's cards.
     await page.getByTestId('desktop.beranda.period').getByText('Bulan ini').click();
     await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('bulan');
@@ -2278,9 +2285,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(2);
     // A card of this PC's own store opens the list it counts: the late servisan on the board.
-    await expect(page.getByTestId('desktop.beranda.card.open.open')).toHaveText(
-      'Lihat yang terlambat',
-    );
+    await expect(page.getByTestId('desktop.beranda.card.open.open')).toHaveText('Buka Servisan');
     await page.getByTestId('desktop.beranda.card.open.open').click();
     await expect(page.getByTestId('repair.desk.board')).toBeVisible();
     await check(`beranda-opened-${size}`);

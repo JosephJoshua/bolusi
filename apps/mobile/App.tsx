@@ -2149,6 +2149,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
         case 'sell':
           openCounter('start');
           return;
+        case 'arrived':
+          askNonce.current += 1;
+          setItemsOpen({ nonce: askNonce.current, target: { section: 'arrivals' } });
+          selectTab('items', 'start');
+          return;
         case 'closeKas':
           askNonce.current += 1;
           setKasOpen({ nonce: askNonce.current, target: { kind: 'count' } });
@@ -2942,7 +2947,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
           selectTab('kas', 'beranda');
           return;
         case 'board':
-        case 'late':
         case 'pickup':
           setRepairOpen({
             nonce,
@@ -4412,6 +4416,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                               onAsk={() => leaveHome(() => setRoute('assistant'))}
                                               onOpen={openFromBeranda}
                                               visit={storeSwitch}
+                                              onOpenProfit={
+                                                reports.includes('profit')
+                                                  ? () => setBerandaSection('profit')
+                                                  : undefined
+                                              }
                                               onOpenAhead={
                                                 showsAhead
                                                   ? () =>
