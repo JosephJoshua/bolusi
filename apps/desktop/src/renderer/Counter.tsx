@@ -1349,6 +1349,7 @@ function CounterPages({
       case 'devices':
       case 'searchWords':
       case 'aiLimits':
+      case 'idleLock':
         visit({ kind: 'settings', section: screen });
         return;
       default:

@@ -46,6 +46,7 @@ function port(): StaffAdminPort {
     deleteRole: vi.fn(() => Promise.resolve()),
     addStore: vi.fn(() => Promise.resolve({ storeId: 's-new' })),
     renameStore: vi.fn(() => Promise.resolve()),
+    setIdleLock: vi.fn(() => Promise.resolve()),
     setApprovalPin: vi.fn(() => Promise.resolve()),
     approvalPinSet: vi.fn(() => Promise.resolve({ set: false, ownPhone: false })),
     clearApprovalPin: vi.fn(() => Promise.resolve()),

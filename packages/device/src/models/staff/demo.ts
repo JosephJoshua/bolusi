@@ -12,7 +12,7 @@ import {
   type WorkplacePerson,
 } from '@bolusi/core';
 import { flipSwitches, PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
-import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
+import { IDLE_LOCK_DEFAULT, type HeldWorkDecided, type HeldWorkGroup } from '@bolusi/schemas';
 
 import type { HeldWorkControls, StaffControls, StaffWorkplaces } from '../../bootstrap/staff.js';
 
@@ -128,6 +128,18 @@ export function createDemoStores(
       await wait();
       if (!stores.some((store) => store.id === storeId)) throw new StaffAdminError('denied');
       stores = stores.map((store) => (store.id === storeId ? { ...store, name } : store));
+    },
+  };
+}
+
+/** The demo business's lock time: the usual one until changed. */
+export function createDemoIdleLock(wait: () => Promise<void>): StaffControls['idleLock'] {
+  let current = IDLE_LOCK_DEFAULT;
+  return {
+    read: () => Promise.resolve(current),
+    set: async (seconds) => {
+      await wait();
+      current = seconds;
     },
   };
 }
@@ -299,6 +311,7 @@ export function createDemoStaff({
       await wait();
       changeMember(userId, { active });
     },
+    idleLock: createDemoIdleLock(wait),
     beforeLeaving: (userId) =>
       Promise.resolve({ devices: unsynced, holds: demoHeldElsewhere(userId) }),
     heldWork: createDemoHeldWork(now, wait),

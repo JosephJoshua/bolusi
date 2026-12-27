@@ -1753,6 +1753,7 @@ export function Root({
                 canSetLimits: sessionSnapshot.canSetLimits,
                 load: () => session.listStaff(),
                 loadStores: () => session.listStores(),
+                loadIdleLock: () => session.idleLockSetting(),
                 context: () => session.staffContext(),
                 refreshDirectory: async () => {
                   await syncRef.current?.refreshDirectory();

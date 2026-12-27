@@ -251,6 +251,7 @@ const SCREEN_FILES = {
     [`${MODULES}/search-words/desktop/index.tsx`],
   ],
   aiLimits: [[`${PHONE}/settings/AiLimitsScreen.tsx`], [`${PC}/settings/AiLimitsPanel.tsx`]],
+  idleLock: [[`${PHONE}/settings/IdleLockScreen.tsx`], [`${PC}/settings/IdleLockPanel.tsx`]],
   device: [
     [
       `${PHONE}/settings/SettingsScreen.tsx`,

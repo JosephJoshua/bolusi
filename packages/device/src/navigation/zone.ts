@@ -76,6 +76,8 @@ export const SHELL_ROUTES = [
   'devices',
   // "Batas biaya AI": the owner's monthly AI limits, from Settings.
   'aiLimits',
+  // "Kunci layar otomatis": how long devices wait before asking for a PIN again, from Settings.
+  'idleLock',
   // "Tanya AI": an owner's or Manajer's question about the figures, from the account menu.
   'assistant',
   // "Absen": clocking in and out with a photo, from the account menu.
@@ -257,6 +259,7 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'changePassword') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'devices') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'aiLimits') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'idleLock') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'ownPay') return { kind: 'shellRoute', route: 'settings' };
       return { kind: 'shellRoute', route: 'home' };
   }

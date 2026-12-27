@@ -77,6 +77,7 @@ const LEFT_ON_SHARED: ReadonlySet<ShownPage> = new Set<ShownPage>([
   'stores',
   'devices',
   'aiLimits',
+  'idleLock',
 ]);
 
 export function HeldApp({

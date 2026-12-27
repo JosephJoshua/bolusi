@@ -81,6 +81,7 @@ import { ApprovalPinCard } from '../approval-pin.js';
 import { AccountPanel } from './AccountPanel.js';
 import { DevicesPanel } from './DevicesPanel.js';
 import { AiLimitsPanel } from './AiLimitsPanel.js';
+import { IdleLockPanel } from './IdleLockPanel.js';
 import { LimitsPanel } from './LimitsPanel.js';
 import { DEVICE_WORDS, RenameDeviceDialog, type DeviceWords } from './RenameDevice.js';
 import { RolesPanel } from './RolesPanel.js';
@@ -95,6 +96,7 @@ export type SettingsPageKey =
   | 'devices'
   | 'limits'
   | 'aiLimits'
+  | 'idleLock'
   | 'roles'
   | 'stores'
   | 'fees'
@@ -304,6 +306,9 @@ export function SettingsPage({
           ...(devices === undefined
             ? []
             : [{ value: 'devices' as const, label: t('auth.devices.title') }]),
+          ...(staff?.tenantAdmin === true
+            ? [{ value: 'idleLock' as const, label: t('auth.idleLock.title') }]
+            : []),
           ...(words
             ? [{ value: 'searchWords' as const, label: t('platform.searchWords.title') }]
             : []),
@@ -496,6 +501,8 @@ function Page({
       return <StoresPanel controls={access.staff!} />;
     case 'devices':
       return <DevicesPanel controls={access.devices!} />;
+    case 'idleLock':
+      return <IdleLockPanel controls={access.staff!.idleLock} />;
     case 'aiLimits':
       return <AiLimitsPanel controls={access.aiLimits!} />;
     case 'fees':

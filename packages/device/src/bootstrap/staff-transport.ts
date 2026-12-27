@@ -284,6 +284,10 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       await call(actingUserId, 'PATCH', `/v1/tenant/stores/${storeId}`, { name });
     },
 
+    async setIdleLock({ actingUserId, seconds }) {
+      await call(actingUserId, 'PATCH', '/v1/tenant/settings', { idleLockSeconds: seconds });
+    },
+
     async deleteRole({ actingUserId, roleId }) {
       await call(actingUserId, 'DELETE', `/v1/roles/${roleId}`);
     },

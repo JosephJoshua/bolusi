@@ -684,6 +684,8 @@ export interface StaffAdminPort {
     readonly storeId: string;
     readonly name: string;
   }): Promise<void>;
+  /** Set how long a store's devices wait unused before they ask for a PIN again (the main owner). */
+  setIdleLock(input: { readonly actingUserId: string; readonly seconds: number }): Promise<void>;
   /** Delete a made role nobody holds. */
   deleteRole(input: { readonly actingUserId: string; readonly roleId: string }): Promise<void>;
   /**

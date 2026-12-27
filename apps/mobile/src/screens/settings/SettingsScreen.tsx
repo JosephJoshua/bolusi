@@ -101,6 +101,8 @@ export interface SettingsScreenProps {
   readonly onOpenSetup?: (() => void) | undefined;
   /** The main owner's "Toko & Gudang": add a store or rename one. */
   readonly onOpenStores?: (() => void) | undefined;
+  /** The main owner's "Kunci layar otomatis". */
+  readonly onOpenIdleLock?: (() => void) | undefined;
   /** "Perangkat": the store's devices, and blocking a lost one; absent for anyone who may not block. */
   readonly onOpenDevices?: (() => void) | undefined;
   /**
@@ -132,6 +134,7 @@ export function SettingsScreen({
   onRenameDevice,
   onOpenSetup,
   onOpenStores,
+  onOpenIdleLock,
   onOpenDevices,
   modules = [],
   syncChip,
@@ -299,6 +302,15 @@ export function SettingsScreen({
               secondaryText={t('auth.devices.settingsSummary')}
               onPress={onOpenDevices}
               testID="settings-devices"
+            />
+          )}
+          {onOpenIdleLock === undefined ? null : (
+            <ListRow
+              leading={<RowIcon name="clock" />}
+              primaryText={t('auth.idleLock.title')}
+              secondaryText={t('auth.idleLock.settingsSummary')}
+              onPress={onOpenIdleLock}
+              testID="settings-idle-lock"
             />
           )}
         </Section>

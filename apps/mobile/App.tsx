@@ -180,6 +180,7 @@ import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
 import { CHAT_VIDEO_MAX_SECONDS, phoneChannelId, REPORTS, type AppScreen } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
+import { IdleLockScreen } from './src/screens/settings/IdleLockScreen.js';
 import { AssistantScreen, type DraftCards } from './src/screens/assistant/AssistantScreen.js';
 import { BackToAnswer } from './src/screens/assistant/BackToAnswer.js';
 import { TaskDraftCard } from './src/screens/assistant/TaskDraftCard.js';
@@ -3520,6 +3521,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                 ? () => setRoute('stores')
                                 : undefined
                             }
+                            onOpenIdleLock={
+                              props.staff?.tenantAdmin === true
+                                ? () => setRoute('idleLock')
+                                : undefined
+                            }
                             onOpenDevices={
                               props.devices === undefined
                                 ? undefined
@@ -4151,6 +4157,14 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             onRename={staff.onRenameStore}
                             onClose={backToSettings}
                             onRegisterSurfaceNav={registerSurfaceNav}
+                          />
+                        );
+                      }
+                      if (shellZone.route === 'idleLock' && props.staff?.tenantAdmin === true) {
+                        return (
+                          <IdleLockScreen
+                            controls={props.staff.idleLock}
+                            onClose={backToSettings}
                           />
                         );
                       }

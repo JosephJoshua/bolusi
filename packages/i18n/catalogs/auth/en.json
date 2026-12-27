@@ -620,6 +620,22 @@
       "needsApprovalPin": "Not approved yet. This change needs your approval PIN."
     }
   },
+  "idleLock": {
+    "title": "Automatic screen lock",
+    "settingsSummary": "How long before the PIN is asked again",
+    "lead": "When nobody uses it, the screen locks and asks for the PIN again. Choose after how long.",
+    "minutes": "{minutes} min",
+    "usual": "Usual",
+    "scope": "Applies to phones and PCs of every store, not to browsers.",
+    "saved": "The screen locks after {minutes} min without use.",
+    "failure": {
+      "offline": "No internet. Try again later.",
+      "denied": "Only the main owner can change this.",
+      "rateLimited": "Too many changes today. Try again tomorrow.",
+      "unexpected": "The change was not saved. Try again.",
+      "needsApprovalPin": "Your approval PIN is needed."
+    }
+  },
   "devices": {
     "title": "Devices",
     "settingsSummary": "See the store’s phones and computers, block a lost one",

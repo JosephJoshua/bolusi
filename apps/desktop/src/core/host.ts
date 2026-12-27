@@ -957,6 +957,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       canSetLimits: current.snapshot().canSetLimits,
       load: () => current.listStaff(),
       loadStores: () => current.listStores(),
+      loadIdleLock: () => current.idleLockSetting(),
       context: () => current.staffContext(),
       refreshDirectory: async () => {
         await sync?.refreshDirectory();
@@ -1806,6 +1807,9 @@ export function createCoreHost(deps: CoreHostDeps) {
       staffFor(userId).onAddStore(name, kind),
     'staff.renameStore': (userId: string, storeId: string, name: string) =>
       staffFor(userId).onRenameStore(storeId, name),
+    'staff.idleLock': (userId: string) => staffFor(userId).idleLock.read(),
+    'staff.setIdleLock': (userId: string, seconds: number) =>
+      staffFor(userId).idleLock.set(seconds),
     'staff.beforeLeaving': (userId: string, memberId: string) =>
       staffFor(userId).beforeLeaving(memberId),
     'staff.webLogin': (userId: string, memberId: string) =>

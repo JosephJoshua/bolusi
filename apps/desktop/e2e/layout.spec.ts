@@ -1667,6 +1667,12 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.stores.edit.save').click();
     await expect(page.getByTestId('desktop.settings.stores.list')).toContainText('Gudang Surabaya');
 
+    // Kunci layar otomatis: a click saves the time, and says so.
+    await page.getByRole('button', { name: 'Kunci layar otomatis', exact: true }).first().click();
+    await page.getByRole('radio', { name: '15 menit' }).click();
+    await expect(page.getByText('Layar terkunci setelah 15 menit tidak digunakan.')).toBeVisible();
+    await check(`idle-lock-${size}`);
+
     // Kategori harga: one row per category; a row opens its own edit, saved at once.
     await page.getByRole('button', { name: 'Kategori harga', exact: true }).first().click();
     await expect(page.getByTestId('sales.desk.categories.rows')).toContainText('Tidak boleh bon');

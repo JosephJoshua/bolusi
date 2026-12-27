@@ -455,6 +455,10 @@ export function useSettingsAccess(
           onAddStore: (name, kind) =>
             decide<{ readonly storeId: string }>('staff.addStore', name, kind),
           onRenameStore: (storeId, name) => decide<void>('staff.renameStore', storeId, name),
+          idleLock: {
+            read: () => call<number>('staff.idleLock'),
+            set: (seconds) => decide<void>('staff.setIdleLock', seconds),
+          },
           beforeLeaving: (memberId) =>
             call<Awaited<ReturnType<StaffControls['beforeLeaving']>>>(
               'staff.beforeLeaving',
