@@ -412,6 +412,44 @@ describe('adding options at once', () => {
     ]);
   });
 
+  test('a sell price given with new options is their product’s, on the list or the store', async () => {
+    const { h, categoryId } = await setup(9290);
+    const add = (values: string, extra: Record<string, unknown>, who = h.ownerId) =>
+      h.runInventory(
+        'addOptions',
+        {
+          nameAuto: true,
+          categoryId,
+          values: {},
+          fits: [{ brand: 'Apple', model: values }],
+          options: [{ value: 'Hitam' }, { value: 'Biru' }],
+          prices: [{ categoryId: h.tenantId, price: 35_000 }],
+          ...extra,
+        },
+        who,
+      ) as Promise<{ itemIds: string[] }>;
+    const sells = async (itemIds: string[]) =>
+      (
+        (await h.salesQuery('itemPrices', { itemIds }, h.ownerId)).rows as {
+          prices: { price: number; optionList: number | null; storePrice: number | null }[];
+        }[]
+      ).map((row) => row.prices[0]!);
+
+    const listed = await sells((await add('iPhone 13', {})).itemIds);
+    expect(listed.map((row) => [row.price, row.optionList])).toEqual([
+      [35_000, null],
+      [35_000, null],
+    ]);
+    const { itemIds } = await add('iPhone 14', { priceList: 'store' }, h.storeOwnerId);
+    expect((await sells(itemIds)).map((row) => row.price)).toEqual([35_000, 35_000]);
+
+    // The business's list is the main owner's, and a joined option pays what its product does.
+    await expect(add('iPhone 15', {}, h.storeOwnerId)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+    await expect(add('iPhone 13', { joinItemId: itemIds[0] })).rejects.toThrow();
+  });
+
   test('one read lists the options of several products', async () => {
     const { h, categoryId } = await setup(70);
     const add = async (fits: typeof IPHONE, value: string) =>

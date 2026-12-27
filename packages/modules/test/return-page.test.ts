@@ -9,6 +9,7 @@ import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import type { ReturnCreditRow, ReturnDetailRow } from '../src/purchasing/returns/queries.js';
+import { cancelReturnText } from '../src/purchasing/returns/return-form.js';
 import { returnPage, type ReturnMove } from '../src/purchasing/returns/return-page.js';
 import type { RecordPage } from '../src/screen-kit/record-page.js';
 
@@ -29,6 +30,7 @@ const line = (over: Partial<ReturnDetailRow['lines'][number]> = {}) => ({
   refused: 0,
   credited: 0,
   unbilled: 0,
+  cancelled: 0,
   open: 3,
   ...over,
 });
@@ -43,6 +45,7 @@ const row = (over: Partial<ReturnDetailRow> = {}): ReturnDetailRow => ({
   sentAt: TODAY - 3 * DAY,
   sent: 3,
   open: 3,
+  cancelled: false,
   sentBy: 'u-1',
   sentByName: 'Andi',
   lines: [line()],
@@ -216,4 +219,51 @@ test('an owner may undo Diganti or Ditolak, and an undone one stays in the histo
   expect(rows[0]?.detail).toMatch(
     /^LCD Redmi 9 \(2\)\nAlasan: Salah pilih\nDicatat Andi.*\nDibatalkan Siti/,
   );
+});
+
+test('a return is cancelled only while the supplier answered none of it, by whoever settles it', () => {
+  const lastOf = (page: RecordPage<ReturnMove>) => page.last.map((action) => action.label);
+  expect(lastOf(pageOf(row()))).toEqual(['Batalkan retur']);
+  expect(lastOf(pageOf(row(), { who: nobody }))).toEqual([]);
+  expect(lastOf(pageOf(credited))).toEqual([]);
+  expect(lastOf(pageOf(row({ open: 2, lines: [line({ refused: 1, open: 2 })] })))).toEqual([]);
+  // Said before it is cancelled: the courier is not paid back.
+  const paid = shipping({ paid: { entryId: 'e-1', amount: 20_000 } });
+  expect(pageOf(row(), { shipping: paid }).last[0]?.move).toEqual({
+    kind: 'cancel',
+    shippingPaid: true,
+  });
+  expect(cancelReturnText(row(), true)).toBe(
+    'Hanya untuk retur yang salah catat dan barangnya masih di toko. Barang kembali ke Rusak. Ongkir yang sudah dibayar tetap tercatat di Kas.',
+  );
+});
+
+test('a cancelled return says so and why, with nothing left to do', () => {
+  const page = pageOf(
+    row({
+      open: 0,
+      cancelled: true,
+      lines: [line({ cancelled: 3, open: 0 })],
+      settlements: [
+        {
+          id: 'set-2',
+          outcome: 'cancelled',
+          at: TODAY,
+          userName: 'Andi',
+          note: 'Salah barang',
+          lines: [{ itemId: 'lcd', name: 'LCD Redmi 9', qty: 3 }],
+          reversible: false,
+        },
+      ],
+    }),
+  );
+  expect(page.chip.label).toBe('Dibatalkan');
+  expect([page.primary, page.send, page.last]).toEqual([null, null, []]);
+  expect(blocks(page)).toEqual(['lines', 'history']);
+  const [entry] = rowsOf(page, 'history').rows;
+  expect(entry).toMatchObject({
+    title: 'Dibatalkan: 3 pcs',
+    detail: expect.stringContaining('Alasan batal: Salah barang'),
+  });
+  expect(entry).not.toHaveProperty('action');
 });

@@ -710,6 +710,166 @@ describe('undoing an answer entered wrong', () => {
   });
 });
 
+describe('cancelling a return recorded by mistake', () => {
+  const cancel = (
+    h: RepairHarness,
+    returnId: string,
+    userId = h.ownerId,
+    reason = 'Salah barang',
+  ) => h.purchasing('cancelReturn', { returnId, reason }, userId);
+
+  test('everything is back where it was kept, and the return stays as cancelled', async () => {
+    const h = await harness(7660);
+    const { supplierId, itemId } = await setUp(h);
+    const second = (await h.runInventory(
+      'addItem',
+      { name: 'Baterai A12', code: null, fits: [] },
+      h.ownerId,
+    )) as { itemId: string };
+    await h.runInventory(
+      'countStock',
+      { counts: [{ itemId: second.itemId, counted: 3 }] },
+      h.storeOwnerId,
+    );
+    const { returnId, returnNumber } = await send(h, supplierId, [
+      { itemId, qty: 2 },
+      { itemId: second.itemId, qty: 1, place: 'stock' },
+    ]);
+    await cancel(h, returnId);
+    const row = await part(h, itemId);
+    expect([row.onHand, row.rusak]).toEqual([5, 2]);
+    expect((await part(h, second.itemId)).onHand).toBe(3);
+    expect(movementTitle(row.movements[0]!)).toBe(`Retur ${returnNumber} dibatalkan`);
+    const detail = await returned(h, returnId);
+    expect([detail.open, detail.cancelled]).toEqual([0, true]);
+    expect(detail.settlements).toMatchObject([
+      { outcome: 'cancelled', note: 'Salah barang', reversible: false },
+    ]);
+    const listed = async (filter: string) =>
+      ((await h.purchasingQuery('listReturns', { filter }, h.ownerId)).rows as ReturnRow[]).map(
+        (r) => r.cancelled,
+      );
+    expect([await listed('open'), await listed('all')]).toEqual([[], [true]]);
+    // It is final: neither again, nor answered, nor undone.
+    await expectRefused(
+      cancel(h, returnId),
+      'INVALID_TRANSITION',
+      'purchasing.refusal.returnCancelled',
+    );
+    await expectRefused(
+      h.purchasing(
+        'undoReturnAnswer',
+        { returnId, settlementId: detail.settlements[0]!.id, reason: 'Salah' },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.returnCancelled',
+    );
+  });
+
+  test('only for whoever settles returns, with a reason, before any answer', async () => {
+    const h = await harness(7661);
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 2 }]);
+    await expectRefused(cancel(h, returnId, h.managerId), 'PERMISSION_DENIED');
+    await expectRefused(cancel(h, returnId, h.ownerId, '  '), 'VALIDATION_FAILED');
+    const { settlementId } = (await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'refused', lines: [{ itemId, qty: 1 }], note: null },
+      h.ownerId,
+    )) as { settlementId: string };
+    await expectRefused(
+      cancel(h, returnId),
+      'INVALID_TRANSITION',
+      'purchasing.refusal.returnAnswered',
+    );
+    // Once that answer is undone, none of it is answered again.
+    await h.purchasing(
+      'undoReturnAnswer',
+      { returnId, settlementId, reason: 'Salah pilih' },
+      h.ownerId,
+    );
+    await cancel(h, returnId);
+    expect((await returned(h, returnId)).cancelled).toBe(true);
+  });
+
+  test('a device that cancels part of a return, without why, or after an answer is refused', async () => {
+    const h = await harness(7662);
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 2 }]);
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'refused', lines: [{ itemId, qty: 1 }], note: null },
+      h.ownerId,
+    );
+    const settled = (await h.ownOps()).find((op) => op.type === 'purchasing.return_settled')!;
+    const forged = (payload: object) =>
+      ({
+        ...settled,
+        entityId: '01920000-0000-7000-8000-00000000beef',
+        payload: {
+          ...(settled.payload as object),
+          outcome: 'cancelled',
+          note: 'Salah',
+          ...payload,
+        },
+      }) as SignedOperation;
+    await expectRefused(
+      h.checkRule(forged({})),
+      'INVALID_TRANSITION',
+      'purchasing.refusal.returnAnswered',
+    );
+    const other = await send(h, supplierId, [{ itemId, qty: 2, place: 'stock' }]);
+    for (const payload of [
+      { returnId: other.returnId },
+      { returnId: other.returnId, note: null, lines: [{ itemId, qty: 2 }] },
+    ]) {
+      await expectRefused(
+        h.checkRule(forged(payload)),
+        'VALIDATION_FAILED',
+        'purchasing.refusal.cancelIncomplete',
+      );
+    }
+  });
+
+  test('the parts come back at what they left at', async () => {
+    const h = await harness(7663);
+    const { supplierId, itemId } = await setUp(h);
+    await h.runInventory('setOpeningCost', { itemId, unitCost: 100_000 }, h.ownerId);
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 2, place: 'stock' }]);
+    await cancel(h, returnId);
+    const back = (await h.ownOps()).filter((op) => op.type === 'inventory.stock_received').at(-1)!;
+    expect(
+      await serverStockCost(h.db, { tenantId: h.tenantId, storeId: h.storeId }, back.entityId),
+    ).toEqual({ itemId, unitCost: 100_000, totalCost: null });
+  });
+
+  test('its order counts the pieces as here again', async () => {
+    const h = await harness(7664);
+    const { supplierId, itemId } = await setUp(h);
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId, qty: 2 }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    await h.purchasing('receiveOrder', { orderId, lines: [{ itemId, qty: 3 }] }, h.storeOwnerId);
+    const { returnId } = (await h.purchasing(
+      'sendReturn',
+      { supplierId, orderId, reason: 'Lebih', lines: [{ itemId, qty: 1, place: 'stock' }] },
+      h.ownerId,
+    )) as { returnId: string };
+    const sentBack = async () =>
+      (
+        (await h.purchasingQuery('getOrder', { orderId, now: null }, h.ownerId)).rows[0] as {
+          lines: { returned: number }[];
+        }
+      ).lines[0]!.returned;
+    expect(await sentBack()).toBe(1);
+    await cancel(h, returnId);
+    expect(await sentBack()).toBe(0);
+  });
+});
+
 describe('what returned parts cost', () => {
   const SYSTEM_USER = '01920000-0000-7000-8000-00000000c0de';
   test('refused or replaced, they come back at what they left at, not the average of that day', async () => {

@@ -728,6 +728,7 @@ function changeTerm(change: PartFlow['changes'][number]): ReportTerm {
           return 'record.transferBack';
         case 'return_replacement':
         case 'return_refused':
+        case 'return_cancelled':
           return 'record.returnBack';
         default:
           return 'record.received';

@@ -58,6 +58,7 @@ import { gudangPaymentPayout } from './purchasing/gudang/payout.js';
 import { supplierRefundPayout } from './purchasing/payments/refunds.js';
 import { kasbonGrantedPayout, kasbonSettledPayout, salaryPaidPayout } from './pay/payout.js';
 import {
+  returnCancelledSource,
   returnRefusedSource,
   returnReplacementSource,
   supplierReturnSink,
@@ -100,6 +101,7 @@ const STOCK_SOURCES = {
   purchase_receipt: purchaseReceiptSource,
   return_replacement: returnReplacementSource,
   return_refused: returnRefusedSource,
+  return_cancelled: returnCancelledSource,
   consignment_receipt: consignmentReceiptSource,
 };
 /** Where parts come from besides Kiriman, for smart reordering: supplier orders. */

@@ -26,10 +26,11 @@ import {
   PURCHASING_PERMISSION,
   PURCHASING_RETURN_ENTITY,
   PURCHASING_RETURN_SETTLEMENT_ENTITY,
-  RETURN_OUTCOMES,
+  RETURN_ANSWERS,
   bringsStock,
+  type StockOutcome,
 } from '../constants.js';
-import { requireStandingAnswer } from './rules.js';
+import { requireStandingAnswer, requireUnanswered } from './rules.js';
 import { answerStock } from './state.js';
 import { getReturnQuery, nextReturnNumberQuery, type ReturnDetailRow } from './queries.js';
 
@@ -133,7 +134,7 @@ export async function sendReturnHandler(
 export const settleReturnInput = z
   .object({
     returnId: z.string().min(1),
-    outcome: z.enum(RETURN_OUTCOMES),
+    outcome: z.enum(RETURN_ANSWERS),
     lines: z
       .array(
         z
@@ -228,16 +229,58 @@ export async function settleReturnHandler(
     );
   }
   if (bringsStock(input.outcome)) {
-    for (const { kind, ...line } of answerStock(input.outcome, lines, found.lines)) {
-      ops.push(
-        stockReceivedOp(ctx, {
-          ...line,
-          source: { kind, id: settlementId, label: found.returnNumber },
-        }),
-      );
-    }
+    ops.push(...stockBack(ctx, found, settlementId, input.outcome, lines));
   }
   return { ops, result: { settlementId } };
+}
+
+/** What an outcome brings into the store. */
+function stockBack(
+  ctx: CommandContext,
+  found: ReturnDetailRow,
+  settlementId: string,
+  outcome: StockOutcome,
+  lines: readonly { readonly itemId: string; readonly qty: number }[],
+): OpDraft[] {
+  return answerStock(outcome, lines, found.lines).map(({ kind, ...line }) =>
+    stockReceivedOp(ctx, {
+      ...line,
+      source: { kind, id: settlementId, label: found.returnNumber },
+    }),
+  );
+}
+
+export const cancelReturnInput = z
+  .object({
+    returnId: z.string().min(1),
+    reason: z.string().trim().min(1).max(MAX_RETURN_REASON),
+  })
+  .strict();
+
+/**
+ * Cancel a return recorded by mistake, whose goods never went to the supplier: all of it is back
+ * where it was kept, at what it left at, and the return stays in the list as cancelled.
+ */
+export async function cancelReturnHandler(
+  input: z.output<typeof cancelReturnInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ settlementId: string }>> {
+  const found = await loadReturn(ctx, input.returnId);
+  requireUnanswered(found.id, found.lines);
+  const lines = found.lines.map((line) => ({ itemId: line.itemId, qty: line.sent }));
+  const settlementId = ctx.newId();
+  return {
+    ops: [
+      ctx.op({
+        type: PURCHASING_OP.returnSettled,
+        entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
+        entityId: settlementId,
+        payload: { returnId: found.id, outcome: 'cancelled', note: input.reason, lines },
+      }),
+      ...stockBack(ctx, found, settlementId, 'cancelled', lines),
+    ],
+    result: { settlementId },
+  };
 }
 
 export const undoReturnAnswerInput = z

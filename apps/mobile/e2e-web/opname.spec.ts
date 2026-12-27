@@ -193,8 +193,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await tap(page, 'inventory.opname.scan.filter.all');
     await page.getByTestId('inventory.opname.scan.row.5').scrollIntoViewIfNeeded();
     await shoot(page, `${size}-10-scan-unclear`);
+    // The part sold since the sheet was printed is counted again on the shelf, not off the sheet.
+    await expect(page.getByTestId('inventory.opname.scan')).toContainText(
+      'Hitung ulang di toko, bukan dari lembar ini',
+    );
     await expect(page.getByTestId('inventory.opname.scan.primary')).toContainText(
-      'Simpan 12 baris',
+      'Simpan 11 baris',
     );
     await tap(page, 'inventory.opname.scan.primary');
     await expect(
@@ -247,6 +251,55 @@ test('a count is sent back, and the counting does not end before it is counted a
   await expect(page.getByTestId('inventory.opname.count')).toBeVisible();
   await expect(countRows(page)).toHaveCount(2);
   await shoot(page, 'phone-13-recounts');
+});
+
+test('the only one who counts recounts their own part, and the review says so', async ({
+  page,
+}) => {
+  await openOpnames(page);
+  await openCurrent(page);
+  await tap(page, 'inventory.opname.detail.count');
+  await tap(page, 'inventory.opname.count.filter.uncounted');
+  const row = countRows(page).first();
+  const itemId = (await row.getAttribute('data-testid'))!.split('.').at(-1)!;
+  const count = async (qty: string, shot?: string) => {
+    if (shot !== undefined) await shoot(page, `${shot}-row`);
+    await page.getByTestId(`inventory.opname.count.line.${itemId}`).first().click();
+    if (shot !== undefined) await shoot(page, shot);
+    await page.getByTestId('inventory.opname.countPart.qty.input').fill(qty);
+    // "Lanjut ke barang berikutnya" is on until turned off, and stays as left.
+    if (shot === undefined) await tap(page, 'inventory.opname.countPart.goOn');
+    await tap(page, 'inventory.opname.countPart.primary');
+    await expect(page.getByTestId('inventory.opname.count')).toBeVisible();
+    await page.getByRole('button', { name: 'Kembali' }).first().click();
+  };
+  await count('1');
+  await tap(page, 'inventory.opname.detail.review');
+  await tap(page, 'inventory.opname.review.filter.all');
+  await page.getByTestId(`inventory.opname.review.line.${itemId}`).first().click();
+  await tap(page, 'inventory.opname.review.recount');
+  await shoot(page, 'phone-17-ask');
+  await tap(page, 'inventory.opname.recount.primary');
+
+  await tap(page, 'inventory.opname.detail.count');
+  await tap(page, 'inventory.opname.count.filter.recount');
+  await count('2', 'phone-18-own-recount');
+  await tap(page, 'inventory.opname.detail.review');
+  await tap(page, 'inventory.opname.review.filter.changed');
+  await expect(
+    page.getByTestId(`inventory.opname.review.line.${itemId}.sameCounter`),
+  ).toContainText('Dihitung orang yang sama');
+  await shoot(page, 'phone-19-same-counter');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+
+  await recountChanged(page);
+  await tap(page, 'inventory.opname.detail.submit');
+  await page.getByText('Selesai hitung', { exact: true }).last().click();
+  await tap(page, 'inventory.opname.detail.approve');
+  await expect(page.getByTestId('inventory.opname.approve.caution')).toContainText(
+    'dihitung ulang oleh orang yang sama.',
+  );
+  await shoot(page, 'phone-20-approve-same-counter');
 });
 
 test('a paper line that changed is counted again before the counting ends', async ({ page }) => {

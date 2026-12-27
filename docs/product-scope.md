@@ -824,6 +824,11 @@ Designed so a later warehouse is just another place stock moves between.
   held as supplier credit, recorded only by whoever records bills). Parts a
   supplier refused or replaced come back at what they left at (the server
   prices them); parts back from a cancelled transfer come in at the average.
+  "Batalkan retur" (2026-12-27) undoes a return recorded by mistake whose parts
+  never left: whoever may settle a refused return, with a reason, and only while
+  the supplier has answered none of it. Every part goes back where it was kept
+  at the cost it left at, and what the return counted for claims stops counting.
+  It is whole and final; shipping already paid stays in Kas.
 - **Money back from a supplier ("Terima uang dari supplier", 2026-12-09):**
   whoever pays suppliers takes the store's credit with a supplier back as cash
   or a transfer into a drawer or bank account, from the supplier's page. It
@@ -950,22 +955,23 @@ fixing one part on the spot (lowering still needs a reason).
 - **Recounts** (2026-12-25): the asker's note stays in view of the counters. A
   recount is of the shelf now, never judged as of an older paper sheet, and the
   counting cannot end while one is waiting. Asking for a recount after the counting
-  ended opens it again for every part.
+  ended opens it again for every part. Someone else should make a recount, but the
+  same person may (2026-12-27), as a store can have one who counts: Periksa then
+  marks it "Dihitung orang yang sama", and the approval names it.
 - **Archived items** still in stock are listed and counted (2026-12-25), so
   "Jadikan 0" never reaches one nobody could count. A closed opname keeps the
   parts it had, whatever is added later.
 - **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
 - **Approval:** nothing moves until approved. The approver sees each difference
   and, for owners, its value at average cost; approves, sends parts back for a
-  recount by someone else, or cancels. A Manajer approves up to the role's
+  recount, or cancels. A Manajer approves up to the role's
   stock loss limit ("Selisih stok" in Batas wewenang, Rp 0 until set) and never
   an opname they counted in; above that an owner approves. A gain never offsets
   a loss in that limit. Approved differences do not also go to Perlu dicek.
 - **Money:** no cash moves, so nothing posts to Kas. The opname keeps its loss
   and gain value for bookkeeping to post later.
 - **Server checks:** every step, including that a count's moment is its own or
-  its sheet's, that a recount is by someone else, and that each adjustment
-  matches its count.
+  its sheet's, and that each adjustment matches its count.
 
 ## Managers, limits, approvals and roles (2026-10-28)
 
@@ -1490,6 +1496,11 @@ checked by the server, and the whole sale works offline.
 - **Build order:** customers and price categories; options, sell prices and Cek
   harga; the sale with payments and receipts; corrections and bon payments; AI
   order reading.
+
+- **Price of a new item** (2026-12-27): adding an item in Barang asks whoever sets
+  prices for "Harga jual" too, saved with it: Umum's price on the business's list for
+  the main owner, on the store's own for a store owner. It may stay empty. Options
+  added together share it; one added to a product sells at the product's price.
 
 ## Beranda: the owner view (2026-12-01)
 
@@ -2706,6 +2717,23 @@ Agreed with the owner: the web app gets a layout for phones, complete, not only 
   Android); elsewhere the code is typed.
 - Loaded again, the page opens where the same person was, in this tab only. Bolusi installs from
   Pengaturan ("Pasang Bolusi"); it is never offered over someone's work (owner, 2026-12-27).
+
+## Correcting a mistyped servisan price (2026-12-27)
+
+Joseph chose this on a card. Before, a price could only be added to or discounted, so "350.000"
+typed as "3.500.000" showed a discount nobody gave.
+
+- **"Ubah harga" opens with "Harga salah ketik?"**, which puts one price right. The total, the bill
+  and the reports follow the right price. The servisan's history keeps the old one, who changed it
+  and why, and the line says "Sebelumnya Rp 3.500.000".
+- **A lower price follows the discount rule**: the owner, or a Manajer within their limit; the
+  counter asks. All that corrections took off a servisan counts with its discounts, and raising a
+  price again gives none of the limit back.
+- **A higher price needs the customer's yes.** On a warranty claim only an owner may charge more.
+- Only an agreed price of an open servisan can be corrected: not a discount, not one still waiting
+  for the customer, and never to below a bill already made ("Kurangi tagihan" lowers that).
+  Technicians still only propose.
+- The server is released before the apps: `repair.quote_corrected` is new.
 
 ## Correcting a mistyped servisan price (2026-12-27)
 
