@@ -1,14 +1,15 @@
 // "Tagihan" on paper for a customer with several debts, such as a konter's bon: each with its date,
 // when it falls due and what is left of it, the total, and where to transfer it to.
 import type { PrintDocument, PrintHeader } from '@bolusi/core';
-import { formatMoney, formatPhone } from '@bolusi/i18n';
+import { formatMoney } from '@bolusi/i18n';
 
 import type { BankAccount } from '../money/operations.js';
 import { usePagePrint, type DocumentPrinter } from '../screen-kit/index.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
+import { OPENING_BON_DOCUMENT_KIND } from './constants.js';
 import { debtLabel, owedTotal, type CustomerDebt } from './customer-owed.js';
 import { tsales } from './i18n.js';
-import { payToBlocks } from './invoice.js';
+import { buyerFields, payToBlocks } from './invoice.js';
 
 /**
  * "Cetak tagihan" on a customer's page, on the phone and the PC. Null where this device cannot
@@ -45,12 +46,17 @@ export function billDocument(
     jobName: tsales('sales.bill.paper.job', { name: customer.name }),
     header,
     title: tsales('sales.bill.paper.title'),
-    reference: customer.name,
-    meta: [
-      ...(customer.phone === null ? [] : [formatPhone(customer.phone)]),
-      tsales('sales.bill.paper.date', { date: paperDate(now) }),
-    ],
+    reference: paperDate(now),
+    meta: [],
     blocks: [
+      {
+        kind: 'fields',
+        fields: buyerFields({
+          customerName: customer.name,
+          customerPhone: customer.phone,
+          sellerName: null,
+        }),
+      },
       {
         kind: 'table',
         columns: [
@@ -64,7 +70,8 @@ export function billDocument(
             title: null,
             rows: debts.map((debt) => [
               debtLabel(debt, false),
-              paperDate(debt.since),
+              // A bon from before Bolusi was entered long after it began.
+              debt.documentKind === OPENING_BON_DOCUMENT_KIND ? '' : paperDate(debt.since),
               ...(dated ? [debt.dueOn === null ? '' : paperDate(debt.dueOn)] : []),
               formatMoney(debt.balance),
             ]),

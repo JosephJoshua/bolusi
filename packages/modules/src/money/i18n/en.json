@@ -358,12 +358,18 @@
     "moves": "Other money in and out",
     "count": "Drawer count",
     "counted": "Cash counted",
-    "expected": "Should be",
+    "expected": "Should be there",
     "difference": "Difference",
     "exact": "Exact",
     "countedBy": "Counted by",
     "receivedBy": "Received by",
-    "note": "Note"
+    "note": "Note",
+    "before": "Cash in the drawer at the start",
+    "cashIn": "Cash in",
+    "cashOut": "Cash out",
+    "checkedBy": "Checked by",
+    "cancelled": "Cancelled payments",
+    "cancelledOn": "{what}, cancelled {date}"
   },
   "history": {
     "cashRecord": "Cash record",

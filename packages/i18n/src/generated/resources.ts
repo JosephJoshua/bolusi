@@ -734,6 +734,8 @@ const source = {
           places: 'Buka menu ke-1 sampai ke-9',
           sidebar: 'Kecilkan atau besarkan menu',
           scan: 'Scan barang, slip servisan, atau struk untuk langsung membukanya.',
+          cash: 'Uang keluar/masuk (di Kas)',
+          close: 'Tutup jendela',
         },
       },
       limits: {
@@ -4336,6 +4338,8 @@ export const resources = {
             places: 'Open menu 1 to 9',
             sidebar: 'Shrink or widen the menu',
             scan: 'Scan an item, repair slip or receipt to open it.',
+            cash: 'Cash in or out (in Cash)',
+            close: 'Close the window',
           },
         },
         limits: {

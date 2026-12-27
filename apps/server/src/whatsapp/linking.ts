@@ -379,6 +379,8 @@ export async function saveKey(
         // Newer than an hourly look still under way with the key before it.
         healthAt: deps.now(),
         connectedAt: row.connectedAt ?? deps.now(),
+        // Linked again by hand: ending once more is news, however soon.
+        toldDownAt: null,
       })
       .where('id', '=', id)
       .where('disconnectedAt', 'is', null)

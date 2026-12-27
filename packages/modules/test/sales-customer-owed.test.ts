@@ -198,3 +198,20 @@ test('the printed bill lists every debt, the total and where to transfer it', ()
     expect(text).toContain(said);
   }
 });
+
+test('a bon from before Bolusi prints its due day only, not the day it was entered', () => {
+  const doc = billDocument(
+    { name: 'Konter Mandiri', phone: '081234567890' },
+    [
+      debt({ documentId: 'a', documentKind: 'sales.opening_bon', dueOn: NOW - 40 * DAY }),
+      debt({ documentId: 'b', documentLabel: 'J-K7Q-0050', since: NOW - 5 * DAY }),
+    ],
+    [],
+    NOW,
+    { name: 'Toko Sorong Kota', lines: [], logo: null },
+  );
+  const text = JSON.stringify(doc);
+  expect(text).not.toContain('13/12/2026');
+  expect(text).toContain('06/11/2026');
+  expect(text).toContain('11/12/2026');
+});

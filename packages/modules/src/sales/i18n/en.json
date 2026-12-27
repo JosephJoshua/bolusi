@@ -848,11 +848,10 @@
     "paper": {
       "job": "Bill {name}",
       "title": "Bill",
-      "date": "As of {date}",
-      "what": "Bill",
+      "what": "Number",
       "since": "Date",
       "due": "Due",
-      "left": "Left to pay",
+      "left": "Not yet paid",
       "total": "Total",
       "print": "Print bill",
       "done": "Bill printed.",

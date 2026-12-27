@@ -2772,9 +2772,10 @@ of every store. A browser keeps its own 15 minutes.
 
 Chosen by the owner; the placement is ours, kept off the everyday screens.
 
-- **"Cetak ringkasan"** in Riwayat kas, on a day its drawer was counted: what came in by method, cash
-  put in and taken out, each count with what should have been there, and room to sign. Someone who
-  counts blind gets the counts alone.
+- **"Cetak ringkasan"** in Riwayat kas, on a day its drawer was counted: what came in by method,
+  payments cancelled since, cash put in and taken out, and each count with what should have been
+  there and why. Whoever prints it signs. Someone who counts blind gets the counts alone, and signs
+  only that page.
 - **"Cetak tagihan"** on a customer's page once they owe for more than one thing: each with its date,
   due date and what is left, the total and the store's accounts.
 
@@ -2784,7 +2785,7 @@ Chosen by the owner. Nothing is added to the everyday screens but the key's name
 
 - **"Tombol pintas"** in Pengaturan > Komputer ini lists every key.
 - **Ctrl+L** locks at once in the installed app, asking first about unsaved changes, as "Kunci
-  layar" does. A browser keeps the key for its address bar.
+  layar" does; an open window is closed first. A browser keeps the key for its address bar.
 - **A scan on any page** opens the one item, servisan (its slip's QR code) or sale (its struk) the
   code names; anything else is searched in "Cari". Pages that take scans themselves keep them, and a
   field being typed in keeps its keys.

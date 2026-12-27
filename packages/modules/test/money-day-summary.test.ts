@@ -8,6 +8,7 @@ import { registerMoneyCatalog } from '../src/money/i18n.js';
 import en from '../src/money/i18n/en.json' with { type: 'json' };
 import id from '../src/money/i18n/id.json' with { type: 'json' };
 import { dayStart, seesExpected } from '../src/money/kas.js';
+import type { DrawerUntilCount } from '../src/money/queries.js';
 import type { MoneyRuntime } from '../src/money/runtime.js';
 import { REPAIR_DOCUMENT_KIND } from '../src/repair/index.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -36,6 +37,15 @@ function reader(harness: RepairHarness, userId: string, blind: boolean) {
   } as unknown as MoneyRuntime;
   return {
     records: (day: number) => readDayRecords(rt, day, WHOLE_DAY),
+    drawerDays: async (day: number) => {
+      const { rows } = await readDayRecords(rt, day, WHOLE_DAY);
+      const parts = new Map<string, DrawerUntilCount>();
+      for (const { id } of rows.filter((row) => row.kind === 'cash_counted')) {
+        const [one] = (await rt.query('drawerUntilCount', { countId: id, from: day })).rows;
+        if (one !== undefined) parts.set(id, one);
+      }
+      return parts;
+    },
     seesDrawer: seesExpected(rt.hasPermission, rt.limitOf),
   };
 }
@@ -80,7 +90,11 @@ test('the page says the takings, the moves and how far off the count was', async
   const doc = daySummaryDocument(
     await owner.records(day),
     day,
-    { seesDrawer: owner.seesDrawer, printed: { at: h.now(), by: 'Rina' } },
+    {
+      seesDrawer: owner.seesDrawer,
+      drawerDays: await owner.drawerDays(day),
+      printed: { at: h.now(), by: 'Rina' },
+    },
     header,
   );
   const text = JSON.stringify(doc.blocks).replaceAll('\u00a0', ' ');
@@ -96,6 +110,13 @@ test('the page says the takings, the moves and how far off the count was', async
     expect(text).toContain(said);
   }
   expect(JSON.stringify(doc.meta)).toContain('Rina');
+  // The count's figure adds up on paper: nothing there before, all of it in since.
+  expect([...(await owner.drawerDays(day)).values()]).toEqual([
+    { before: 0, cashIn: 250_000, cashOut: 0 },
+  ]);
+  // The one who printed it signs, not the counter, who may count blind.
+  expect(JSON.stringify(doc.closing)).toContain('Diperiksa oleh');
+  expect(JSON.stringify(doc.closing)).not.toContain('Dihitung oleh');
 });
 
 test('whoever counts blind gets the count alone, with nothing to work the drawer out from', async () => {
@@ -106,7 +127,11 @@ test('whoever counts blind gets the count alone, with nothing to work the drawer
   const doc = daySummaryDocument(
     await blind.records(day),
     day,
-    { seesDrawer: blind.seesDrawer, printed: { at: h.now(), by: null } },
+    {
+      seesDrawer: blind.seesDrawer,
+      drawerDays: await blind.drawerDays(day),
+      printed: { at: h.now(), by: null },
+    },
     header,
   );
   const text = JSON.stringify(doc).replaceAll('\u00a0', ' ');
@@ -114,4 +139,30 @@ test('whoever counts blind gets the count alone, with nothing to work the drawer
   for (const hidden of ['50.000', '200.000', '10.000', 'Kurang Rp', 'Seharusnya']) {
     expect(text).not.toContain(hidden);
   }
+});
+
+test('a payment cancelled after the count is told apart, and the count still adds up', async () => {
+  h = await openRepairHarness(9304);
+  const day = await countedDay(h);
+  await h.money('countCash', { counted: 250_000 }, h.ownerId);
+  const owner = reader(h, h.ownerId, false);
+  const paid = (await owner.records(day)).rows.find((row) => row.kind === 'payment_received')!;
+  await h.money('voidPayment', { entryId: paid.id, reason: 'Salah catat' }, h.ownerId);
+  const records = await owner.records(day);
+  const doc = daySummaryDocument(
+    records,
+    day,
+    {
+      seesDrawer: true,
+      drawerDays: await owner.drawerDays(day),
+      printed: { at: h.now(), by: 'Rina' },
+    },
+    header,
+  );
+  const text = JSON.stringify(doc.blocks).replaceAll('\u00a0', ' ');
+  expect(text).toContain('Pembayaran dibatalkan');
+  expect([...(await owner.drawerDays(day)).values()]).toEqual([
+    { before: 0, cashIn: 250_000, cashOut: 0 },
+  ]);
+  expect(text).toContain('Pas');
 });

@@ -1162,13 +1162,16 @@ function CustomerBody({
             </Text>
           ) : null}
           {paper === null ? null : (
-            <Button
-              label={tsales('sales.bill.paper.print')}
-              variant="secondary"
-              busy={paper.printing}
-              onPress={paper.print}
-              testID={`${testID}.printBill`}
-            />
+            <ButtonRow>
+              <Button
+                label={tsales('sales.bill.paper.print')}
+                variant="secondary"
+                size="compact"
+                busy={paper.printing}
+                onPress={paper.print}
+                testID={`${testID}.printBill`}
+              />
+            </ButtonRow>
           )}
         </Section>
       )}

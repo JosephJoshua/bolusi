@@ -1753,6 +1753,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
     request.route === 'devices' && props.devices === undefined
       ? 'syncStatus'
       : (request.route === 'automaticMessages' && !repairSettings.messages) ||
+          (request.route === 'whatsAppNumber' && !repairSettings.whatsAppNumber) ||
           (request.route === 'assistant' && props.assistant === undefined)
         ? 'home'
         : request.route;

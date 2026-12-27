@@ -393,6 +393,17 @@ describe('a number that stopped sending is told of', () => {
     expect(pushes.allSent).toHaveLength(2);
   });
 
+  test('again the same day once an owner linked it again', async () => {
+    await phoneOf(ownerId);
+    const begun = await linked();
+    await look('refused');
+    expect(pushes.allSent).toHaveLength(1);
+    health = 'works';
+    await call('PUT', `/number/${begun.id}/key`, { apiKey: KEY });
+    await look('refused');
+    expect(pushes.allSent).toHaveLength(2);
+  });
+
   test('when WhatsApp ends the link, not when an owner takes the number off', async () => {
     await phoneOf(ownerId);
     const begun = await linked();

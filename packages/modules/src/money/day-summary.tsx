@@ -8,8 +8,16 @@ import { usePagePrint, type DocumentPrinter } from '../screen-kit/index.js';
 import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 import { readDayRecords, WHOLE_DAY, type DayRecords } from './day-records.js';
 import { tm } from './i18n.js';
-import { accountLabel, drawerMoves, entryTime, historyLine, moneyIn, seesExpected } from './kas.js';
-import type { MoneyEntryRow } from './queries.js';
+import {
+  accountLabel,
+  dayStart,
+  drawerMoves,
+  entryTime,
+  historyLine,
+  moneyIn,
+  seesExpected,
+} from './kas.js';
+import type { DrawerUntilCount, MoneyEntryRow } from './queries.js';
 import { useMoneyRuntime } from './runtime.js';
 
 const countsOf = (rows: readonly MoneyEntryRow[]): readonly MoneyEntryRow[] =>
@@ -34,8 +42,16 @@ export function useDayPrint(
             (id) => runtime.hasPermission(id),
             (id) => runtime.limitOf(id),
           );
+          const drawerDays = new Map<string, DrawerUntilCount>();
+          for (const count of seesDrawer ? countsOf(records.rows) : []) {
+            const [parts] = (
+              await runtime.query('drawerUntilCount', { countId: count.id, from: dayStart(day) })
+            ).rows;
+            if (parts !== undefined) drawerDays.set(count.id, parts);
+          }
           const printed = { at: now(), by: runtime.nameOf(runtime.userId) };
-          return (header) => daySummaryDocument(records, day, { seesDrawer, printed }, header);
+          return (header) =>
+            daySummaryDocument(records, day, { seesDrawer, drawerDays, printed }, header);
         },
         { done: tm('money.daySummary.done'), failed: tm('money.daySummary.failed') },
       ),
@@ -52,10 +68,13 @@ export function daySummaryDocument(
   day: number,
   {
     seesDrawer,
+    drawerDays,
     printed,
   }: {
     /** The reader sees what should be in the drawer (`seesExpected`). */
     readonly seesDrawer: boolean;
+    /** What each count's figure is made of, by the count's id (`drawerUntilCount`). */
+    readonly drawerDays: ReadonlyMap<string, DrawerUntilCount>;
     readonly printed: { readonly at: number; readonly by: string | null };
   },
   header: PrintHeader,
@@ -75,11 +94,16 @@ export function daySummaryDocument(
     ],
     blocks: [
       ...(seesDrawer
-        ? [...takings(records), ...drawers.flatMap((drawer) => moves(records, drawer.ref))]
+        ? [
+            ...takings(records),
+            ...cancelled(rows),
+            ...drawers.flatMap((drawer) => moves(records, drawer.ref)),
+          ]
         : []),
       ...counts.flatMap((count): PrintBlock[] => {
         const line = historyLine(count, accounts, drawers, categories);
         const drawer = drawers.length > 1 ? drawerName(records, count.drawer) : null;
+        const parts = drawerDays.get(count.id);
         return [
           {
             kind: 'heading',
@@ -88,21 +112,52 @@ export function daySummaryDocument(
               .join(' · '),
           },
           {
-            kind: 'fields',
-            fields: [
-              { label: tm('money.daySummary.counted'), value: formatMoney(count.amount) },
+            kind: 'amounts',
+            rows: [
+              ...(parts === undefined
+                ? []
+                : [
+                    {
+                      label: tm('money.daySummary.before'),
+                      amount: formatMoney(parts.before),
+                    },
+                    {
+                      label: tm('money.daySummary.cashIn'),
+                      amount: formatMoney(parts.cashIn),
+                    },
+                    {
+                      label: tm('money.daySummary.cashOut'),
+                      amount: formatMoney(-parts.cashOut),
+                    },
+                  ]),
               ...(count.countDifference === undefined
                 ? []
                 : [
                     {
                       label: tm('money.daySummary.expected'),
-                      value: formatMoney(count.amount - count.countDifference),
-                    },
-                    {
-                      label: tm('money.daySummary.difference'),
-                      value: line.difference?.text ?? tm('money.daySummary.exact'),
+                      amount: formatMoney(count.amount - count.countDifference),
                     },
                   ]),
+              {
+                label: tm('money.daySummary.counted'),
+                amount: formatMoney(count.amount),
+                strong: count.countDifference === undefined,
+              },
+            ],
+            totals:
+              count.countDifference === undefined
+                ? []
+                : [
+                    {
+                      label: tm('money.daySummary.difference'),
+                      amount: line.difference?.text ?? tm('money.daySummary.exact'),
+                      strong: true,
+                    },
+                  ],
+          },
+          {
+            kind: 'fields',
+            fields: [
               { label: tm('money.daySummary.countedBy'), value: count.createdByName ?? '-' },
               ...(count.reason === null || count.reason.trim() === ''
                 ? []
@@ -117,11 +172,14 @@ export function daySummaryDocument(
       {
         kind: 'signatures',
         slots: [
-          {
-            role: tm('money.daySummary.countedBy'),
-            name: counts.at(-1)?.createdByName ?? null,
-            image: null,
-          },
+          // Whoever counts blind never signs, and so never reads, what should have been there.
+          seesDrawer
+            ? { role: tm('money.daySummary.checkedBy'), name: printed.by, image: null }
+            : {
+                role: tm('money.daySummary.countedBy'),
+                name: counts.at(-1)?.createdByName ?? null,
+                image: null,
+              },
           { role: tm('money.daySummary.receivedBy'), name: null, image: null },
         ],
       },
@@ -153,6 +211,26 @@ function takings({ rows, accounts, drawers }: DayRecords): PrintBlock[] {
           : [{ label: tm('money.kas.refunded'), amount: formatMoney(-refunded) }]),
       ],
       totals: [{ label: tm('money.kas.total'), amount: formatMoney(total), strong: true }],
+    },
+  ];
+}
+
+/** Payments of the day cancelled since: no longer money in, but cash among them was in the drawer. */
+function cancelled(rows: readonly MoneyEntryRow[]): PrintBlock[] {
+  const gone = rows.filter((row) => row.kind === 'payment_received' && row.voidedAt !== null);
+  if (gone.length === 0) return [];
+  return [
+    { kind: 'heading', text: tm('money.daySummary.cancelled') },
+    {
+      kind: 'amounts',
+      rows: [...gone].reverse().map((row) => ({
+        label: tm('money.daySummary.cancelledOn', {
+          what: row.documentLabel ?? '-',
+          date: paperDateTime(row.voidedAt!),
+        }),
+        amount: formatMoney(row.amount),
+      })),
+      totals: [],
     },
   ];
 }

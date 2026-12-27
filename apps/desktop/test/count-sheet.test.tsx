@@ -12,7 +12,7 @@ import {
 import enInventoryCatalog from '@bolusi/modules/inventory/i18n/en.json' with { type: 'json' };
 import idInventoryCatalog from '@bolusi/modules/inventory/i18n/id.json' with { type: 'json' };
 import { TooltipProvider } from '@bolusi/ui-web';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const OPNAME = '01920000-0000-7000-8000-0000000e0001';
@@ -80,6 +80,21 @@ function show() {
       view.rerender(sheet(lines, filter)),
   };
 }
+
+it('a scan with the cursor in no box goes to that part, and never types a count', async () => {
+  const { now } = show();
+  now([line('a'), { ...line('b'), barcode: '6941059648208' }], 'all');
+  (document.activeElement as HTMLElement | null)?.blur();
+  let at = 10_000;
+  for (const key of [...'6941059648208', 'Enter']) {
+    const event = createEvent.keyDown(document.body, { key });
+    Object.defineProperty(event, 'timeStamp', { value: (at += 8) });
+    fireEvent(document.body, event);
+  }
+  await waitFor(() =>
+    expect((document.activeElement as HTMLElement | null)?.dataset['countItem']).toBe('b'),
+  );
+});
 
 describe('a half-typed count whose row goes away', () => {
   it('never replaces the count someone else just saved', async () => {

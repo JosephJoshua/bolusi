@@ -358,12 +358,18 @@
     "moves": "Uang lain masuk dan keluar",
     "count": "Hitungan laci",
     "counted": "Uang dihitung",
-    "expected": "Seharusnya",
+    "expected": "Seharusnya ada",
     "difference": "Selisih",
     "exact": "Pas",
     "countedBy": "Dihitung oleh",
     "receivedBy": "Diterima oleh",
-    "note": "Catatan"
+    "note": "Catatan",
+    "before": "Uang di laci saat mulai",
+    "cashIn": "Uang tunai masuk",
+    "cashOut": "Uang tunai keluar",
+    "checkedBy": "Diperiksa oleh",
+    "cancelled": "Pembayaran dibatalkan",
+    "cancelledOn": "{what}, dibatalkan {date}"
   },
   "history": {
     "cashRecord": "Catatan kas",

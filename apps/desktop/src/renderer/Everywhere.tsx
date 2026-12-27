@@ -7,7 +7,7 @@ import { EverywhereDialog, overlayOpen, useScanner } from '@bolusi/modules/repai
 import { hitByCode, type SearchHit, type SearchSource } from '@bolusi/modules/screen-kit';
 import { Tooltip } from '@bolusi/ui-web';
 import { Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { BAR_CONTROL } from './TitleBar.js';
 
@@ -35,13 +35,18 @@ export function EverywhereControl({
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [searches]);
+  const scans = useRef(0);
   useScanner({
     fallback: true,
     page: NOWHERE,
     search: NOWHERE,
     onScan: (code) => {
       if (!searches) return;
+      scans.current += 1;
+      const scan = scans.current;
       void hitByCode(sources, code).then((hit) => {
+        // Meanwhile another code was scanned, or a dialog opened over the page.
+        if (scan !== scans.current || overlayOpen()) return;
         if (hit === null) setOpen({ scanned: code });
         else onOpen(hit);
       });

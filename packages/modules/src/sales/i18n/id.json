@@ -848,11 +848,10 @@
     "paper": {
       "job": "Tagihan {name}",
       "title": "Tagihan",
-      "date": "Per tanggal {date}",
-      "what": "Tagihan",
+      "what": "Nomor nota",
       "since": "Tanggal",
       "due": "Jatuh tempo",
-      "left": "Sisa",
+      "left": "Belum dibayar",
       "total": "Total",
       "print": "Cetak tagihan",
       "done": "Tagihan dicetak.",

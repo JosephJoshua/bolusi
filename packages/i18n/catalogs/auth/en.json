@@ -344,7 +344,9 @@
       "count": "Close the drawer (in Cash)",
       "places": "Open menu 1 to 9",
       "sidebar": "Shrink or widen the menu",
-      "scan": "Scan an item, repair slip or receipt to open it."
+      "scan": "Scan an item, repair slip or receipt to open it.",
+      "cash": "Cash in or out (in Cash)",
+      "close": "Close the window"
     }
   },
   "limits": {

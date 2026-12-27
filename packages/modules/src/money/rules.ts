@@ -618,6 +618,38 @@ export async function countsExpected(
   });
 }
 
+/**
+ * What {@link countsExpected} finds for `count`, in the parts it is made of since `from`: what the
+ * drawer held then, and what came in and went out until the count.
+ */
+export async function drawerSince(
+  db: Db,
+  storeId: string,
+  drawer: string,
+  { from, count }: { readonly from: number; readonly count: CountMoment },
+): Promise<{ readonly before: number; readonly cashIn: number; readonly cashOut: number }> {
+  const [[before = 0, expected = 0], lines] = await Promise.all([
+    countsExpected(db, storeId, drawer, [{ id: '', createdAt: from }, count]),
+    db
+      .selectFrom('moneyLines as l')
+      .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
+      // A cancelled cash move is dated with the move, so the two make one line of nothing.
+      .select(['e.id', 'l.at', sql<string | number>`SUM(l.debit - l.credit)`.as('net')])
+      .where('l.storeId', '=', storeId)
+      .where('l.account', '=', drawer)
+      .where('l.at', '>=', from)
+      .where('l.at', '<', count.createdAt)
+      // A correction stands at the count it settles: it is what the parts do not explain.
+      .where('e.kind', '!=', 'cash_adjusted')
+      .groupBy(['e.id', 'l.at'])
+      .execute(),
+  ]);
+  const cashIn = lines.reduce((sum, line) => sum + Math.max(0, Number(line.net)), 0);
+  const out = before + cashIn - expected;
+  // A drawer corrected upwards between two counts of the day came in.
+  return out < 0 ? { before, cashIn: cashIn - out, cashOut: 0 } : { before, cashIn, cashOut: out };
+}
+
 /** The drawer's counts, by time then id. */
 async function countsOf(db: Db, storeId: string, drawer: string) {
   const rows = await db
