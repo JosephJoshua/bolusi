@@ -110,6 +110,7 @@ it('a page that takes no scans opens the item a code names, and searches one tha
 it('a field being typed in keeps a scan', async () => {
   await open([], 'repair.desk.board.newIntake');
   byTestId('repair.desk.board.search').focus();
-  scan('6941059648208');
-  expect(screen.queryByTestId('everywhere.field')).toBeNull();
+  scan('6941059648209');
+  // The search would open only once the code has been looked up.
+  await expect(screen.findByTestId('everywhere.field', {}, { timeout: 1_000 })).rejects.toThrow();
 });

@@ -15,7 +15,15 @@ import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
 import { registerRepairCatalog } from '@bolusi/modules/repair/desktop';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  createEvent,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
@@ -147,6 +155,21 @@ describe('categories on the PC', () => {
 });
 
 describe('many items at once on the PC', () => {
+  it('keeps a barcode scanned onto the sheet, which no search opens for', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    fireEvent.click(byTestId('inventory.desk.bulk'));
+    await screen.findByTestId('inventory.desk.bulk.grid');
+    sheet().focus();
+    [...'6941059648209', 'Enter'].forEach((key, at) => {
+      const event = createEvent.keyDown(sheet(), { key });
+      Object.defineProperty(event, 'timeStamp', { value: 9_000 + at * 8 });
+      fireEvent(sheet(), event);
+    });
+    // The search would open only once the code has been looked up.
+    await expect(screen.findByTestId('everywhere.field', {}, { timeout: 1_000 })).rejects.toThrow();
+  });
+
   it('pastes a sheet with headings, names each row by the format and saves them with stock', async () => {
     await renderApp(OWNER);
     await openParts();
