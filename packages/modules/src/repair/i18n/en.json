@@ -76,7 +76,8 @@
     "storeJobTaken": "Phone from another store taken in",
     "storeJobReturned": "Phone handed back to its store",
     "storeJobClosed": "Repair at another store closed",
-    "storeJobWithdrawn": "Phone back at the store that repairs it, or lost there"
+    "storeJobWithdrawn": "Phone back at the store that repairs it, or lost there",
+    "quoteCorrected": "Price fixed"
   },
   "action": {
     "assign": "Assign technician",
@@ -116,7 +117,8 @@
     "reopenCancelled": "Reopen",
     "markUnrepairable": "Can’t be repaired",
     "sendOut": "Outside repair",
-    "takeBack": "Phone is back"
+    "takeBack": "Phone is back",
+    "customerAgreed": "Customer agreed"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -428,7 +430,7 @@
     "refundVia": "Give back by {method}",
     "refundCash": "Give back in cash",
     "refundDeposit": "Back to the deposit",
-    "newTotal": "Total {from} → {to}",
+    "newTotal": "Total {from} → {to}",
     "reduced": "Bill reduced",
     "billed": "Bill",
     "givenBack": "Given back",
@@ -454,7 +456,16 @@
     "editLine": "Edit",
     "chargedBill": "Already billed {amount}.",
     "belowBill": "The new total is below the bill already recorded. Use Lower the bill instead.",
-    "belowBillOwner": "The new total is below the bill already recorded. Only an owner can use Lower the bill."
+    "belowBillOwner": "The new total is below the bill already recorded. Only an owner can use Lower the bill.",
+    "correctTitle": "Fix the price",
+    "correctAmount": "Correct amount",
+    "correctedFrom": "Was {amount}",
+    "correctWaiting": "Still waiting for approval.",
+    "correctRaise": "The price goes up. Ask the customer first.",
+    "correctLower": "Lowering a price needs the owner’s or a manager’s approval.",
+    "correctReason": "Typed wrong",
+    "correctAsk": "Price typed wrong?",
+    "correctPick": "Which price is wrong?"
   },
   "problem": {
     "complaint": "Enter the complaint.",
@@ -561,7 +572,8 @@
     "notWaiting": "Customer comes back later",
     "messagesOn": "The customer gets automatic WhatsApp updates.",
     "messagesOff": "The customer no longer gets automatic updates.",
-    "unrepairable": "Marked as beyond repair. The customer can collect the phone."
+    "unrepairable": "Marked as beyond repair. The customer can collect the phone.",
+    "priceCorrected": "Price fixed."
   },
   "passcode": {
     "show": "Show",
@@ -601,7 +613,8 @@
     "freeAsk": "Free repair. Write why, then ask for approval.",
     "freeAskNow": "Free repair. Ask the store owner to approve.",
     "freeWaiting": "Waiting for the store owner to approve.",
-    "downPaymentWrong": "Pick the payment that was wrong."
+    "downPaymentWrong": "Pick the payment that was wrong.",
+    "correctAmount": "Enter the correct amount."
   },
   "discardPhotos": {
     "title": "Leave without saving?",
@@ -780,8 +793,9 @@
       "receiver": "For the receiver"
     },
     "terms": {
-      "intake": "This receipt must be presented to collect the phone.\nThe cost is an estimate. Any additional cost will be confirmed first.\nThe store is not liable for any loss of data.\nThe store is not liable for a phone not collected within 30 days of notification.",
-      "handover": "The customer must inspect the phone before leaving the store.\nThe warranty covers only the same fault and parts, on presentation of this slip.\nThe warranty is void if the seal is broken, the phone was exposed to water or dropped, or it was opened by another party."
+      "intake": "This receipt must be presented to collect the phone.\nThe cost is an estimate. Any additional cost will be confirmed first.\nThe store is not liable for any loss of data.\n{uncollected}",
+      "handover": "The customer must inspect the phone before leaving the store.\nThe warranty covers only the same fault and parts, on presentation of this slip.\nThe warranty is void if the seal is broken, the phone was exposed to water or dropped, or it was opened by another party.",
+      "uncollected": "The store is not liable for a phone not collected within {days} days of notification."
     },
     "refund": "Still to give back",
     "refundVia": "Refunded by {method}",
@@ -880,7 +894,8 @@
     "receiptNote": "Closing text",
     "receiptNoteHint": "Shown below the return terms, on the receipt and in the WhatsApp message. Leave empty to write “Thank you.”",
     "save": "Save",
-    "saved": "Slip and receipt details saved."
+    "saved": "Slip and receipt details saved.",
+    "daysHint": "The {days} days are changed in Settings, {setting}."
   },
   "desk": {
     "checksOk": "Working",
@@ -1052,7 +1067,9 @@
     "storeJobPrice": "The price sent to the other store is not what this repair billed. Open the repair again.",
     "downPaymentCharged": "The bill is already recorded. Change the down payment in Cash.",
     "downPaymentMethodUnsaid": "The down payment came by several methods. Pick the payment that was wrong.",
-    "downPaymentMethodShort": "This payment is smaller than the reduction. Change them one at a time."
+    "downPaymentMethodShort": "This payment is smaller than the reduction. Change them one at a time.",
+    "priceNotCorrectable": "This price can’t be corrected.",
+    "priceCorrectedSince": "This price has changed. Check it, then correct it again."
   },
   "paper": {
     "title": "Slip paper",

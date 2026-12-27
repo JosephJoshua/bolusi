@@ -29,6 +29,7 @@ import {
   APPROVAL_STATUS_TONE,
   approvalActionable,
   approvalByLine,
+  approvalHeading,
   approvalStatusLabel,
   type ApprovalDescription,
 } from '../copy.js';
@@ -83,13 +84,10 @@ export function ApprovalSection({
       {/* A row's own padding is hit area: its text lines up with the screen's content edge. */}
       <Rows style={bleedMargins(bleed)}>
         {rows.map((row) => {
-          const description = describe(row);
           return (
             <ListRow
               key={row.id}
-              primaryText={[ta(approvalKindKey(row.kind)), description.amount]
-                .filter((part) => part !== null)
-                .join(' · ')}
+              primaryText={approvalHeading(row, describe(row))}
               secondaryText={approvalByLine(row)}
               trailing={
                 <ApprovalStatusChip status={row.status} testID={`${testID}.${row.id}.status`} />

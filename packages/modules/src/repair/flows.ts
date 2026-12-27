@@ -323,6 +323,12 @@ export function checksPhones(can: Pick<RepairAbilities, 'handover'>): boolean {
   return can.handover;
 }
 
+/**
+ * How long past the not-collected days a customer may still be reminded. A last reminder on the very
+ * day a phone is flagged (30 and 30) keeps a day to go out in, also past a day the store is closed.
+ */
+export const REMINDED_PAST_LIMIT_MS = 2 * DAY_MS;
+
 /** Phones ready to collect before this time are not collected: `days` (the store's) before `now`. */
 export function uncollectedBefore(days: number, now: number): number {
   return now - days * DAY_MS;
@@ -485,7 +491,7 @@ export function boardFilter(
 ): ListTicketsInput['filter'] {
   switch (view) {
     case 'remind':
-      // Waiting to be collected, not yet flagged as not collected, and some reminder day has come;
+      // Waiting to be collected, not long flagged as not collected, and some reminder day has come;
       // and whoever an automatic message did not reach.
       return due === null
         ? {
@@ -496,7 +502,7 @@ export function boardFilter(
             location: 'in_store',
             pickupDue: {
               days: [...due.pickupDays],
-              readyFrom: readyBefore,
+              readyFrom: readyBefore - REMINDED_PAST_LIMIT_MS,
               readyBefore: due.now,
               ...dayClock(due.now),
             },
@@ -1765,7 +1771,8 @@ export function cancelRefund(downPayment: number, fee: number | null): number {
 
 /**
  * A step the ticket opens full screen, named by what it finishes. `before` starts (or resumes,
- * or reopens) the work; `after` marks it repaired; `proposal` decides one proposed line.
+ * or reopens) the work; `after` marks it repaired; `proposal` decides one proposed line and
+ * `correctPrice` puts an agreed one right.
  */
 export type TicketStep =
   | {
@@ -1788,7 +1795,9 @@ export type TicketStep =
         | 'markLost'
         | 'reopenCancelled';
     }
-  | { readonly kind: 'proposal'; readonly lineId: string };
+  | { readonly kind: 'proposal'; readonly lineId: string }
+  /** `was`: what the line counted at when the step opened. */
+  | { readonly kind: 'correctPrice'; readonly lineId: string; readonly was: number };
 
 /** Why an open step can no longer finish, said in terms of what happened to the ticket. */
 export type StaleStep =
@@ -1813,6 +1822,7 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   cancel: ['cancel'],
   assign: ['assign'],
   changePrice: ['changePrice'],
+  correctPrice: ['changePrice'],
   proposePrice: ['proposePrice'],
   handover: ['handover'],
   correctDetails: ['correctDetails'],
@@ -1853,7 +1863,13 @@ export function staleStep(
   const actions = ticketActions(ticket, can, userId, now, uncollectedLimit);
   const line =
     step.kind === 'proposal' ? ticket.quoteLines.find((row) => row.id === step.lineId) : undefined;
-  const lineOpen = step.kind !== 'proposal' || line?.status === 'proposed';
+  const lineOpen =
+    step.kind === 'proposal'
+      ? line?.status === 'proposed'
+      : step.kind !== 'correctPrice' ||
+        ticket.quoteLines.some(
+          (row) => row.id === step.lineId && row.amount === step.was && correctableLine(row),
+        );
   if (lineOpen && STEP_ACTIONS[step.kind].some((action) => actions.includes(action))) return null;
 
   if (
@@ -1953,15 +1969,29 @@ export function asksApproval(holds: boolean, limit: number | null, amount: numbe
 }
 
 /**
- * What the discounts still standing on a servisan take off (all but declined ones): a discount
- * limit is per servisan, so they count with the next one (repair rules, `discountsStanding`).
+ * What the price drops still standing on a servisan take off: its discounts (all but declined ones)
+ * and what corrections took off its prices. A discount limit is per servisan, so they count with the
+ * next one (repair rules, `discountsStanding`).
  */
 export function discountsStanding(
-  lines: readonly Pick<QuoteLineRow, 'amount' | 'status'>[],
+  lines: readonly Pick<QuoteLineRow, 'amount' | 'status' | 'loweredBy'>[],
 ): number {
   return lines.reduce(
-    (sum, line) => (line.amount < 0 && line.status !== 'declined' ? sum - line.amount : sum),
+    (sum, line) =>
+      line.status === 'declined' ? sum : sum + (line.amount < 0 ? -line.amount : line.loweredBy),
     0,
+  );
+}
+
+/** Whether a price line may be put right (Koreksi harga): a price that counts, not a discount. */
+export function correctableLine(
+  line: Pick<QuoteLineRow, 'kind' | 'amount' | 'typedAmount' | 'status'>,
+): boolean {
+  return (
+    (line.status === 'intake' || line.status === 'applied') &&
+    line.kind !== 'discount' &&
+    // One put down to nothing by a correction is put right by another.
+    (line.amount > 0 || line.typedAmount !== null)
   );
 }
 
@@ -1991,6 +2021,14 @@ export function discountSubjectOf(ticket: {
   readonly quoteTotal: number;
 }): ApprovalSubject {
   return { label: ticket.ticketNumber, lines: [], total: Number(ticket.quoteTotal) };
+}
+
+/** What the approver of a price put right reads besides it: the line and the servisan's price now. */
+export function correctionSubjectOf(
+  ticket: Parameters<typeof discountSubjectOf>[0],
+  line: string | null,
+): ApprovalSubject {
+  return { ...discountSubjectOf(ticket), ...(line === null ? {} : { line }) };
 }
 
 /**

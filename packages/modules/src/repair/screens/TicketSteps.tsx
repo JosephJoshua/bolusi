@@ -77,7 +77,12 @@ import type { ClaimReason } from '../claim-reason.js';
 import { ClaimReasonPicker } from './ClaimReasonPicker.js';
 import { GradePicker } from './GradePicker.js';
 import { LastPaidNote } from './LastPaidNote.js';
-import { useDecideProposal, usePriceChange, type PriceChangeDone } from '../price-change.js';
+import {
+  useDecideProposal,
+  usePriceChange,
+  usePriceCorrection,
+  type PriceChangeDone,
+} from '../price-change.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
   DOWN_PAYMENT_AMOUNT_KEY,
@@ -1810,6 +1815,7 @@ export function PriceChangeStep({
   onDone,
   onAsked,
   onReduce,
+  onCorrect = null,
   onCancel,
   onRegisterDiscardGuard,
   testID = `repair.price.${mode}`,
@@ -1824,6 +1830,8 @@ export function PriceChangeStep({
   readonly onAsked?: (() => void) | undefined;
   /** Opens "Kurangi tagihan" for this servisan, offered when the new total is below its bill. */
   readonly onReduce?: ((amount: number) => void) | undefined;
+  /** Opens the correction of a price already on it instead; null with none to put right. */
+  readonly onCorrect?: (() => void) | null;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const [kind, setKind] = useState<PriceKind>('part');
@@ -1894,6 +1902,15 @@ export function PriceChangeStep({
       onClearError={form.runner.clearError}
       testID={testID}
     >
+      {onCorrect === null ? null : (
+        <View style={styles.correctAsk}>
+          <TextButton
+            label={tn('repair.price.correctAsk')}
+            onPress={() => discard.requestLeave(onCorrect)}
+            testID={`${testID}.correct`}
+          />
+        </View>
+      )}
       {form.listed.length === 0 ? null : (
         // Checked at Rp 0, its first price comes from the list: one tap fills the line.
         <View style={styles.listedSection}>
@@ -1981,6 +1998,156 @@ export function PriceChangeStep({
           {form.askedBecause}
         </Text>
       )}
+    </FlowScreen>
+  );
+}
+
+/** Which of a servisan's prices was typed wrong (Harga salah ketik?). */
+export function PriceToCorrectStep({
+  chrome,
+  stale,
+  lines,
+  onPick,
+  onCancel,
+  testID = 'repair.price.pick',
+}: Pick<StepProps, 'chrome' | 'stale' | 'onCancel'> & {
+  readonly lines: readonly QuoteLineRow[];
+  readonly onPick: (line: QuoteLineRow) => void;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const bleed = useBleed();
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.price.correctPick')}
+      dirty={false}
+      onBack={onCancel}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      stale={stale}
+      testID={testID}
+    >
+      <Rows style={bleedMargins(bleed)}>
+        {lines.map((line) => (
+          <ListRow
+            key={line.id}
+            primaryText={line.description}
+            trailing={<Text style={styles.listedAmount}>{formatMoney(line.amount)}</Text>}
+            bleed={bleed}
+            onPress={() => onPick(line)}
+            testID={`${testID}.${line.id}`}
+          />
+        ))}
+      </Rows>
+    </FlowScreen>
+  );
+}
+
+/** A mistyped price put right on its own line; the history keeps what it was. */
+export function PriceCorrectionStep({
+  chrome,
+  ticketId,
+  stale,
+  line,
+  discounted,
+  total,
+  onDone,
+  onAsked,
+  onReduce,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'repair.price.correct',
+}: StepProps & {
+  /** The price as it read when the step opened. */
+  readonly line: QuoteLineRow;
+  /** What the price drops already on the servisan take off; a limit counts them too. */
+  readonly discounted: number;
+  readonly total: number;
+  /** A lower price beyond this person asked an owner instead. */
+  readonly onAsked: () => void;
+  readonly onReduce: (amount: number) => void;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const [amountText, setAmountText] = useState('');
+  const [reason, setReason] = useState(() => tn('repair.price.correctReason'));
+  const form = usePriceCorrection(
+    { ticketId, line, discounted, total },
+    { amount: parseRupiah(amountText), reason },
+    { onDone, onAsked, onReduce },
+  );
+  const discard = useDiscardConfirm({
+    dirty: stale === null && form.dirty,
+    onRegisterDiscardGuard,
+    testID,
+  });
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.price.correctTitle')}
+      dirty="asks"
+      onBack={() => discard.requestLeave(onCancel)}
+      overlay={discard.overlay}
+      question={form.small?.text}
+      primaryLabel={
+        form.reduce !== null ? form.reduceLabel : (form.small?.keepLabel ?? form.submitLabel)
+      }
+      onPrimary={form.reduce ?? form.small?.keep ?? form.submit}
+      secondary={
+        form.small === null
+          ? undefined
+          : {
+              label: t('core.action.back'),
+              onPress: form.small.back,
+              testID: `${testID}.small.back`,
+            }
+      }
+      primaryDisabled={form.reduce === null && !form.complete}
+      primaryHint={form.hint ?? undefined}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      stale={stale}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <View style={[repairStyles.row, styles.correctLine]} testID={`${testID}.line`}>
+        <Text style={[repairStyles.body, repairStyles.rowText]}>{line.description}</Text>
+        <Text style={repairStyles.body}>{formatMoney(line.amount)}</Text>
+      </View>
+      <TextInput
+        label={tn('repair.price.correctAmount')}
+        prefix={tn('repair.desk.currency')}
+        value={amountText}
+        onChangeText={(text) => {
+          if (acceptsRupiahText(text)) setAmountText(groupedRupiah(text));
+        }}
+        keyboardType="number-pad"
+        testID={`${testID}.amount`}
+      />
+      {form.totalLine === null ? null : (
+        <Text style={styles.newTotal} testID={`${testID}.newTotal`}>
+          {form.totalLine}
+        </Text>
+      )}
+      {form.note === null ? null : (
+        <Text style={repairStyles.caption} testID={`${testID}.note`}>
+          {form.note}
+        </Text>
+      )}
+      {form.belowBillLine === null ? null : (
+        <Text style={styles.belowBill} testID={`${testID}.belowBill`}>
+          {form.belowBillLine}
+        </Text>
+      )}
+      <View style={repairStyles.gap}>
+        <TextInput
+          label={tn('repair.price.reason')}
+          value={reason}
+          onChangeText={setReason}
+          multiline
+          testID={`${testID}.reason`}
+        />
+      </View>
     </FlowScreen>
   );
 }
@@ -2099,6 +2266,8 @@ const styles = StyleSheet.create({
   },
   proposalDescription: { ...type.bodyBold, color: color.text, marginTop: space.xs },
   belowBill: { ...type.caption, color: color.warning, marginTop: space.xs },
+  correctAsk: { alignItems: 'flex-start', marginLeft: -space.sm, marginBottom: space.sm },
+  correctLine: { alignItems: 'baseline', marginBottom: space.md },
   newTotal: { ...type.bodyBold, ...numeric, color: color.text, marginTop: space.sm },
   proposalAmount: {
     ...type.title,

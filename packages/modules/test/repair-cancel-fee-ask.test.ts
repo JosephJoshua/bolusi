@@ -33,6 +33,8 @@ const ticket = (discount = 0): CancelFeeTicket => ({
             decidedAt: null,
             decisionNote: null,
             approved: false,
+            typedAmount: null,
+            loweredBy: 0,
           },
         ],
 });

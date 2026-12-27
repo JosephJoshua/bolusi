@@ -155,6 +155,20 @@ const change = does('changeQuote', 'counter', () => ({
   customerAgreed: true,
   ...REASON,
 }));
+/** Puts the servisan's first price right, whatever it reads now. */
+async function putRight(w: World, over: Fields = {}, role: DemoRepairRole = 'counter') {
+  const [ticket] = (await w.repair('owner').query('getTicket', { ticketId: w.ticketId })).rows;
+  const line = ticket.quoteLines.find((one: { amount: number }) => one.amount > 0);
+  return w.repair(role).run('correctPrice', {
+    ticketId: w.ticketId,
+    lineId: line.id,
+    was: line.amount,
+    amount: line.amount - 10_000,
+    customerAgreed: false,
+    ...REASON,
+    ...over,
+  });
+}
 const propose = does('proposeQuoteChange', 'technician', () => ({
   kind: 'part',
   description: 'Fleksibel',
@@ -515,6 +529,48 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a discount above the price': (w) => change(w, { kind: 'discount', amount: -900_000 }, 'owner'),
   'a discount that adds': (w) => change(w, { kind: 'discount', amount: 10_000 }, 'owner'),
   'a labour line that takes off': (w) => change(w, { amount: -10_000 }, 'owner'),
+  'a price put right lower by the counter': (w) => putRight(w),
+  'a price put right lower by a manager': (w) => putRight(w, {}, 'manager'),
+  'a price put right to nothing by a manager': (w) => putRight(w, { amount: 0 }, 'manager'),
+  'a price put right to nothing by an owner': (w) => putRight(w, { amount: 0 }, 'owner'),
+  'a price put right by a technician': (w) => putRight(w, { amount: 900_000 }, 'technician'),
+  'a price put right higher': (w) => putRight(w, { amount: 900_000, customerAgreed: true }),
+  'a price put right higher without the customer': (w) => putRight(w, { amount: 900_000 }),
+  'a price put right to the same': (w) => putRight(w, { amount: LABOUR.amount }),
+  'a price put right from another amount': (w) => putRight(w, { was: 1_000 }, 'owner'),
+  'a price put right twice': async (w) => (
+    await putRight(w, {}, 'owner'),
+    putRight(w, { amount: 900_000, customerAgreed: true })
+  ),
+  'a manager puts a price right after an owner took most of the limit': async (w) => (
+    await change(w, { kind: 'discount', amount: -45_000 }, 'owner'),
+    putRight(w, {}, 'manager')
+  ),
+  'a manager discounts after a price was put right lower': async (w) => (
+    await putRight(w, {}, 'manager'),
+    change(w, { kind: 'discount', amount: -45_000 }, 'manager')
+  ),
+  'a discount put right': async (w) => {
+    const { lineId } = await change(w, { kind: 'discount', amount: -10_000 }, 'owner');
+    return putRight(w, { lineId, was: -10_000, amount: 5_000, customerAgreed: true }, 'owner');
+  },
+  'a proposed price put right': async (w) => {
+    const { lineId } = await propose(w);
+    return putRight(w, { lineId, was: 50_000, amount: 40_000 }, 'owner');
+  },
+  'a price put right after it was cancelled': async (w) => (
+    await cancel(w),
+    putRight(w, {}, 'owner')
+  ),
+  'a price put right after it went home': async (w) => (
+    await collected(w),
+    putRight(w, {}, 'owner')
+  ),
+  'a price put right below its bill': async (w) => (
+    await collected(w),
+    await takeBack(w),
+    putRight(w, {}, 'owner')
+  ),
   'the price changed after it was cancelled': async (w) => (await cancel(w), change(w)),
   'the price changed after it went home': async (w) => (await collected(w), change(w)),
   'a price proposed': (w) => propose(w),

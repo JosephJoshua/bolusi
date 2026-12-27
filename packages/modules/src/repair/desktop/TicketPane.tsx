@@ -54,6 +54,7 @@ import {
 import { useRecordCustomerMessage } from '../customer-reminder.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
 import {
+  correctableLine,
   discountsStanding,
   finishedRepair,
   amountOwed,
@@ -104,6 +105,8 @@ import {
   asksRepairTypes,
   type AfterRepairTypes,
   TICKET_DONE_KEY,
+  correctedFrom,
+  priceToCorrect,
   lineCaption,
   lineWaits,
   openStepStale,
@@ -184,6 +187,8 @@ import {
   DownPaymentDialog,
   HandoverDialog,
   PriceChangeDialog,
+  PriceCorrectionDialog,
+  PriceToCorrectDialog,
   PrintDialog,
   ProposalDialog,
   ClaimReasonDialog,
@@ -204,7 +209,16 @@ import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
 
 type Step =
   | { readonly kind: 'none' }
-  | Exclude<TicketStep, { readonly kind: 'proposal' }>
+  | Exclude<TicketStep, { readonly lineId: string }>
+  /** Which of several prices was typed wrong. */
+  | { readonly kind: 'pickPrice' }
+  /** The price as it read when its correction opened. */
+  | {
+      readonly kind: 'correctPrice';
+      readonly lineId: string;
+      readonly was: number;
+      readonly line: QuoteLineRow;
+    }
   | { readonly kind: 'proposal'; readonly lineId: string; readonly line: QuoteLineRow }
   | { readonly kind: 'downPayment'; readonly mode: DownPaymentMode }
   /** `then`: the step that asked for them first. */
@@ -309,7 +323,15 @@ export function TicketPane({
     waitingAsks:
       query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.limitOf) : [],
   });
-  const stale = openStepStale(step, ticket, can, runtime.userId, now(), limitDays);
+  const stale = openStepStale(
+    // Choosing which price to put right is a price change, until one is chosen.
+    step.kind === 'pickPrice' ? { kind: 'changePrice' } : step,
+    ticket,
+    can,
+    runtime.userId,
+    now(),
+    limitDays,
+  );
 
   // The slip the customer takes away is offered as soon as there is one: after the intake, and after
   // the handover once the servisan reads as picked up (its slip prints what was handed over).
@@ -1097,6 +1119,7 @@ export function TicketPane({
         <div className="flex flex-col">
           {row.quoteLines.map((line) => {
             const counted = line.status === 'intake' || line.status === 'applied';
+            const corrected = correctedFrom(line);
             return (
               <div
                 key={line.id}
@@ -1116,6 +1139,14 @@ export function TicketPane({
                       </span>
                     )}
                   </p>
+                  {corrected === null ? null : (
+                    <p
+                      className="tabular text-small text-text-muted"
+                      data-testid={`repair.desk.ticket.line.${line.id}.corrected`}
+                    >
+                      {corrected}
+                    </p>
+                  )}
                   {line.status === 'proposed' && deciding && pending.length > 1 ? (
                     <Button
                       label={tn('repair.action.decidePrice')}
@@ -1442,6 +1473,7 @@ export function TicketPane({
 
   function renderStep(row: TicketDetailRow): React.JSX.Element | null {
     const common = { ticketId, stale, onClose: closeStep };
+    const correction = priceToCorrect(row.quoteLines);
     switch (step.kind) {
       case 'none':
         return null;
@@ -1605,6 +1637,7 @@ export function TicketPane({
           <PriceChangeDialog
             {...common}
             mode="change"
+            onCorrect={correction === null ? null : () => setStep(correction)}
             discounted={discountsStanding(row.quoteLines)}
             total={row.quoteTotal}
             onDone={finishStep}
@@ -1620,6 +1653,28 @@ export function TicketPane({
             discounted={discountsStanding(row.quoteLines)}
             total={row.quoteTotal}
             onDone={finishStep}
+            onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
+          />
+        );
+      case 'pickPrice':
+        return (
+          <PriceToCorrectDialog
+            {...common}
+            lines={row.quoteLines.filter(correctableLine)}
+            onPick={(line) =>
+              setStep({ kind: 'correctPrice', lineId: line.id, was: line.amount, line })
+            }
+          />
+        );
+      case 'correctPrice':
+        return (
+          <PriceCorrectionDialog
+            {...common}
+            line={step.line}
+            discounted={discountsStanding(row.quoteLines)}
+            total={row.quoteTotal}
+            onDone={() => finishStep('repair.done.priceCorrected')}
+            onAsked={asked}
             onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
           />
         );

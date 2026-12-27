@@ -314,4 +314,37 @@ describe('the floor on the server', () => {
     expect(await toScreen(await open(150_000))).toBe(true);
     expect(await toScreen(await open(700_000))).toBe(false);
   });
+
+  test('a price put right lower by someone allowed to is no price below the list', async () => {
+    const h = await harness(50);
+    await priced(h);
+    const { ticketId } = (await h.run(
+      'openTicket',
+      intake(h, {
+        repairTypes: ['battery'],
+        quoteLines: [{ kind: 'part', description: 'LCD', amount: 650_000 }],
+      }),
+      h.cashierId,
+    )) as { ticketId: string };
+    const line = (await h.query('getTicket', { ticketId }, h.ownerId)).rows[0].quoteLines[0];
+    await h.run(
+      'correctPrice',
+      {
+        ticketId,
+        lineId: line.id,
+        was: 650_000,
+        amount: 500_000,
+        reason: 'Salah ketik',
+        customerAgreed: false,
+      },
+      h.ownerId,
+    );
+    await h.run(
+      'setRepairTypes',
+      { ticketId, repairTypes: ['screen'], grades: { screen: 'original' } },
+      h.cashierId,
+    );
+    const ops = await h.ownOps();
+    expect(await changeBelowList(h.db as never, ops[ops.length - 1]!)).toBe(false);
+  });
 });
